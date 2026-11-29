@@ -1,6 +1,6 @@
 # Offene Fragen an den Inhaber
 
-Stand 28.11.2026. Eine Liste für alle Entscheidungen, die die Umsetzung braucht. Wo schon gebaut
+Stand 29.11.2026. Eine Liste für alle Entscheidungen, die die Umsetzung braucht. Wo schon gebaut
 wird, steht die **gewählte Vorgabe** dabei - die gilt, bis du etwas anderes sagst. Antworten
 einfach hier eintragen (oder per Nachricht), danach wird die Vorgabe angepasst und die Frage
 gestrichen.
@@ -135,6 +135,30 @@ Vor dem Agenten kommt Phase 0: die Daten (Rezeptkosten, Einkaufspreise, weniger 
 7. Branchen-Benchmarks beschaffen (DSGV-Branchenreport, Betriebsvergleich der Innung)?
 8. Schwerpunkt der ersten drei Monate (Vorschlag: Rest/Überproduktion + CAP).
 9. Werkzeug-Code im öffentlichen `website` (nur synthetische Tests) oder im privaten `hq`?
+
+## TASK-050 - Navigation der Verwaltung (Konzept)
+
+Vorschlag: fünf Gruppen nach dem Tagesablauf (Backen · Laden · Auswertung · Büro · Sortiment),
+zusammengehörige Seiten als Reiter, unten eine Leiste am Handy/Tablet, „Heute" als Startseite.
+Inhaber 25 → 18 Einträge, keine Adresse ändert sich. Details:
+[`docs/konzepte/navigation-verwaltung.md`](konzepte/navigation-verwaltung.md). Schritte 1-3
+(Gruppen, Reiter Finanzen/Kasse) brauchen keine Antwort; der Rest wartet hierauf.
+
+1. **N1 Sammelstelle Mörsbach** als Reiter in „Vorbestellungen" oder eigener Eintrag? Vorgabe:
+   Reiter.
+2. **N2 Namen:** „Heute" statt „Dashboard", „Backschrank" statt „Verkaufspartner", „Kasse" für
+   Kassenberichte + Analysen, „Rest & Abgleich", „Backstube-Tablet", „Social Media" bleibt. Passt
+   das, oder sagt ihr im Betrieb anders dazu?
+3. **N3 Untere Leiste und Startseite:** Welche 3-4 Ziele am Handy bzw. Laden-Tablet? Vorgabe
+   Verkauf: Heute · Vorbestellungen · Abholliste · Rest; Inhaber: Heute · Vorbestellungen · Kasse ·
+   Finanzen. Soll der Verkauf auf „Heute" starten statt auf Vorbestellungen? Steht das
+   Laden-Tablet hochkant oder quer?
+4. **N4 Rest & Abgleich:** welcher Reiter zuerst? Vorgabe: Abgleich.
+5. **N5 Belege:** Reiter in Finanzen plus Knopf „Beleg fotografieren" auf „Heute"? Vorgabe: ja,
+   kein eigener Eintrag.
+6. **N6 Suche** „Springen zu …" (Strg+K) am Büro-PC? Vorgabe: zuletzt, optional.
+7. **N7 Backstube:** braucht sie neben dem Backstube-Tablet die Verwaltung (Heute, Rest am Abend
+   lesen)? Vorgabe: wie heute.
 
 ## Bankbuchungen in der App (`docs/finanzen-buchungen.md`)
 
