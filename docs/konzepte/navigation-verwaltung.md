@@ -345,8 +345,9 @@ nachziehen (Befund 10).
 | 7   | **„Heute"-Startseite** mit Karten je Rolle, Schnellzugriffe raus; Startseite Verkauf je nach N3.                                                                                                                                                                                                | 18               |
 | 8   | optional: **„Springen zu …"** für den Inhaber (N6).                                                                                                                                                                                                                                             | 18               |
 
-PR 1 bis 3 brauchen keine Entscheidung (reine Gliederung mit den gewählten Vorgaben). PR 4, 6 und 7
-warten auf die Antworten unten.
+Der Inhaber hat die Fragen am 29.11.2026 beantwortet (§6); umgesetzt wird in dieser Reihenfolge:
+Gruppen, Reiter Finanzen, Reiter Kasse und Rest & Abgleich, Sammelstelle als Reiter, „Heute",
+untere Leiste, Namen und Symbole, Aufräumen. „Springen zu …" (PR 8 oben) entfällt vorerst (N6).
 
 ## 6. Fragen an den Inhaber (entschieden 29.11.2026)
 

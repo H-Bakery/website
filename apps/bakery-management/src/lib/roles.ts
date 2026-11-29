@@ -167,10 +167,9 @@ const BACKSTUBE_ROUTES: readonly RouteRule[] = [
  * - verkauf: Vorbestellungen (M1, inkl. Abholliste darunter), Sammelstelle
  *   Mörsbach (heute die einzige Vorbestell-Erfassung), Produkte nur lesen
  *   (Liste und Preisliste, ohne Bearbeiten/Neu), Backschrank, Backzettel nur lesen (Z5, ohne
- *   Grundmengen). Start: /admin/preorders (P3); das Dashboard bleibt
- *   Ausweichstart.
+ *   Grundmengen). Start: /admin/preorders (P3).
  * - backstube: Backzettel, Backstube-Tablet, Rezepte nur lesen (ohne
- *   Anlegen/Bearbeiten); Ausweichstart Dashboard.
+ *   Anlegen/Bearbeiten). Start: /backstube.
  * - backstubenleiter: wie backstube, dazu Rezepte anlegen und ändern.
  * - fahrer: Abholliste (P2, Start: übergeben, bezahlt, „nicht abgeholt“);
  *   Sammelstelle Mörsbach lesen (Liste, Bestellung, Backliste - ohne Erfassen
