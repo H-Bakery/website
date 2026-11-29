@@ -39,6 +39,14 @@
 	email {$ACME_EMAIL}
 	# Kein HTTP-Challenge: die Box ist aus dem Internet nicht erreichbar.
 	# Admin-API nur lokal (Standard), Logs ins Journal.
+	# X-Forwarded-Proto/-For nur von einem Proxy auf der Box selbst übernehmen
+	# (z. B. `tailscale serve`: HTTPS auf *.ts.net -> http://127.0.0.1:80).
+	# Ohne das überschreibt Caddy X-Forwarded-Proto mit "http", und die
+	# Spracheingabe antwortet 403 voice_https_required. Von allen anderen
+	# Absendern ersetzt Caddy die Header weiter durch die eigenen Werte.
+	servers {
+		trusted_proxies static 127.0.0.1/32 ::1
+	}
 }
 
 # >>> gemeinsam: in Caddyfile und Caddyfile.lan-http gleich halten

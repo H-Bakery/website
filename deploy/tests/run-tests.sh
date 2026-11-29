@@ -275,8 +275,14 @@ check "gemeinsamer Block: /api -> 5000, sonst -> 4201" sh -c "sed -n '/^# >>> ge
 check "Mikrofon nur für dieselbe Origin" grep -Fq 'Permissions-Policy "camera=(), microphone=(self), geolocation=(), payment=(), usb=()"' "$CADDY_DIR/Caddyfile"
 check "HTTPS-Caddyfile setzt HSTS" sh -c "grep -v '^[[:space:]]*#' '$CADDY_DIR/Caddyfile' | grep -q 'Strict-Transport-Security'"
 check "LAN-HTTP ohne HSTS, ohne TLS, auf :80" sh -c "! grep -v '^[[:space:]]*#' '$CADDY_DIR/Caddyfile.lan-http' | grep -q 'Strict-Transport-Security\|tls ' && grep -q '^:80 {' '$CADDY_DIR/Caddyfile.lan-http' && grep -q 'auto_https off' '$CADDY_DIR/Caddyfile.lan-http'"
+# X-Forwarded-* nur von einem Proxy auf der Box (tailscale serve -> 127.0.0.1:80), sonst
+# überschreibt Caddy X-Forwarded-Proto mit http und die Spracheingabe antwortet 403.
+for cf in Caddyfile Caddyfile.lan-http; do
+  check "$cf: trusted_proxies nur loopback, im globalen Block" sh -c "sed -n '1,/^}/p' '$CADDY_DIR/$cf' | grep -v '^[[:space:]]*#' | grep -Eq '^[[:space:]]+trusted_proxies static 127\.0\.0\.1/32 ::1\$' && test \"\$(grep -v '^[[:space:]]*#' '$CADDY_DIR/$cf' | grep -c 'trusted_proxies')\" = 1"
+done
 if command -v caddy >/dev/null 2>&1; then
   expect 0 "caddy adapt Caddyfile.lan-http" caddy adapt --adapter caddyfile --config "$CADDY_DIR/Caddyfile.lan-http"
+  check "caddy adapt Caddyfile.lan-http: trusted_proxies 127.0.0.1/32 + ::1" sh -c "caddy adapt --adapter caddyfile --config '$CADDY_DIR/Caddyfile.lan-http' 2>/dev/null | grep -o '\"trusted_proxies\":{[^}]*}' | grep -Fq '\"ranges\":[\"127.0.0.1/32\",\"::1\"]'"
 fi
 
 # ---------------------------------------------------------------------------
