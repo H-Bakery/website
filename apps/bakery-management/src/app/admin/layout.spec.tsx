@@ -107,7 +107,7 @@ describe('AdminLayout', () => {
     renderLayout()
     const nav = getDesktopNav()
     ;[
-      'Dashboard',
+      'Heute',
       'Produkte',
       'Vorbestellungen',
       'Verkaufspartner',
@@ -151,17 +151,15 @@ describe('AdminLayout', () => {
     const active = nav.getByText('Produkte').closest('a')
     expect(active).toHaveAttribute('aria-current', 'page')
     expect(active).toHaveAttribute('title', 'Produktverwaltung')
-    expect(nav.getByText('Dashboard').closest('a')).not.toHaveAttribute(
+    expect(nav.getByText('Heute').closest('a')).not.toHaveAttribute(
       'aria-current'
     )
   })
 
-  it('does not highlight the dashboard on sub pages', () => {
+  it('markiert „Heute“ auf Unterseiten nicht', () => {
     renderLayout('/admin/reports')
     const nav = getDesktopNav()
-    expect(nav.getByText('Dashboard').closest('a')).not.toHaveClass(
-      'Mui-selected'
-    )
+    expect(nav.getByText('Heute').closest('a')).not.toHaveClass('Mui-selected')
     expect(nav.getByText('Kassenberichte').closest('a')).toHaveClass(
       'Mui-selected'
     )
@@ -197,7 +195,7 @@ describe('AdminLayout', () => {
   it('names the partner sub-pages in the breadcrumb and drops the id', () => {
     renderLayout('/admin/partners/1/visit/new')
     expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard \u203a Verkaufspartner \u203a Partner \u203a Besuch erfassen'
+      'Heute \u203a Verkaufspartner \u203a Partner \u203a Besuch erfassen'
     )
   })
 
@@ -205,7 +203,7 @@ describe('AdminLayout', () => {
     renderLayout('/admin/partners/1')
     // Review r1: endet wie jede Detailseite mit der aktuellen Seite
     expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard \u203a Verkaufspartner \u203a Partner'
+      'Heute \u203a Verkaufspartner \u203a Partner'
     )
     expect(screen.getByLabelText('Pfad').textContent).not.toMatch(/\b1\b/)
   })
@@ -213,25 +211,23 @@ describe('AdminLayout', () => {
   it('names the Dienstplan pages and drops the employee id (TASK-042)', () => {
     renderLayout('/admin/dienstplan/mitarbeiter')
     expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard › Dienstplan › Mitarbeiter'
+      'Heute › Dienstplan › Mitarbeiter'
     )
     cleanup()
     renderLayout('/admin/dienstplan/mitarbeiter/12')
     expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard › Dienstplan › Mitarbeiter'
+      'Heute › Dienstplan › Mitarbeiter'
     )
     expect(screen.getByLabelText('Pfad').textContent).not.toMatch(/\b12\b/)
   })
 
   it('names the recipe pages and drops category and slug', () => {
     renderLayout('/admin/rezepte')
-    expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard › Rezepte'
-    )
+    expect(screen.getByLabelText('Pfad')).toHaveTextContent('Heute › Rezepte')
     cleanup()
     renderLayout('/admin/rezepte/breads/musterkruste')
     expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard › Rezepte › Rezept'
+      'Heute › Rezepte › Rezept'
     )
     expect(screen.getByLabelText('Pfad').textContent).not.toMatch(
       /breads|musterkruste/
@@ -239,7 +235,7 @@ describe('AdminLayout', () => {
     cleanup()
     renderLayout('/admin/rezepte/bearbeiten/breads/musterkruste')
     expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard › Rezepte › Bearbeiten'
+      'Heute › Rezepte › Bearbeiten'
     )
     expect(screen.getByLabelText('Pfad').textContent).not.toMatch(
       /breads|musterkruste|bearbeiten\b/
@@ -247,21 +243,21 @@ describe('AdminLayout', () => {
     cleanup()
     renderLayout('/admin/rezepte/neu')
     expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard › Rezepte › Neues Rezept'
+      'Heute › Rezepte › Neues Rezept'
     )
   })
 
   it('renders a readable breadcrumb', () => {
     renderLayout('/admin/products/new')
     expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard › Produkte › Neues Produkt'
+      'Heute › Produkte › Neues Produkt'
     )
   })
 
   it('shows no raw product id or ISO date in the breadcrumb (W4-verify r2)', () => {
     renderLayout('/admin/products/mustercroissant')
     expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard › Produkte › Bearbeiten'
+      'Heute › Produkte › Bearbeiten'
     )
     cleanup()
     renderLayout('/admin/backzettel/2026-11-07')
@@ -274,75 +270,71 @@ describe('AdminLayout', () => {
   })
 
   it.each([
-    ['/admin/reports', 'Kassenberichte', 'Dashboard › Kassenberichte'],
+    ['/admin/reports', 'Kassenberichte', 'Heute › Kassenberichte'],
     [
       '/admin/reports/2026-11-05',
       'Kassenberichte',
       'Kassenberichte › Donnerstag, 05.11.2026',
     ],
-    ['/admin/analytics', 'Kassenberichte', 'Dashboard › Analysen'],
-    [
-      '/admin/analytics/revenue',
-      'Kassenberichte',
-      'Dashboard › Analysen › Umsatz',
-    ],
+    ['/admin/analytics', 'Kassenberichte', 'Heute › Analysen'],
+    ['/admin/analytics/revenue', 'Kassenberichte', 'Heute › Analysen › Umsatz'],
     [
       '/admin/analytics/products',
       'Kassenberichte',
-      'Dashboard › Analysen › Produkte',
+      'Heute › Analysen › Produkte',
     ],
-    ['/admin/abgleich', 'Abgleich', 'Dashboard › Abgleich'],
+    ['/admin/abgleich', 'Abgleich', 'Heute › Abgleich'],
     [
       '/admin/rest/auswertung',
       'Abgleich',
-      'Dashboard › Rest am Abend › Rest-Auswertung',
+      'Heute › Rest am Abend › Rest-Auswertung',
     ],
-    ['/admin/rest', 'Rest am Abend', 'Dashboard › Rest am Abend'],
-    ['/admin/preorders', 'Vorbestellungen', 'Dashboard › Vorbestellungen'],
+    ['/admin/rest', 'Rest am Abend', 'Heute › Rest am Abend'],
+    ['/admin/preorders', 'Vorbestellungen', 'Heute › Vorbestellungen'],
     [
       '/admin/preorders/neu',
       'Vorbestellungen',
-      'Dashboard › Vorbestellungen › Neue Vorbestellung',
+      'Heute › Vorbestellungen › Neue Vorbestellung',
     ],
     [
       '/admin/preorders/tag',
       'Vorbestellungen',
-      'Dashboard › Vorbestellungen › Tagesübersicht',
+      'Heute › Vorbestellungen › Tagesübersicht',
     ],
     [
       '/admin/preorders/abholliste',
       'Abholliste',
-      'Dashboard › Vorbestellungen › Abholliste',
+      'Heute › Vorbestellungen › Abholliste',
     ],
     [
       '/admin/delivery/preorders',
       'Vorbestellungen',
-      'Dashboard › Vorbestellungen › Sammelstelle Mörsbach',
+      'Heute › Vorbestellungen › Sammelstelle Mörsbach',
     ],
     [
       '/admin/delivery/preorders/backliste',
       'Vorbestellungen',
-      'Dashboard › Vorbestellungen › Sammelstelle Mörsbach › Backliste',
+      'Heute › Vorbestellungen › Sammelstelle Mörsbach › Backliste',
     ],
     [
       '/admin/delivery/preorders/lieferstelle',
       'Vorbestellungen',
-      'Dashboard › Vorbestellungen › Sammelstelle Mörsbach › Lieferstelle',
+      'Heute › Vorbestellungen › Sammelstelle Mörsbach › Lieferstelle',
     ],
     [
       '/admin/delivery/preorders/new',
       'Vorbestellungen',
-      'Dashboard › Vorbestellungen › Sammelstelle Mörsbach › Neue Vorbestellung',
+      'Heute › Vorbestellungen › Sammelstelle Mörsbach › Neue Vorbestellung',
     ],
     [
       '/admin/delivery/preorders/17',
       'Vorbestellungen',
-      'Dashboard › Vorbestellungen › Sammelstelle Mörsbach › Vorbestellung',
+      'Heute › Vorbestellungen › Sammelstelle Mörsbach › Vorbestellung',
     ],
     [
       '/admin/preorders/17',
       'Vorbestellungen',
-      'Dashboard › Vorbestellungen › Vorbestellung',
+      'Heute › Vorbestellungen › Vorbestellung',
     ],
   ])(
     'markiert auf %s genau einen Menüeintrag und zeigt den Pfad',
@@ -355,7 +347,7 @@ describe('AdminLayout', () => {
     }
   )
 
-  it('zeigt auf dem Dashboard keinen Pfad „Dashboard“ über der h1 (Review r1)', () => {
+  it('zeigt auf dem Heute keinen Pfad „Heute“ über der h1 (Review r1)', () => {
     renderLayout('/admin')
     expect(screen.queryByLabelText('Pfad')).toBeNull()
   })

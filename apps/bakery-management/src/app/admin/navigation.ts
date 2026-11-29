@@ -79,10 +79,10 @@ export function navHrefs(items: readonly NavItem[]): string[] {
 export const MANAGEMENT_NAVIGATION: NavItem[] = [
   {
     group: 'start',
-    label: 'Dashboard',
+    label: 'Heute',
     href: '/admin',
-    icon: 'dashboard',
-    description: 'Übersicht',
+    icon: 'today',
+    description: 'Aufgaben des Tages',
   },
   {
     group: 'backen',

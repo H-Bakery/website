@@ -105,7 +105,7 @@ im Browser noch im Server-HTML/RSC-Payload.
   Anfrage (`X-Station-Token`) gehen über das dritte Argument `RequestOptions` von
   `get/post/put/patch/delete`.
 - **Serverseitige Wache: `src/proxy.ts` + Sitzungs-Cookie.** Server-Komponenten lesen hq-Daten
-  (Berichtsarchiv, Kassentag, Kassen-Kachel des Dashboards) - ohne Prüfung stünden sie im RSC-Payload
+  (Berichtsarchiv, Kassentag, Kassen-Karte auf „Heute“) - ohne Prüfung stünden sie im RSC-Payload
   jeder anonymen Anfrage. Darum spiegelt `authSession.ts` (`saveSession`, `restoreSession`,
   `clearSession`) das **Access-Token** in das Cookie `bakery-management-at` (`src/lib/sessionCookie.ts`,
   `SameSite=Lax`, von JS gesetzt - nicht schwächer als `localStorage`, die API nimmt keine Cookies an).
@@ -132,17 +132,17 @@ im Browser noch im Server-HTML/RSC-Payload.
   Admin-Layout („Kein Zugriff" statt Inhalt), außerhalb die Wache. Das ist Bedienführung - Daten
   schützen der Proxy (Server-Komponenten) und die API.
 - **Eine Tabelle Rolle → Routen + Startseite: `ROLE_ACCESS` in `src/lib/roles.ts`.** Inhaber alles;
-  Verkauf Dashboard, `/admin/preorders`, Sammelstelle Mörsbach, Produkte **nur die Liste** (ohne
-  Neu/Bearbeiten), Backschrank, Backzettel nur lesen (ohne Grundmengen); Backstube Dashboard,
+  Verkauf „Heute“, `/admin/preorders`, Sammelstelle Mörsbach, Produkte **nur die Liste** (ohne
+  Neu/Bearbeiten), Backschrank, Backzettel nur lesen (ohne Grundmengen); Backstube „Heute“,
   `/admin/backzettel`, `/backstube`, Rest am Abend lesen und Rezepte **lesen** (`/admin/rezepte` ohne
   `/neu` und `/bearbeiten`); Backstubenleitung dasselbe plus die Rezept-Formulare; Fahrer `/admin/delivery/preorders` (ohne `/new` und
   `/lieferstelle`) und `/admin/preorders` lesend (ohne `/neu`), dort die Abholliste mit Übergeben; alle
   `/admin/settings` und `/admin/hilfe`. Eine Regel ist ein Pfad (mit Unterseiten), `{ path, exact: true }`
   oder `{ path, except: [...] }`. Der erste Eintrag in `start` bestimmt die Startseite der Rolle.
-  Inhaber starten auf `/admin`, Verkauf auf `/admin/preorders`, Fahrer auf
+  Inhaber und Verkauf starten auf „Heute“ (`/admin`), Fahrer auf
   `/admin/preorders/abholliste` und Backstube und Backstubenleitung auf `/backstube`. `getNavigationForRole()` filtert
-  `getNavigation()`; Pilotbetrieb und Rolle überlagern sich. Das Dashboard zeigt Kasse, Tagesziel und
-  Schnellzugriffe nur, wenn die Rolle die Seite dahinter darf. **Wer eine Seite für eine Rolle
+  `getNavigation()`; Pilotbetrieb und Rolle überlagern sich. „Heute“ zeigt Karten und Aktionen nur,
+  wenn Rolle, Sitzungsart und Pilotbetrieb das jeweilige Ziel freigeben. **Wer eine Seite für eine Rolle
   freigibt, ändert nur `ROLE_ACCESS`** (Tests: `roles.spec.ts`). `PERSONAL_ONLY_ROUTES`
   (`/admin/users`, `/admin/finance` samt Tagesziel, `/admin/dienstplan` samt Mitarbeiterprofilen) sind an einer Station auch für den Inhaber gesperrt -
   wie `requirePersonalSession` der API; Navigation, Layout („Kein Zugriff" mit Begründung) und Proxy
@@ -177,7 +177,7 @@ im Browser noch im Server-HTML/RSC-Payload.
   zur alten JS-Schicht, nicht zu B3).
 - Verwaltung: `src/lib/{authSession,roles,sessionPolicy,serverSession,safePath}.spec.ts`,
   `src/proxy.spec.ts` (`proxy.spec.ts` und `serverSession.spec.ts` laufen mit `@jest-environment node` - `test-setup.ts` legt die
-  Browser-Attrappen nur mit `window` an), `admin/page.spec.tsx` (Kassen-Kachel nach Rolle),
+  Browser-Attrappen nur mit `window` an), `admin/page.spec.tsx` (Kassen-Karte nach Rolle),
   `components/auth/SessionCheckPending.spec.tsx`, `src/lib/session.spec.tsx`,
   `src/lib/session.refresh.spec.tsx` (echter `ApiClient`, nachgebautes `fetch`),
   `components/auth/RouteGuard.spec.tsx`, `admin/login/page.spec.tsx`, `station/StationClient.spec.tsx`,

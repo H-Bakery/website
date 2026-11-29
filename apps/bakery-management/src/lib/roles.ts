@@ -98,7 +98,7 @@ export function normalizeRole(raw: unknown): PilotRole | null {
  * Eine Route einer Rolle: ein Pfad mit allen Unterseiten, mit
  * `exact: true` nur genau dieser Pfad (z. B. die Produktliste ohne
  * Bearbeiten/Neu), oder mit `except` ein Pfad mit Unterseiten außer den
- * genannten (samt deren Unterseiten). `/admin` (Dashboard) gilt immer nur
+ * genannten (samt deren Unterseiten). `/admin` (Heute) gilt immer nur
  * exakt.
  */
 export type RouteRule =
@@ -161,7 +161,7 @@ const BACKSTUBE_ROUTES: readonly RouteRule[] = [
 /**
  * DIE Zuordnung Rolle → Routen + Startseite.
  *
- * - inhaber: alles, Start Dashboard. Nur er: u. a. Benutzer, Finanzen,
+ * - inhaber: alles, Start auf „Heute“. Nur er: u. a. Benutzer, Finanzen,
  *   Belege (`/admin/finance/belege`), Dienstplan, Rechnungen (`/admin/rechnungen`, API `/api/invoices`) und
  *   der Abgleich Produktion ↔ Kasse (`/admin/abgleich`, API `/api/abgleich`).
  * - verkauf: Vorbestellungen (M1, inkl. Abholliste darunter), Sammelstelle
@@ -196,7 +196,7 @@ export const ROLE_ACCESS: Record<PilotRole, RoleAccess> = {
       REST_COUNT_ROUTE,
       ...COMMON_ROUTES,
     ],
-    start: ['/admin/preorders', '/admin'],
+    start: ['/admin', '/admin/preorders'],
   },
   backstube: {
     routes: [...BACKSTUBE_ROUTES, RECIPES_READ_ROUTE],

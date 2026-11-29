@@ -125,12 +125,12 @@ import {
   handoverStillMatches,
   isDayEndAllowed,
   isPickupPlace,
-  isWaiting,
   matchesSearch,
   owesRest,
   placeLabel,
   staleListMessage,
   stepPickupDay,
+  waitingForPickup,
   wrongWeekdayNotice,
   type AbholBulkKind,
   type AbholSort,
@@ -1396,7 +1396,7 @@ export default function AbholListeClient({
     }
     return groups
   }, [preorders, effectiveSort, point, printRefundCancelled])
-  const waiting = preorders.filter((p) => isWaiting(p) && !p.anonymizedAt)
+  const waiting = waitingForPickup(preorders)
   const toReady = preorders.filter(
     (p) => p.status === 'offen' && !p.anonymizedAt
   )

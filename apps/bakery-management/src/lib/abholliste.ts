@@ -190,6 +190,12 @@ export function isWaiting(preorder: Preorder): boolean {
   )
 }
 
+export function waitingForPickup(preorders: readonly Preorder[]): Preorder[] {
+  return preorders.filter(
+    (preorder) => isWaiting(preorder) && !preorder.anonymizedAt
+  )
+}
+
 export interface AbholActions {
   /** Großer Haken: übergeben (→ `abgeholt`). */
   handover: boolean

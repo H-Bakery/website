@@ -36,7 +36,7 @@ describe('management navigation model', () => {
       ),
     ])
     expect(groups).toEqual([
-      [null, ['Dashboard']],
+      [null, ['Heute']],
       ['Backen', ['Backzettel', 'Backstube', 'Rezepte']],
       [
         'Laden',
@@ -64,7 +64,7 @@ describe('management navigation model', () => {
 })
 
 describe('isNavItemActive', () => {
-  it('matches the dashboard only exactly', () => {
+  it('markiert „Heute“ nur auf der Startseite', () => {
     expect(isNavItemActive('/admin', '/admin')).toBe(true)
     expect(isNavItemActive('/admin/reports', '/admin')).toBe(false)
   })

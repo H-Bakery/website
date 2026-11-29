@@ -1,9 +1,12 @@
 import { render, screen, within } from '@testing-library/react'
 import AdminLayout from './layout'
+import { fakeSession, WithSession } from '../../lib/testing/fakeSession'
+import type { PilotRole } from '../../lib/roles'
 
 let mockPathname = '/admin'
 jest.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
+  useRouter: () => ({ replace: jest.fn() }),
 }))
 
 /** The nav is rendered twice (mobile + desktop drawer); use the desktop one. */
@@ -13,12 +16,14 @@ function getDesktopNav() {
   )
 }
 
-function renderLayout(pathname: string) {
+function renderLayout(pathname: string, role: PilotRole = 'inhaber') {
   mockPathname = pathname
   return render(
-    <AdminLayout>
-      <div data-testid="page-content">Seiteninhalt</div>
-    </AdminLayout>
+    <WithSession value={fakeSession({ role })}>
+      <AdminLayout>
+        <div data-testid="page-content">Seiteninhalt</div>
+      </AdminLayout>
+    </WithSession>
   )
 }
 
@@ -36,7 +41,7 @@ describe('AdminLayout im Pilotbetrieb (NEXT_PUBLIC_PILOT_MODE=1)', () => {
     renderLayout('/admin')
     const nav = getDesktopNav()
     ;[
-      'Dashboard',
+      'Heute',
       'Produkte',
       'Vorbestellungen',
       'Verkaufspartner',
@@ -87,10 +92,17 @@ describe('AdminLayout im Pilotbetrieb (NEXT_PUBLIC_PILOT_MODE=1)', () => {
         screen.getByRole('heading', { name: 'Im Pilotbetrieb nicht verfügbar' })
       ).toBeInTheDocument()
       expect(
-        screen.getByRole('link', { name: 'Zum Dashboard' })
+        screen.getByRole('link', { name: 'Heute öffnen' })
       ).toHaveAttribute('href', '/admin')
     }
   )
+
+  it('verlinkt für Fahrer die eigene Startseite', () => {
+    renderLayout('/admin/sitzung-pruefen', 'fahrer')
+    expect(
+      screen.getByRole('link', { name: 'Zur Startseite' })
+    ).toHaveAttribute('href', '/admin/preorders/abholliste')
+  })
 
   it.each([
     '/admin',

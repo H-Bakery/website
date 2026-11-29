@@ -65,7 +65,7 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
         steps: [
           'Am Laden-Tablet den eigenen **Namen** antippen.',
           '**PIN** eintippen, **Anmelden** tippen.',
-          'Die App öffnet die **Vorbestellungen**.',
+          'Die App öffnet **Heute**. Dort **Abholliste** für den heutigen Tag antippen. Neue Bestellungen über Menü › **Vorbestellungen** erfassen.',
           'Falscher Name? **Andere Person** tippen.',
         ],
       },
@@ -398,6 +398,8 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
         steps: [
           'Menü › **Kassenberichte**: Reiter **Tage**, **Übersicht**, **Umsatz** und **Produkte**.',
           'Menü › **Abgleich**: Reiter **Abgleich** und **Rest-Auswertung**.',
+          'Auf **Heute** stehen der letzte Kassenabschluss und bei persönlicher Anmeldung die Tagesziel-Ampel.',
+          'Mit **Beleg fotografieren** auf **Heute** öffnet sich die Erfassung in **Finanzen › Belege**. Dort die Kamera oder die Dateiauswahl öffnen.',
           'Menü › **Finanzen** mit Passwort-Anmeldung öffnen.',
           'Reiter: Übersicht, Buchungen, **Belege** (erfassen und zuordnen), Monat, Jahr, Tagesziel.',
         ],

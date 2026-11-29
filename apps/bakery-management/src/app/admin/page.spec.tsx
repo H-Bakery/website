@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react'
 
 /**
- * Das Dashboard (Server-Komponente) liest die Kassenzahlen nur für Rollen,
+ * Die Startseite „Heute“ (Server-Komponente) liest die Kassenzahlen nur für Rollen,
  * die das Berichtsarchiv öffnen dürfen - geprüft am Header des Proxys.
  * Sonst stünden sie im RSC-Payload, auch wenn die Oberfläche sie ausblendet.
  */
@@ -20,7 +20,7 @@ jest.mock('../../lib/reports', () => ({
 }))
 
 const mockClient = jest.fn()
-jest.mock('./DashboardClient', () => ({
+jest.mock('./HeuteClient', () => ({
   __esModule: true,
   default: (props: unknown) => {
     mockClient(props)
@@ -28,15 +28,15 @@ jest.mock('./DashboardClient', () => ({
   },
 }))
 
-import AdminDashboardPage from './page'
+import HeutePage, { metadata } from './page'
 
 async function renderPage(headers: Record<string, string>) {
   mockHeaders = headers
-  render(await AdminDashboardPage())
+  render(await HeutePage())
   return mockClient.mock.calls.at(-1)?.[0]
 }
 
-describe('Dashboard-Seite (Server)', () => {
+describe('Heute-Seite (Server)', () => {
   beforeEach(() => {
     mockLatest.mockReset().mockReturnValue({
       status: 'ok',
@@ -51,16 +51,23 @@ describe('Dashboard-Seite (Server)', () => {
     mockClient.mockReset()
   })
 
-  it('Inhaber: Kassen-Kachel wird gelesen', async () => {
-    const props = await renderPage({
-      'x-bakery-role': 'inhaber',
-      'x-bakery-session-kind': 'personal',
-    })
-    expect(mockLatest).toHaveBeenCalled()
-    expect(props).toMatchObject({ latestReport: { revenue: 100 } })
+  it('verwendet „Heute“ als Dokumenttitel', () => {
+    expect(metadata.title).toBe('Heute')
   })
 
-  it.each(['verkauf', 'backstube'])(
+  it.each(['personal', 'station'])(
+    'Inhaber (%s): Kassen-Karte wird gelesen',
+    async (sessionKind) => {
+      const props = await renderPage({
+        'x-bakery-role': 'inhaber',
+        'x-bakery-session-kind': sessionKind,
+      })
+      expect(mockLatest).toHaveBeenCalled()
+      expect(props).toMatchObject({ latestReport: { revenue: 100 } })
+    }
+  )
+
+  it.each(['verkauf', 'backstube', 'backstubenleiter', 'fahrer'])(
     '%s: keine Kassenzahlen im Payload',
     async (role) => {
       const props = await renderPage({
@@ -71,6 +78,18 @@ describe('Dashboard-Seite (Server)', () => {
       expect(props).toEqual({ latestReport: null, reportsAvailable: false })
     }
   )
+
+  it('bewahrt die Startseite beim Lesefehler im Kassenarchiv', async () => {
+    mockLatest.mockImplementationOnce(() => {
+      throw new Error('Lesefehler')
+    })
+    expect(
+      await renderPage({
+        'x-bakery-role': 'inhaber',
+        'x-bakery-session-kind': 'personal',
+      })
+    ).toEqual({ latestReport: null, reportsAvailable: false })
+  })
 
   it('ohne geprüften Header: keine Kassenzahlen', async () => {
     const props = await renderPage({})

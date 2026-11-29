@@ -141,9 +141,8 @@ nie zu einem Pfad zusammengesetzt, sondern im Verzeichnis nachgeschlagen.
 
 ## Oberfläche (`/admin/rezepte`)
 
-Im Pilotbetrieb freigegeben (`PILOT_ALLOWED_ROUTES`), Menüeintrag „Rezepte" unter „Backstube",
-Schnellzugriff auf dem Dashboard. Die Verwaltung deutet das Dateiformat **nie selbst** - sie zeigt
-und schickt das Modell der API.
+Die Rezepte sind im Pilotbetrieb freigegeben (`PILOT_ALLOWED_ROUTES`) und stehen unter
+**Backen › Rezepte**. Die API deutet das Dateiformat. Die Verwaltung zeigt und sendet ihr Modell.
 
 | Seite                                             | Wer (`ROLE_ACCESS`)                   | Was                                             |
 | ------------------------------------------------- | ------------------------------------- | ----------------------------------------------- |

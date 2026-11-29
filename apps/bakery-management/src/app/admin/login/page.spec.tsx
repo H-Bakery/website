@@ -37,21 +37,25 @@ describe('Anmeldeseite', () => {
     useMemoryStorage()
   })
 
-  it('meldet an und führt zur Startseite der Rolle', async () => {
-    const login = jest.fn(async () => ({
-      id: 4,
-      username: 'test.fahrer',
-      displayName: 'Test Fahrer',
-      role: 'fahrer' as const,
-    }))
-    renderLogin(fakeSession({ login }))
-    fill('  Test.Fahrer ', 'geheim123')
-    fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }))
-    await waitFor(() =>
-      expect(mockReplace).toHaveBeenCalledWith('/admin/preorders/abholliste')
-    )
-    expect(login).toHaveBeenCalledWith('Test.Fahrer', 'geheim123')
-  })
+  it.each([
+    ['fahrer', '/admin/preorders/abholliste'],
+    ['verkauf', '/admin'],
+  ] as const)(
+    'meldet %s an und führt zur Startseite der Rolle',
+    async (role, startPage) => {
+      const login = jest.fn(async () => ({
+        id: 4,
+        username: `test.${role}`,
+        displayName: 'Testkonto',
+        role,
+      }))
+      renderLogin(fakeSession({ login }))
+      fill(`  Test.${role} `, 'geheim123')
+      fireEvent.click(screen.getByRole('button', { name: 'Anmelden' }))
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(startPage))
+      expect(login).toHaveBeenCalledWith(`Test.${role}`, 'geheim123')
+    }
+  )
 
   it('folgt ?next=, wenn die Rolle die Seite darf', async () => {
     mockNext = '/admin/finance'

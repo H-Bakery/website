@@ -175,7 +175,7 @@ describe('isPilotPathAllowed', () => {
     expect(navHrefs(getNavigation(false))).toContain('/admin/dienstplan')
   })
 
-  it('lässt das Dashboard nur exakt zu, nicht jede /admin-Unterseite', () => {
+  it('lässt „Heute“ nur exakt zu, nicht jede /admin-Unterseite', () => {
     expect(matchesRoute('/admin')).toBe(true)
     expect(matchesRoute('/admin/')).toBe(true)
     expect(matchesRoute('/admin/cash')).toBe(false)

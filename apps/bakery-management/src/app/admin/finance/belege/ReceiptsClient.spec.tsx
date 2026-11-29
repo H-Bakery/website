@@ -1,15 +1,23 @@
 import React from 'react'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithTheme } from '@bakery/shared/test-utils'
 import { apiClient, ApiError } from '@bakery/shared/data-access'
 
 import ReceiptsClient from './ReceiptsClient'
+import ReceiptsPage from './page'
 import { BookingReceipts } from '../../../../components/receipts/BookingReceipts'
 import { isPathAllowedForRole } from '../../../../lib/roles'
 
 jest.mock('@bakery/shared/data-access', () => ({
   ...jest.requireActual('@bakery/shared/data-access'),
   apiClient: { get: jest.fn(), postFile: jest.fn() },
+}))
+
+const mockReplace = jest.fn()
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/admin/finance/belege',
+  useRouter: () => ({ replace: mockReplace }),
 }))
 
 const get = jest.mocked(apiClient.get)
@@ -57,6 +65,45 @@ it('bietet Umgebungskamera und PDF/XML an und bestätigt die Ablage sofort nach 
     'href',
     '/admin/finance/belege/17'
   )
+})
+
+it('öffnet über ?foto=1 den Erfassungsdialog und fokussiert beim Schließen die Fotoaktion', async () => {
+  const user = userEvent.setup()
+  const { rerender } = renderWithTheme(
+    await ReceiptsPage({ searchParams: Promise.resolve({ foto: '1' }) })
+  )
+  const dialog = screen.getByRole('dialog', { name: 'Beleg erfassen' })
+  expect(
+    within(dialog).getByLabelText('Beleg fotografieren', { selector: 'input' })
+  ).toHaveAttribute('capture', 'environment')
+  await user.click(within(dialog).getByRole('button', { name: 'Schließen' }))
+  expect(mockReplace).toHaveBeenCalledWith('/admin/finance/belege', {
+    scroll: false,
+  })
+  rerender(await ReceiptsPage({ searchParams: Promise.resolve({}) }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(
+    screen.getByRole('button', { name: 'Beleg fotografieren' })
+  ).toHaveFocus()
+  await screen.findByText('Keine Belege zur Prüfung in diesem Monat.')
+})
+
+it('öffnet Kamera und Dateiauswahl im Dialog mit Enter und Leertaste', async () => {
+  const user = userEvent.setup()
+  renderWithTheme(<ReceiptsClient photo />)
+  const dialog = within(screen.getByRole('dialog', { name: 'Beleg erfassen' }))
+
+  for (const name of ['Beleg fotografieren', 'Datei wählen']) {
+    const input = dialog.getByLabelText(name, { selector: 'input' })
+    const clickInput = jest.spyOn(input, 'click')
+
+    await user.tab()
+    expect(dialog.getByRole('button', { name })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(clickInput).toHaveBeenCalledTimes(1)
+    await user.keyboard(' ')
+    expect(clickInput).toHaveBeenCalledTimes(2)
+  }
 })
 
 it('wechselt zwischen Monatslisten und unterscheidet fehlende Bankdaten von einer leeren Liste', async () => {

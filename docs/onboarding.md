@@ -42,6 +42,9 @@ was die App kann – nur, was die Person morgen braucht.
 | 12–13 | **Stornieren:** Übungsbestellung öffnen → „Auf „Offen" zurück" → **Stornieren**. Die Übung ist damit aus allen Summen.                                                                                                                   |
 | 13–15 | **Fehlerfall:** „Keine Verbindung"-Seite erklären; Aushang Papierbetrieb zeigen; einen **Vorbestellschein** ausfüllen lassen und erklären, wie er später nachgetragen wird (Code auf den Schein, „in App übertragen" ankreuzen).         |
 
+Nach der Anmeldung öffnet sich **Heute**. Auf der Karte **Vorbestellungen heute** führt
+**Abholliste** direkt zum heutigen Tag. Zum Erfassen **Menü › Vorbestellungen** öffnen.
+
 Unter **Menü › Vorbestellungen** den Wechsel zwischen **Liste** und **Tagesübersicht** zeigen.
 Die Bestellungen für Mörsbach stehen unter **Vorbestellungen › Reiter Sammelstelle Mörsbach**.
 
@@ -80,7 +83,9 @@ der PIN-Station sichtbar. Die Zählung für den Verkauf steht unter **Laden › 
 
 Mit persönlicher Anmeldung **Menü › Finanzen** (Gruppe **Büro**)
 öffnen. Die Monatsanalyse steht im Reiter **Monat**, der Jahresabschluss im Reiter **Jahr**.
-Zum Erfassen und Zuordnen von Belegen **Menü › Finanzen › Reiter Belege** öffnen.
+Auf **Heute** den letzten Tagesabschluss und die Tagesziel-Ampel zeigen. Mit
+**Beleg fotografieren** öffnet sich die Erfassung in **Finanzen › Belege**. Dort die Kamera
+oder die Dateiauswahl öffnen. Bereits erfasste Belege lassen sich im Reiter **Belege** zuordnen.
 
 ## 3. Wenn etwas kaputt ist
 
