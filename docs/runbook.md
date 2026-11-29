@@ -355,8 +355,10 @@ Der Mikrofonzugriff am Tablet braucht weiterhin HTTPS (§3.7).
    )
    ```
 
-2. Im Dateieintrag bei Hugging Face den SHA-256-Wert aus der Dateiinformation (LFS) übernehmen.
-   Die Datei erst nach erfolgreicher Prüfsumme installieren. [Dateiinformation zu ggml-small-q5_1.bin](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-small-q5_1.bin)
+2. Das Modell laden und die Prüfsumme kontrollieren. Der SHA-256-Wert stammt aus der
+   LFS-Dateiinformation bei Hugging Face (Stand 2026-11-29, Repo-Commit `5359861c`,
+   190 085 487 Bytes). Die Datei erst nach erfolgreicher Prüfsumme installieren. Weicht der Wert
+   ab, nicht installieren, sondern die Dateiinformation erneut prüfen. [Dateiinformation zu ggml-small-q5_1.bin](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-small-q5_1.bin)
 
    ```bash
    (
@@ -366,7 +368,7 @@ Der Mikrofonzugriff am Tablet braucht weiterhin HTTPS (§3.7).
      cd "$model_dir"
      curl --fail --location --output ggml-small-q5_1.bin \
        https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
-     printf '%s  %s\n' '<SHA256 aus dem Hugging-Face-Dateiinfo>' ggml-small-q5_1.bin | sha256sum -c
+     printf '%s  %s\n' 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb' ggml-small-q5_1.bin | sha256sum -c
      sudo install -d -o root -g root -m 0755 /var/lib/bakery/whisper
      sudo install -o root -g root -m 0644 ggml-small-q5_1.bin /var/lib/bakery/whisper/
    )
