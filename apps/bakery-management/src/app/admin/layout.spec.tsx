@@ -109,7 +109,7 @@ describe('AdminLayout', () => {
     ;[
       'Dashboard',
       'Produkte',
-      'Sammelstelle Mörsbach',
+      'Vorbestellungen',
       'Verkaufspartner',
       'Kassenberichte',
       'Abgleich',
@@ -298,6 +298,52 @@ describe('AdminLayout', () => {
       'Dashboard › Rest am Abend › Rest-Auswertung',
     ],
     ['/admin/rest', 'Rest am Abend', 'Dashboard › Rest am Abend'],
+    ['/admin/preorders', 'Vorbestellungen', 'Dashboard › Vorbestellungen'],
+    [
+      '/admin/preorders/neu',
+      'Vorbestellungen',
+      'Dashboard › Vorbestellungen › Neue Vorbestellung',
+    ],
+    [
+      '/admin/preorders/tag',
+      'Vorbestellungen',
+      'Dashboard › Vorbestellungen › Tagesübersicht',
+    ],
+    [
+      '/admin/preorders/abholliste',
+      'Abholliste',
+      'Dashboard › Vorbestellungen › Abholliste',
+    ],
+    [
+      '/admin/delivery/preorders',
+      'Vorbestellungen',
+      'Dashboard › Vorbestellungen › Sammelstelle Mörsbach',
+    ],
+    [
+      '/admin/delivery/preorders/backliste',
+      'Vorbestellungen',
+      'Dashboard › Vorbestellungen › Sammelstelle Mörsbach › Backliste',
+    ],
+    [
+      '/admin/delivery/preorders/lieferstelle',
+      'Vorbestellungen',
+      'Dashboard › Vorbestellungen › Sammelstelle Mörsbach › Lieferstelle',
+    ],
+    [
+      '/admin/delivery/preorders/new',
+      'Vorbestellungen',
+      'Dashboard › Vorbestellungen › Sammelstelle Mörsbach › Neue Vorbestellung',
+    ],
+    [
+      '/admin/delivery/preorders/17',
+      'Vorbestellungen',
+      'Dashboard › Vorbestellungen › Sammelstelle Mörsbach › Vorbestellung',
+    ],
+    [
+      '/admin/preorders/17',
+      'Vorbestellungen',
+      'Dashboard › Vorbestellungen › Vorbestellung',
+    ],
   ])(
     'markiert auf %s genau einen Menüeintrag und zeigt den Pfad',
     (path, label, crumb) => {
@@ -309,35 +355,8 @@ describe('AdminLayout', () => {
     }
   )
 
-  it('drops the bare /admin/delivery segment (B12: no page of its own)', () => {
-    renderLayout('/admin/delivery/preorders/backliste')
-    expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard › Sammelstelle Mörsbach › Backliste'
-    )
-    expect(screen.getByLabelText('Pfad').textContent).not.toContain('delivery')
-  })
-
   it('zeigt auf dem Dashboard keinen Pfad „Dashboard“ über der h1 (Review r1)', () => {
     renderLayout('/admin')
     expect(screen.queryByLabelText('Pfad')).toBeNull()
-  })
-
-  it('endet bei Vorbestellungen mit der aktuellen Seite (Review r1)', () => {
-    renderLayout('/admin/preorders/17')
-    expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard › Vorbestellungen › Vorbestellung'
-    )
-  })
-
-  it('gibt der Sammelstelle ein eigenes Symbol (Review r1)', () => {
-    renderLayout('/admin')
-    const nav = getDesktopNav()
-    const iconOf = (label: string) =>
-      nav
-        .getByText(label)
-        .closest('a')
-        ?.querySelector('svg')
-        ?.getAttribute('data-testid')
-    expect(iconOf('Sammelstelle Mörsbach')).not.toBe(iconOf('Vorbestellungen'))
   })
 })

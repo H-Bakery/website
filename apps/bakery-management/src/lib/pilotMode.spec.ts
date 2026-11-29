@@ -18,6 +18,7 @@ import {
   ABGLEICH_TABS,
   FINANCE_TABS,
   KASSE_TABS,
+  PREORDER_TABS,
 } from '../app/admin/navigationTabs'
 
 // roadmap §3 „Management app, route by route“
@@ -217,7 +218,8 @@ describe('Pilot-Navigation', () => {
       expect.arrayContaining([
         '/admin',
         '/admin/products',
-        '/admin/delivery/preorders',
+        '/admin/preorders',
+        '/admin/preorders/abholliste',
         '/admin/partners',
         '/admin/reports',
         '/admin/finance',
@@ -284,7 +286,7 @@ describe('Seiten für die Navigation', () => {
     expect(fs.existsSync(path.join(appDir, href, 'page.tsx'))).toBe(true)
   })
 
-  it.each([...FINANCE_TABS, ...KASSE_TABS, ...ABGLEICH_TABS])(
+  it.each([...FINANCE_TABS, ...KASSE_TABS, ...ABGLEICH_TABS, ...PREORDER_TABS])(
     'Reiter $label ($href) hat eine im Pilotbetrieb erlaubte Seite',
     ({ href }) => {
       expect(isPilotPathAllowed(href, true)).toBe(true)

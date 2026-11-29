@@ -397,6 +397,9 @@ describe('PreorderListClient (Mörsbach, P2 auf /api/preorders)', () => {
       screen.queryByRole('link', { name: 'Vorbestellung erfassen' })
     ).not.toBeInTheDocument()
     expect(
+      screen.queryByRole('link', { name: /Sammelstelle (ansehen|bearbeiten)/ })
+    ).not.toBeInTheDocument()
+    expect(
       screen.queryByRole('button', { name: /stornieren$/ })
     ).not.toBeInTheDocument()
     expect(

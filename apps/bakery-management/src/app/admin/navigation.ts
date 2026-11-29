@@ -116,6 +116,7 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     group: 'laden',
     label: 'Vorbestellungen',
     href: '/admin/preorders',
+    activePaths: ['/admin/delivery/preorders'],
     icon: 'orders',
     // kurz genug für die 280-px-Seitenleiste (sonst „Tagesübersi…“)
     description: 'Erfassen, Liste, Übersicht',
@@ -130,15 +131,6 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     href: '/admin/preorders/abholliste',
     icon: 'pickup',
     description: 'Übergabe abhaken, drucken',
-  },
-  {
-    group: 'laden',
-    label: 'Sammelstelle Mörsbach',
-    href: '/admin/delivery/preorders',
-    // Eigenes Symbol (Ort) - der Warenkorb gehört „Vorbestellungen“. Der
-    // Schlüssel muss in `iconMap` (layout.tsx) stehen, sonst fehlt das Symbol.
-    icon: 'pickuppoint',
-    description: 'Vorbestellungen Kindergarten',
   },
   {
     group: 'laden',

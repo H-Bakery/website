@@ -14,11 +14,8 @@ import {
   TextField,
 } from '@mui/material'
 import { Save as SaveIcon } from '@mui/icons-material'
-import {
-  LoadingState,
-  PageLayout,
-  PageSection,
-} from '../../../../../components/layout'
+import { LoadingState, PageSection } from '../../../../../components/layout'
+import { PreordersPageLayout } from '../../../preorders/PreordersPageLayout'
 import { useOptionalSession } from '../../../../../lib/session'
 import {
   STALE_PICKUP_POINT,
@@ -227,14 +224,14 @@ export default function PickupPointFormClient({
 
   if (loading) {
     return (
-      <PageLayout width="narrow" title="Sammelstelle" back={back}>
+      <PreordersPageLayout width="narrow" title="Sammelstelle" back={back}>
         <LoadingState label="Sammelstelle wird geladen …" />
-      </PageLayout>
+      </PreordersPageLayout>
     )
   }
 
   return (
-    <PageLayout
+    <PreordersPageLayout
       width="narrow"
       title="Sammelstelle"
       back={back}
@@ -523,6 +520,6 @@ export default function PickupPointFormClient({
           )}
         </>
       )}
-    </PageLayout>
+    </PreordersPageLayout>
   )
 }

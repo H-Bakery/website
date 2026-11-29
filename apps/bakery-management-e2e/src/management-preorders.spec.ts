@@ -89,8 +89,30 @@ test.describe('Vorbestellungen an der Sammelstelle (echte API)', () => {
     await expect(page.getByText(paidOne.code).first()).toBeVisible()
     await expect(page.getByText(openOne.customerName).first()).toBeVisible()
 
+    const tabs = page.getByRole('navigation', {
+      name: 'Vorbestellungen-Reiter',
+    })
+    const moersbachTab = tabs.getByRole('link', {
+      name: 'Sammelstelle Mörsbach',
+    })
+    await expect(moersbachTab).toHaveAttribute('aria-current', 'page')
+    await page.getByRole('link', { name: 'Backliste', exact: true }).click()
+    await expect(page).toHaveURL(/\/admin\/delivery\/preorders\/backliste\?/)
+    await expect(moersbachTab).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByLabel('Pfad')).toContainText(
+      'Vorbestellungen › Sammelstelle Mörsbach › Backliste'
+    )
+    await page.emulateMedia({ media: 'print' })
+    await expect(tabs).toBeHidden()
+    await page.emulateMedia({ media: 'screen' })
+    await page.getByRole('link', { name: 'Zurück zur Sammelstelle' }).click()
+    await expect(page).toHaveURL(
+      new RegExp(`/admin/delivery/preorders\\?date=${date}`)
+    )
+
     // Abholliste derselben Sammelstelle
     await page.goto(`/admin/preorders/abholliste?date=${date}&point=${POINT}`)
+    await expect(tabs).toHaveCount(0)
     const paidRow = page.getByTestId(`abhol-${paidOne.code}`)
     await expect(paidRow).toBeVisible()
     await expect(page.getByTestId(`abhol-${openOne.code}`)).toBeVisible()

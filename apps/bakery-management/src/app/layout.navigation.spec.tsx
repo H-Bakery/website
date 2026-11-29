@@ -40,13 +40,7 @@ describe('management navigation model', () => {
       ['Backen', ['Backzettel', 'Backstube', 'Rezepte']],
       [
         'Laden',
-        [
-          'Vorbestellungen',
-          'Abholliste',
-          'Sammelstelle Mörsbach',
-          'Verkaufspartner',
-          'Rest am Abend',
-        ],
+        ['Vorbestellungen', 'Abholliste', 'Verkaufspartner', 'Rest am Abend'],
       ],
       ['Auswertung', ['Kassenberichte', 'Abgleich']],
       ['Büro', ['Finanzen', 'Rechnungen', 'Dienstplan']],

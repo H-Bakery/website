@@ -48,11 +48,11 @@ import {
   ErrorState,
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
   useContentWide,
   type KeyFigure,
 } from '../../../../components/layout'
+import { PreordersPageLayout } from '../../preorders/PreordersPageLayout'
 import {
   cancelPreorder,
   fetchPickupPoints,
@@ -480,9 +480,9 @@ export default function PreorderListClient({
   // schoben den Tagwähler danach um ~100 px nach unten (UI-Runde 2).
   if (loadingPoints) {
     return (
-      <PageLayout width="wide" title={pageTitle}>
+      <PreordersPageLayout width="wide" title={pageTitle}>
         <LoadingState label="Sammelstelle wird geladen …" />
-      </PageLayout>
+      </PreordersPageLayout>
     )
   }
 
@@ -491,7 +491,7 @@ export default function PreorderListClient({
     loading || (!day && !error && Boolean(pointId) && isBusinessDate(date))
 
   return (
-    <PageLayout
+    <PreordersPageLayout
       width="wide"
       title={pageTitle}
       subtitle={[
@@ -924,6 +924,6 @@ export default function PreorderListClient({
           </Button>
         </DialogActions>
       </Dialog>
-    </PageLayout>
+    </PreordersPageLayout>
   )
 }

@@ -11,6 +11,8 @@ import { useOptionalSession } from '../../lib/session'
 export interface SectionTab {
   label: string
   href: string
+  /** Optionale Suchparameter für den Link, ohne führendes Fragezeichen. */
+  search?: string
   /** Standard: Ziel und Unterseiten. Weitere Pfade können zum selben Reiter gehören. */
   match?: 'exact' | readonly string[]
 }
@@ -88,11 +90,11 @@ export function SectionTabs({ tabs, ariaLabel }: SectionTabsProps) {
           overflowX: 'auto',
         }}
       >
-        {allowed.map(({ label, href }) => (
+        {allowed.map(({ label, href, search }) => (
           <Box key={href} component="li" sx={{ flexShrink: 0 }}>
             <Box
               component={Link}
-              href={href}
+              href={search ? `${href}?${search}` : href}
               aria-current={active === href ? 'page' : undefined}
               sx={{
                 display: 'flex',

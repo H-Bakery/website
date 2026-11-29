@@ -26,6 +26,15 @@ describe('Spickzettel (P6)', () => {
     expect(text('verkauf')).toMatch(/Jede Sammelstelle hat ihr eigenes Kürzel/)
   })
 
+  it.each(['verkauf', 'fahrer'] as const)(
+    '%s findet die Sammelstelle im Reiter unter Vorbestellungen',
+    (role) => {
+      expect(text(role).replaceAll('**', '')).toContain(
+        'Menü › Vorbestellungen › Reiter Sammelstelle Mörsbach'
+      )
+    }
+  )
+
   it('gibt es für jede Pilot-Rolle, in fester Reihenfolge', () => {
     expect(Object.keys(SPICKZETTEL).sort()).toEqual([...PILOT_ROLES].sort())
     expect([...SPICKZETTEL_ORDER].sort()).toEqual([...PILOT_ROLES].sort())

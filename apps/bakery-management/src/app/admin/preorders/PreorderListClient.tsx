@@ -28,7 +28,6 @@ import {
 } from '@mui/material'
 import {
   AddCircleOutline as NewIcon,
-  CalendarMonth as DayIcon,
   ExpandMore as ExpandMoreIcon,
   FilterList as FilterIcon,
   Refresh as RefreshIcon,
@@ -40,7 +39,6 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
-  PageLayout,
   PageSection,
   useContentWide,
 } from '../../../components/layout'
@@ -73,6 +71,7 @@ import {
   type PreorderListFilters,
   type PreorderStatus,
 } from '../../../lib/preordersTypes'
+import { PreordersPageLayout } from './PreordersPageLayout'
 
 const SEARCH_DELAY_MS = 300
 
@@ -213,13 +212,8 @@ export default function PreorderListClient({
     [preorders]
   )
   const total = active.reduce((sum, p) => sum + p.total, 0)
-  const dayHref = `/admin/preorders/tag${
-    isBusinessDate(range.from) && range.from === range.to
-      ? `?date=${range.from}`
-      : nextDay
-      ? `?date=${nextDay}`
-      : ''
-  }`
+  const dayDate =
+    isBusinessDate(range.from) && range.from === range.to ? range.from : nextDay
 
   const chipSx = { minHeight: 44 }
 
@@ -258,31 +252,22 @@ export default function PreorderListClient({
   )
 
   return (
-    <PageLayout
+    <PreordersPageLayout
       width="wide"
       title="Vorbestellungen"
       subtitle="Alle Bestellwege und Abholorte"
+      dayDate={dayDate}
       actions={
-        <>
-          {canWrite && (
-            <Button
-              component={NextLink}
-              href="/admin/preorders/neu"
-              variant="contained"
-              startIcon={<NewIcon />}
-            >
-              Neue Vorbestellung
-            </Button>
-          )}
+        canWrite && (
           <Button
             component={NextLink}
-            href={dayHref}
-            variant="outlined"
-            startIcon={<DayIcon />}
+            href="/admin/preorders/neu"
+            variant="contained"
+            startIcon={<NewIcon />}
           >
-            Tagesübersicht
+            Neue Vorbestellung
           </Button>
-        </>
+        )
       }
     >
       <PageSection>
@@ -644,6 +629,6 @@ export default function PreorderListClient({
           )}
         </PageSection>
       )}
-    </PageLayout>
+    </PreordersPageLayout>
   )
 }
