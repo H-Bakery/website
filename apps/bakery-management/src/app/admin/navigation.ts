@@ -106,10 +106,10 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     label: 'Rezepte',
     href: '/admin/rezepte',
     icon: 'recipes',
-    description: 'Lesen und bearbeiten',
+    description: 'Nachschlagen und ändern',
     readOnly: {
       path: '/admin/rezepte/neu',
-      description: 'Lesen und drucken',
+      description: 'Nachschlagen und drucken',
     },
   },
   {
