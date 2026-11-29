@@ -14,8 +14,9 @@ jest.mock('next/navigation', () => ({
 
 /** The nav is rendered twice (mobile + desktop drawer); use the desktop one. */
 function getDesktopNav() {
-  const drawers = document.querySelectorAll('.MuiDrawer-paper')
-  return within(drawers[drawers.length - 1] as HTMLElement)
+  return within(
+    document.querySelector('.MuiDrawer-docked .MuiDrawer-paper') as HTMLElement
+  )
 }
 
 function renderLayout(pathname = '/admin/reports') {
@@ -59,6 +60,14 @@ describe('AdminLayout', () => {
     expect(document.getElementById(controls)).not.toBeNull()
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const mobileNav = within(document.getElementById(controls) as HTMLElement)
+    const desktopGroup = getDesktopNav().getByText('Backen')
+      .nextElementSibling as HTMLElement
+    const mobileGroup = mobileNav.getByRole('list', { name: 'Backen' })
+    expect(mobileGroup).toHaveTextContent(desktopGroup.textContent as string)
+    expect(mobileGroup.getAttribute('aria-labelledby')).not.toBe(
+      desktopGroup.getAttribute('aria-labelledby')
+    )
   })
 
   it('druckt ohne AppBar, Seitenleiste und Platzhalter (Review r2, Kassentag)', () => {
@@ -76,10 +85,15 @@ describe('AdminLayout', () => {
       )
     }
     const appBar = document.querySelector('.MuiAppBar-root') as Element
-    const nav = document.querySelector('nav') as Element
+    const desktopDrawer = document.querySelector('.MuiDrawer-docked') as Element
+    const mobileDrawer = document
+      .getElementById('navigation-mobil')
+      ?.closest('.MuiDrawer-root')
     const spacer = document.querySelector('main > .MuiToolbar-root') as Element
     expect(hiddenInPrint(appBar)).toBe(true)
-    expect(hiddenInPrint(nav)).toBe(true)
+    expect(hiddenInPrint(desktopDrawer.parentElement as Element)).toBe(true)
+    expect(mobileDrawer).not.toBeNull()
+    expect(hiddenInPrint(mobileDrawer as Element)).toBe(true)
     expect(hiddenInPrint(spacer)).toBe(true)
   })
 
@@ -111,6 +125,15 @@ describe('AdminLayout', () => {
     expect(link).toHaveAttribute('href', 'http://localhost:4200')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
+  })
+
+  it('rendert für jeden Navigationseintrag eine eigene MUI-Symbolkomponente', () => {
+    renderLayout()
+    const icons = getDesktopNav()
+      .getAllByRole('link')
+      .map((link) => link.querySelector('svg')?.getAttribute('data-testid'))
+    expect(icons.every(Boolean)).toBe(true)
+    expect(new Set(icons).size).toBe(icons.length)
   })
 
   it('highlights the active item, including nested routes', () => {

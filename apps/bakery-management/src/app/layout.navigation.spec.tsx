@@ -1,4 +1,8 @@
-import { MANAGEMENT_NAVIGATION, isNavItemActive } from './admin/navigation'
+import {
+  MANAGEMENT_NAVIGATION,
+  NAV_GROUPS,
+  isNavItemActive,
+} from './admin/navigation'
 
 describe('management navigation model', () => {
   const flat = MANAGEMENT_NAVIGATION.flatMap((item) => [
@@ -12,9 +16,9 @@ describe('management navigation model', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length)
   })
 
-  it('keeps all internal routes under /admin', () => {
+  it('verlinkt Verwaltungsseiten und die Backstube', () => {
     internal.forEach((item) => {
-      expect(item.href).toMatch(/^\/admin(\/|$)/)
+      expect(item.href).toMatch(/^\/(admin(\/|$)|backstube$)/)
     })
   })
 
@@ -24,19 +28,51 @@ describe('management navigation model', () => {
     expect(shop?.href).toBe('http://localhost:4200')
   })
 
-  it('exposes the main sections', () => {
-    const labels = MANAGEMENT_NAVIGATION.map((item) => item.label)
-    expect(labels).toEqual(
-      expect.arrayContaining([
-        'Dashboard',
-        'Produkte',
-        'Sammelstelle Mörsbach',
-        'Verkaufspartner',
-        'Kassenberichte',
-        'Analysen',
-        'Einstellungen',
-      ])
-    )
+  it('ordnet die Einträge den Gruppen in der Reihenfolge des Tagesablaufs zu', () => {
+    const groups = NAV_GROUPS.map(({ id, heading }) => [
+      heading,
+      MANAGEMENT_NAVIGATION.filter((item) => item.group === id).map(
+        (item) => item.label
+      ),
+    ])
+    expect(groups).toEqual([
+      [null, ['Dashboard']],
+      ['Backen', ['Backzettel', 'Backstube', 'Rezepte']],
+      [
+        'Laden',
+        [
+          'Vorbestellungen',
+          'Abholliste',
+          'Sammelstelle Mörsbach',
+          'Verkaufspartner',
+          'Rest am Abend',
+        ],
+      ],
+      [
+        'Auswertung',
+        ['Kassenberichte', 'Analysen', 'Abgleich', 'Rest-Auswertung'],
+      ],
+      [
+        'Büro',
+        [
+          'Finanzen',
+          'Belege',
+          'Monatsanalyse',
+          'Jahresabschluss',
+          'Tagesziel',
+          'Rechnungen',
+          'Dienstplan',
+        ],
+      ],
+      ['Sortiment', ['Produkte', 'Social Media']],
+      [null, ['Benutzer', 'Einstellungen', 'Hilfe', 'Shop']],
+    ])
+  })
+
+  it('hat einen eigenen Symbolschlüssel für jeden Eintrag', () => {
+    const icons = flat.map((item) => item.icon)
+    expect(icons.every(Boolean)).toBe(true)
+    expect(new Set(icons).size).toBe(icons.length)
   })
 
   it('has German labels and descriptions everywhere', () => {
