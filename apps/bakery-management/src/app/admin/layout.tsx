@@ -8,6 +8,7 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
+  ListSubheader,
   AppBar,
   Toolbar,
   Typography,
@@ -34,15 +35,15 @@ import {
   Flag as TargetIcon,
   Summarize as YearReportIcon,
   CalendarMonth as MonthReportIcon,
-  Login as LoginIcon,
   ManageAccounts as UsersIcon,
   Checklist as PickupIcon,
   HelpOutline as HelpIcon,
   Place as PickupPointIcon,
   QueryStats as RestSummaryIcon,
-  CalendarMonth as DienstplanIcon,
+  EventNote as DienstplanIcon,
   MenuBook as RecipesIcon,
-  ReceiptLong as InvoicesIcon,
+  ReceiptLong as ReceiptsIcon,
+  RequestQuote as InvoicesIcon,
   CompareArrows as AbgleichIcon,
 } from '@mui/icons-material'
 import type { Theme } from '@mui/material/styles'
@@ -50,7 +51,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   MANAGEMENT_NAVIGATION,
-  PILOT_UPCOMING_NAVIGATION,
+  NAV_GROUPS,
   getNavigation,
   type NavItem,
   isNavItemActive,
@@ -83,13 +84,12 @@ const drawerWidth = 280
  * Navigationseinträge: ruhig statt leuchtend. Der gewählte Eintrag bekommt
  * `action.selected` als Fläche, einen Balken in `primary.main` und halbfette
  * Schrift - Text bleibt `text.primary` (Dunkelmodus-Regel: keine Schrift auf
- * `*.main`). `dense` + einzeilige Beschreibung: alle Einträge passen ohne
- * Scrollen in die Seitenleiste eines 900-px-Fensters; die volle
- * Beschreibung steht im Tooltip (`title`).
+ * `*.main`). Einzeilige Beschreibungen halten die scrollbare Seitenleiste
+ * kompakt. Die volle Beschreibung steht im Tooltip (`title`).
  */
 const navItemSx = {
   mx: 1,
-  my: 0.25,
+  my: { xs: 0.25, md: 0 },
   borderRadius: 1,
   minHeight: 44,
   '&.Mui-selected, &.Mui-selected:hover': {
@@ -103,6 +103,7 @@ const navItemSx = {
 const navTextProps = {
   primaryTypographyProps: { variant: 'body2' as const, fontWeight: 500 },
   secondaryTypographyProps: { variant: 'caption' as const, noWrap: true },
+  sx: { my: { md: 0 } },
 }
 
 /**
@@ -137,7 +138,6 @@ const iconMap: Record<string, React.ReactElement> = {
   target: <TargetIcon />,
   yearreport: <YearReportIcon />,
   monthreport: <MonthReportIcon />,
-  login: <LoginIcon />,
   users: <UsersIcon />,
   pickup: <PickupIcon />,
   help: <HelpIcon />,
@@ -146,6 +146,7 @@ const iconMap: Record<string, React.ReactElement> = {
   abgleich: <AbgleichIcon />,
   dienstplan: <DienstplanIcon />,
   recipes: <RecipesIcon />,
+  receipts: <ReceiptsIcon />,
   invoices: <InvoicesIcon />,
 }
 
@@ -215,10 +216,10 @@ function recipeBreadcrumbLabel(href: string): string | null | undefined {
  */
 function getBreadcrumb(pathname: string, includeRoot = true): string[] {
   const segments = pathname.split('/').filter(Boolean)
-  const flat: NavItem[] = [
-    ...MANAGEMENT_NAVIGATION.flatMap((item) => [item, ...(item.submenu ?? [])]),
-    ...PILOT_UPCOMING_NAVIGATION,
-  ]
+  const flat = MANAGEMENT_NAVIGATION.flatMap((item) => [
+    item,
+    ...(item.submenu ?? []),
+  ])
   return segments
     .map((segment, index) => {
       const href = '/' + segments.slice(0, index + 1).join('/')
@@ -345,137 +346,178 @@ function AdminShell({
     }))
   }
 
-  const drawer = (
-    <Box>
+  const renderNavItem = (item: NavItem) => {
+    const icon = item.icon ? iconMap[item.icon] : <DashboardIcon />
+
+    // Handle items with submenus
+    if (item.submenu) {
+      const isSubmenuOpen = openSubmenus[item.label] || false
+      const hasActiveChild = item.submenu.some((subItem) =>
+        isNavItemActive(pathname, subItem.href, allHrefs)
+      )
+
+      return (
+        <React.Fragment key={item.label}>
+          <ListItem disablePadding>
+            <ListItemButton
+              dense
+              onClick={() => handleSubmenuToggle(item.label)}
+              aria-expanded={isSubmenuOpen}
+              sx={{
+                ...navItemSx,
+                backgroundColor: hasActiveChild
+                  ? 'action.selected'
+                  : 'transparent',
+              }}
+            >
+              <ListItemIcon>{icon}</ListItemIcon>
+              <ListItemText
+                primary={item.label}
+                secondary={item.description}
+                {...navTextProps}
+              />
+              {isSubmenuOpen ? <ExpandLess /> : <ExpandMore />}
+            </ListItemButton>
+          </ListItem>
+          <List
+            component="div"
+            disablePadding
+            sx={{ display: isSubmenuOpen ? 'block' : 'none' }}
+          >
+            {item.submenu.map((subItem) => {
+              if (!subItem.href) return null
+              const isActive = isNavItemActive(pathname, subItem.href, allHrefs)
+              const subIcon = subItem.icon ? iconMap[subItem.icon] : null
+
+              return (
+                <ListItem key={subItem.href} disablePadding>
+                  <ListItemButton
+                    dense
+                    component={Link}
+                    href={subItem.href}
+                    selected={isActive}
+                    aria-current={isActive ? 'page' : undefined}
+                    title={subItem.description}
+                    sx={{ ...navItemSx, pl: 4 }}
+                  >
+                    {subIcon && <ListItemIcon>{subIcon}</ListItemIcon>}
+                    <ListItemText
+                      primary={subItem.label}
+                      secondary={subItem.description}
+                      {...navTextProps}
+                    />
+                  </ListItemButton>
+                </ListItem>
+              )
+            })}
+          </List>
+        </React.Fragment>
+      )
+    }
+
+    // Handle external links
+    if (item.external) {
+      return (
+        <ListItem key={item.href} disablePadding>
+          <ListItemButton
+            dense
+            component="a"
+            href={item.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={item.description}
+            sx={navItemSx}
+          >
+            <ListItemIcon>{icon}</ListItemIcon>
+            <ListItemText
+              primary={item.label}
+              secondary={item.description}
+              {...navTextProps}
+            />
+          </ListItemButton>
+        </ListItem>
+      )
+    }
+
+    // Handle regular items
+    if (!item.href) return null
+    const isActive = isNavItemActive(pathname, item.href, allHrefs)
+    return (
+      <ListItem key={item.href} disablePadding>
+        <ListItemButton
+          dense
+          component={Link}
+          href={item.href}
+          selected={isActive}
+          aria-current={isActive ? 'page' : undefined}
+          title={item.description}
+          sx={navItemSx}
+        >
+          <ListItemIcon>{icon}</ListItemIcon>
+          <ListItemText
+            primary={item.label}
+            secondary={item.description}
+            {...navTextProps}
+          />
+        </ListItemButton>
+      </ListItem>
+    )
+  }
+
+  const renderDrawer = (surface: 'mobil' | 'desktop') => (
+    <Box component="nav" aria-label="Hauptnavigation">
       <Toolbar>
         <Typography variant="h6" noWrap component="div">
           Bäckerei Heusser
         </Typography>
       </Toolbar>
       <Divider />
-      <List sx={{ py: 1 }}>
-        {navigation.map((item) => {
-          const icon = item.icon ? iconMap[item.icon] : <DashboardIcon />
-
-          // Handle items with submenus
-          if (item.submenu) {
-            const isSubmenuOpen = openSubmenus[item.label] || false
-            const hasActiveChild = item.submenu.some((subItem) =>
-              isNavItemActive(pathname, subItem.href, allHrefs)
-            )
-
-            return (
-              <React.Fragment key={item.label}>
-                <ListItem disablePadding>
-                  <ListItemButton
-                    dense
-                    onClick={() => handleSubmenuToggle(item.label)}
-                    aria-expanded={isSubmenuOpen}
-                    sx={{
-                      ...navItemSx,
-                      backgroundColor: hasActiveChild
-                        ? 'action.selected'
-                        : 'transparent',
-                    }}
-                  >
-                    <ListItemIcon>{icon}</ListItemIcon>
-                    <ListItemText
-                      primary={item.label}
-                      secondary={item.description}
-                      {...navTextProps}
-                    />
-                    {isSubmenuOpen ? <ExpandLess /> : <ExpandMore />}
-                  </ListItemButton>
-                </ListItem>
-                <List
-                  component="div"
-                  disablePadding
-                  sx={{ display: isSubmenuOpen ? 'block' : 'none' }}
-                >
-                  {item.submenu.map((subItem) => {
-                    if (!subItem.href) return null
-                    const isActive = isNavItemActive(
-                      pathname,
-                      subItem.href,
-                      allHrefs
-                    )
-                    const subIcon = subItem.icon ? iconMap[subItem.icon] : null
-
-                    return (
-                      <ListItem key={subItem.href} disablePadding>
-                        <ListItemButton
-                          dense
-                          component={Link}
-                          href={subItem.href}
-                          selected={isActive}
-                          aria-current={isActive ? 'page' : undefined}
-                          title={subItem.description}
-                          sx={{ ...navItemSx, pl: 4 }}
-                        >
-                          {subIcon && <ListItemIcon>{subIcon}</ListItemIcon>}
-                          <ListItemText
-                            primary={subItem.label}
-                            secondary={subItem.description}
-                            {...navTextProps}
-                          />
-                        </ListItemButton>
-                      </ListItem>
-                    )
-                  })}
-                </List>
-              </React.Fragment>
-            )
-          }
-
-          // Handle external links
-          if (item.external) {
-            return (
-              <ListItem key={item.href} disablePadding>
-                <ListItemButton
-                  dense
-                  component="a"
-                  href={item.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={item.description}
-                  sx={navItemSx}
-                >
-                  <ListItemIcon>{icon}</ListItemIcon>
-                  <ListItemText
-                    primary={item.label}
-                    secondary={item.description}
-                    {...navTextProps}
-                  />
-                </ListItemButton>
-              </ListItem>
-            )
-          }
-
-          // Handle regular items
-          if (!item.href) return null
-          const isActive = isNavItemActive(pathname, item.href, allHrefs)
-          return (
-            <ListItem key={item.href} disablePadding>
-              <ListItemButton
-                dense
-                component={Link}
-                href={item.href}
-                selected={isActive}
-                aria-current={isActive ? 'page' : undefined}
-                title={item.description}
-                sx={navItemSx}
+      <Box sx={{ py: 0.5 }}>
+        {NAV_GROUPS.map(({ id, heading }) => {
+          const items = navigation.filter((item) => item.group === id)
+          if (items.length === 0) {
+            return id === 'buero' && role === 'inhaber' && isStation ? (
+              <Typography
+                key={id}
+                component="p"
+                variant="caption"
+                color="text.secondary"
+                sx={{ mx: 1.5, my: 0.5, fontSize: '0.6875rem' }}
               >
-                <ListItemIcon>{icon}</ListItemIcon>
-                <ListItemText
-                  primary={item.label}
-                  secondary={item.description}
-                  {...navTextProps}
-                />
-              </ListItemButton>
-            </ListItem>
+                Büro und Benutzer nur mit persönlicher Anmeldung
+              </Typography>
+            ) : null
+          }
+
+          const headingId = `navigation-${surface}-${id}`
+          return (
+            <React.Fragment key={id}>
+              {id === 'konto' && <Divider sx={{ my: 0.5 }} />}
+              {heading && (
+                <ListSubheader
+                  component="div"
+                  id={headingId}
+                  disableSticky
+                  sx={{
+                    typography: 'overline',
+                    lineHeight: '22px',
+                    px: 3,
+                    color: 'text.secondary',
+                  }}
+                >
+                  {heading}
+                </ListSubheader>
+              )}
+              <List
+                disablePadding
+                aria-labelledby={heading ? headingId : undefined}
+              >
+                {items.map(renderNavItem)}
+              </List>
+            </React.Fragment>
           )
         })}
-      </List>
+      </Box>
     </Box>
   )
 
@@ -610,8 +652,6 @@ function AdminShell({
 
       {/* Navigation Drawer */}
       <Box
-        component="nav"
-        aria-label="Hauptnavigation"
         sx={{
           width: { md: drawerWidth },
           flexShrink: { md: 0 },
@@ -629,13 +669,14 @@ function AdminShell({
           PaperProps={{ id: MOBILE_NAV_ID }}
           sx={{
             display: { xs: 'block', md: 'none' },
+            ...PRINT_HIDDEN,
             '& .MuiDrawer-paper': {
               boxSizing: 'border-box',
               width: drawerWidth,
             },
           }}
         >
-          {drawer}
+          {renderDrawer('mobil')}
         </Drawer>
 
         {/* Desktop drawer */}
@@ -650,7 +691,7 @@ function AdminShell({
           }}
           open
         >
-          {drawer}
+          {renderDrawer('desktop')}
         </Drawer>
       </Box>
 

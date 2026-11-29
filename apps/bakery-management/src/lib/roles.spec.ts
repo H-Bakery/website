@@ -261,24 +261,14 @@ describe('Backstubenleitung (backstubenleiter) = Backstube plus Rezepte', () => 
 })
 
 describe('Startseite nach der Anmeldung', () => {
-  it('nimmt die erste gebaute Startseite', () => {
-    const none = () => false
-    const all = () => true
-    expect(startPathForRole('inhaber')).toBe('/admin')
-    // P2: Fahrer starten in der Abholliste (die Seite ist gebaut)
-    expect(startPathForRole('fahrer')).toBe('/admin/preorders/abholliste')
-    expect(
-      startPathForRole('fahrer', (h) => h !== '/admin/preorders/abholliste')
-    ).toBe('/admin/delivery/preorders')
-    // Z6: das Tablet ist gebaut - die Backstube startet dort
-    expect(startPathForRole('backstube')).toBe('/backstube')
-    expect(startPathForRole('verkauf', all)).toBe('/admin/preorders')
-    expect(startPathForRole('backstube', all)).toBe('/backstube')
-    // solange es /admin/preorders und /backstube nicht gibt: Dashboard
-    expect(startPathForRole('verkauf', (h) => h === '/admin')).toBe('/admin')
-    expect(startPathForRole('backstube', (h) => h === '/admin')).toBe('/admin')
-    // nichts gebaut: die erste Vorliebe
-    expect(startPathForRole('verkauf', none)).toBe('/admin/preorders')
+  it.each([
+    ['inhaber', '/admin'],
+    ['verkauf', '/admin/preorders'],
+    ['backstube', '/backstube'],
+    ['backstubenleiter', '/backstube'],
+    ['fahrer', '/admin/preorders/abholliste'],
+  ] as const)('%s startet auf %s', (role, href) => {
+    expect(startPathForRole(role)).toBe(href)
   })
 
   it('folgt ?next=, wenn die Rolle die Seite öffnen darf', () => {
@@ -326,45 +316,6 @@ describe('getNavigationForRole', () => {
     expect(items).not.toContain('/admin/login')
   })
 
-  it('Verkauf: Vorbestellungen/Mörsbach, Produkte, Backschrank, Backzettel (lesen), Einstellungen, Hilfe', () => {
-    expect(hrefs(getNavigationForRole('verkauf', true)).sort()).toEqual(
-      [
-        '/admin',
-        '/admin/preorders',
-        '/admin/preorders/abholliste',
-        '/admin/backzettel',
-        '/admin/delivery/preorders',
-        '/admin/rest',
-        '/admin/products',
-        '/admin/partners',
-        '/admin/settings',
-        '/admin/hilfe',
-      ].sort()
-    )
-  })
-
-  it('Fahrer: Vorbestellungen (lesen), Sammelstelle Mörsbach, Einstellungen, Hilfe', () => {
-    expect(hrefs(getNavigationForRole('fahrer', true))).toEqual([
-      '/admin/preorders',
-      '/admin/preorders/abholliste',
-      '/admin/delivery/preorders',
-      '/admin/settings',
-      '/admin/hilfe',
-    ])
-  })
-
-  it('Backstube: Dashboard, Backzettel, Tablet, Rezepte, Rest am Abend, Einstellungen und Hilfe', () => {
-    expect(hrefs(getNavigationForRole('backstube', true))).toEqual([
-      '/admin',
-      '/admin/backzettel',
-      '/backstube',
-      '/admin/rezepte',
-      '/admin/rest',
-      '/admin/settings',
-      '/admin/hilfe',
-    ])
-  })
-
   it('Rest am Abend (M4) steht mit und ohne Pilotbetrieb im Menü (Entscheidung 2026-11-08)', () => {
     expect(hrefs(getNavigationForRole('verkauf', false))).toContain(
       '/admin/rest'
@@ -395,10 +346,16 @@ describe('getNavigationForRole', () => {
   })
 
   it('außerhalb des Pilotbetriebs bekommt nur der Inhaber den Shop-Link', () => {
-    const external = (role: PilotRole) =>
-      getNavigationForRole(role, false).some((item) => item.external)
-    expect(external('inhaber')).toBe(true)
-    expect(external('verkauf')).toBe(false)
+    for (const role of PILOT_ROLES) {
+      for (const kind of ['personal', 'station'] as const) {
+        const external = getNavigationForRole(role, false, kind).filter(
+          (item) => item.external
+        )
+        expect(external.map((item) => item.label)).toEqual(
+          role === 'inhaber' ? ['Shop'] : []
+        )
+      }
+    }
   })
 
   it('Dienstplan im Pilotbetrieb: nur der Inhaber sieht ihn (Entscheidung 2026-11-08)', () => {

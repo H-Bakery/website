@@ -7,6 +7,10 @@ arbeitet. Die Kurzanleitungen und die Papier-Vordrucke stehen in der App unter
 Betrieb der Box, Störungen und Backup: [runbook.md](runbook.md). Papierbetrieb: Abschnitt
 „Papierbetrieb" unten und [runbook.md §9](runbook.md#9-papierbetrieb-papier-fallback).
 
+Die Seitenleiste gliedert sich in **Backen**, **Laden**, **Auswertung**, **Büro** und **Sortiment**.
+Am Handy oder Tablet hochkant öffnet „☰" das Menü. Jede Rolle sieht die Gruppen, in denen sie
+Seiten öffnen kann. **Hilfe** steht im abgesetzten Block am Ende der Liste.
+
 ## 1. Vorher (Inhaber, einmal)
 
 - [ ] Für jede Person ein Konto: **Menü › Benutzer › Neuer Benutzer** (Benutzername, Anzeigename,
@@ -64,7 +68,7 @@ was die App kann – nur, was die Person morgen braucht.
 Kein Zeitplan – der Inhaber geht die Kurzanleitung „Inhaber" einmal selbst durch: Benutzer und PIN,
 Station einrichten und widerrufen, einen Backzettel planen (Korrektur mit Grund), **Freigeben**,
 **Wieder öffnen**, Grundmengen, ein Produkt bearbeiten („Wartet auf Freigabe"), Berichte und
-Finanzen (nur mit Passwort, nie an der Station) und den **Papierbetrieb** auslösen.
+Finanzen (in der Gruppe **Büro** mit persönlicher Anmeldung) und den **Papierbetrieb** auslösen.
 
 ## 3. Wenn etwas kaputt ist
 

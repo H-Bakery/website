@@ -138,9 +138,9 @@ im Browser noch im Server-HTML/RSC-Payload.
   `/neu` und `/bearbeiten`); Backstubenleitung dasselbe plus die Rezept-Formulare; Fahrer `/admin/delivery/preorders` (ohne `/new` und
   `/lieferstelle`) und `/admin/preorders` lesend (ohne `/neu`), dort die Abholliste mit Übergeben; alle
   `/admin/settings` und `/admin/hilfe`. Eine Regel ist ein Pfad (mit Unterseiten), `{ path, exact: true }`
-  oder `{ path, except: [...] }`. Startseite = erste _gebaute_ aus `start` (`ready` aus
-  `PILOT_UPCOMING_NAVIGATION`): Inhaber `/admin`, Verkauf `/admin/preorders`, Fahrer
-  `/admin/preorders/abholliste`, Backstube und Backstubenleitung `/backstube`. `getNavigationForRole()` filtert
+  oder `{ path, except: [...] }`. Der erste Eintrag in `start` bestimmt die Startseite der Rolle.
+  Inhaber starten auf `/admin`, Verkauf auf `/admin/preorders`, Fahrer auf
+  `/admin/preorders/abholliste` und Backstube und Backstubenleitung auf `/backstube`. `getNavigationForRole()` filtert
   `getNavigation()`; Pilotbetrieb und Rolle überlagern sich. Das Dashboard zeigt Kasse, Tagesziel und
   Schnellzugriffe nur, wenn die Rolle die Seite dahinter darf. **Wer eine Seite für eine Rolle
   freigibt, ändert nur `ROLE_ACCESS`** (Tests: `roles.spec.ts`). `PERSONAL_ONLY_ROUTES`

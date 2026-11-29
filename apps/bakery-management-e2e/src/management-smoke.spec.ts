@@ -81,6 +81,68 @@ test.describe('mit Sitzung (Inhaber)', () => {
     await signIn(page)
   })
 
+  for (const { label, className } of [
+    { label: 'Hell', className: 'light' },
+    { label: 'Dunkel', className: 'dark' },
+  ]) {
+    test(`Gruppierte Navigation auf Tablet und Handy (${label})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1180, height: 800 })
+      await page.goto('/admin/settings')
+      const mode = page.getByRole('button', { name: label, exact: true })
+      await expect(async () => {
+        if ((await mode.getAttribute('aria-pressed')) !== 'true') {
+          await mode.click()
+        }
+        await expect(mode).toHaveAttribute('aria-pressed', 'true', {
+          timeout: 1000,
+        })
+      }).toPass()
+      await expect(page.locator('html')).toHaveClass(
+        new RegExp(`\\b${className}\\b`)
+      )
+
+      const nav = page.getByRole('navigation', { name: 'Hauptnavigation' })
+      const menu = page.getByRole('button', { name: 'Navigation öffnen' })
+      for (const { width, height } of [
+        { width: 1180, height: 800 },
+        { width: 820, height: 1180 },
+        { width: 390, height: 800 },
+      ]) {
+        await page.setViewportSize({ width, height })
+        if (width < 900) {
+          await expect(nav).toBeHidden()
+          await menu.click()
+        } else {
+          await expect(menu).toBeHidden()
+        }
+        await expect(nav).toBeVisible()
+        for (const name of [
+          'Backen',
+          'Laden',
+          'Auswertung',
+          'Büro',
+          'Sortiment',
+        ]) {
+          await expect(
+            nav.getByRole('list', { name, exact: true })
+          ).toBeVisible()
+        }
+        await expect(
+          nav.getByRole('link', { name: /^Einstellungen/ })
+        ).toHaveAttribute('aria-current', 'page')
+        expect(
+          await page.locator('html').evaluate((html) => html.scrollWidth)
+        ).toBeLessThanOrEqual(width)
+        if (width < 900) {
+          await page.keyboard.press('Escape')
+          await expect(nav).toBeHidden()
+        }
+      }
+    })
+  }
+
   test('Dashboard meldet die API erreichbar und zählt das Sortiment', async ({
     page,
   }) => {

@@ -1,7 +1,7 @@
 # Navigation der Verwaltung aufräumen (Konzept)
 
 Stand 29.11.2026 · Task: [`TASK-050`](../../.mc/tasks/todo/TASK-050-navigation-verwaltung-aufraeumen.md) ·
-Fragen an den Inhaber: [`offene-fragen.md`](../offene-fragen.md#task-050---navigation-der-verwaltung-konzept)
+Entscheidungen des Inhabers (29.11.2026, „passt so"): [`offene-fragen.md`](../offene-fragen.md#task-050---navigation-der-verwaltung-entschieden)
 
 Auftrag des Inhabers: „den aufräumen, quasi die Navigation". Die Seitenleiste der Verwaltung
 (`apps/bakery-management`) ist mit jedem Feature um einen Eintrag gewachsen. Dieses Dokument hält den
@@ -336,7 +336,7 @@ nachziehen (Befund 10).
 
 | PR  | Inhalt                                                                                                                                                                                                                                                                                          | Inhaber-Einträge |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| 1   | **Gruppen und Reihenfolge.** `NavItem.group`, Gruppen-Überschriften (`ListSubheader`), Reihenfolge nach Tagesablauf, `PILOT_UPCOMING_NAVIGATION`/`ready` in die Hauptliste falten (`pilotMode.spec.ts` anpassen), toter Eintrag „Anmeldung" raus, doppelte Symbole ersetzen. Keine Umbenennung. | 25               |
+| 1 ✓ | **Gruppen und Reihenfolge.** `NavItem.group`, Gruppen-Überschriften (`ListSubheader`), Reihenfolge nach Tagesablauf, `PILOT_UPCOMING_NAVIGATION`/`ready` in die Hauptliste falten (`pilotMode.spec.ts` anpassen), toter Eintrag „Anmeldung" raus, doppelte Symbole ersetzen. Keine Umbenennung. | 25               |
 | 2   | **Reiter Finanzen** (Übersicht · Buchungen · Belege · Monat · Jahr · Tagesziel) als gemeinsamer Baustein im Layout-Kit (`components/layout/`), Markierung „Finanzen" auf allen Unterseiten; Belege, Tagesziel, Jahr, Monat aus der Leiste.                                                      | 21               |
 | 3   | **Reiter Kasse** (Kassenberichte + Analysen) und **Rest & Abgleich**; zwei Einträge weniger.                                                                                                                                                                                                    | 19               |
 | 4   | **Sammelstelle als Reiter in Vorbestellungen** - erst nach Antwort auf N1; Fahrer-Rechte unverändert.                                                                                                                                                                                           | 18               |
@@ -345,12 +345,17 @@ nachziehen (Befund 10).
 | 7   | **„Heute"-Startseite** mit Karten je Rolle, Schnellzugriffe raus; Startseite Verkauf je nach N3.                                                                                                                                                                                                | 18               |
 | 8   | optional: **„Springen zu …"** für den Inhaber (N6).                                                                                                                                                                                                                                             | 18               |
 
-PR 1 bis 3 brauchen keine Entscheidung (reine Gliederung mit den gewählten Vorgaben). PR 4, 6 und 7
-warten auf die Antworten unten.
+Der Inhaber hat die Fragen am 29.11.2026 beantwortet (§6); umgesetzt wird in dieser Reihenfolge:
+Gruppen, Reiter Finanzen, Reiter Kasse und Rest & Abgleich, Sammelstelle als Reiter, „Heute",
+untere Leiste, Namen und Symbole, Aufräumen. „Springen zu …" (PR 8 oben) entfällt vorerst (N6).
 
-## 6. Offene Fragen an den Inhaber
+## 6. Fragen an den Inhaber (entschieden 29.11.2026)
 
-Auch in [`offene-fragen.md`](../offene-fragen.md#task-050---navigation-der-verwaltung-konzept).
+Der Inhaber hat das Konzept mit den Vorgaben freigegeben („passt so"). Abweichend von §4 hat die
+untere Leiste für den Verkauf drei Ziele (Heute · Vorbestellungen · Rest am Abend) und für die
+Backstube zwei (Backzettel · Backstube-Tablet); der Verkauf startet auf „Heute". Ob das Laden-Tablet
+hochkant oder quer steht, ist offen - beides muss gut gehen. Einzelheiten in
+[`offene-fragen.md`](../offene-fragen.md#task-050---navigation-der-verwaltung-entschieden).
 
 1. **N1 Sammelstelle Mörsbach:** als Reiter in „Vorbestellungen" aufgehen lassen (Vorgabe) oder
    eigener Eintrag im Laden bleiben?

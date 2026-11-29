@@ -8,8 +8,9 @@ jest.mock('next/navigation', () => ({
 
 /** The nav is rendered twice (mobile + desktop drawer); use the desktop one. */
 function getDesktopNav() {
-  const drawers = document.querySelectorAll('.MuiDrawer-paper')
-  return within(drawers[drawers.length - 1] as HTMLElement)
+  return within(
+    document.querySelector('.MuiDrawer-docked .MuiDrawer-paper') as HTMLElement
+  )
 }
 
 function renderLayout(pathname: string) {
@@ -45,13 +46,13 @@ describe('AdminLayout im Pilotbetrieb (NEXT_PUBLIC_PILOT_MODE=1)', () => {
       'Tagesziel',
       'Social Media',
       'Einstellungen',
-      'Anmeldung',
       'Hilfe',
       'Dienstplan', // TASK-042, für den Inhaber freigegeben (2026-11-08)
       'Rest am Abend', // M4, im Pilot freigegeben (2026-11-08)
       'Rest-Auswertung',
     ].forEach((label) => expect(nav.getByText(label)).toBeInTheDocument())
     ;[
+      'Anmeldung',
       'Bestellungen',
       'Bäckerei',
       'Backliste',

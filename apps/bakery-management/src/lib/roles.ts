@@ -17,11 +17,7 @@
  * für jede Rolle.
  */
 
-import {
-  PILOT_UPCOMING_NAVIGATION,
-  getNavigation,
-  type NavItem,
-} from '../app/admin/navigation'
+import { getNavigation, type NavItem } from '../app/admin/navigation'
 import { isPilotMode } from './pilotMode'
 import { isSafeInternalPath } from './safePath'
 
@@ -114,10 +110,7 @@ export type RouteRule =
 export interface RoleAccess {
   /** `'all'` = jede Route; sonst die erlaubten Routen. */
   routes: 'all' | readonly RouteRule[]
-  /**
-   * Startseiten in Reihenfolge der Vorliebe: die erste, die es schon gibt
-   * (kommende Pilot-Bildschirme mit `ready: false` zählen nicht), gewinnt.
-   */
+  /** Startseiten in Reihenfolge der Vorliebe. */
   start: readonly string[]
 }
 
@@ -174,10 +167,9 @@ const BACKSTUBE_ROUTES: readonly RouteRule[] = [
  * - verkauf: Vorbestellungen (M1, inkl. Abholliste darunter), Sammelstelle
  *   Mörsbach (heute die einzige Vorbestell-Erfassung), Produkte nur lesen
  *   (Liste und Preisliste, ohne Bearbeiten/Neu), Backschrank, Backzettel nur lesen (Z5, ohne
- *   Grundmengen). Start: /admin/preorders (P3); das Dashboard bleibt
- *   Ausweichstart.
+ *   Grundmengen). Start: /admin/preorders (P3).
  * - backstube: Backzettel, Backstube-Tablet, Rezepte nur lesen (ohne
- *   Anlegen/Bearbeiten); Ausweichstart Dashboard.
+ *   Anlegen/Bearbeiten). Start: /backstube.
  * - backstubenleiter: wie backstube, dazu Rezepte anlegen und ändern.
  * - fahrer: Abholliste (P2, Start: übergeben, bezahlt, „nicht abgeholt“);
  *   Sammelstelle Mörsbach lesen (Liste, Bestellung, Backliste - ohne Erfassen
@@ -318,19 +310,9 @@ export function isPathAllowedForRole(
   return access.routes.some((rule) => matchesRule(path, rule))
 }
 
-/** Ob eine Seite schon gebaut ist: nur kommende Pilot-Bildschirme können fehlen. */
-export function isRouteReady(href: string): boolean {
-  const upcoming = PILOT_UPCOMING_NAVIGATION.find((item) => item.href === href)
-  return upcoming ? upcoming.ready : true
-}
-
-/** Startseite nach der Anmeldung: die erste gebaute aus `ROLE_ACCESS[role].start`. */
-export function startPathForRole(
-  role: PilotRole,
-  isReady: (href: string) => boolean = isRouteReady
-): string {
-  const candidates = ROLE_ACCESS[role].start
-  return candidates.find((href) => isReady(href)) ?? candidates[0]
+/** Startseite nach der Anmeldung: der erste Eintrag in `ROLE_ACCESS[role].start`. */
+export function startPathForRole(role: PilotRole): string {
+  return ROLE_ACCESS[role].start[0]
 }
 
 /**
@@ -360,8 +342,6 @@ function filterForRole(
       const submenu = filterForRole(item.submenu, role, sessionKind)
       return submenu.length > 0 ? [{ ...item, submenu }] : []
     }
-    // Die Anmeldung steht in der Kopfzeile (Name + Abmelden), nicht im Menü.
-    if (item.href === '/admin/login') return []
     if (item.external) return role === 'inhaber' ? [item] : []
     if (!item.href) return []
     if (!isPathAllowedForRole(item.href, role, sessionKind)) return []

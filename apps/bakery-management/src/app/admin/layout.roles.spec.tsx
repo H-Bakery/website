@@ -31,8 +31,9 @@ function renderLayout(path: string, session: SessionContextValue) {
 
 /** Die Navigation steht doppelt (Handy- und Desktop-Leiste). */
 function desktopNav() {
-  const drawers = document.querySelectorAll('.MuiDrawer-paper')
-  return within(drawers[drawers.length - 1] as HTMLElement)
+  return within(
+    document.querySelector('.MuiDrawer-docked .MuiDrawer-paper') as HTMLElement
+  )
 }
 
 function navLabels(): string[] {
@@ -46,30 +47,6 @@ function navLabels(): string[] {
 
 describe('AdminLayout mit Rollen (F1)', () => {
   beforeEach(() => mockReplace.mockReset())
-
-  it('Verkauf sieht nur seine Seiten und nicht Finanzen/Benutzer', () => {
-    renderLayout('/admin/products', fakeSession({ role: 'verkauf' }))
-    const labels = navLabels()
-    expect(labels).toEqual(
-      expect.arrayContaining([
-        'Dashboard',
-        'Sammelstelle Mörsbach',
-        'Produkte',
-        'Verkaufspartner',
-        'Einstellungen',
-        'Hilfe',
-      ])
-    )
-    ;['Finanzen', 'Benutzer', 'Kassenberichte', 'Anmeldung', 'Shop'].forEach(
-      (label) => expect(labels).not.toContain(label)
-    )
-    expect(screen.getByText('Seiteninhalt')).toBeInTheDocument()
-  })
-
-  it('Inhaber sieht „Benutzer“', () => {
-    renderLayout('/admin', fakeSession({ role: 'inhaber' }))
-    expect(navLabels()).toContain('Benutzer')
-  })
 
   it('Inhaber sieht „Dienstplan“, Verkauf nicht (TASK-042)', () => {
     renderLayout('/admin', fakeSession({ role: 'inhaber' }))
@@ -161,7 +138,7 @@ describe('AdminLayout mit Rollen (F1)', () => {
   })
 })
 
-describe('AdminLayout mit Rollen im Pilotbetrieb (Dienstplan, Entscheidung 2026-11-08)', () => {
+describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
   const original = process.env.NEXT_PUBLIC_PILOT_MODE
   beforeEach(() => {
     mockReplace.mockReset()
@@ -171,6 +148,147 @@ describe('AdminLayout mit Rollen im Pilotbetrieb (Dienstplan, Entscheidung 2026-
     if (original === undefined) delete process.env.NEXT_PUBLIC_PILOT_MODE
     else process.env.NEXT_PUBLIC_PILOT_MODE = original
   })
+
+  const backstubeHrefs = [
+    '/admin',
+    '/admin/backzettel',
+    '/backstube',
+    '/admin/rezepte',
+    '/admin/rest',
+    '/admin/settings',
+    '/admin/hilfe',
+  ]
+
+  it.each([
+    {
+      role: 'inhaber',
+      sessionKind: 'personal',
+      headings: ['Backen', 'Laden', 'Auswertung', 'Büro', 'Sortiment'],
+      hrefs: [
+        '/admin',
+        '/admin/backzettel',
+        '/backstube',
+        '/admin/rezepte',
+        '/admin/preorders',
+        '/admin/preorders/abholliste',
+        '/admin/delivery/preorders',
+        '/admin/partners',
+        '/admin/rest',
+        '/admin/reports',
+        '/admin/analytics',
+        '/admin/abgleich',
+        '/admin/rest/auswertung',
+        '/admin/finance',
+        '/admin/finance/belege',
+        '/admin/finance/monat',
+        '/admin/finance/jahr',
+        '/admin/finance/tagesziel',
+        '/admin/rechnungen',
+        '/admin/dienstplan',
+        '/admin/products',
+        '/admin/social-media',
+        '/admin/users',
+        '/admin/settings',
+        '/admin/hilfe',
+      ],
+    },
+    {
+      role: 'inhaber',
+      sessionKind: 'station',
+      headings: ['Backen', 'Laden', 'Auswertung', 'Sortiment'],
+      hrefs: [
+        '/admin',
+        '/admin/backzettel',
+        '/backstube',
+        '/admin/rezepte',
+        '/admin/preorders',
+        '/admin/preorders/abholliste',
+        '/admin/delivery/preorders',
+        '/admin/partners',
+        '/admin/rest',
+        '/admin/reports',
+        '/admin/analytics',
+        '/admin/abgleich',
+        '/admin/rest/auswertung',
+        '/admin/products',
+        '/admin/social-media',
+        '/admin/settings',
+        '/admin/hilfe',
+      ],
+    },
+    {
+      role: 'verkauf',
+      sessionKind: 'station',
+      headings: ['Backen', 'Laden', 'Sortiment'],
+      hrefs: [
+        '/admin',
+        '/admin/backzettel',
+        '/admin/preorders',
+        '/admin/preorders/abholliste',
+        '/admin/delivery/preorders',
+        '/admin/partners',
+        '/admin/rest',
+        '/admin/products',
+        '/admin/settings',
+        '/admin/hilfe',
+      ],
+    },
+    {
+      role: 'backstube',
+      sessionKind: 'station',
+      headings: ['Backen', 'Laden'],
+      hrefs: backstubeHrefs,
+    },
+    {
+      role: 'backstubenleiter',
+      sessionKind: 'station',
+      headings: ['Backen', 'Laden'],
+      hrefs: backstubeHrefs,
+    },
+    {
+      role: 'fahrer',
+      sessionKind: 'station',
+      headings: ['Laden'],
+      hrefs: [
+        '/admin/preorders',
+        '/admin/preorders/abholliste',
+        '/admin/delivery/preorders',
+        '/admin/settings',
+        '/admin/hilfe',
+      ],
+    },
+  ] as const)(
+    '$role ($sessionKind) sieht die bisherigen Ziele in der neuen Reihenfolge und nur gefüllte Gruppen',
+    ({ role, sessionKind, hrefs, headings }) => {
+      renderLayout('/admin/settings', fakeSession({ role, sessionKind }))
+      const nav = desktopNav()
+      expect(
+        nav.getAllByRole('link').map((link) => link.getAttribute('href'))
+      ).toEqual(hrefs)
+      const labelledLists = nav
+        .getAllByRole('list')
+        .filter((list) => list.hasAttribute('aria-labelledby'))
+      expect(labelledLists).toHaveLength(headings.length)
+      headings.forEach((heading, index) => {
+        expect(labelledLists[index]).toHaveAccessibleName(heading)
+        expect(
+          within(labelledLists[index]).getAllByRole('link').length
+        ).toBeGreaterThan(0)
+      })
+
+      const hint = nav.queryByText(
+        'Büro und Benutzer nur mit persönlicher Anmeldung'
+      )
+      if (role === 'inhaber' && sessionKind === 'station') {
+        expect(hint?.tagName).toBe('P')
+        expect(hint?.closest('a, button, [tabindex]')).toBeNull()
+        expect(hint?.previousElementSibling).toHaveAccessibleName('Auswertung')
+        expect(hint?.nextElementSibling).toHaveTextContent('Sortiment')
+      } else {
+        expect(hint).not.toBeInTheDocument()
+      }
+    }
+  )
 
   it('Inhaber sieht „Dienstplan“ im Menü und erreicht die Seiten', () => {
     renderLayout('/admin', fakeSession({ role: 'inhaber' }))

@@ -113,29 +113,25 @@ Vor dem Agenten kommt Phase 0: die Daten (Rezeptkosten, Einkaufspreise, weniger 
 8. Schwerpunkt der ersten drei Monate (Vorschlag: Rest/Überproduktion + CAP).
 9. Werkzeug-Code im öffentlichen `website` (nur synthetische Tests) oder im privaten `hq`?
 
-## TASK-050 - Navigation der Verwaltung (Konzept)
+## TASK-050 - Navigation der Verwaltung (entschieden)
 
-Vorschlag: fünf Gruppen nach dem Tagesablauf (Backen · Laden · Auswertung · Büro · Sortiment),
-zusammengehörige Seiten als Reiter, unten eine Leiste am Handy/Tablet, „Heute" als Startseite.
-Inhaber 25 → 18 Einträge, keine Adresse ändert sich. Details:
-[`docs/konzepte/navigation-verwaltung.md`](konzepte/navigation-verwaltung.md). Schritte 1-3
-(Gruppen, Reiter Finanzen/Kasse) brauchen keine Antwort; der Rest wartet hierauf.
+Entschieden am 29.11.2026 („passt so"): das Konzept
+[`docs/konzepte/navigation-verwaltung.md`](konzepte/navigation-verwaltung.md) gilt mit seinen
+Vorgaben; die Umsetzung kommt in acht kleinen PRs, keine Adresse ändert sich, Rechte bleiben gleich.
 
-1. **N1 Sammelstelle Mörsbach** als Reiter in „Vorbestellungen" oder eigener Eintrag? Vorgabe:
-   Reiter.
-2. **N2 Namen:** „Heute" statt „Dashboard", „Backschrank" statt „Verkaufspartner", „Kasse" für
-   Kassenberichte + Analysen, „Rest & Abgleich", „Backstube-Tablet", „Social Media" bleibt. Passt
-   das, oder sagt ihr im Betrieb anders dazu?
-3. **N3 Untere Leiste und Startseite:** Welche 3-4 Ziele am Handy bzw. Laden-Tablet? Vorgabe
-   Verkauf: Heute · Vorbestellungen · Abholliste · Rest; Inhaber: Heute · Vorbestellungen · Kasse ·
-   Finanzen. Soll der Verkauf auf „Heute" starten statt auf Vorbestellungen? Steht das
-   Laden-Tablet hochkant oder quer?
-4. **N4 Rest & Abgleich:** welcher Reiter zuerst? Vorgabe: Abgleich.
-5. **N5 Belege:** Reiter in Finanzen plus Knopf „Beleg fotografieren" auf „Heute"? Vorgabe: ja,
-   kein eigener Eintrag.
-6. **N6 Suche** „Springen zu …" (Strg+K) am Büro-PC? Vorgabe: zuletzt, optional.
-7. **N7 Backstube:** braucht sie neben dem Backstube-Tablet die Verwaltung (Heute, Rest am Abend
-   lesen)? Vorgabe: wie heute.
+1. **N1 Sammelstelle Mörsbach:** Reiter in „Vorbestellungen" (Adressen bleiben).
+2. **N2 Namen:** Heute, Backschrank, Kasse, Rest & Abgleich, Backstube-Tablet, Benutzer & Stationen;
+   „Social Media" bleibt.
+3. **N3 Untere Leiste und Startseite:** Verkauf: Heute · Vorbestellungen · Rest am Abend · Menü;
+   Backstube: Backzettel · Backstube-Tablet · Menü; Inhaber: Heute · Vorbestellungen · Kasse ·
+   Finanzen · Menü; Fahrer (Vorgabe): Abholliste · Vorbestellungen · Menü. Der Verkauf startet auf
+   „Heute". Ob das Laden-Tablet hochkant oder quer steht, ist offen - beides muss gut gehen
+   (hochkant untere Leiste, quer feste Seitenleiste).
+4. **N4 Rest & Abgleich:** erster Reiter Abgleich.
+5. **N5 Belege:** Reiter in Finanzen plus Knopf „Beleg fotografieren" auf „Heute", kein eigener
+   Eintrag.
+6. **N6 Suche** „Springen zu …": vorerst nicht.
+7. **N7 Backstube:** wie heute.
 
 ## Bankbuchungen in der App (`docs/finanzen-buchungen.md`)
 

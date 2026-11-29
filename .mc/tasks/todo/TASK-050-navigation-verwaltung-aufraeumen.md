@@ -36,7 +36,7 @@ unter 900 px (Handy, Tablet hochkant) liegt alles hinter „☰".
 Bestand, Recherche (NN/g, Material/Android, Apple HIG, Lightspeed, Square, Toast) und der
 vollständige Vorschlag mit Vorher/Nachher-Tabelle:
 **[`docs/konzepte/navigation-verwaltung.md`](../../../docs/konzepte/navigation-verwaltung.md)**.
-Offene Fragen: [`docs/offene-fragen.md`](../../../docs/offene-fragen.md#task-050---navigation-der-verwaltung-konzept).
+Offene Fragen: [`docs/offene-fragen.md`](../../../docs/offene-fragen.md#task-050---navigation-der-verwaltung-entschieden).
 
 ## Ziel
 

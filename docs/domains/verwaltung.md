@@ -41,13 +41,6 @@ die Variable (lokal, CI) ändert sich nichts.
   Adresse ohne Seite geht zur deutschen 404 (`app/not-found.tsx`). `admin/layout.tsx` ersetzt im
   Browser `children` durch `PilotUnavailable`. Durchgesetzt wird Zugriff von Rollen (`ROLE_ACCESS`) und den Rollen-Guards der
   API - die API bleibt direkt erreichbar.
-- **Pilot-Bildschirme schalten sich über `ready` frei.** `PILOT_UPCOMING_NAVIGATION` in
-  `admin/navigation.ts` führt `/admin/preorders`, `/admin/preorders/abholliste`, `/admin/backzettel`
-  und `/backstube` mit einem `ready`-Schalter (alle `true`); ein Eintrag erscheint (direkt unter dem
-  Dashboard) erst mit `ready: true`. `src/lib/pilotMode.spec.ts` fällt um, wenn `ready` und die Existenz
-  der `page.tsx` **genau unter `href`** auseinanderlaufen, und auch, wenn es Unterseiten ohne diese
-  Index-Seite gibt. `/backstube` liegt außerhalb `/admin` und bekommt weder Seitenleiste noch Sperre.
-  Der Mörsbach-Eintrag heißt „Sammelstelle Mörsbach", nicht „Vorbestellungen".
 - **Rezepte (`/admin/rezepte`) sind im Pilot freigegeben** (Owner-Wunsch 2026-11-11, aus M5
   vorgezogen): Eintrag „Rezepte" direkt unter „Backstube", Schnellzugriff auf dem Dashboard. Lesen
   Inhaber, Backstubenleitung und Backstube; die Formulare (`/admin/rezepte/neu`,
@@ -66,6 +59,30 @@ die Variable (lokal, CI) ändert sich nichts.
   Browser-Rückfrage nach Mitteilungen kommt nie ungefragt beim Start.
 - **Einstellungen im Pilotbetrieb** ohne Benachrichtigungen und E-Mail (keine API dafür);
   Passwort/PIN verweisen auf `/admin/users`.
+
+## Navigation der Verwaltung (TASK-050)
+
+Ab 900 px steht die Navigation links als feste, bei Bedarf scrollbare Seitenleiste. Am Handy und
+am Tablet hochkant öffnet „☰" dieselbe Liste. Die Einträge folgen dem Tagesablauf.
+
+| Gruppe                  | Einträge in Reihenfolge                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| Ganz oben               | Dashboard                                                                           |
+| Backen                  | Backzettel, Backstube, Rezepte                                                      |
+| Laden                   | Vorbestellungen, Abholliste, Sammelstelle Mörsbach, Verkaufspartner, Rest am Abend  |
+| Auswertung              | Kassenberichte, Analysen, Abgleich, Rest-Auswertung                                 |
+| Büro                    | Finanzen, Belege, Monatsanalyse, Jahresabschluss, Tagesziel, Rechnungen, Dienstplan |
+| Sortiment               | Produkte, Social Media                                                              |
+| Abgesetzter Block unten | Benutzer, Einstellungen, Hilfe, Shop                                                |
+
+Die Rolle, die Sitzungsart und der Pilotbetrieb bestimmen die sichtbaren Einträge. Leere Gruppen
+fallen samt Überschrift weg. Beim Inhaber an einer PIN-Station erscheint an der Stelle der Gruppe
+„Büro" der Hinweis „Büro und Benutzer nur mit persönlicher Anmeldung". Der Shop-Link ist dem
+Inhaber außerhalb des Pilotbetriebs vorbehalten.
+
+Alle Einträge stehen in `MANAGEMENT_NAVIGATION`. `pilotMode.spec.ts` prüft für jeden internen Link
+die zugehörige `page.tsx`. Die Tablet-Ansicht `/backstube` öffnet sich außerhalb der Verwaltung im
+Vollbild.
 
 ## Aufräumen nach dem Umstieg (B12)
 
