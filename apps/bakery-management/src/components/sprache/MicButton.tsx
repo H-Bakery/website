@@ -215,7 +215,7 @@ export default function MicButton({
                 right: { xs: 12, sm: 24 },
                 bottom: `calc(${
                   saveBar ? 92 : 16
-                }px + env(safe-area-inset-bottom))`,
+                }px + max(var(--admin-bottom-nav-offset, 0px), env(safe-area-inset-bottom, 0px)))`,
                 maxWidth: 'calc(100vw - 24px)',
                 zIndex: (theme) => theme.zIndex.appBar - 1,
               }

@@ -113,7 +113,9 @@ test.describe('mit Sitzung (Inhaber)', () => {
           .getByRole('link', { name: 'Beleg fotografieren' })
       ).toBeVisible()
       const nav = page.getByRole('navigation', { name: 'Hauptnavigation' })
-      const menu = page.getByRole('button', { name: 'Navigation öffnen' })
+      const menu = page
+        .getByRole('navigation', { name: 'Schnellnavigation' })
+        .getByRole('button', { name: 'Menü', exact: true })
       for (const { width, height } of [
         { width: 1180, height: 800 },
         { width: 820, height: 1180 },

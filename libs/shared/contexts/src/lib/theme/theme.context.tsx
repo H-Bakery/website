@@ -5,7 +5,14 @@
  * @module @bakery/shared/contexts/theme
  */
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react'
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+} from 'react'
 
 /**
  * Available theme modes
@@ -83,13 +90,18 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined)
  */
 const getSystemColorScheme = (): ColorScheme => {
   if (typeof window === 'undefined') return 'light'
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches
+    ? 'dark'
+    : 'light'
 }
 
 /**
  * Resolve color scheme from theme mode
  */
-const resolveColorScheme = (mode: ThemeMode, systemPrefersDark: boolean): ColorScheme => {
+const resolveColorScheme = (
+  mode: ThemeMode,
+  systemPrefersDark: boolean
+): ColorScheme => {
   if (mode === 'system') {
     return systemPrefersDark ? 'dark' : 'light'
   }
@@ -107,10 +119,15 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
   disablePersistence = false,
   customTheme: initialCustomTheme,
 }) => {
-  const [systemPrefersDark, setSystemPrefersDark] = useState(getSystemColorScheme() === 'dark')
+  const [systemPrefersDark, setSystemPrefersDark] = useState(
+    getSystemColorScheme() === 'dark'
+  )
   const [mode, setModeState] = useState<ThemeMode>(defaultMode)
-  const [enableTransitions, setEnableTransitions] = useState(defaultEnableTransitions)
+  const [enableTransitions, setEnableTransitions] = useState(
+    defaultEnableTransitions
+  )
   const [customTheme, setCustomTheme] = useState(initialCustomTheme)
+  const [loadedStorageKey, setLoadedStorageKey] = useState<string | null>(null)
 
   // Calculate resolved color scheme
   const colorScheme = useMemo(
@@ -131,7 +148,10 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
 
   // Initialize theme from storage
   useEffect(() => {
-    if (typeof window === 'undefined' || disablePersistence) return
+    if (typeof window === 'undefined' || disablePersistence) {
+      setLoadedStorageKey(null)
+      return
+    }
 
     try {
       const stored = localStorage.getItem(storageKey)
@@ -150,6 +170,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     } catch (error) {
       console.warn('Failed to load theme from storage:', error)
     }
+    setLoadedStorageKey(storageKey)
   }, [storageKey, disablePersistence])
 
   // Listen for system theme changes
@@ -157,14 +178,14 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     if (typeof window === 'undefined') return
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-    
+
     const handleChange = (e: MediaQueryListEvent) => {
       setSystemPrefersDark(e.matches)
     }
 
     // Modern browsers
     mediaQuery.addEventListener?.('change', handleChange)
-    
+
     // Legacy browsers
     if (!mediaQuery.addEventListener) {
       mediaQuery.addListener?.(handleChange)
@@ -183,13 +204,13 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     if (typeof window === 'undefined') return
 
     const root = document.documentElement
-    
+
     // Remove existing theme classes
     root.classList.remove('light', 'dark')
-    
+
     // Add current theme class
     root.classList.add(colorScheme)
-    
+
     // Apply transition class
     if (enableTransitions) {
       root.classList.add('theme-transitions')
@@ -205,9 +226,15 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     }
   }, [colorScheme, enableTransitions, customTheme])
 
-  // Persist theme configuration
+  // Wait for the stored preference to be applied before writing. Strict Mode
+  // repeats the mount effects before React applies the queued state updates.
   useEffect(() => {
-    if (typeof window === 'undefined' || disablePersistence) return
+    if (
+      typeof window === 'undefined' ||
+      disablePersistence ||
+      loadedStorageKey !== storageKey
+    )
+      return
 
     try {
       const config = {
@@ -219,11 +246,18 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     } catch (error) {
       console.warn('Failed to save theme to storage:', error)
     }
-  }, [mode, enableTransitions, customTheme, storageKey, disablePersistence])
+  }, [
+    mode,
+    enableTransitions,
+    customTheme,
+    storageKey,
+    disablePersistence,
+    loadedStorageKey,
+  ])
 
   // Toggle theme handler
   const toggleTheme = useCallback(() => {
-    setModeState(current => {
+    setModeState((current) => {
       if (current === 'light') return 'dark'
       if (current === 'dark') return 'system'
       return 'light'

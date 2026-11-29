@@ -20,6 +20,7 @@ import React from 'react'
  * selbst enthalten, zählen nicht.
  */
 export const FOCUS_CLEARANCE = 16
+const MAX_SCROLL_STEPS = 4
 
 /** Selbst klebend oder fest positioniert - auf `document`-Ebene. */
 function isPinned(element: Element): boolean {
@@ -115,14 +116,19 @@ export function useFocusNotObscured(enabled = true): void {
       window.cancelAnimationFrame(frame)
       frame = window.requestAnimationFrame(() => {
         if (document.activeElement !== target) return
-        const delta = obscuredScrollDelta(target)
-        if (delta !== 0) {
+        // Über der Schnellnavigation kann direkt die Speichern-Leiste liegen.
+        // Nach jedem Schritt neu messen, auch wenn eine Leiste ihre Lage ändert.
+        for (let step = 0; step < MAX_SCROLL_STEPS; step++) {
+          const delta = obscuredScrollDelta(target)
+          if (delta === 0) break
+          const before = window.scrollY
           // sofort, nicht weich (`html { scroll-behavior: smooth }`): sonst
           // steht das Feld beim nächsten Tab noch unter der Leiste
           window.scrollBy({
             top: delta,
             behavior: 'instant' as ScrollBehavior,
           })
+          if (window.scrollY === before) break
         }
       })
     }

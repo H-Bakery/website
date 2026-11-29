@@ -165,4 +165,44 @@ test.describe('Vorbestellungen an der Sammelstelle (echte API)', () => {
       .filter({ hasText: paidOne.code })
     await expect(paidListRow).toContainText(/Übergeben|Abgeholt/i)
   })
+
+  test('Menü bleibt bei 390 px mit offener Warnung in der Abholliste bedienbar', async ({
+    page,
+  }, testInfo) => {
+    const date = saturday(testInfo.project.name === 'mobile' ? 4 : 3)
+    const preorder = await createPreorder(date, 'Test Stornierung', true)
+    const statusPath = `/api/preorders/${preorder.id}/status`
+    await apiSend('POST', statusPath, { status: 'bereit' })
+
+    await signIn(page, 'inhaber')
+    await page.setViewportSize({ width: 390, height: 800 })
+    await page.goto(`/admin/preorders/abholliste?date=${date}&point=${POINT}`)
+
+    // Ein zweites Gerät storniert, unmittelbar bevor die Übergabe ankommt.
+    await page.route(
+      `**${statusPath}`,
+      async (route) => {
+        await apiSend('POST', statusPath, { status: 'storniert' })
+        await route.continue()
+      },
+      { times: 1 }
+    )
+    await page
+      .getByTestId(`abhol-${preorder.code}`)
+      .getByRole('button', { name: `${preorder.customerName} übergeben` })
+      .click()
+
+    const warning = page
+      .locator('.MuiSnackbar-root')
+      .getByText(/Wurde inzwischen STORNIERT/)
+    await expect(warning).toBeVisible()
+    await page
+      .getByRole('navigation', { name: 'Schnellnavigation' })
+      .getByRole('button', { name: 'Menü', exact: true })
+      .click()
+    await expect(
+      page.getByRole('navigation', { name: 'Hauptnavigation' })
+    ).toBeVisible()
+    await expect(warning).toBeVisible()
+  })
 })

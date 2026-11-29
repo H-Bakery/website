@@ -12,8 +12,12 @@ import {
   AppBar,
   Toolbar,
   Typography,
-  IconButton,
   Divider,
+  Paper,
+  BottomNavigation,
+  BottomNavigationAction,
+  snackbarClasses,
+  useMediaQuery,
 } from '@mui/material'
 import {
   Menu as MenuIcon,
@@ -39,7 +43,7 @@ import {
   RequestQuote as InvoicesIcon,
   CompareArrows as AbgleichIcon,
 } from '@mui/icons-material'
-import type { Theme } from '@mui/material/styles'
+import { useTheme, type Theme } from '@mui/material/styles'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
@@ -54,6 +58,7 @@ import { isPilotMode, isPilotPathAllowed } from '../../lib/pilotMode'
 import PilotUnavailable from '../../components/pilot/PilotUnavailable'
 import { useOptionalSession } from '../../lib/session'
 import {
+  BOTTOM_NAV,
   ROLE_LABELS,
   getNavigationForRole,
   isPathAllowedForRole,
@@ -72,6 +77,35 @@ const MAIN_CONTENT_ID = 'inhalt'
 const MOBILE_NAV_ID = 'navigation-mobil'
 
 const drawerWidth = 280
+const bottomNavHeight = '64px'
+const safeAreaBottom = 'env(safe-area-inset-bottom, 0px)'
+const bottomSnackbarSelector = [
+  snackbarClasses.anchorOriginBottomCenter,
+  snackbarClasses.anchorOriginBottomLeft,
+  snackbarClasses.anchorOriginBottomRight,
+]
+  .map((className) => `& .${className}`)
+  .join(', ')
+const bottomNavActionSx = {
+  // Auf schmalen Handys bekommen lange Beschriftungen mehr Platz.
+  flexBasis: { xs: 'auto', sm: 0 },
+  minWidth: 48,
+  px: 0.25,
+  gap: 0.25,
+  textAlign: 'center',
+  '&:hover': { bgcolor: 'action.hover' },
+  '&.Mui-selected': { bgcolor: 'action.selected', color: 'text.primary' },
+  '&.Mui-focusVisible': { outlineOffset: -3 },
+  '& .MuiBottomNavigationAction-label, & .MuiBottomNavigationAction-label.Mui-selected':
+    {
+      fontSize: 'clamp(0.625rem, 2.75vw, 0.8125rem)',
+      lineHeight: 1.15,
+      overflowWrap: 'anywhere',
+      maxWidth: '100%',
+    },
+  '& .MuiBottomNavigationAction-label.Mui-selected': { fontWeight: 600 },
+  '&&::after': { display: 'none' },
+} as const
 
 /**
  * Navigationseinträge: ruhig statt leuchtend. Der gewählte Eintrag bekommt
@@ -278,6 +312,8 @@ function AdminShell({
   pathname,
 }: AdminLayoutProps & { pathname: string }) {
   const [mobileOpen, setMobileOpen] = React.useState(false)
+  const theme = useTheme()
+  const isDesktop = useMediaQuery(theme.breakpoints.up('md'))
   // Klebende Speichern-Leisten und die AppBar decken ein Feld beim Tabben
   // nicht mehr zu (Layout-Kit, Review r2).
   useFocusNotObscured()
@@ -302,6 +338,15 @@ function AdminShell({
         : getNavigation(pilot),
     [pilot, role, sessionKind]
   )
+  const bottomItems = role
+    ? BOTTOM_NAV[role].flatMap((href) => {
+        const item = navigation.find((entry) => entry.href === href)
+        return item ? [{ ...item, href }] : []
+      })
+    : []
+  const activeBottomHref = bottomItems.find(({ href }) =>
+    isNavItemActive(pathname, href, navigation)
+  )?.href
   const blocked = !isPilotPathAllowed(pathname, pilot)
   const forbidden =
     role !== null && !isPathAllowedForRole(pathname, role, sessionKind)
@@ -330,14 +375,10 @@ function AdminShell({
     )
   )
 
-  // Close mobile drawer on route change
+  // Auch beim Drehen ins Querformat die modale Schublade schließen.
   React.useEffect(() => {
     setMobileOpen(false)
-  }, [pathname])
-
-  const handleDrawerToggle = () => {
-    setMobileOpen(!mobileOpen)
-  }
+  }, [pathname, isDesktop])
 
   const handleSubmenuToggle = (label: string) => {
     setOpenSubmenus((prev) => ({
@@ -346,7 +387,7 @@ function AdminShell({
     }))
   }
 
-  const renderNavItem = (item: NavItem) => {
+  const renderNavItem = (item: NavItem, closeDrawer?: () => void) => {
     const icon = item.icon ? iconMap[item.icon] : <TodayIcon />
 
     // Handle items with submenus
@@ -399,6 +440,7 @@ function AdminShell({
                     dense
                     component={Link}
                     href={subItem.href}
+                    onClick={closeDrawer}
                     selected={isActive}
                     aria-current={isActive ? 'page' : undefined}
                     title={subItem.description}
@@ -427,6 +469,7 @@ function AdminShell({
             dense
             component="a"
             href={item.href}
+            onClick={closeDrawer}
             target="_blank"
             rel="noopener noreferrer"
             title={item.description}
@@ -452,6 +495,7 @@ function AdminShell({
           dense
           component={Link}
           href={item.href}
+          onClick={closeDrawer}
           selected={isActive}
           aria-current={isActive ? 'page' : undefined}
           title={item.description}
@@ -516,7 +560,12 @@ function AdminShell({
                 disablePadding
                 aria-labelledby={heading ? headingId : undefined}
               >
-                {items.map(renderNavItem)}
+                {items.map((item) =>
+                  renderNavItem(
+                    item,
+                    surface === 'mobil' ? () => setMobileOpen(false) : undefined
+                  )
+                )}
               </List>
             </React.Fragment>
           )
@@ -526,7 +575,24 @@ function AdminShell({
   )
 
   return (
-    <Box sx={{ display: 'flex' }}>
+    <Box
+      sx={{
+        display: 'flex',
+        // Gemeinsamer Abstand für Seiteninhalt, Speichern-Leisten, Meldungen und Mikrofon.
+        '--admin-bottom-nav-offset': {
+          xs: role ? `calc(${bottomNavHeight} + ${safeAreaBottom})` : '0px',
+          md: '0px',
+        },
+        '@media print': { '--admin-bottom-nav-offset': '0px' },
+        [bottomSnackbarSelector]: {
+          // Zum unteren Standardabstand von MUI kommt die Schnellnavigation.
+          bottom: {
+            xs: 'calc(8px + var(--admin-bottom-nav-offset))',
+            sm: 'calc(24px + var(--admin-bottom-nav-offset))',
+          },
+        },
+      }}
+    >
       {/* Sprunglink (Review r2): sonst führt Tab am PC erst durch Abmelden
           und 15 Navigationseinträge, bevor die Seite kommt. Unsichtbar, bis
           er den Fokus hat. */}
@@ -576,24 +642,11 @@ function AdminShell({
         }}
       >
         <Toolbar>
-          <IconButton
-            color="inherit"
-            aria-label="Navigation öffnen"
-            aria-expanded={mobileOpen}
-            aria-controls={MOBILE_NAV_ID}
-            edge="start"
-            onClick={handleDrawerToggle}
-            // W4-Verifikation: 48 px statt 40 px - Touch-Ziel am Handy/Tablet.
-            sx={{ mr: 2, display: { md: 'none' }, width: 48, height: 48 }}
-          >
-            <MenuIcon />
-          </IconButton>
           <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
             Verwaltung
           </Typography>
-          {/* Auf Handys (xs) ist das Kennzeichen ausgeblendet - dort brauchen
-              Name und Abmelden den Platz (F1). Ab sm kürzt sich der Titel, das
-              Kennzeichen bleibt ganz und mit Abstand stehen (F3). */}
+          {/* Auf Handys ist das Kennzeichen ausgeblendet. Titel und Name
+              können sich den Platz neben „Abmelden“ teilen. */}
           {pilot ? (
             <Typography
               variant="body2"
@@ -615,12 +668,18 @@ function AdminShell({
           )}
           {user && (
             <Box
-              sx={{ display: 'flex', alignItems: 'center', gap: 1.5, ml: 2 }}
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: { xs: 0.5, sm: 1.5 },
+                ml: { xs: 1, sm: 2 },
+                minWidth: 0,
+                maxWidth: { xs: '65%', sm: '50%' },
+              }}
             >
               <Box
                 sx={{
                   textAlign: 'right',
-                  display: { xs: isStation ? 'block' : 'none', sm: 'block' },
                   minWidth: 0,
                 }}
               >
@@ -648,6 +707,7 @@ function AdminShell({
                 color="inherit"
                 variant={isStation ? 'outlined' : 'text'}
                 size={isStation ? 'large' : 'medium'}
+                sx={{ flexShrink: 0 }}
               />
             </Box>
           )}
@@ -666,7 +726,7 @@ function AdminShell({
         <Drawer
           variant="temporary"
           open={mobileOpen}
-          onClose={handleDrawerToggle}
+          onClose={() => setMobileOpen(false)}
           ModalProps={{
             keepMounted: true, // Better open performance on mobile
           }}
@@ -704,13 +764,18 @@ function AdminShell({
         component="main"
         id={MAIN_CONTENT_ID}
         tabIndex={-1}
-        sx={{
+        sx={(theme) => ({
           // Ziel des Sprunglinks: kein Fokusrahmen um die ganze Seite
           '&:focus': { outline: 'none' },
           flexGrow: 1,
           // Der einzige Seitenrand (Gutter) der App: 16 px am Handy, 24 px ab
           // Tablet. Seiten (PageLayout) geben keinen eigenen dazu.
-          p: { xs: 2, sm: 3 },
+          px: { xs: 2, sm: 3 },
+          pt: { xs: 2, sm: 3 },
+          pb: {
+            xs: `calc(${theme.spacing(2)} + var(--admin-bottom-nav-offset))`,
+            sm: `calc(${theme.spacing(3)} + var(--admin-bottom-nav-offset))`,
+          },
           minWidth: 0,
           width: { xs: '100%', md: `calc(100% - ${drawerWidth}px)` },
           // `clip`, nicht `hidden`: `overflow-x: hidden` macht <main> zum
@@ -726,7 +791,7 @@ function AdminShell({
             width: '100%',
             overflow: 'visible',
           },
-        }}
+        })}
       >
         <Toolbar sx={PRINT_HIDDEN} />
 
@@ -770,6 +835,51 @@ function AdminShell({
           children
         )}
       </Box>
+
+      {role && (
+        <Paper
+          elevation={8}
+          square
+          sx={{
+            display: { xs: 'block', md: 'none' },
+            position: 'fixed',
+            inset: 'auto 0 0',
+            pb: safeAreaBottom,
+            zIndex: (theme) => theme.zIndex.appBar,
+            ...PRINT_HIDDEN,
+          }}
+        >
+          <BottomNavigation
+            component="nav"
+            aria-label="Schnellnavigation"
+            showLabels
+            value={activeBottomHref ?? false}
+            sx={{ height: bottomNavHeight, bgcolor: 'transparent' }}
+          >
+            {bottomItems.map(({ href, label, icon }) => (
+              <BottomNavigationAction
+                key={href}
+                component={Link}
+                href={href}
+                value={href}
+                label={label}
+                icon={icon ? iconMap[icon] : undefined}
+                aria-current={href === activeBottomHref ? 'page' : undefined}
+                sx={bottomNavActionSx}
+              />
+            ))}
+            <BottomNavigationAction
+              value="menue"
+              label="Menü"
+              icon={<MenuIcon />}
+              onClick={() => setMobileOpen(true)}
+              aria-controls={MOBILE_NAV_ID}
+              aria-expanded={mobileOpen}
+              sx={bottomNavActionSx}
+            />
+          </BottomNavigation>
+        </Paper>
+      )}
     </Box>
   )
 }

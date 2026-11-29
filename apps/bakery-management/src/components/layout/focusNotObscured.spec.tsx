@@ -111,26 +111,71 @@ function Harness() {
 }
 
 describe('useFocusNotObscured', () => {
-  it('schiebt das Fenster nach einem Fokuswechsel unter die Leiste', () => {
-    const { field, bar, appbar } = setup()
-    hitTest(field, bar, appbar)
-    field.getBoundingClientRect = () => rect(770, 44)
-    const scrollBy = jest.fn()
-    window.scrollBy = scrollBy as unknown as typeof window.scrollBy
-    const raf = jest
-      .spyOn(window, 'requestAnimationFrame')
-      .mockImplementation((cb) => {
-        cb(0)
-        return 1
-      })
+  beforeEach(() => {
+    jest.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      cb(0)
+      return 1
+    })
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  function focusWithHarness(field: HTMLElement) {
     const host = document.createElement('div')
     document.body.appendChild(host)
     render(<Harness />, { container: host })
     act(() => field.focus())
+  }
+
+  it('bricht am Scrollende ab, wenn das Fenster sich nicht mehr bewegt', () => {
+    const { field, bar, appbar } = setup()
+    hitTest(field, bar, appbar)
+    field.getBoundingClientRect = () => rect(770, 44)
+    const scrollBy = jest
+      .spyOn(window, 'scrollBy')
+      .mockImplementation(() => undefined)
+
+    focusWithHarness(field)
+
+    expect(scrollBy).toHaveBeenCalledTimes(1)
     expect(scrollBy).toHaveBeenCalledWith({
       top: 770 + 44 - 764 + FOCUS_CLEARANCE,
       behavior: 'instant',
     })
-    raf.mockRestore()
+  })
+
+  it('misst nach der Schnellnavigation erneut und befreit den Fokus auch von der Speichern-Leiste', () => {
+    const { field, bar, appbar } = setup()
+    const navigation = document.createElement('nav')
+    navigation.style.position = 'fixed'
+    document.body.appendChild(navigation)
+    const navTop = VIEWPORT - 64
+    const saveTop = navTop - 80
+    navigation.getBoundingClientRect = () => rect(navTop, 64, 0, 390)
+    bar.getBoundingClientRect = () => rect(saveTop, 80, 0, 390)
+    document.elementFromPoint = (_x, y) => {
+      if (y >= navTop) return navigation
+      if (y >= saveTop) return bar
+      if (y < 56) return appbar
+      return field
+    }
+    const scrollY = jest.replaceProperty(window, 'scrollY', 0)
+    const scrollBy = jest
+      .spyOn(window, 'scrollBy')
+      .mockImplementation((options?: ScrollToOptions | number, y = 0) => {
+        const offset = typeof options === 'number' ? y : options?.top ?? 0
+        scrollY.replaceValue(window.scrollY + offset)
+      })
+    field.getBoundingClientRect = () => rect(790 - window.scrollY, 44)
+
+    focusWithHarness(field)
+
+    expect(scrollBy.mock.calls).toEqual([
+      [{ top: 790 + 44 - navTop + FOCUS_CLEARANCE, behavior: 'instant' }],
+      [{ top: navTop - saveTop, behavior: 'instant' }],
+    ])
+    expect(field.getBoundingClientRect().bottom).toBe(saveTop - FOCUS_CLEARANCE)
   })
 })

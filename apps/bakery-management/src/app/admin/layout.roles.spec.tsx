@@ -11,7 +11,48 @@ import AdminLayout from './layout'
 import { FinancePageLayout } from './finance/FinancePageLayout'
 import { fakeSession, WithSession } from '../../lib/testing/fakeSession'
 import type { SessionContextValue } from '../../lib/session'
+import {
+  isPathAllowedForRole,
+  type AccessSessionKind,
+  type PilotRole,
+} from '../../lib/roles'
 
+const bottomNavCases: {
+  role: PilotRole
+  sessionKind: AccessSessionKind
+  paths: string[]
+}[] = [
+  {
+    role: 'inhaber',
+    sessionKind: 'personal',
+    paths: ['/admin', '/admin/preorders', '/admin/reports', '/admin/finance'],
+  },
+  {
+    role: 'inhaber',
+    sessionKind: 'station',
+    paths: ['/admin', '/admin/preorders', '/admin/reports'],
+  },
+  {
+    role: 'verkauf',
+    sessionKind: 'station',
+    paths: ['/admin', '/admin/preorders', '/admin/rest'],
+  },
+  {
+    role: 'backstube',
+    sessionKind: 'station',
+    paths: ['/admin/backzettel', '/backstube'],
+  },
+  {
+    role: 'backstubenleiter',
+    sessionKind: 'station',
+    paths: ['/admin/backzettel', '/backstube'],
+  },
+  {
+    role: 'fahrer',
+    sessionKind: 'personal',
+    paths: ['/admin/preorders/abholliste', '/admin/preorders'],
+  },
+]
 let mockPathname = '/admin'
 const mockReplace = jest.fn()
 jest.mock('next/navigation', () => ({
@@ -46,8 +87,83 @@ function navLabels(): string[] {
     )
 }
 
+describe.each(['0', '1'])('Untere Leiste (Pilotmodus %s)', (pilot) => {
+  const original = process.env.NEXT_PUBLIC_PILOT_MODE
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_PILOT_MODE = pilot
+  })
+  afterEach(() => {
+    if (original === undefined) delete process.env.NEXT_PUBLIC_PILOT_MODE
+    else process.env.NEXT_PUBLIC_PILOT_MODE = original
+  })
+
+  it.each(bottomNavCases)(
+    '$role ($sessionKind) sieht genau die erlaubten Schnellziele vor „Menü“',
+    ({ role, sessionKind, paths }) => {
+      renderLayout(paths[0], fakeSession({ role, sessionKind }))
+      const bar = screen.getByRole('navigation', { name: 'Schnellnavigation' })
+      const bottom = within(bar)
+      const links = bottom.getAllByRole('link')
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(paths)
+      const menu = bottom.getByRole('button', { name: 'Menü' })
+      expect(Array.from(bar.children)).toEqual([...links, menu])
+      const sidebarLinks = desktopNav().getAllByRole('link', { hidden: true })
+      paths.forEach((path, index) => {
+        expect(isPathAllowedForRole(path, role, sessionKind)).toBe(true)
+        const sidebarLink = sidebarLinks.find(
+          (link) => link.getAttribute('href') === path
+        )
+        expect(sidebarLink).toBeDefined()
+        expect(links[index]).toHaveTextContent(
+          sidebarLink?.querySelector('.MuiListItemText-primary')
+            ?.textContent as string
+        )
+      })
+    }
+  )
+})
+
 describe('AdminLayout mit Rollen (F1)', () => {
   beforeEach(() => mockReplace.mockReset())
+
+  it.each([
+    ['/admin', '/admin'],
+    ['/admin/finance/belege', '/admin/finance'],
+    ['/admin/analytics/revenue', '/admin/reports'],
+    ['/admin/delivery/preorders/backliste', '/admin/preorders'],
+    ['/admin/preorders/abholliste', undefined],
+    ['/admin/rest/auswertung', undefined],
+  ])(
+    'markiert in der unteren Leiste auf %s das passende Ziel',
+    (path, href) => {
+      renderLayout(path, fakeSession({ role: 'inhaber' }))
+      const bottom = within(
+        screen.getByRole('navigation', { name: 'Schnellnavigation' })
+      )
+      const active = bottom.queryAllByRole('link', { current: 'page' })
+      expect(active.map((link) => link.getAttribute('href'))).toEqual(
+        href ? [href] : []
+      )
+    }
+  )
+
+  it('zeigt dem Inhaber an der Station den Hinweis in der mobilen Liste', () => {
+    renderLayout(
+      '/admin',
+      fakeSession({ role: 'inhaber', sessionKind: 'station' })
+    )
+    const menu = screen.getByRole('button', { name: 'Menü' })
+    fireEvent.click(menu)
+    const drawer = within(
+      document.getElementById(
+        menu.getAttribute('aria-controls') as string
+      ) as HTMLElement
+    )
+    expect(drawer.queryByRole('list', { name: 'Büro' })).not.toBeInTheDocument()
+    expect(
+      drawer.getByText('Büro und Benutzer nur mit persönlicher Anmeldung')
+    ).toBeVisible()
+  })
 
   it('Inhaber sieht „Dienstplan“, Verkauf nicht (TASK-042)', () => {
     renderLayout('/admin', fakeSession({ role: 'inhaber' }))
@@ -90,6 +206,9 @@ describe('AdminLayout mit Rollen (F1)', () => {
     renderLayout('/admin/login', fakeSession())
     expect(screen.getByText('Seiteninhalt')).toBeInTheDocument()
     expect(document.querySelector('.MuiDrawer-paper')).toBeNull()
+    expect(
+      screen.queryByRole('navigation', { name: 'Schnellnavigation' })
+    ).not.toBeInTheDocument()
   })
 
   it('Inhaber an der Station: kein Dienstplan (Personendaten), mit Begründung', () => {

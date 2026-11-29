@@ -1911,7 +1911,7 @@ export default function PreorderForm({
         elevation={3}
         sx={{
           position: 'sticky',
-          bottom: 0,
+          bottom: 'var(--admin-bottom-nav-offset, 0px)',
           mt: 2,
           p: 1.5,
           zIndex: 2,

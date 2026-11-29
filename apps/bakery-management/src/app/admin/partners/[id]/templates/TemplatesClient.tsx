@@ -757,7 +757,7 @@ export default function TemplatesClient({
           <Box
             sx={{
               position: 'sticky',
-              bottom: 0,
+              bottom: 'var(--admin-bottom-nav-offset, 0px)',
               zIndex: 2,
               display: 'flex',
               flexWrap: 'wrap',

@@ -6,10 +6,12 @@ import {
   cleanup,
 } from '@testing-library/react'
 import AdminLayout from './layout'
+import { fakeSession, WithSession } from '../../lib/testing/fakeSession'
 
 let mockPathname = '/admin/reports'
 jest.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
+  useRouter: () => ({ replace: jest.fn() }),
 }))
 
 /** The nav is rendered twice (mobile + desktop drawer); use the desktop one. */
@@ -19,12 +21,21 @@ function getDesktopNav() {
   )
 }
 
-function renderLayout(pathname = '/admin/reports') {
+function renderLayout(pathname = '/admin/reports', signedIn = false) {
   mockPathname = pathname
-  return render(
+  const layout = (
     <AdminLayout>
       <div data-testid="test-child">Admin Content</div>
     </AdminLayout>
+  )
+  return render(
+    signedIn ? (
+      <WithSession value={fakeSession({ role: 'inhaber' })}>
+        {layout}
+      </WithSession>
+    ) : (
+      layout
+    )
   )
 }
 
@@ -53,8 +64,14 @@ describe('AdminLayout', () => {
   })
 
   it('Menü-Knopf meldet, ob die Navigation offen ist (Review r2)', () => {
-    renderLayout()
-    const toggle = screen.getByLabelText('Navigation öffnen')
+    renderLayout('/admin', true)
+    const bar = screen.getByRole('navigation', { name: 'Schnellnavigation' })
+    const toggle = within(bar).getByRole('button', { name: 'Menü' })
+    expect(
+      within(screen.getByRole('banner')).queryByRole('button', {
+        name: /Menü|Navigation/,
+      })
+    ).not.toBeInTheDocument()
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     const controls = toggle.getAttribute('aria-controls') as string
     expect(document.getElementById(controls)).not.toBeNull()
@@ -68,10 +85,14 @@ describe('AdminLayout', () => {
     expect(mobileGroup.getAttribute('aria-labelledby')).not.toBe(
       desktopGroup.getAttribute('aria-labelledby')
     )
+    const currentLink = mobileNav.getByRole('link', { name: /^Heute/ })
+    currentLink.addEventListener('click', (event) => event.preventDefault())
+    fireEvent.click(currentLink)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('druckt ohne AppBar, Seitenleiste und Platzhalter (Review r2, Kassentag)', () => {
-    renderLayout()
+  it('druckt ohne Kopfzeile, Seitenleiste, untere Leiste und Platzhalter', () => {
+    renderLayout('/admin/reports', true)
     const css = Array.from(document.styleSheets)
       .flatMap((sheet) => Array.from(sheet.cssRules))
       .map((rule) => rule.cssText)
@@ -90,11 +111,15 @@ describe('AdminLayout', () => {
       .getElementById('navigation-mobil')
       ?.closest('.MuiDrawer-root')
     const spacer = document.querySelector('main > .MuiToolbar-root') as Element
+    const bottomBar = screen.getByRole('navigation', {
+      name: 'Schnellnavigation',
+    })
     expect(hiddenInPrint(appBar)).toBe(true)
     expect(hiddenInPrint(desktopDrawer.parentElement as Element)).toBe(true)
     expect(mobileDrawer).not.toBeNull()
     expect(hiddenInPrint(mobileDrawer as Element)).toBe(true)
     expect(hiddenInPrint(spacer)).toBe(true)
+    expect(hiddenInPrint(bottomBar.parentElement as Element)).toBe(true)
   })
 
   it('renders children and the app bar', () => {
@@ -183,13 +208,11 @@ describe('AdminLayout', () => {
     })
   })
 
-  it('opens the mobile drawer via the menu button', () => {
+  it('zeigt ohne Sitzung keine untere Leiste', () => {
     renderLayout()
-    const modal = document.querySelector('.MuiDrawer-modal') as HTMLElement
-    expect(modal).toHaveAttribute('aria-hidden', 'true')
-
-    fireEvent.click(screen.getByLabelText('Navigation öffnen'))
-    expect(modal).not.toHaveAttribute('aria-hidden')
+    expect(
+      screen.queryByRole('navigation', { name: 'Schnellnavigation' })
+    ).not.toBeInTheDocument()
   })
 
   it('names the partner sub-pages in the breadcrumb and drops the id', () => {

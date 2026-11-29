@@ -222,6 +222,15 @@ export const ROLE_ACCESS: Record<PilotRole, RoleAccess> = {
   },
 }
 
+/** Reihenfolge der Schnellziele unter 900 px. Sichtbar ist nur, was auch im Menü steht. */
+export const BOTTOM_NAV: Record<PilotRole, readonly string[]> = {
+  inhaber: ['/admin', '/admin/preorders', '/admin/reports', '/admin/finance'],
+  verkauf: ['/admin', '/admin/preorders', '/admin/rest'],
+  backstube: ['/admin/backzettel', '/backstube'],
+  backstubenleiter: ['/admin/backzettel', '/backstube'],
+  fahrer: ['/admin/preorders/abholliste', '/admin/preorders'],
+}
+
 /** Ohne Anmeldung erreichbar; jeder andere Pfad unter diesen Bereichen nicht. */
 export const PUBLIC_PATHS: readonly string[] = ['/admin/login']
 

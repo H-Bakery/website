@@ -873,13 +873,13 @@ export default function RestClient({ initialDate }: RestClientProps) {
             // nicht selbst, `sticky` bliebe am Ende der langen Liste hängen.
             // Ab `md` steht links die Seitenleiste (280 px, admin/layout.tsx).
             position: 'fixed',
-            bottom: 0,
+            bottom: 'var(--admin-bottom-nav-offset, 0px)',
             left: { xs: 0, md: SIDEBAR_WIDTH },
             right: 0,
             borderRadius: 0,
             px: { xs: 2, sm: 3 },
             py: 1.5,
-            pb: 'calc(12px + env(safe-area-inset-bottom))',
+            pb: { md: 'calc(12px + env(safe-area-inset-bottom, 0px))' },
             display: 'flex',
             gap: 1,
             alignItems: 'center',
