@@ -7,7 +7,7 @@ import { ROLE_HEADER, SESSION_KIND_HEADER } from '../../lib/sessionCookie'
 import { mayLoadCashTile } from '../../lib/serverSession'
 import HeuteClient, { type LatestReportTile } from './HeuteClient'
 
-export const metadata: Metadata = { title: 'Heute' }
+export const metadata: Metadata = { title: 'Heute - Bäckerei Heusser' }
 export const dynamic = 'force-dynamic'
 
 export default async function HeutePage() {

@@ -226,7 +226,7 @@ test.describe('mit Sitzung (Inhaber)', () => {
     expect(productCount).toBeGreaterThan(0)
 
     await page.goto('/admin')
-    await expect(page).toHaveTitle('Heute')
+    await expect(page).toHaveTitle('Heute - Bäckerei Heusser')
     await expect(
       page.getByRole('heading', { name: 'Heute', level: 1 })
     ).toBeVisible()
