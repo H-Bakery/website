@@ -97,7 +97,8 @@ der PIN-Station sichtbar. Die Zählung für den Verkauf steht unter **Laden › 
 
 Am Büro-PC mit Benutzername und Passwort anmelden. **Finanzen**, **Rechnungen** und
 **Dienstplan** stehen in der Gruppe **Büro**, **Benutzer & Stationen** am Ende der Seitenleiste.
-An der PIN-Station steht an dieser Stelle ein Hinweis zur persönlichen Anmeldung. Unter
+An der PIN-Station fehlt die Gruppe **Büro**; zwischen **Auswertung** und **Sortiment** steht
+dann ein grauer Hinweis, dass sie nur mit persönlicher Anmeldung erscheint. Unter
 **Finanzen** führt **Monat** zur Monatsanalyse und **Jahr** zum Jahresabschluss.
 Auf **Heute** den letzten Tagesabschluss und die Tagesziel-Ampel zeigen. Mit
 **Beleg fotografieren** öffnet sich die Erfassung in **Finanzen › Belege**. Dort die Kamera

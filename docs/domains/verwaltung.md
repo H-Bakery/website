@@ -116,7 +116,8 @@ der Verkauf 9 und der Fahrer 4.
 **Backzettel** führt über die Schaltfläche **Grundmengen** zur Pflege der Grundmengen. Das Ziel
 dürfen Inhaber, Backstube und Backstubenleitung öffnen. **Dienstplan** führt den persönlich
 angemeldeten Inhaber über **Mitarbeiter** zur Mitarbeiterliste. **Backstube-Tablet** öffnet
-`/backstube` in einer eigenen Vollbildansicht mit **Zur Verwaltung** für den Rückweg.
+`/backstube` in einer eigenen Vollbildansicht. **Zur Verwaltung** erscheint dort nur bei
+persönlicher Anmeldung einer Rolle, die `/admin` öffnen darf - an der PIN-Station nicht.
 
 ### Navigation pflegen
 
@@ -157,7 +158,7 @@ Tag und beginnt im Laden. **Backschrank** zeigt den letzten Besuch in den vergan
 **Rest am Abend** zeigt den Stand der Zählung. **Kasse** zeigt den jüngsten vorhandenen
 Tagesabschluss mit Datum. **Rest & Abgleich** öffnet den Reiter **Abgleich**.
 
-**Belege** zeigt die offenen Ausgaben des Monats, sofern Bankbuchungen vorliegen.
+**Belege** zählt die Ausgaben ohne Beleg in diesem Monat, sofern Bankbuchungen vorliegen.
 **Beleg fotografieren** öffnet für den persönlich angemeldeten Inhaber die Erfassung unter
 `/admin/finance/belege?foto=1`. Dort lässt sich die Kamera oder Dateiauswahl auch per Tastatur
 starten. Beim Schließen wechselt der Fokus zu **Beleg fotografieren** auf der Belegseite.
