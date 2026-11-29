@@ -2,9 +2,7 @@
  * Pilotbetrieb (roadmap §2 D7, §3 „Management app, route by route“, Task F2).
  *
  * Mit `NEXT_PUBLIC_PILOT_MODE=1` zeigt die Management-App nur die Seiten, die
- * echte Daten tragen, plus die kommenden Pilot-Bildschirme. Alles andere
- * (Demo-Seiten mit erfundenen Zahlen, Stubs, die alten Backlisten) ist aus der
- * Navigation verschwunden und beim direkten Aufruf gesperrt.
+ * in `PILOT_ALLOWED_ROUTES` für den Pilotbetrieb freigegeben sind.
  *
  * Es gibt genau EINE Liste erlaubter Routen: `PILOT_ALLOWED_ROUTES`. Navigation,
  * Seiten-Sperre (admin/layout.tsx) und Heute-Karten fragen alle
@@ -34,9 +32,8 @@ export function isPilotMode(
  * andere Route schließt ihre Unterseiten ein (`/admin/finance` deckt
  * `/admin/finance/tagesziel`, `/admin/products` deckt `/admin/products/new`).
  *
- * „Keep“-Spalte aus roadmap §3 plus die Anmeldung und die kommenden
- * Pilot-Bildschirme (Vorbestellungen, Backzettel, Backstube), damit diese nicht
- * gesperrt sind, sobald es sie gibt.
+ * „Keep“-Spalte aus roadmap §3, Anmeldung und die für den Pilotbetrieb
+ * freigegebenen Fachseiten.
  */
 export const PILOT_ALLOWED_ROUTES: readonly string[] = [
   '/admin', // Heute
@@ -56,7 +53,7 @@ export const PILOT_ALLOWED_ROUTES: readonly string[] = [
   // Sitzung - das regeln ROLE_ACCESS und PERSONAL_ONLY_ROUTES (roles.ts).
   '/admin/dienstplan',
   // Rest am Abend: im Pilot freigegeben (Entscheidung 2026-11-08). Zählen
-  // dürfen Verkauf und Backstube, die Auswertung (/admin/rest/auswertung)
+  // dürfen Verkauf und Inhaber, die Auswertung (/admin/rest/auswertung)
   // bleibt Inhaber - das regelt ROLE_ACCESS (roles.ts).
   '/admin/rest',
   // Abgleich Produktion ↔ Kasse: nur Inhaber (ROLE_ACCESS in roles.ts,
@@ -70,7 +67,7 @@ export const PILOT_ALLOWED_ROUTES: readonly string[] = [
   // Ausgangsrechnungen mit ZUGFeRD-PDF: im Pilot für den Inhaber sichtbar
   // (nur er darf sie - ROLE_ACCESS in roles.ts, API: /api/invoices `inhaber`).
   '/admin/rechnungen',
-  // Kommende Pilot-Bildschirme (M1/M2):
+  // Vorbestellungen und Backzettel (M1/M2):
   '/admin/preorders',
   '/admin/preorders/abholliste', // P2 (liegt unter /admin/preorders)
   '/admin/backzettel',

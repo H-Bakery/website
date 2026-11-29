@@ -8,12 +8,7 @@ import {
   isPilotPathAllowed,
   matchesRoute,
 } from './pilotMode'
-import {
-  MANAGEMENT_NAVIGATION,
-  filterNavigationForPilot,
-  getNavigation,
-  navHrefs,
-} from '../app/admin/navigation'
+import { MANAGEMENT_NAVIGATION, getNavigation } from '../app/admin/navigation'
 import {
   ABGLEICH_TABS,
   FINANCE_TABS,
@@ -138,14 +133,16 @@ describe('isPilotPathAllowed', () => {
     expect(PILOT_ALLOWED_ROUTES).toContain('/admin/rest')
     expect(PILOT_HIDDEN_ROUTES).not.toContain('/admin/rest')
     expect(isPilotPathAllowed('/admin/restx', true)).toBe(false)
-    expect(navHrefs(getNavigation(true))).toContain('/admin/rest')
+    expect(getNavigation(true).map(({ href }) => href)).toContain('/admin/rest')
   })
 
   it('gibt den Abgleich Produktion ↔ Kasse im Pilot frei (nur Inhaber)', () => {
     expect(PILOT_ALLOWED_ROUTES).toContain('/admin/abgleich')
     expect(isPilotPathAllowed('/admin/abgleich', true)).toBe(true)
     expect(isPilotHiddenPath('/admin/abgleich')).toBe(false)
-    expect(navHrefs(getNavigation(true))).toContain('/admin/abgleich')
+    expect(getNavigation(true).map(({ href }) => href)).toContain(
+      '/admin/abgleich'
+    )
   })
 
   it('gibt die Rechnungen im Pilot frei (Inhaber, ZUGFeRD)', () => {
@@ -154,8 +151,12 @@ describe('isPilotPathAllowed', () => {
     }
     expect(PILOT_ALLOWED_ROUTES).toContain('/admin/rechnungen')
     expect(isPilotPathAllowed('/admin/rechnungenx', true)).toBe(false)
-    expect(navHrefs(getNavigation(true))).toContain('/admin/rechnungen')
-    expect(navHrefs(getNavigation(false))).toContain('/admin/rechnungen')
+    expect(getNavigation(true).map(({ href }) => href)).toContain(
+      '/admin/rechnungen'
+    )
+    expect(getNavigation(false).map(({ href }) => href)).toContain(
+      '/admin/rechnungen'
+    )
   })
 
   it('gibt den Dienstplan im Pilot frei (TASK-042, Entscheidung 2026-11-08)', () => {
@@ -171,8 +172,12 @@ describe('isPilotPathAllowed', () => {
     expect(PILOT_ALLOWED_ROUTES).toContain('/admin/dienstplan')
     expect(PILOT_HIDDEN_ROUTES).not.toContain('/admin/dienstplan')
     expect(isPilotPathAllowed('/admin/dienstplanx', true)).toBe(false)
-    expect(navHrefs(getNavigation(true))).toContain('/admin/dienstplan')
-    expect(navHrefs(getNavigation(false))).toContain('/admin/dienstplan')
+    expect(getNavigation(true).map(({ href }) => href)).toContain(
+      '/admin/dienstplan'
+    )
+    expect(getNavigation(false).map(({ href }) => href)).toContain(
+      '/admin/dienstplan'
+    )
   })
 
   it('lässt „Heute“ nur exakt zu, nicht jede /admin-Unterseite', () => {
@@ -205,7 +210,7 @@ describe('isPilotPathAllowed', () => {
 })
 
 describe('Pilot-Navigation', () => {
-  const pilotHrefs = navHrefs(getNavigation(true))
+  const pilotHrefs = getNavigation(true).map(({ href }) => href)
 
   it('zeigt im Pilotbetrieb nur erlaubte Routen', () => {
     pilotHrefs.forEach((href) => {
@@ -237,40 +242,6 @@ describe('Pilot-Navigation', () => {
     expect(getNavigation(true).some((item) => item.external)).toBe(false)
   })
 
-  it('lässt kein leeres Untermenü stehen', () => {
-    const labels = getNavigation(true).map((item) => item.label)
-    expect(labels).not.toContain('Bäckerei')
-    getNavigation(true).forEach((item) => {
-      if (item.submenu) expect(item.submenu.length).toBeGreaterThan(0)
-    })
-  })
-
-  it('filtert Untermenüs, statt sie ganz zu verwerfen', () => {
-    const filtered = filterNavigationForPilot([
-      {
-        group: 'auswertung',
-        label: 'Gruppe',
-        description: 'Test',
-        submenu: [
-          {
-            group: 'auswertung',
-            label: 'Erlaubt',
-            href: '/admin/reports',
-            description: 'x',
-          },
-          {
-            group: 'auswertung',
-            label: 'Gesperrt',
-            href: '/admin/cash',
-            description: 'x',
-          },
-        ],
-      },
-    ])
-    expect(filtered).toHaveLength(1)
-    expect(filtered[0].submenu?.map((s) => s.href)).toEqual(['/admin/reports'])
-  })
-
   it('zeigt ohne Pilotbetrieb die vollständige Navigation', () => {
     expect(getNavigation(false)).toEqual(MANAGEMENT_NAVIGATION)
   })
@@ -278,9 +249,9 @@ describe('Pilot-Navigation', () => {
 
 describe('Seiten für die Navigation', () => {
   const appDir = path.resolve(__dirname, '../app')
-  const internalHrefs = navHrefs(
-    MANAGEMENT_NAVIGATION.filter((item) => !item.external)
-  )
+  const internalHrefs = MANAGEMENT_NAVIGATION.filter(
+    (item) => !item.external
+  ).map(({ href }) => href)
 
   it.each(internalHrefs)('%s hat eine eigene page.tsx', (href) => {
     expect(fs.existsSync(path.join(appDir, href, 'page.tsx'))).toBe(true)

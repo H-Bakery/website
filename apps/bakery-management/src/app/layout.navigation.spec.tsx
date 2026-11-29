@@ -1,18 +1,14 @@
 import {
   MANAGEMENT_NAVIGATION,
   NAV_GROUPS,
-  isNavItemActive,
+  getActiveNavHref,
 } from './admin/navigation'
 
 describe('management navigation model', () => {
-  const flat = MANAGEMENT_NAVIGATION.flatMap((item) => [
-    item,
-    ...(item.submenu ?? []),
-  ])
-  const internal = flat.filter((item) => item.href && !item.external)
+  const internal = MANAGEMENT_NAVIGATION.filter((item) => !item.external)
 
   it('has unique hrefs', () => {
-    const hrefs = flat.map((item) => item.href).filter(Boolean)
+    const hrefs = MANAGEMENT_NAVIGATION.map((item) => item.href)
     expect(new Set(hrefs).size).toBe(hrefs.length)
   })
 
@@ -23,7 +19,7 @@ describe('management navigation model', () => {
   })
 
   it('links the shop to the shop app, not the management app', () => {
-    const shop = flat.find((item) => item.external)
+    const shop = MANAGEMENT_NAVIGATION.find((item) => item.external)
     expect(shop).toBeDefined()
     expect(shop?.href).toBe('http://localhost:4200')
   })
@@ -50,46 +46,31 @@ describe('management navigation model', () => {
   })
 
   it('hat einen eigenen Symbolschlüssel für jeden Eintrag', () => {
-    const icons = flat.map((item) => item.icon)
+    const icons = MANAGEMENT_NAVIGATION.map((item) => item.icon)
     expect(icons.every(Boolean)).toBe(true)
     expect(new Set(icons).size).toBe(icons.length)
   })
 
   it('has German labels and descriptions everywhere', () => {
-    flat.forEach((item) => {
+    MANAGEMENT_NAVIGATION.forEach((item) => {
       expect(item.label).toBeTruthy()
       expect(item.description).toBeTruthy()
     })
   })
 })
 
-describe('isNavItemActive', () => {
-  it('markiert „Heute“ nur auf der Startseite', () => {
-    expect(isNavItemActive('/admin', '/admin')).toBe(true)
-    expect(isNavItemActive('/admin/reports', '/admin')).toBe(false)
-  })
-
-  it('matches nested routes for other items', () => {
-    expect(isNavItemActive('/admin/products', '/admin/products')).toBe(true)
-    expect(isNavItemActive('/admin/products/new', '/admin/products')).toBe(true)
-    expect(isNavItemActive('/admin/products/abc', '/admin/products')).toBe(true)
-  })
-
-  it('does not match sibling routes with a common prefix', () => {
-    expect(isNavItemActive('/admin/products-archive', '/admin/products')).toBe(
-      false
-    )
-    expect(isNavItemActive('/admin/reports', '/admin/products')).toBe(false)
-  })
-
-  it('handles missing hrefs', () => {
-    expect(isNavItemActive('/admin', undefined)).toBe(false)
-  })
-
-  it('lets the more specific item win (P2 Abholliste under Vorbestellungen)', () => {
-    const path = '/admin/preorders/abholliste'
-    expect(isNavItemActive(path, '/admin/preorders')).toBe(false)
-    expect(isNavItemActive(path, '/admin/preorders/abholliste')).toBe(true)
-    expect(isNavItemActive('/admin/preorders/7', '/admin/preorders')).toBe(true)
+describe('getActiveNavHref', () => {
+  it.each([
+    ['/admin', '/admin'],
+    ['/admin/reports', '/admin/reports'],
+    ['/admin/products', '/admin/products'],
+    ['/admin/products/new', '/admin/products'],
+    ['/admin/products/musterbrot', '/admin/products'],
+    ['/admin/products-archive', undefined],
+    ['/admin/preorders/abholliste', '/admin/preorders/abholliste'],
+    ['/admin/preorders/7', '/admin/preorders'],
+    ['/admin/rest/auswertung', '/admin/abgleich'],
+  ])('ordnet %s dem Menüeintrag %s zu', (pathname, href) => {
+    expect(getActiveNavHref(pathname, MANAGEMENT_NAVIGATION)).toBe(href)
   })
 })

@@ -64,6 +64,39 @@ describe('Weiterleitungen alter Seiten (B12, next.config.js)', () => {
     expect(target(redirects, from)).toBe(to)
   })
 
+  // Fester Bestand vor TASK-050, unabhängig von der aktuellen Navigation.
+  it.each([
+    '/admin',
+    '/admin/preorders',
+    '/admin/preorders/abholliste',
+    '/admin/backzettel',
+    '/backstube',
+    '/admin/rezepte',
+    '/admin/delivery/preorders',
+    '/admin/rest',
+    '/admin/partners',
+    '/admin/products',
+    '/admin/reports',
+    '/admin/analytics',
+    '/admin/rest/auswertung',
+    '/admin/abgleich',
+    '/admin/finance',
+    '/admin/finance/belege',
+    '/admin/finance/tagesziel',
+    '/admin/finance/jahr',
+    '/admin/finance/monat',
+    '/admin/rechnungen',
+    '/admin/dienstplan',
+    '/admin/social-media',
+    '/admin/users',
+    '/admin/settings',
+    '/admin/hilfe',
+  ])('erhält das Menü-Lesezeichen %s aus der Zeit vor TASK-050', (href) => {
+    const destination = target(redirects, href) ?? href
+    expect(fs.existsSync(path.join(appDir, destination, 'page.tsx'))).toBe(true)
+    expect(isPilotPathAllowed(destination, true)).toBe(true)
+  })
+
   it('sind vorübergehend (307), nicht dauerhaft im Browser-Cache', () => {
     redirects.forEach((r) => expect(r.permanent).toBe(false))
   })

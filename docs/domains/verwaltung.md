@@ -1,8 +1,9 @@
-# Verwaltung (Management-App): Pilotbetrieb, PWA, echte API, Hilfe, Dunkelmodus
+# Verwaltung (Management-App): Navigation, Pilotbetrieb, PWA, API, Hilfe, Dunkelmodus
 
-Querschnitt der Management-App (`apps/bakery-management`, Port 4201): welche Seiten im Pilotbetrieb
-sichtbar sind, was beim Umstieg (B12) gelöscht wurde, die installierbare App „Heusser Verwaltung",
-wie der Browser die TypeScript-API erreicht, Hilfe/Papierbetrieb und die Regeln für Hell/Dunkel.
+Die Management-App (`apps/bakery-management`, Port 4201) umfasst die Navigation nach Rolle,
+die installierbare App „Heusser Verwaltung“, die Anbindung an die TypeScript-API und die Hilfe
+für den Papierbetrieb. Dieses Dokument beschreibt auch die Pilotfreigaben und das Erscheinungsbild
+in Hell und Dunkel.
 Fachseiten: [`backzettel.md`](backzettel.md), [`vorbestellungen.md`](vorbestellungen.md),
 [`anmeldung.md`](anmeldung.md), [`produkte.md`](produkte.md), [`verkaufspartner.md`](verkaufspartner.md),
 [`kassenberichte.md`](kassenberichte.md), [`finanzen.md`](finanzen.md),
@@ -17,12 +18,9 @@ Fachseiten: [`backzettel.md`](backzettel.md), [`vorbestellungen.md`](vorbestellu
 ## Pilotbetrieb (`NEXT_PUBLIC_PILOT_MODE`, F2)
 
 Mit `NEXT_PUBLIC_PILOT_MODE=1` zeigt die App nur die Seiten mit echten Daten (Spalte „Keep" in
-`docs/roadmap.md` §3) plus Anmeldung, die Pilot-Bildschirme und den Dienstplan (im Pilot für den
-Inhaber freigegeben, Entscheidung 2026-11-08; Rolle und persönliche Sitzung regelt weiter
-`roles.ts`); alles andere fehlt in der Navigation
-und zeigt beim direkten Aufruf „Im Pilotbetrieb nicht verfügbar" (seit B12 nur noch vorhandene Seiten
-aus `PILOT_HIDDEN_ROUTES`, siehe [Aufräumen nach dem Umstieg](#aufräumen-nach-dem-umstieg-b12)). Ohne
-die Variable (lokal, CI) ändert sich nichts.
+`docs/roadmap.md` §3) plus Anmeldung, die freigegebenen Fachseiten. Die Rollen und Sitzungsarten regelt `roles.ts`. Vorhandene
+gesperrte Seiten aus `PILOT_HIDDEN_ROUTES` zeigen beim direkten Aufruf „Im Pilotbetrieb nicht
+verfügbar“. [Aufräumen nach dem Umstieg](#aufräumen-nach-dem-umstieg-b12)
 
 - **Der Schalter wirkt beim Build, nicht beim Start.** `NEXT_PUBLIC_*` setzt Next.js bei `next build` in
   das Bundle ein; erst bei `next start` gesetzt, bleibt sie wirkungslos. `isPilotMode()` muss
@@ -115,10 +113,27 @@ Backstube und Backstubenleitung haben keinen Zugriff auf die Vorbestellungen.
 Im Pilotbetrieb sieht der Inhaber persönlich 18 Menüeinträge, an der PIN-Station 14,
 der Verkauf 9 und der Fahrer 4.
 
-Die Menüeinträge stehen in `MANAGEMENT_NAVIGATION`, die Reiter in `navigationTabs.ts`.
-`pilotMode.spec.ts` prüft für jeden internen Menü- und Reiterlink die zugehörige `page.tsx`.
-Die Tablet-Ansicht `/backstube` öffnet sich außerhalb der Verwaltung im
-Vollbild.
+**Backzettel** führt über die Schaltfläche **Grundmengen** zur Pflege der Grundmengen. Das Ziel
+dürfen Inhaber, Backstube und Backstubenleitung öffnen. **Dienstplan** führt den persönlich
+angemeldeten Inhaber über **Mitarbeiter** zur Mitarbeiterliste. **Backstube-Tablet** öffnet
+`/backstube` in einer eigenen Vollbildansicht mit **Zur Verwaltung** für den Rückweg.
+
+### Navigation pflegen
+
+- **Gruppen, Einträge und Beschriftungen** stehen in `NAV_GROUPS` und `MANAGEMENT_NAVIGATION`
+  unter `src/app/admin/navigation.ts`. `activePaths` ordnet Adressen außerhalb des Menüpfads zu,
+  etwa `/admin/analytics` zu **Kasse**. Der spezifischste Pfad erhält `aria-current="page"`.
+  `src/app/admin/layout.tsx` rendert die Symbole, die Seitenleiste und die Pfadzeile.
+- **Reiter** stehen in `src/app/admin/navigationTabs.ts`. `src/components/layout/SectionTabs.tsx`
+  filtert die Ziele und markiert den aktuellen Reiter. Bei weniger als zwei zugänglichen Zielen
+  blendet der Baustein die Leiste aus.
+- **Untere Leiste und Rechte** stehen in `src/lib/roles.ts`. `BOTTOM_NAV` ordnet die Schnellziele je
+  Rolle und verwendet Beschriftungen und Symbole aus dem gefilterten Menü. `ROLE_ACCESS` definiert
+  erlaubte Routen und Startseiten. `PERSONAL_ONLY_ROUTES` sperrt Ziele an der PIN-Station.
+  `PILOT_ALLOWED_ROUTES` in `src/lib/pilotMode.ts` regelt die Sichtbarkeit im Pilotbetrieb.
+- **Lesezeichen** sind unabhängig vom Menü. `src/lib/oldPageRedirects.spec.ts` prüft die 25 Menüadressen
+  vor TASK-050. Bei einer unvermeidbaren Verschiebung die alte Adresse in `OLD_PAGE_REDIRECTS`
+  in `next.config.js` aufnehmen und das Ziel im Test absichern.
 
 ## Startseite „Heute“ (TASK-050)
 
@@ -126,23 +141,26 @@ Inhaber und Verkauf starten auf `/admin`. Die Seite zeigt das Datum und führt i
 des Arbeitstags zu den Aufgaben. Backstube und Backstubenleitung öffnen „Heute“ über die
 Navigation. Für Fahrer beginnt der Tag in der Abholliste.
 
-- **Inhaber, Verkauf, Backstube und Backstubenleitung:** „Backzettel morgen“ zeigt Freigabestand
-  und Nachträge. Bei fehlenden Stammdaten bleibt der Nachtragsstand offen. Solange Nachträge
-  im Hintergrund ermittelt werden, lädt die Karte bis zu sechsmal nach. Der Knopf öffnet den
-  Tageszettel direkt. Der Verkauf kann ihn ansehen, die planenden Rollen können ihn bearbeiten
-  und freigeben.
-- **Inhaber und Verkauf:** „Vorbestellungen heute“ zeigt Anzahl, ausstehende Abholungen und offene
-  Zahlungen über alle Abholorte. „Abholliste“ öffnet den heutigen Tag und beginnt im Laden.
-  „Backschrank“ sucht den letzten erfassten Besuch in den vergangenen 60 Tagen und zeigt einen
-  Hinweis, wenn es im Zeitraum keinen Besuch gab. „Rest am Abend“ zeigt ganztags, ob die Zählung
-  offen, teilweise erfasst oder vollständig gespeichert ist.
-- **Inhaber:** „Kasse“ zeigt den jüngsten Tagesabschluss mit Datum aus dem Berichtsarchiv.
-  „Rest & Abgleich“ öffnet den Reiter „Abgleich“. Die Abgleich-API berechnet den ganzen Zeitraum.
-- **Inhaber mit persönlicher Anmeldung:** In der Kasse steht zusätzlich die Tagesziel-Ampel.
-  „Belege“ zeigt die offenen Ausgaben des Monats, sofern Bankbuchungen vorliegen. „Beleg
-  fotografieren“ öffnet die Erfassung unter `/admin/finance/belege?foto=1`. Dort lässt sich die
-  Umgebungskamera oder Dateiauswahl auch per Tastatur starten. Beim Schließen wechselt der
-  Fokus zu „Beleg fotografieren“ auf der Belegseite.
+| Rolle                           | Karten in Reihenfolge                                                                                                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Inhaber, persönlich             | Backzettel morgen · Vorbestellungen heute · Backschrank · Rest am Abend · Kasse (mit Tagesziel) · Rest & Abgleich · Belege |
+| Inhaber, PIN-Station            | Backzettel morgen · Vorbestellungen heute · Backschrank · Rest am Abend · Kasse · Rest & Abgleich                          |
+| Verkauf                         | Backzettel morgen · Vorbestellungen heute · Backschrank · Rest am Abend                                                    |
+| Backstube und Backstubenleitung | Backzettel morgen                                                                                                          |
+| Fahrer                          | Start in der Abholliste                                                                                                    |
+
+**Backzettel morgen** zeigt Freigabestand und Nachträge und öffnet direkt den Tageszettel.
+Bei fehlenden Stammdaten bleibt der Nachtragsstand offen. Solange Nachträge im Hintergrund
+ermittelt werden, lädt die Karte bis zu sechsmal nach. **Vorbestellungen heute** zählt Bestellungen,
+ausstehende Abholungen und offene Zahlungen über alle Abholorte. **Abholliste** öffnet den heutigen
+Tag und beginnt im Laden. **Backschrank** zeigt den letzten Besuch in den vergangenen 60 Tagen.
+**Rest am Abend** zeigt den Stand der Zählung. **Kasse** zeigt den jüngsten vorhandenen
+Tagesabschluss mit Datum. **Rest & Abgleich** öffnet den Reiter **Abgleich**.
+
+**Belege** zeigt die offenen Ausgaben des Monats, sofern Bankbuchungen vorliegen.
+**Beleg fotografieren** öffnet für den persönlich angemeldeten Inhaber die Erfassung unter
+`/admin/finance/belege?foto=1`. Dort lässt sich die Kamera oder Dateiauswahl auch per Tastatur
+starten. Beim Schließen wechselt der Fokus zu **Beleg fotografieren** auf der Belegseite.
 
 Jede Karte und jede Aktion prüft Rolle, Sitzungsart und Pilotbetrieb am Linkziel. Die Karten laden
 einzeln aus den vorhandenen Quellen. Fehlende Daten und Ladefehler stehen an der jeweiligen Karte.
@@ -347,7 +365,8 @@ fürs Personal: `docs/onboarding.md`; Regel und Vordrucke: `docs/runbook.md` §9
 ## Tests
 
 - Pilotbetrieb: `src/lib/pilotMode.spec.ts`, `src/app/admin/layout.pilot.spec.tsx`,
-  `src/app/admin/HeuteClient.spec.tsx`, `src/lib/oldPageRedirects.spec.ts`,
+  `src/app/admin/layout.roles.spec.tsx`, `src/app/admin/HeuteClient.spec.tsx`,
+  `src/lib/oldPageRedirects.spec.ts`,
   `src/app/not-found.spec.tsx`, `src/app/Providers.notifications.spec.tsx`,
   `libs/shared/contexts/src/lib/notification/notification.loadOnMount.spec.tsx`.
 - PWA: `src/lib/pwa.spec.ts` (Manifest, Icon-Dateien und -Größen, Farben gegen MUI,

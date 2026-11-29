@@ -10,8 +10,17 @@ Betrieb der Box, Störungen und Backup: [runbook.md](runbook.md). Papierbetrieb:
 Am Handy und auf dem Tablet hochkant (unter 900 px) stehen die häufigsten Ziele der angemeldeten
 Rolle unten. **Menü** ganz rechts öffnet die vollständige Liste mit den erlaubten Seiten.
 Auf dem Tablet quer und am PC (ab 900 px) steht die Liste fest links. Die Gruppen heißen
-**Backen**, **Laden**, **Auswertung**, **Büro** und **Sortiment**. **Hilfe** steht im abgesetzten
-Block am Ende der Liste. Abmelden geht oben rechts.
+**Backen**, **Laden**, **Auswertung**, **Büro** und **Sortiment**. Die App zeigt nur die Gruppen
+mit erlaubten Zielen. **Heute** steht für die berechtigten Rollen ganz oben. **Hilfe** steht im
+abgesetzten Block am Ende der Liste. Abmelden geht oben rechts.
+
+| Rolle                           | Ziele unten auf dem Handy und Tablet hochkant     |
+| ------------------------------- | ------------------------------------------------- |
+| Verkauf                         | Heute · Vorbestellungen · Rest am Abend · Menü    |
+| Backstube und Backstubenleitung | Backzettel · Backstube-Tablet · Menü              |
+| Fahrer                          | Abholliste · Vorbestellungen · Menü               |
+| Inhaber, persönlich             | Heute · Vorbestellungen · Kasse · Finanzen · Menü |
+| Inhaber, PIN-Station            | Heute · Vorbestellungen · Kasse · Menü            |
 
 ## 1. Vorher (Inhaber, einmal)
 
@@ -73,7 +82,8 @@ Unter **Laden › Backschrank** werden Besuche und die Bestückung erfasst.
 | 6–10  | An der Übungsbestellung (Abholung Sammelstelle, vom Verkauf angelegt): **Übergeben** → „Bezahlt und übergeben"; ⋮ › „Nicht abgeholt". Zurücknehmen kann nur der Verkauf. |
 | 10–15 | **Zurück in der Bäckerei:** Haken vom Papier in die App übertragen, Liste beim Verkauf abgeben. Abmelden.                                                                |
 
-Für Bestellungen und Backliste **Menü › Vorbestellungen › Reiter Sammelstelle Mörsbach** öffnen.
+Für Bestellungen und Backliste unten **Vorbestellungen** und dann den Reiter **Sammelstelle
+Mörsbach** öffnen.
 
 ### Inhaber (Büro-PC und Handy)
 
@@ -85,8 +95,10 @@ Station einrichten und widerrufen, einen Backzettel planen (Korrektur mit Grund)
 **Abgleich** und **Rest-Auswertung** wechseln. Beide Bereiche sind für den Inhaber auch an
 der PIN-Station sichtbar. Die Zählung für den Verkauf steht unter **Laden › Rest am Abend**.
 
-Mit persönlicher Anmeldung **Menü › Finanzen** (Gruppe **Büro**)
-öffnen. Die Monatsanalyse steht im Reiter **Monat**, der Jahresabschluss im Reiter **Jahr**.
+Am Büro-PC mit Benutzername und Passwort anmelden. **Finanzen**, **Rechnungen** und
+**Dienstplan** stehen in der Gruppe **Büro**, **Benutzer & Stationen** am Ende der Seitenleiste.
+An der PIN-Station steht an dieser Stelle ein Hinweis zur persönlichen Anmeldung. Unter
+**Finanzen** führt **Monat** zur Monatsanalyse und **Jahr** zum Jahresabschluss.
 Auf **Heute** den letzten Tagesabschluss und die Tagesziel-Ampel zeigen. Mit
 **Beleg fotografieren** öffnet sich die Erfassung in **Finanzen › Belege**. Dort die Kamera
 oder die Dateiauswahl öffnen. Bereits erfasste Belege lassen sich im Reiter **Belege** zuordnen.
