@@ -1,4 +1,6 @@
-# Verkaufspartner (Backschrank CAP-Markt)
+# Backschrank
+
+Unter **Laden › Backschrank** stehen die Besuche, die Standard-Bestückung und die Besuchsauswertung.
 
 Erfasst wird ein **Besuch** am Backschrank, nicht eine Lieferung. Jeder Besuch hält fest, was noch
 dalag (`countedQty`) und was neu eingeräumt wurde (`deliveredQty`); Verkaufszahlen werden daraus
@@ -23,7 +25,7 @@ API-Details (Endpunkte, Fehlercodes): [`docs/api/partners.md`](../api/partners.m
   dasselbe und bleibt auf offenen Tagen richtig.
 - **Ein Geschäftstag ohne `pickup`-Besuch ist offen.** Verkauf und Umsatz sind dann vorläufig
   (`stats.isProvisional`, `openDates`). Ohne diese Kennzeichnung liest sich ein unvollständiger Tag
-  im Report als 100 % Abverkauf. Detail-Seite und Report markieren das; nicht wegoptimieren.
+  in der Besuchsauswertung als 100 % Abverkauf. Detailseite und Besuchsauswertung markieren das; nicht wegoptimieren.
   Abverkaufs- und Retourenquote rechnen nur über Tage mit Abholung, wie die Wochentagstabelle; was
   an offenen Tagen noch im Schrank liegt, steht als `openQty` („Offen“, Spalte im CSV), sodass
   Geliefert = Verkauft + Retoure + Offen aufgeht.
@@ -41,14 +43,14 @@ API-Details (Endpunkte, Fehlercodes): [`docs/api/partners.md`](../api/partners.m
   diese eine Funktion; `isBusinessDate()` daneben lehnt kalendarisch unmögliche Tage (`2026-02-30`) ab.
 - **Mehr gezählt als möglich ist Abweichung, nie Retoure.** Liegt ein gezählter Rest über dem
   errechneten Bestand, bucht der Core den Überschuss als `discrepancyQty`; die Retoure einer
-  Abholung ist höchstens der Bestand. Tageskarte und Report zeigen die Abweichung, die
+  Abholung ist höchstens der Bestand. Tageskarte und Besuchsauswertung zeigen die Abweichung, die
   Erfassungsmaske fragt vorher nach, das CSV hat eine Spalte `Abweichung`.
 - **Preisspanne.** Ändert sich ein Preis im Zeitraum, trägt `byProduct` `unitPriceMin`/`unitPriceMax`
-  und der Report zeigt die Spanne (`1,60–1,80 €`) - sonst ergäbe Einzelpreis × Verkauft nicht den
+  und die Besuchsauswertung zeigt die Spanne (`1,60–1,80 €`) - sonst ergäbe Einzelpreis × Verkauft nicht den
   Umsatz.
 - **Preise und Produktnamen sind ein Snapshot** auf `PartnerVisitItem`, damit eine spätere
   hq-Preisänderung alte Abrechnungen nicht rückwirkend verändert.
-- **`csvCell()` maskiert Formelzellen.** Partner- und Produktnamen landen im CSV-Report; eine Zelle,
+- **`csvCell()` maskiert Formelzellen.** Partner- und Produktnamen landen in der CSV-Datei; eine Zelle,
   die mit `=`, `+`, `-`, `@`, Tab oder CR beginnt, bekommt ein Apostroph voran und wird eingefasst,
   sonst führt Excel sie aus. Schlichte Zahlen (`-5`) bleiben Zahlen.
 
@@ -61,7 +63,7 @@ API-Details (Endpunkte, Fehlercodes): [`docs/api/partners.md`](../api/partners.m
 - Die Maske schickt `businessDate` immer mit.
 - Die Vorlagen-Seite sperrt die Felder für alle außer dem Inhaber und lehnt mehr als 10.000 Stück je
   Position schon vor dem Speichern ab.
-- **CSV-Export:** `downloadReportCsv()` in `partnerApi.ts` holt den Report über
+- **CSV-Export:** `downloadReportCsv()` in `partnerApi.ts` holt die Besuchsauswertung über
   `apiClient.getBlob()` (Bearer, 401 → Refresh) und speichert ihn als Blob. Kein schlichter Link -
   ohne Token antwortet die API 401.
 

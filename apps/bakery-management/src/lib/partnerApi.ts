@@ -160,7 +160,7 @@ export function reportCsvFileName(range: { from: string; to: string }): string {
 }
 
 /**
- * CSV-Export des Partner-Reports (F4). Die echte API schützt jede Route mit
+ * CSV-Export der Besuchsauswertung (F4). Die echte API schützt jede Route mit
  * einer Sitzung - ein schlichter Link trüge kein `Authorization` und bekäme
  * 401. Deshalb `fetch` mit Token (`apiClient.getBlob`, inkl. Refresh bei 401)
  * und Download über eine Blob-URL. Fehler kommen als `ApiError` mit der

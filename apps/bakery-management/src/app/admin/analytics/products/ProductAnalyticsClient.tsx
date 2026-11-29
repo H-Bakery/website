@@ -156,7 +156,7 @@ export default function ProductAnalyticsPage({
 
   return (
     <KassePageLayout
-      title="Produktanalyse"
+      title="Kasse – Produkte"
       subtitle="Verkaufte Mengen je Produkt aus den Kassenberichten"
     >
       <DateRangeFilter

@@ -2,7 +2,7 @@ import React from 'react'
 import ReportClient from './ReportClient'
 
 /**
- * Partner-Report mit Zeitraumwahl, Export und Druckansicht.
+ * Besuchsauswertung mit Zeitraumwahl, Export und Druckansicht.
  *
  * Server-Komponente ohne Datenzugriff: alle Zahlen kommen zur Laufzeit aus
  * `/api/partners/:id/stats`, damit der gewählte Zeitraum frei änderbar bleibt.

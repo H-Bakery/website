@@ -129,7 +129,7 @@ export default function AnalyticsPage({
 
   return (
     <KassePageLayout
-      title="Analysen"
+      title="Kasse – Übersicht"
       subtitle="Umsatz und Verkäufe aus den Kassenberichten"
     >
       <DateRangeFilter

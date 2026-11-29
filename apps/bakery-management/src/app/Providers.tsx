@@ -54,8 +54,8 @@ export function MuiThemeBridge({ children }: { children: React.ReactNode }) {
  * und landete als console.error im Log. Im Pilotbetrieb gar nicht - die echte
  * API hat kein /api/notifications: kein Laden, kein 30-s-Polling. Die
  * Browser-Rückfrage nach Mitteilungen kommt nie ungefragt beim Start. Der
- * Provider bleibt, weil Dashboard und Einstellungen useNotifications()
- * aufrufen; ein 404 setzt `available: false` (W4).
+ * Provider bleibt für `useNotifications()` in den Einstellungen. Ein 404
+ * setzt `available: false` (W4).
  */
 export function SessionNotifications({
   pilot,

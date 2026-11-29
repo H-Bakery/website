@@ -386,7 +386,9 @@ export default function ReportClient({ partnerId }: { partnerId: string }) {
       setStats(statsData)
     } catch (err) {
       if (request !== requestRef.current) return
-      setError(errorText(err, 'Der Report konnte nicht geladen werden'))
+      setError(
+        errorText(err, 'Die Besuchsauswertung konnte nicht geladen werden')
+      )
     } finally {
       if (request === requestRef.current) setLoading(false)
     }
@@ -625,7 +627,7 @@ export default function ReportClient({ partnerId }: { partnerId: string }) {
       {printStyles}
 
       <PageLayout
-        title="Partner-Report"
+        title="Besuchsauswertung"
         subtitle={
           partner
             ? `${partner.name}${periodText ? ` · ${periodText}` : ''}`
@@ -774,7 +776,7 @@ export default function ReportClient({ partnerId }: { partnerId: string }) {
 
         {loading && !stats && (
           <Box className="report-no-print">
-            <LoadingState label="Report wird geladen …" />
+            <LoadingState label="Besuchsauswertung wird geladen …" />
           </Box>
         )}
 
@@ -797,7 +799,7 @@ export default function ReportClient({ partnerId }: { partnerId: string }) {
                 }}
               >
                 <Box sx={{ flex: '1 1 0', minWidth: 0 }}>
-                  <Typography variant="overline">Partner-Report</Typography>
+                  <Typography variant="overline">Besuchsauswertung</Typography>
                   <Typography variant="h5" component="p">
                     {partner.name}
                   </Typography>

@@ -3,7 +3,7 @@
  *
  * Die Sitzung selbst liegt in `localStorage` (authSession.ts). Der Server
  * sieht `localStorage` nicht - Server-Komponenten wie das Berichtsarchiv,
- * ein Kassentag oder die Kassen-Kachel des Dashboards würden ihre Daten sonst
+ * ein Kassentag oder die Kassen-Karte auf „Heute“ würden ihre Daten sonst
  * jedem ausliefern, der die URL aufruft. Deshalb spiegelt der Browser das
  * aktuelle **Access-Token** zusätzlich in dieses Cookie; `src/proxy.ts` prüft
  * es an der API (`GET /api/auth/me`) und lässt `/admin/**` und `/backstube/**`

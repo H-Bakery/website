@@ -25,12 +25,12 @@ import {
   ShoppingCart as OrdersIcon,
   ListAlt as BakingListIcon,
   Category as ProductsIcon,
-  Factory as ProductionIcon,
+  TabletMac as ProductionIcon,
   Store as ShopIcon,
-  Assessment as ReportsIcon,
+  PointOfSale as ReportsIcon,
   PhotoCamera as SocialMediaIcon,
   Settings as SettingsIcon,
-  Handshake as PartnersIcon,
+  Kitchen as PartnersIcon,
   ExpandLess,
   ExpandMore,
   RemoveShoppingCart as UnsoldIcon,
@@ -53,7 +53,12 @@ import {
   type NavItem,
   isNavItemActive,
 } from './navigation'
-import { FINANCE_TABS, PREORDER_TABS } from './navigationTabs'
+import {
+  ABGLEICH_TABS,
+  FINANCE_TABS,
+  KASSE_TABS,
+  PREORDER_TABS,
+} from './navigationTabs'
 import { isPilotMode, isPilotPathAllowed } from '../../lib/pilotMode'
 import PilotUnavailable from '../../components/pilot/PilotUnavailable'
 import { useOptionalSession } from '../../lib/session'
@@ -183,7 +188,7 @@ const DYNAMIC_BREADCRUMB_LABELS: Record<string, string | null> = {
   '/admin/partners/[id]/visit': null,
   '/admin/partners/[id]/visit/new': 'Besuch erfassen',
   '/admin/partners/[id]/templates': 'Standard-Bestückung',
-  '/admin/partners/[id]/report': 'Report',
+  '/admin/partners/[id]/report': 'Besuchsauswertung',
   // Vorbestellungen an der Sammelstelle: die nackte ID sagt niemandem etwas,
   // die Referenz (MO-…) steht auf der Seite selbst.
   // `/admin/delivery` selbst ist keine Seite mehr (B12, Weiterleitung).
@@ -197,11 +202,6 @@ const DYNAMIC_BREADCRUMB_LABELS: Record<string, string | null> = {
   '/admin/preorders/[id]': 'Vorbestellung',
   '/admin/preorders/neu': 'Neue Vorbestellung',
   '/admin/products/new': 'Neues Produkt',
-  // W4-verify r3: Unterseiten ohne eigenen Navigationseintrag
-  '/admin/analytics': 'Analysen',
-  '/admin/analytics/products': 'Produkte',
-  '/admin/analytics/revenue': 'Umsatz',
-  '/admin/rest/auswertung': 'Rest-Auswertung',
   '/admin/finance/buchungen/[id]': 'Buchung',
   '/admin/finance/belege/[id]': 'Beleg',
   '/admin/nicht-verfuegbar': 'Nicht verfügbar',
@@ -243,19 +243,26 @@ function getBreadcrumb(pathname: string, includeRoot = true): string[] {
     item,
     ...(item.submenu ?? []),
   ])
-  return segments
+  // Reiter mit eigener Adresse stehen im Pfad unter ihrem Menüeintrag.
+  const section = flat.find(({ activePaths }) =>
+    activePaths?.some(
+      (path) => pathname === path || pathname.startsWith(`${path}/`)
+    )
+  )
+  const tabs = [
+    ...FINANCE_TABS,
+    ...PREORDER_TABS,
+    ...KASSE_TABS,
+    ...ABGLEICH_TABS,
+  ]
+  const labels = segments
     .map((segment, index) => {
       const href = '/' + segments.slice(0, index + 1).join('/')
-      // Die Sammelstelle gehört fachlich zu den Vorbestellungen.
-      const navHref =
-        href === '/admin/delivery' && segments[2] === 'preorders'
-          ? '/admin/preorders'
-          : href
-      const match = flat.find((item) => item.href === navHref)
+      const tab = tabs.find((item) => item.href === href)
+      if (section && index === 1)
+        return href === pathname ? tab?.label ?? null : null
+      const match = flat.find((item) => item.href === href)
       if (match) return match.label
-      const tab = [...FINANCE_TABS, ...PREORDER_TABS].find(
-        (item) => item.href === href
-      )
       if (tab) return tab.label
       // Submenu parents ("Bäckerei") carry no href of their own, so match them by
       // the path their children share — otherwise the raw segment leaks through.
@@ -281,7 +288,9 @@ function getBreadcrumb(pathname: string, includeRoot = true): string[] {
       return segment
     })
     .filter((label): label is string => label !== null)
-    .filter((_label, index) => includeRoot || index > 0)
+  if (section) labels.splice(1, 0, section.label)
+  if (pathname === ABGLEICH_TABS[0].href) labels.push(ABGLEICH_TABS[0].label)
+  return includeRoot ? labels : labels.slice(1)
 }
 
 export default function AdminLayout({ children }: AdminLayoutProps) {
@@ -532,7 +541,8 @@ function AdminShell({
                 color="text.secondary"
                 sx={{ mx: 1.5, my: 0.5, fontSize: '0.6875rem' }}
               >
-                Büro und Benutzer nur mit persönlicher Anmeldung
+                Büro sowie Benutzer & Stationen sind nur mit persönlicher
+                Anmeldung verfügbar.
               </Typography>
             ) : null
           }

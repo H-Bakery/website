@@ -21,9 +21,9 @@ describe('PageLayout', () => {
   it('hat genau eine h1, Untertitel, Rücklink, Status und Aktionen', () => {
     renderWithTheme(
       <PageLayout
-        title="Benutzer"
+        title="Benutzer & Stationen"
         subtitle="Konten und PINs"
-        back={{ href: '/admin', label: 'Zum Dashboard' }}
+        back={{ href: '/admin', label: 'Zu Heute' }}
         status={<span>Freigegeben</span>}
         actions={<button type="button">Neuer Benutzer</button>}
       >
@@ -32,9 +32,9 @@ describe('PageLayout', () => {
     )
     const headings = screen.getAllByRole('heading', { level: 1 })
     expect(headings).toHaveLength(1)
-    expect(headings[0]).toHaveTextContent('Benutzer')
+    expect(headings[0]).toHaveTextContent('Benutzer & Stationen')
     expect(screen.getByText('Konten und PINs')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Zum Dashboard' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Zu Heute' })).toHaveAttribute(
       'href',
       '/admin'
     )
@@ -450,9 +450,7 @@ describe('DayNavigator', () => {
 
 describe('Fenstertitel aus dem Seitentitel (Review r2)', () => {
   it('pageDocumentTitle: Text mit Endung, Elemente ohne', () => {
-    expect(pageDocumentTitle('Kassenberichte')).toBe(
-      'Kassenberichte - Bäckerei Heusser'
-    )
+    expect(pageDocumentTitle('Kasse')).toBe('Kasse - Bäckerei Heusser')
     expect(pageDocumentTitle('  Vorbestellungen   Sa, 07.11.2026 ')).toBe(
       'Vorbestellungen Sa, 07.11.2026 - Bäckerei Heusser'
     )
@@ -463,9 +461,9 @@ describe('Fenstertitel aus dem Seitentitel (Review r2)', () => {
   it('setzt document.title und stellt den vorigen beim Verlassen wieder her', () => {
     document.title = 'Bäckerei Heusser - Verwaltung'
     const { rerender, unmount } = renderWithTheme(
-      <PageLayout title="Kassenberichte">x</PageLayout>
+      <PageLayout title="Kasse">x</PageLayout>
     )
-    expect(document.title).toBe('Kassenberichte - Bäckerei Heusser')
+    expect(document.title).toBe('Kasse - Bäckerei Heusser')
     rerender(
       <PageLayout title={<span>Tag</span>} documentTitle="Kassentag">
         x

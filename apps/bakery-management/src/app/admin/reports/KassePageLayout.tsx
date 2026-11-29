@@ -9,7 +9,7 @@ export function KassePageLayout(props: Omit<PageLayoutProps, 'tabs'>) {
   return (
     <PageLayout
       {...props}
-      tabs={<SectionTabs tabs={KASSE_TABS} ariaLabel="Kassenberichte-Reiter" />}
+      tabs={<SectionTabs tabs={KASSE_TABS} ariaLabel="Kasse-Reiter" />}
     />
   )
 }

@@ -105,12 +105,12 @@ it('blendet Reiter ohne Sitzung aus', () => {
 
 describe.each([
   {
-    name: 'Kassenberichte',
+    name: 'Kasse',
     tabs: KASSE_TABS,
     labels: ['Tage', 'Übersicht', 'Umsatz', 'Produkte'],
   },
   {
-    name: 'Abgleich',
+    name: 'Rest & Abgleich',
     tabs: ABGLEICH_TABS,
     labels: ['Abgleich', 'Rest-Auswertung'],
   },

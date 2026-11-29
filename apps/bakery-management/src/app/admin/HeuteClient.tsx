@@ -402,9 +402,7 @@ export default function HeuteClient({ latestReport, reportsAvailable }: Props) {
                 report && allowed(report) ? (
                   <CardLink href={report}>Tagesbericht öffnen</CardLink>
                 ) : (
-                  <CardLink href="/admin/reports">
-                    Kassenberichte öffnen
-                  </CardLink>
+                  <CardLink href="/admin/reports">Kasse öffnen</CardLink>
                 )
               }
             >
@@ -446,9 +444,11 @@ export default function HeuteClient({ latestReport, reportsAvailable }: Props) {
           )}
           {allowed('/admin/abgleich') && (
             <PageSection
-              title="Abgleich"
+              title="Rest & Abgleich"
               actions={
-                <CardLink href="/admin/abgleich">Abgleich öffnen</CardLink>
+                <CardLink href="/admin/abgleich">
+                  Rest &amp; Abgleich öffnen
+                </CardLink>
               }
             />
           )}

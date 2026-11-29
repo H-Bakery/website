@@ -99,24 +99,27 @@ describe('Einstellungen (F4)', () => {
     expect(screen.queryByText('E-Mail-Versand')).not.toBeInTheDocument()
   })
 
-  it('verweist den Inhaber für Passwort und PIN auf „Benutzer“', () => {
+  it('verweist den Inhaber für Passwort und PIN auf „Benutzer & Stationen“', () => {
     renderAs('inhaber')
-    expect(screen.getByRole('link', { name: 'Benutzer' })).toHaveAttribute(
-      'href',
-      '/admin/users'
-    )
+    expect(
+      screen.getByRole('link', { name: 'Benutzer & Stationen' })
+    ).toHaveAttribute('href', '/admin/users')
   })
 
   it('zeigt Verkauf und der PIN-Station keinen Link, nur den Hinweis', () => {
     renderAs('verkauf')
-    expect(screen.queryByRole('link', { name: 'Benutzer' })).toBeNull()
     expect(
-      screen.getByText(/Der Inhaber setzt sie unter „Benutzer“ neu/)
+      screen.queryByRole('link', { name: 'Benutzer & Stationen' })
+    ).toBeNull()
+    expect(
+      screen.getByText(/Der Inhaber setzt sie unter „Benutzer & Stationen“ neu/)
     ).toBeInTheDocument()
   })
 
   it('auch der Inhaber an der PIN-Station verwaltet keine Benutzer', () => {
     renderAs('inhaber', 'station')
-    expect(screen.queryByRole('link', { name: 'Benutzer' })).toBeNull()
+    expect(
+      screen.queryByRole('link', { name: 'Benutzer & Stationen' })
+    ).toBeNull()
   })
 })

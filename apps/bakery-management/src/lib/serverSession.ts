@@ -164,7 +164,7 @@ export async function decideAccess(
 /**
  * Die Rolle, die der Proxy für diese Anfrage geprüft hat (Header
  * `x-bakery-role`), oder `null`. Für Server-Komponenten, die je Rolle
- * weniger laden (Dashboard: Kassen-Kachel).
+ * weniger laden („Heute“: Kassen-Karte).
  */
 export function verifiedRoleFromHeader(
   value: string | null | undefined

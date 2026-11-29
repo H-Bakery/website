@@ -4,7 +4,7 @@ import { deDE } from '@mui/material/locale'
 /**
  * Touch-Geräte (Handy, Laden-Tablet, Backstube) und schmale Fenster: Knöpfe
  * mindestens 44 × 44 px (W4-Verifikation: 31-40 px auf Backschrank,
- * Dashboard, Backliste und in der AppBar). Am Büro-PC mit Maus bleibt MUI
+ * Heute, Backliste und in der AppBar). Am Büro-PC mit Maus bleibt MUI
  * kompakt.
  */
 export const TOUCH_MEDIA = '@media (pointer: coarse), (max-width: 1199.95px)'

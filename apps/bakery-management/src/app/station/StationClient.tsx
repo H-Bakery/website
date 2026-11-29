@@ -463,7 +463,7 @@ function StationLogin({
       ) : users.length === 0 ? (
         <Alert severity="info">
           Noch hat niemand eine PIN. Der Inhaber setzt PINs unter Verwaltung ›
-          Benutzer.
+          Benutzer &amp; Stationen.
         </Alert>
       ) : (
         <Box

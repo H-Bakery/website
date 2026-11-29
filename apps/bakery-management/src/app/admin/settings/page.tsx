@@ -101,8 +101,8 @@ export default function SettingsPage() {
         title="Passwort und PIN"
         description={
           mayManageUsers
-            ? 'Passwörter, PINs und Stationen verwalten Sie unter „Benutzer“.'
-            : 'Passwort oder PIN vergessen? Der Inhaber setzt sie unter „Benutzer“ neu.'
+            ? 'Passwörter, PINs und Stationen verwalten Sie unter „Benutzer & Stationen“.'
+            : 'Passwort oder PIN vergessen? Der Inhaber setzt sie unter „Benutzer & Stationen“ neu.'
         }
         actions={
           mayManageUsers ? (
@@ -112,7 +112,7 @@ export default function SettingsPage() {
               variant="outlined"
               sx={{ whiteSpace: 'nowrap' }}
             >
-              Benutzer
+              Benutzer &amp; Stationen
             </Button>
           ) : undefined
         }

@@ -15,7 +15,7 @@ Block am Ende der Liste. Abmelden geht oben rechts.
 
 ## 1. Vorher (Inhaber, einmal)
 
-- [ ] Für jede Person ein Konto: **Menü › Benutzer › Neuer Benutzer** (Benutzername, Anzeigename,
+- [ ] Für jede Person ein Konto: **Menü › Benutzer & Stationen › Neuer Benutzer** (Benutzername, Anzeigename,
       Rolle, Passwort). Die PIN noch leer lassen – die setzt die Person in der Einweisung selbst.
 - [ ] Laden-Tablet und Backstuben-Tablet als **Station** eingerichtet (`/station`, als Inhaber
       anmelden, „Gerät als Station einrichten").
@@ -36,7 +36,7 @@ was die App kann – nur, was die Person morgen braucht.
 
 | Min.  | Was                                                                                                                                                                                                                                      |
 | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0–2   | **PIN festlegen.** Inhaber öffnet Benutzer › „PIN setzen" bei der Person. Die Person tippt ihre PIN (4–6 Ziffern) selbst ein. Nicht aufschreiben.                                                                                        |
+| 0–2   | **PIN festlegen.** Inhaber öffnet **Benutzer & Stationen** › „PIN setzen" bei der Person. Die Person tippt ihre PIN (4–6 Ziffern) selbst ein. Nicht aufschreiben.                                                                        |
 | 2–4   | **Anmelden an der Station:** Namen antippen, PIN, Anmelden. Einmal falsch tippen lassen – „Andere Person" zeigen. Abmelden oben rechts. Hinweis: nach 10 Minuten ohne Bedienung meldet die Station selbst ab.                            |
 | 4–9   | **Übungsbestellung** auf den Übungstag, Name „Übung &lt;Vorname&gt;": Bestellweg Telefon, Abholung im Laden, ein gefülltes Produkt (Sorte wählen), ein normales, Menge über den Ziffernblock, bezahlt nein. Speichern. Ziel: unter 30 s. |
 | 9–10  | **Code** auf einen Übungszettel schreiben lassen. LA = Laden, MO = Sammelstelle.                                                                                                                                                         |
@@ -50,13 +50,14 @@ hochkant direkt unten.
 
 Unter **Vorbestellungen** die Erfassung und den Wechsel zwischen **Liste** und **Tagesübersicht** zeigen.
 Die Bestellungen für Mörsbach stehen unter **Vorbestellungen › Reiter Sammelstelle Mörsbach**.
+Unter **Laden › Backschrank** werden Besuche und die Bestückung erfasst.
 
 ### Backstube (Backstuben-Tablet)
 
 | Min.  | Was                                                                                                                                                                                                                         |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0–2   | **PIN festlegen** (wie oben).                                                                                                                                                                                               |
-| 2–4   | **Anmelden an der Station** → die App öffnet „Backstube". **Heute / Morgen** umschalten.                                                                                                                                    |
+| 2–4   | **Anmelden an der Station** → die App öffnet **Backstube-Tablet**. **Heute / Morgen** umschalten.                                                                                                                           |
 | 4–7   | **Zettel lesen:** Abschnitte, Basis / Vorb. / CAP unter dem Namen, die große Zahl ist die Menge. Samstag: Karte „Hefeteig & Füllungen" (Teigstücke, Chargen, Abwiegen).                                                     |
 | 7–9   | **Abhaken:** Kästchen rechts antippen, noch einmal tippen nimmt den Haken weg. Nur an freigegebenen Tagen – sonst steht oben „Noch nicht freigegeben".                                                                      |
 | 9–11  | **Nachträge:** gelber Kasten = Vorbestellungen nach der Freigabe, nicht in den Mengen. Zusätzlich backen bzw. weglassen, dann „Gesehen". (Am besten an einem echten Tag zeigen, sonst am Bildschirmfoto der Kurzanleitung.) |
@@ -76,11 +77,11 @@ Für Bestellungen und Backliste **Menü › Vorbestellungen › Reiter Sammelste
 
 ### Inhaber (Büro-PC und Handy)
 
-Kein Zeitplan – der Inhaber geht die Kurzanleitung „Inhaber" einmal selbst durch: Benutzer und PIN,
+Kein Zeitplan – der Inhaber geht die Kurzanleitung „Inhaber" einmal selbst durch: Benutzer & Stationen,
 Station einrichten und widerrufen, einen Backzettel planen (Korrektur mit Grund), **Freigeben**,
 **Wieder öffnen**, Grundmengen, ein Produkt bearbeiten („Wartet auf Freigabe") und den
-**Papierbetrieb** auslösen. In der Gruppe **Auswertung** unter **Kassenberichte** die Reiter
-**Tage**, **Übersicht**, **Umsatz** und **Produkte** durchgehen. Unter **Abgleich** zwischen
+**Papierbetrieb** auslösen. In der Gruppe **Auswertung** unter **Kasse** die Reiter
+**Tage**, **Übersicht**, **Umsatz** und **Produkte** durchgehen. Unter **Rest & Abgleich** zwischen
 **Abgleich** und **Rest-Auswertung** wechseln. Beide Bereiche sind für den Inhaber auch an
 der PIN-Station sichtbar. Die Zählung für den Verkauf steht unter **Laden › Rest am Abend**.
 
@@ -100,7 +101,7 @@ Für alle gleich, steht auch auf jeder Kurzanleitung:
 3. **Inhaber anrufen.** Der ruft die Technik an (Nummern auf dem Aushang Papierbetrieb).
 4. Nichts selbst reparieren: kein Stecker am Server, keine Einstellungen am Tablet ändern.
 
-Vergessene PIN: der Inhaber setzt unter Benutzer eine neue. Vergessenes Passwort: dito
+Vergessene PIN: der Inhaber setzt unter **Benutzer & Stationen** eine neue. Vergessenes Passwort: dito
 („Passwort setzen").
 
 ## 4. Papierbetrieb

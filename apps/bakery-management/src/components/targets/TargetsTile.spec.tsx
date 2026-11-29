@@ -85,7 +85,7 @@ describe('TargetsTile', () => {
   })
 
   // UI-Runde 2: vorher „Das Tagesziel konnte nicht geladen werden. Failed to
-  // fetch“ neben dem Dashboard-Hinweis „API nicht erreichbar“.
+  // fetch“ neben dem Hinweis auf „Heute“ „API nicht erreichbar“.
   it.each([
     ['abgebrochenes fetch', () => new TypeError('Failed to fetch')],
     ['Zeitüberschreitung', () => new Error('Request timeout')],

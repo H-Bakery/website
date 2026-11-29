@@ -323,7 +323,7 @@ export function listReportDates(): string[] {
   return loadCore().files.listReportDates(getHQReportsDir())
 }
 
-/** Der jüngste Tag mit Bericht - für „Stand: <Tag>“ auf dem Dashboard. */
+/** Der jüngste Tag mit Bericht - für „Stand: <Tag>“ auf „Heute“. */
 export function getLatestDailyReport(): DailyReportResult | null {
   const dates = listReportDates()
   if (dates.length === 0) return null

@@ -282,9 +282,9 @@ describe('ReportClient', () => {
     await renderReport()
 
     expect(mockFetchStats).toHaveBeenCalledWith(PARTNER_ID, THIS_WEEK)
-    // Partner und Zeitraum stehen im Seitenkopf unter „Partner-Report“.
+    // Partner und Zeitraum stehen im Seitenkopf unter „Besuchsauswertung“.
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Partner-Report' })
+      screen.getByRole('heading', { level: 1, name: 'Besuchsauswertung' })
     ).toBeInTheDocument()
     expect(
       screen.getByText(/^CAP-Markt Homburg-Kirrberg · \d{2}\.\d{2}\.\d{4} bis /)

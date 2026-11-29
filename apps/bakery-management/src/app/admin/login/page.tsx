@@ -189,7 +189,7 @@ function LoginForm() {
             )}
             <Typography variant="body2" color="text.secondary">
               Zugang vergessen? Der Inhaber setzt Passwort und PIN unter
-              „Benutzer“ neu.
+              „Benutzer &amp; Stationen“ neu.
             </Typography>
           </Stack>
         </form>

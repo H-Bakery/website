@@ -291,18 +291,20 @@ test.describe('mit Sitzung (Inhaber)', () => {
     await expect(page.getByLabel('Produktname')).toHaveCount(0)
   })
 
-  test('Backschrank: Partner aus der Datenbank, Report als CSV mit Token', async ({
+  test('Backschrank: Partner aus der Datenbank, Besuchsauswertung als CSV mit Token', async ({
     page,
   }) => {
     const partners = await apiCount('/api/partners')
     expect(partners).toBeGreaterThan(0)
 
     await page.goto('/admin/partners')
-    const reportLink = page.getByRole('link', { name: 'Report' }).first()
+    const reportLink = page
+      .getByRole('link', { name: 'Besuchsauswertung' })
+      .first()
     await expect(reportLink).toBeVisible()
     await clickUntilURL(page, reportLink, /\/admin\/partners\/\d+\/report/)
     await expect(
-      page.getByRole('heading', { name: 'Partner-Report' })
+      page.getByRole('heading', { name: 'Besuchsauswertung' })
     ).toBeVisible()
 
     const exportButton = page.getByRole('button', { name: 'CSV exportieren' })
@@ -318,8 +320,11 @@ test.describe('mit Sitzung (Inhaber)', () => {
   // Je Seite ein eigener Test: ein `goto` direkt nach dem vorigen konnte im
   // Dev-Server an dessen später Client-Navigation abbrechen (ERR_ABORTED).
   for (const [path, what] of [
-    ['/admin/reports', 'Kassenberichte'],
-    ['/admin/analytics', 'Analysen'],
+    ['/admin/partners', 'Backschrank'],
+    ['/admin/reports', 'Kasse'],
+    ['/admin/users', 'Benutzer & Stationen'],
+    ['/admin/abgleich', 'Abgleich'],
+    ['/admin/analytics', 'Kasse – Übersicht'],
     ['/admin/finance', 'Finanzen'],
     ['/admin/finance/tagesziel', 'Tagesziel'],
   ] as const) {
@@ -327,7 +332,10 @@ test.describe('mit Sitzung (Inhaber)', () => {
       page,
     }) => {
       await page.goto(path)
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(
+        page.getByRole('heading', { level: 1, name: what, exact: true })
+      ).toBeVisible()
+      await expect(page).toHaveTitle(`${what} - Bäckerei Heusser`)
       await expect(page.getByText('Nur für Inhaber')).toHaveCount(0)
       await expect(page.getByText('Keine Berechtigung')).toHaveCount(0)
       await expect(page.getByText(/Kein Zugriff/)).toHaveCount(0)
@@ -339,7 +347,7 @@ test.describe('mit Sitzung (Inhaber)', () => {
 
   for (const { section, start, tabs } of [
     {
-      section: 'Kassenberichte',
+      section: 'Kasse',
       start: '/admin/reports/2026-03-31',
       tabs: [
         ['Tage', '/admin/reports'],
@@ -349,7 +357,7 @@ test.describe('mit Sitzung (Inhaber)', () => {
       ],
     },
     {
-      section: 'Abgleich',
+      section: 'Rest & Abgleich',
       start: '/admin/abgleich',
       tabs: [
         ['Abgleich', '/admin/abgleich'],
@@ -427,7 +435,7 @@ test.describe('mit Sitzung (Inhaber)', () => {
   }) => {
     await page.goto('/admin/reports/2026-03-31')
     const tabs = page.getByRole('navigation', {
-      name: 'Kassenberichte-Reiter',
+      name: 'Kasse-Reiter',
     })
     await expect(tabs.getByRole('link', { name: 'Tage' })).toHaveAttribute(
       'aria-current',
@@ -498,7 +506,7 @@ test.describe('Rollen', () => {
     await page.goto('/admin/rest/auswertung')
     await expect(page.getByText(/Kein Zugriff/).first()).toBeVisible()
     await expect(
-      page.getByRole('navigation', { name: 'Abgleich-Reiter' })
+      page.getByRole('navigation', { name: 'Rest & Abgleich-Reiter' })
     ).toHaveCount(0)
   })
 

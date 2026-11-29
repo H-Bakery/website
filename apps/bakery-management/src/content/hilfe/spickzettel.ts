@@ -2,9 +2,9 @@
  * Spickzettel je Rolle für `/admin/hilfe` (P6, roadmap §6 M1).
  *
  * Hier steht NUR Text - zum Ändern reicht diese Datei. Geschrieben nach den
- * echten Bildschirmen (Station, Vorbestellung, Abholliste, Backstube,
- * Backzettel, Rezepte, Benutzer); wer dort eine Beschriftung ändert, zieht sie
- * hier nach.
+ * echten Bildschirmen (Station, Vorbestellung, Abholliste, Backstube-Tablet,
+ * Backzettel, Rezepte, Benutzer & Stationen). Änderungen an den Beschriftungen
+ * hier nachziehen.
  *
  * Schreibregeln: kurze Sätze, Anweisungen im Infinitiv („Namen antippen.“),
  * Beschriftungen der App in `**…**` (werden fett gedruckt). Jeder Zettel muss
@@ -140,7 +140,7 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
         title: 'Anmelden',
         steps: [
           'Am Backstuben-Tablet den eigenen **Namen** antippen, **PIN** eintippen.',
-          'Die App öffnet die **Backstube**: den Backzettel in großer Schrift.',
+          'Die App öffnet das **Backstube-Tablet** mit dem Backzettel in großer Schrift.',
         ],
       },
       {
@@ -224,7 +224,7 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
       'Wie die Backstube – dazu Rezepte anlegen und ändern. Am Tablet (Station) oder am eigenen Gerät.',
     blocks: [
       {
-        title: 'Backzettel und Backstube',
+        title: 'Backzettel und Backstube-Tablet',
         steps: [
           'Alles wie in der Kurzanleitung **Backstube**: Zettel, Abhaken, Nachträge, Drucken, Freigeben.',
           'Dazu Menü › **Backzettel** › **Grundmengen** und die Rezepte.',
@@ -345,10 +345,10 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
       'Konten, Stationen, Backzettel und Stammdaten – am eigenen Gerät mit Passwort.',
     blocks: [
       {
-        title: 'Benutzer und PIN',
+        title: 'Benutzer & Stationen',
         steps: [
           'Mit Benutzername und Passwort anmelden (nicht an einer Station).',
-          'Menü › **Benutzer** › **Neuer Benutzer**: Benutzername, Anzeigename, Rolle, Passwort, PIN (4–6 Ziffern) › **Anlegen**.',
+          'Menü › **Benutzer & Stationen** › **Neuer Benutzer**: Benutzername, Anzeigename, Rolle, Passwort, PIN (4–6 Ziffern) › **Anlegen**.',
           'PIN ändern: in der Zeile **PIN setzen**. Laufende Stationssitzungen enden dann.',
         ],
       },
@@ -357,7 +357,7 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
         steps: [
           'Am Tablet die Seite **/station** öffnen, **Als Inhaber anmelden**.',
           '**Name der Station** eintragen, z. B. „Laden-Tablet“ › **Gerät als Station einrichten**.',
-          'Danach zeigt das Tablet die Namen. Widerrufen: **Benutzer** › **Stationen**.',
+          'Danach zeigt das Tablet die Namen. Widerrufen: **Benutzer & Stationen** › **Stationen**.',
         ],
       },
       {
@@ -389,15 +389,15 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
       {
         title: 'Rezepte',
         steps: [
-          'Menü › **Rezepte**: nachschlagen, **Neues Rezept**, **Bearbeiten**. Das darf auch die Rolle **Backstubenleitung** (Benutzer › Rolle); die Backstube liest nur.',
+          'Menü › **Rezepte**: nachschlagen, **Neues Rezept**, **Bearbeiten**. Das darf auch die Rolle **Backstubenleitung** (**Benutzer & Stationen** › Rolle); die Backstube liest nur.',
           'Auch hier: **wartet auf Freigabe**, bis es in hq übernommen ist.',
         ],
       },
       {
         title: 'Berichte und Finanzen',
         steps: [
-          'Menü › **Kassenberichte**: Reiter **Tage**, **Übersicht**, **Umsatz** und **Produkte**.',
-          'Menü › **Abgleich**: Reiter **Abgleich** und **Rest-Auswertung**.',
+          'Menü › **Kasse**: Reiter **Tage**, **Übersicht**, **Umsatz** und **Produkte**.',
+          'Menü › **Rest & Abgleich**: Reiter **Abgleich** und **Rest-Auswertung**.',
           'Auf **Heute** stehen der letzte Kassenabschluss und bei persönlicher Anmeldung die Tagesziel-Ampel.',
           'Mit **Beleg fotografieren** auf **Heute** öffnet sich die Erfassung in **Finanzen › Belege**. Dort die Kamera oder die Dateiauswahl öffnen.',
           'Menü › **Finanzen** mit Passwort-Anmeldung öffnen.',

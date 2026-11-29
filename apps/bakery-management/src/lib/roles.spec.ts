@@ -242,9 +242,9 @@ describe('Backstubenleitung (backstubenleiter) = Backstube plus Rezepte', () => 
       getNavigationForRole(role, true).find(
         (item) => item.href === '/admin/rezepte'
       )
-    expect(entry('inhaber')?.description).toBe('Nachschlagen, anlegen, ändern')
+    expect(entry('inhaber')?.description).toBe('Nachschlagen und ändern')
     expect(entry('backstubenleiter')?.description).toBe(
-      'Nachschlagen, anlegen, ändern'
+      'Nachschlagen und ändern'
     )
     expect(entry('backstube')?.description).toBe('Nachschlagen und drucken')
     expect(entry('verkauf')).toBeUndefined()
@@ -375,7 +375,7 @@ describe('getNavigationForRole', () => {
           (item) => item.external
         )
         expect(external.map((item) => item.label)).toEqual(
-          role === 'inhaber' ? ['Shop'] : []
+          role === 'inhaber' ? ['Onlineladen'] : []
         )
       }
     }
@@ -448,7 +448,7 @@ describe('Station (PIN-Sitzung)', () => {
     )
   })
 
-  it('blendet „Benutzer“ an der Station aus der Navigation aus', () => {
+  it('blendet „Benutzer & Stationen“ an der Station aus der Navigation aus', () => {
     const navHrefs = (kind: 'personal' | 'station' | null) =>
       hrefs(getNavigationForRole('inhaber', true, kind))
     expect(navHrefs('personal')).toContain('/admin/users')

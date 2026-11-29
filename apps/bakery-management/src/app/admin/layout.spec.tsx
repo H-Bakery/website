@@ -135,9 +135,11 @@ describe('AdminLayout', () => {
       'Heute',
       'Produkte',
       'Vorbestellungen',
-      'Verkaufspartner',
-      'Kassenberichte',
-      'Abgleich',
+      'Backschrank',
+      'Kasse',
+      'Rest & Abgleich',
+      'Backstube-Tablet',
+      'Benutzer & Stationen',
       'Einstellungen',
     ].forEach((label) => {
       expect(nav.getByText(label)).toBeInTheDocument()
@@ -146,7 +148,7 @@ describe('AdminLayout', () => {
 
   it('links to the shop app in a new tab', () => {
     renderLayout()
-    const link = getDesktopNav().getByText('Shop').closest('a')
+    const link = getDesktopNav().getByText('Onlineladen').closest('a')
     expect(link).toHaveAttribute('href', 'http://localhost:4200')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
@@ -165,9 +167,7 @@ describe('AdminLayout', () => {
     renderLayout('/admin/products/new')
     const nav = getDesktopNav()
     expect(nav.getByText('Produkte').closest('a')).toHaveClass('Mui-selected')
-    expect(nav.getByText('Kassenberichte').closest('a')).not.toHaveClass(
-      'Mui-selected'
-    )
+    expect(nav.getByText('Kasse').closest('a')).not.toHaveClass('Mui-selected')
   })
 
   it('marks the active item for screen readers and keeps the description as tooltip', () => {
@@ -175,7 +175,7 @@ describe('AdminLayout', () => {
     const nav = getDesktopNav()
     const active = nav.getByText('Produkte').closest('a')
     expect(active).toHaveAttribute('aria-current', 'page')
-    expect(active).toHaveAttribute('title', 'Produktverwaltung')
+    expect(active).toHaveAttribute('title', 'Sortiment und Preise')
     expect(nav.getByText('Heute').closest('a')).not.toHaveAttribute(
       'aria-current'
     )
@@ -185,9 +185,7 @@ describe('AdminLayout', () => {
     renderLayout('/admin/reports')
     const nav = getDesktopNav()
     expect(nav.getByText('Heute').closest('a')).not.toHaveClass('Mui-selected')
-    expect(nav.getByText('Kassenberichte').closest('a')).toHaveClass(
-      'Mui-selected'
-    )
+    expect(nav.getByText('Kasse').closest('a')).toHaveClass('Mui-selected')
   })
 
   it('lists none of the pages deleted in B12', () => {
@@ -197,7 +195,6 @@ describe('AdminLayout', () => {
       'Bestellungen',
       'Bäckerei',
       'Lagerbestand',
-      'Kasse',
       'Personal',
       'Team-Chat',
       'Benachrichtigungen',
@@ -206,6 +203,9 @@ describe('AdminLayout', () => {
     ].forEach((label) => {
       expect(nav.queryByText(label)).not.toBeInTheDocument()
     })
+    expect(
+      nav.getAllByRole('link').map((link) => link.getAttribute('href'))
+    ).not.toContain('/admin/cash')
   })
 
   it('zeigt ohne Sitzung keine untere Leiste', () => {
@@ -218,7 +218,7 @@ describe('AdminLayout', () => {
   it('names the partner sub-pages in the breadcrumb and drops the id', () => {
     renderLayout('/admin/partners/1/visit/new')
     expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Heute \u203a Verkaufspartner \u203a Partner \u203a Besuch erfassen'
+      'Heute \u203a Backschrank \u203a Partner \u203a Besuch erfassen'
     )
   })
 
@@ -226,7 +226,7 @@ describe('AdminLayout', () => {
     renderLayout('/admin/partners/1')
     // Review r1: endet wie jede Detailseite mit der aktuellen Seite
     expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Heute \u203a Verkaufspartner \u203a Partner'
+      'Heute \u203a Backschrank \u203a Partner'
     )
     expect(screen.getByLabelText('Pfad').textContent).not.toMatch(/\b1\b/)
   })
@@ -293,24 +293,22 @@ describe('AdminLayout', () => {
   })
 
   it.each([
-    ['/admin/reports', 'Kassenberichte', 'Heute › Kassenberichte'],
+    ['/admin/partners', 'Backschrank', 'Heute › Backschrank'],
+    ['/admin/users', 'Benutzer & Stationen', 'Heute › Benutzer & Stationen'],
+    ['/admin/reports', 'Kasse', 'Heute › Kasse'],
+    ['/admin/reports/2026-11-05', 'Kasse', 'Kasse › Donnerstag, 05.11.2026'],
+    ['/admin/analytics', 'Kasse', 'Heute › Kasse › Übersicht'],
+    ['/admin/analytics/revenue', 'Kasse', 'Heute › Kasse › Umsatz'],
+    ['/admin/analytics/products', 'Kasse', 'Heute › Kasse › Produkte'],
     [
-      '/admin/reports/2026-11-05',
-      'Kassenberichte',
-      'Kassenberichte › Donnerstag, 05.11.2026',
+      '/admin/abgleich',
+      'Rest & Abgleich',
+      'Heute › Rest & Abgleich › Abgleich',
     ],
-    ['/admin/analytics', 'Kassenberichte', 'Heute › Analysen'],
-    ['/admin/analytics/revenue', 'Kassenberichte', 'Heute › Analysen › Umsatz'],
-    [
-      '/admin/analytics/products',
-      'Kassenberichte',
-      'Heute › Analysen › Produkte',
-    ],
-    ['/admin/abgleich', 'Abgleich', 'Heute › Abgleich'],
     [
       '/admin/rest/auswertung',
-      'Abgleich',
-      'Heute › Rest am Abend › Rest-Auswertung',
+      'Rest & Abgleich',
+      'Heute › Rest & Abgleich › Rest-Auswertung',
     ],
     ['/admin/rest', 'Rest am Abend', 'Heute › Rest am Abend'],
     ['/admin/preorders', 'Vorbestellungen', 'Heute › Vorbestellungen'],

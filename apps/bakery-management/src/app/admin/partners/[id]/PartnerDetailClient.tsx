@@ -454,7 +454,7 @@ export default function PartnerDetailClient({
 
   return (
     <PageLayout
-      title={partner?.name || 'Verkaufspartner'}
+      title={partner?.name || 'Partner'}
       subtitle={
         partner ? (
           <Tooltip
@@ -464,7 +464,7 @@ export default function PartnerDetailClient({
           </Tooltip>
         ) : undefined
       }
-      back={{ href: '/admin/partners', label: 'Alle Verkaufspartner' }}
+      back={{ href: '/admin/partners', label: 'Backschrank' }}
       status={
         <>
           {partner && !partner.active && (
@@ -524,7 +524,7 @@ export default function PartnerDetailClient({
               <ListItemIcon>
                 <AssessmentIcon fontSize="small" />
               </ListItemIcon>
-              Report
+              Besuchsauswertung
             </MenuItem>
           </Menu>
         </>
@@ -643,7 +643,7 @@ export default function PartnerDetailClient({
               items={[
                 {
                   label: 'Geliefert',
-                  // Einheit wie in Übersicht und Report: „60 Stück“.
+                  // Einheit wie in Übersicht und Besuchsauswertung: „60 Stück“.
                   value: `${totals?.deliveredQty ?? 0} Stück`,
                   hint: 'eingeräumt',
                   'data-testid': 'kpi-geliefert',

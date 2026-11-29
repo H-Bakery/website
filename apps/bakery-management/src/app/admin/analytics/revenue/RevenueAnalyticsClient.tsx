@@ -166,7 +166,7 @@ export default function RevenueAnalyticsPage({
 
   return (
     <KassePageLayout
-      title="Umsatzanalyse"
+      title="Kasse – Umsatz"
       subtitle="Umsatzentwicklung aus den Tagesabschlüssen der Kasse"
     >
       <DateRangeFilter

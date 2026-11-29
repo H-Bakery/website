@@ -10,8 +10,8 @@ import { PageLayout, PageSection, KeyFigures, ResponsiveList, LoadingState,
   EmptyState, ErrorState } from '../../../components/layout'
 
 <PageLayout
-  title="Benutzer"
-  subtitle="Konten, Rollen, Passwörter und PINs"
+  title="Benutzer & Stationen"
+  subtitle="Konten, Rollen, Passwörter und PINs für die Stationen"
   actions={<Button variant="contained">Neuer Benutzer</Button>}
 >
   <PageSection title="Konten (7)" disablePadding>
@@ -54,7 +54,7 @@ Die Reiter sind mindestens 48 px hoch und im Druck ausgeblendet.
 | `width`   | max.    | für                                                          |
 | --------- | ------- | ------------------------------------------------------------ |
 | `narrow`  | 760 px  | Formulare, Einstellungen, Detailansicht eines Datensatzes    |
-| `default` | 1200 px | Dashboards, Listen mit wenigen Spalten, Tagesansichten       |
+| `default` | 1200 px | Übersichten, Listen mit wenigen Spalten, Tagesansichten      |
 | `wide`    | 1600 px | breite Tabellen (Kassenarchiv, Grundmengen, Vorbestellungen) |
 | `full`    | -       | Ausnahmen (Raster, die jede Spalte brauchen)                 |
 

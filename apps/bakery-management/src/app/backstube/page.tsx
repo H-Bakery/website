@@ -1,7 +1,7 @@
 import BackstubeClient from './BackstubeClient'
 
 export const metadata = {
-  title: 'Backstube - Bäckerei Heusser',
+  title: 'Backstube-Tablet - Bäckerei Heusser',
 }
 
 /**

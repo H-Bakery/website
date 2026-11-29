@@ -107,6 +107,12 @@ describe.each(['0', '1'])('Untere Leiste (Pilotmodus %s)', (pilot) => {
       expect(links.map((link) => link.getAttribute('href'))).toEqual(paths)
       const menu = bottom.getByRole('button', { name: 'Menü' })
       expect(Array.from(bar.children)).toEqual([...links, menu])
+      const icons = Array.from(bar.querySelectorAll('svg'), (icon) =>
+        icon.getAttribute('data-testid')
+      )
+      expect(icons).toHaveLength(links.length + 1)
+      expect(icons.every(Boolean)).toBe(true)
+      expect(new Set(icons).size).toBe(icons.length)
       const sidebarLinks = desktopNav().getAllByRole('link', { hidden: true })
       paths.forEach((path, index) => {
         expect(isPathAllowedForRole(path, role, sessionKind)).toBe(true)
@@ -161,7 +167,9 @@ describe('AdminLayout mit Rollen (F1)', () => {
     )
     expect(drawer.queryByRole('list', { name: 'Büro' })).not.toBeInTheDocument()
     expect(
-      drawer.getByText('Büro und Benutzer nur mit persönlicher Anmeldung')
+      drawer.getByText(
+        'Büro sowie Benutzer & Stationen sind nur mit persönlicher Anmeldung verfügbar.'
+      )
     ).toBeVisible()
   })
 
@@ -229,7 +237,7 @@ describe('AdminLayout mit Rollen (F1)', () => {
       '/admin/users',
       fakeSession({ role: 'inhaber', sessionKind: 'station' })
     )
-    expect(navLabels()).not.toContain('Benutzer')
+    expect(navLabels()).not.toContain('Benutzer & Stationen')
     expect(screen.getByText('Kein Zugriff')).toBeInTheDocument()
     expect(
       screen.getByText(/an einer Station nicht verfügbar/)
@@ -383,7 +391,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
       })
 
       const hint = nav.queryByText(
-        'Büro und Benutzer nur mit persönlicher Anmeldung'
+        'Büro sowie Benutzer & Stationen sind nur mit persönlicher Anmeldung verfügbar.'
       )
       if (role === 'inhaber' && sessionKind === 'station') {
         expect(hint?.tagName).toBe('P')
@@ -475,7 +483,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
     (role) => {
       renderLayout('/admin/rest', fakeSession({ role }))
       expect(navLabels()).toContain('Rest am Abend')
-      expect(navLabels()).not.toContain('Abgleich')
+      expect(navLabels()).not.toContain('Rest & Abgleich')
       expect(screen.getByText('Seiteninhalt')).toBeInTheDocument()
       cleanup()
       renderLayout('/admin/rest/auswertung', fakeSession({ role }))

@@ -4,7 +4,7 @@ Der Verkauf zählt bei Ladenschluss am Laden-Tablet (PIN-Station), was übrig is
 unter `/admin/rest/auswertung` gebacken / verkauft / Rest / Restquote je Posten.
 
 Die Zählliste steht unter **Laden › Rest am Abend**. Der Inhaber erreicht die Auswertung über
-den Knopf **Auswertung** auf der Zählliste oder unter **Auswertung › Abgleich › Rest-Auswertung**.
+den Knopf **Auswertung** auf der Zählliste oder unter **Auswertung › Rest & Abgleich › Rest-Auswertung**.
 
 **Code:** Rechnung `apps/bakery-api/src/services/rest-am-abend.core.js` · DB, Transaktion, Audit
 `rest-am-abend.service.ts` · Routen `src/routes/rest.routes.ts` (`/api/rest`) · Management-App

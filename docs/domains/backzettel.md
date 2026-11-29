@@ -530,7 +530,7 @@ Die Stationsansicht der Backstube, Startseite der Rolle `backstube` nach der PIN
 `/admin` - keine Seitenleiste, deshalb mit eigenem „Abmelden" (`LogoutButton`, auf der Station zurück
 zu den Namenskacheln). Rolle prüfen Proxy und RouteGuard (`ROLE_ACCESS`: Inhaber, Backstube).
 
-- **Aufbau (UI-Umbau 2026-11):** fester Kopf (`BackstubeHeader.tsx`) mit Datum, „Backstube · Name ·
+- **Aufbau (UI-Umbau 2026-11):** fester Kopf (`BackstubeHeader.tsx`) mit Datum, „Backstube-Tablet · Name ·
   Stand HH:MM" (nach gescheitertem Neuladen gelb mit Wolke), Neu laden, „Planung & Druck" (Drucker,
   ab 900 px mit dem Kurznamen „Planung", ab 1200 px der volle Name; Name für Vorlesen immer
   „Planung & Druck"; hochkant nur das Zeichen, sonst würde das Datum gekürzt), „Zur Verwaltung"

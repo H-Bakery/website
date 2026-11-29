@@ -61,7 +61,7 @@ function dialog() {
   return within(screen.getByRole('dialog'))
 }
 
-describe('Benutzerverwaltung', () => {
+describe('Benutzer & Stationen', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => (fn as jest.Mock).mockReset?.())
     api.fetchUsers.mockResolvedValue(USERS)
@@ -71,6 +71,9 @@ describe('Benutzerverwaltung', () => {
   it('listet Benutzer mit Rolle, Status und PIN sowie die Stationen', async () => {
     renderUsers()
     const row = await screen.findByTestId('user-row-test.verkauf')
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Benutzer & Stationen' })
+    ).toBeInTheDocument()
     expect(within(row).getByText('Test Verkauf')).toBeInTheDocument()
     expect(within(row).getByText('Verkauf')).toBeInTheDocument()
     expect(within(row).getByText('aktiv')).toBeInTheDocument()

@@ -126,7 +126,7 @@ function PartnerToday({
         <Tooltip title="Aktualisieren">
           <span>
             <IconButton
-              aria-label="Verkaufspartner aktualisieren"
+              aria-label="Backschrank aktualisieren"
               onClick={onRetry}
               disabled={loading}
               sx={{ minWidth: 44, minHeight: 44, mr: -1, mt: -1 }}
@@ -231,8 +231,10 @@ function PartnerToday({
             href={`${base}/report`}
             variant="outlined"
             startIcon={<ReportIcon />}
+            // Am Handy über beide Spalten, sonst passt das Wort nicht.
+            sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
           >
-            Report
+            Besuchsauswertung
           </Button>
         </Box>
       </Box>
@@ -281,7 +283,7 @@ export default function PartnerOverviewClient() {
     } catch (err) {
       if (request !== requestRef.current) return
       setCards([])
-      setError(errorText(err, 'Verkaufspartner konnten nicht geladen werden'))
+      setError(errorText(err, 'Der Backschrank konnte nicht geladen werden'))
     } finally {
       if (request === requestRef.current) setLoading(false)
     }
@@ -293,7 +295,7 @@ export default function PartnerOverviewClient() {
 
   return (
     <PageLayout
-      title="Verkaufspartner"
+      title="Backschrank"
       subtitle={
         businessDate
           ? `Backschrank heute - ${
@@ -305,7 +307,7 @@ export default function PartnerOverviewClient() {
       {error && <ErrorState message={error} onRetry={load} />}
 
       {loading && cards.length === 0 ? (
-        <LoadingState label="Verkaufspartner werden geladen …" />
+        <LoadingState label="Backschrank wird geladen …" />
       ) : cards.length === 0 ? (
         !error && <EmptyState title="Noch kein Verkaufspartner angelegt." />
       ) : (

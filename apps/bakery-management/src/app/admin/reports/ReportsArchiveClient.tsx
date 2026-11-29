@@ -340,7 +340,7 @@ export default function ReportsArchiveClient({
 
   return (
     <KassePageLayout
-      title="Kassenberichte"
+      title="Kasse"
       subtitle="Tagesabschlüsse der Kasse"
       width="default"
     >

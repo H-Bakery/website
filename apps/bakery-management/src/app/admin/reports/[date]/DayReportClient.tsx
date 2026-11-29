@@ -47,7 +47,7 @@ function bons(count: number): string {
   return `${count} Bon${count === 1 ? '' : 's'}`
 }
 
-const BACK = { href: '/admin/reports', label: 'Kassenberichte' }
+const BACK = { href: '/admin/reports', label: 'Kasse' }
 
 /** Vor/Zurück zum nächsten Tag *mit Bericht* - im Kopf der Seite. */
 function DayNav({

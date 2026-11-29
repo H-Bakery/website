@@ -226,7 +226,7 @@ describe('Rest-Auswertung', () => {
     )
     await screen.findByTestId('item-weck')
     const tabs = within(
-      screen.getByRole('navigation', { name: 'Abgleich-Reiter' })
+      screen.getByRole('navigation', { name: 'Rest & Abgleich-Reiter' })
     )
     expect(tabs.getAllByRole('link')[0]).toHaveTextContent('Abgleich')
     expect(tabs.getByRole('link', { name: 'Abgleich' })).toHaveAttribute(

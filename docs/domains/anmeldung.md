@@ -26,7 +26,7 @@ Endpunkte und Fehlercodes: [`docs/api/auth.md`](../api/auth.md).
   `backstube` darf, und zusätzlich Rezepte anlegen, ändern und löschen
   ([`rezepte.md`](rezepte.md)). In der API steht das an genau einer Stelle (`ROLE_INCLUDES` in
   `auth-crypto.core.js`): wo `backstube` erlaubt ist, ist es die Backstubenleitung auch - keine
-  Rollenliste nennt sie doppelt. Was nur `inhaber` darf (Benutzer, Finanzen, Backzettel wieder
+  Rollenliste nennt sie doppelt. Was nur `inhaber` darf (Benutzer & Stationen, Finanzen, Backzettel wieder
   öffnen, Produkte), bleibt ihr verwehrt. Vergeben wird die Rolle wie jede andere unter
   `/admin/users` oder mit der CLI (`--role backstubenleiter`).
   **In der Verwaltung** steht dasselbe in `src/lib/roles.ts`: `PILOT_ROLES`/`ROLE_LABELS` kennen die

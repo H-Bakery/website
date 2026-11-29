@@ -41,8 +41,7 @@ import {
 export const PRODUCTS_TITLE = 'Produkte'
 
 /**
- * Filter der Liste. „Verfügbar“ zählt wie die Dashboard-Kachel die
- * Saisonware mit (beides steht im Shop) - vorher zeigte das Dashboard
+ * Filter der Liste. „Verfügbar“ zählt wie „Heute“ die Saisonware mit (beides steht im Shop) - vorher zeigte die Startseite
  * „Verfügbar 56“ und diese Seite „Verfügbar 55“ mit derselben Bezeichnung.
  */
 type StatusFilter = 'all' | 'available' | 'seasonal' | 'unavailable'
@@ -267,7 +266,7 @@ export default function ProductListClient({
       subtitle={
         canEdit
           ? 'Sortiment für Laden und Shop - bearbeiten und neu anlegen'
-          : 'Freigegebener Produktkatalog zum Nachschlagen'
+          : 'Sortiment und Preise zum Nachschlagen'
       }
       width="default"
       actions={
