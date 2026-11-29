@@ -16,6 +16,7 @@ import {
   Paper,
   BottomNavigation,
   BottomNavigationAction,
+  snackbarClasses,
   useMediaQuery,
 } from '@mui/material'
 import {
@@ -78,6 +79,13 @@ const MOBILE_NAV_ID = 'navigation-mobil'
 const drawerWidth = 280
 const bottomNavHeight = '64px'
 const safeAreaBottom = 'env(safe-area-inset-bottom, 0px)'
+const bottomSnackbarSelector = [
+  snackbarClasses.anchorOriginBottomCenter,
+  snackbarClasses.anchorOriginBottomLeft,
+  snackbarClasses.anchorOriginBottomRight,
+]
+  .map((className) => `& .${className}`)
+  .join(', ')
 const bottomNavActionSx = {
   // Auf schmalen Handys bekommen lange Beschriftungen mehr Platz.
   flexBasis: { xs: 'auto', sm: 0 },
@@ -570,12 +578,19 @@ function AdminShell({
     <Box
       sx={{
         display: 'flex',
-        // Gemeinsamer Abstand für Seiteninhalt, Speichern-Leisten und Mikrofon.
+        // Gemeinsamer Abstand für Seiteninhalt, Speichern-Leisten, Meldungen und Mikrofon.
         '--admin-bottom-nav-offset': {
           xs: role ? `calc(${bottomNavHeight} + ${safeAreaBottom})` : '0px',
           md: '0px',
         },
         '@media print': { '--admin-bottom-nav-offset': '0px' },
+        [bottomSnackbarSelector]: {
+          // Zum unteren Standardabstand von MUI kommt die Schnellnavigation.
+          bottom: {
+            xs: 'calc(8px + var(--admin-bottom-nav-offset))',
+            sm: 'calc(24px + var(--admin-bottom-nav-offset))',
+          },
+        },
       }}
     >
       {/* Sprunglink (Review r2): sonst führt Tab am PC erst durch Abmelden

@@ -75,8 +75,10 @@ Ziele unten. **Menü** öffnet die nach Tagesablauf gegliederte Liste.
 Die Leiste verwendet die Beschriftungen und die Seitenmarkierung der Seitenleiste. Die Ziele
 stehen in `BOTTOM_NAV` neben `ROLE_ACCESS`. Auswahl und Reihenfolge richten sich nach der
 Rolle. Sichtbar sind nur Ziele aus dem gefilterten Menü. Die Schaltflächen sind mindestens
-48 px groß. Speichern-Leisten bleiben oberhalb der Navigation. Im Druck ist die Navigation
-ausgeblendet.
+48 px groß. Speichern-Leisten und unten verankerte Meldungen bleiben oberhalb der Navigation.
+Beim Tastaturwechsel prüft die App nach jedem Scrollschritt erneut, ob eine Leiste das Feld
+verdeckt. So bleibt der Fokus auch bei übereinanderliegenden Leisten sichtbar. Im Druck ist
+die Navigation ausgeblendet.
 
 | Gruppe                  | Einträge in Reihenfolge                                     |
 | ----------------------- | ----------------------------------------------------------- |
@@ -232,7 +234,8 @@ Tests: `src/components/layout/layoutKit.spec.tsx`, `SectionTabs.spec.tsx`, `focu
 - **Standard ist dunkel:** `<ThemeProvider defaultMode="dark" storageKey="bakery-management-theme">` in
   `src/app/Providers.tsx`; eine gespeicherte Wahl oder „Systemeinstellung folgen" (Einstellungen) gewinnt.
   `libs/shared/contexts/src/lib/theme/theme.context.tsx` hält Modus und Speicherung, `MuiThemeBridge` in
-  `Providers.tsx` baut daraus `createManagementTheme(mode)`.
+  `Providers.tsx` baut daraus `createManagementTheme(mode)`. Die Wahl gilt für den Browser.
+  Der Provider schreibt erst in `localStorage`, wenn er die gespeicherte Wahl übernommen hat.
 - **`createManagementTheme(mode)` in `src/lib/muiTheme.ts`:** `contrastThreshold: 4.5` (Schrift auf
   `*.main` erst ab 4,5:1 weiß, sonst schwarz) und hell `warning.main` #a14a00 / `info.main` #0277bd - das
   MUI-Orange #ed6c02 lag als Text und unter weißer Schrift bei 3,1:1. `primary` und Hintergründe bleiben

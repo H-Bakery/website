@@ -40,6 +40,7 @@ describe('ThemeContext', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     localStorageMock.getItem.mockReturnValue(null)
+    localStorageMock.setItem.mockReset()
     window.matchMedia = jest.fn().mockImplementation((query) => {
       return mockMatchMedia(query === '(prefers-color-scheme: dark)')
     })
@@ -146,6 +147,25 @@ describe('ThemeContext', () => {
 
     expect(result.current.mode).toBe('dark')
     expect(result.current.theme.enableTransitions).toBe(false)
+  })
+
+  it('preserves a stored mode when Strict Mode repeats the mount effects', () => {
+    let stored = JSON.stringify({ mode: 'light' })
+    localStorageMock.getItem.mockImplementation(() => stored)
+    localStorageMock.setItem.mockImplementation((_key, value) => {
+      stored = value
+    })
+
+    const { result } = renderHook(() => useTheme(), {
+      wrapper: ({ children }) => (
+        <React.StrictMode>
+          <ThemeProvider defaultMode="dark">{children}</ThemeProvider>
+        </React.StrictMode>
+      ),
+    })
+
+    expect(result.current.mode).toBe('light')
+    expect(JSON.parse(stored).mode).toBe('light')
   })
 
   it('should disable persistence when configured', () => {

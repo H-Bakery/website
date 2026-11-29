@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { signIn } from './login'
 
 const sessions = [
@@ -14,6 +14,23 @@ const sessions = [
   },
 ] as const
 
+async function expectWithinViewport(locator: Locator) {
+  await expect(locator).toBeVisible()
+  await expect
+    .poll(() =>
+      locator.evaluate((element) => {
+        const { top, right, bottom, left } = element.getBoundingClientRect()
+        return Math.max(
+          -top,
+          right - document.documentElement.clientWidth,
+          bottom - document.documentElement.clientHeight,
+          -left
+        )
+      })
+    )
+    .toBeLessThanOrEqual(1)
+}
+
 for (const { role, labels, groups } of sessions) {
   for (const { label, mode } of [
     { label: 'Hell', mode: 'light' },
@@ -22,18 +39,13 @@ for (const { role, labels, groups } of sessions) {
     test(`Untere Leiste für ${role} auf Handy und Tablet (${label})`, async ({
       page,
     }) => {
+      await page.context().addInitScript((mode) => {
+        localStorage.setItem(
+          'bakery-management-theme',
+          JSON.stringify({ mode })
+        )
+      }, mode)
       await signIn(page, role)
-      await page.goto('/admin/settings')
-      const modeButton = page.getByRole('button', { name: label, exact: true })
-      await expect(async () => {
-        if ((await modeButton.getAttribute('aria-pressed')) !== 'true') {
-          await modeButton.click()
-        }
-        await expect(modeButton).toHaveAttribute('aria-pressed', 'true', {
-          timeout: 1000,
-        })
-      }).toPass()
-
       await page.goto('/admin')
       await expect(page.locator('html')).toHaveClass(
         new RegExp(`\\b${mode}\\b`)
@@ -71,7 +83,7 @@ for (const { role, labels, groups } of sessions) {
           for (const action of await actions.all()) {
             const label = action.locator('.MuiBottomNavigationAction-label')
             await expect(label).toBeVisible()
-            await expect(action).toBeInViewport({ ratio: 1 })
+            await expectWithinViewport(action)
             expect(
               await label.evaluate((element) => {
                 const target = element.parentElement!.getBoundingClientRect()
@@ -135,9 +147,15 @@ test('Vorbestellung speichern bleibt über der unteren Leiste erreichbar', async
     exact: true,
   })
   const bottom = page.getByRole('navigation', { name: 'Schnellnavigation' })
-  await expect(save).toBeInViewport({ ratio: 1 })
+  await expectWithinViewport(save)
   await expect(bottom).toBeVisible()
-  const saveBox = (await save.boundingBox())!
-  const bottomBox = (await bottom.boundingBox())!
-  expect(saveBox.y + saveBox.height).toBeLessThanOrEqual(bottomBox.y)
+  await expect
+    .poll(async () => {
+      const saveBox = await save.boundingBox()
+      const bottomBox = await bottom.boundingBox()
+      return saveBox && bottomBox
+        ? saveBox.y + saveBox.height - bottomBox.y
+        : Infinity
+    })
+    .toBeLessThanOrEqual(0)
 })
