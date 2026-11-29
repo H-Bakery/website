@@ -194,12 +194,15 @@ export function PageHeader({
 export interface PageLayoutProps extends PageHeaderProps {
   /** Seitentyp, siehe `PAGE_MAX_WIDTH`. Standard: `default`. */
   width?: PageWidth
+  /** Bereichsnavigation direkt unter dem Seitenkopf. */
+  tabs?: React.ReactNode
   children?: React.ReactNode
   'data-testid'?: string
 }
 
 export function PageLayout({
   width = 'default',
+  tabs,
   children,
   'data-testid': testId,
   ...header
@@ -223,6 +226,7 @@ export function PageLayout({
           minWidth: 0,
         }}
       >
+        {tabs}
         {children}
       </Box>
     </Box>

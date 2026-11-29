@@ -26,6 +26,7 @@ import { PageLayout, PageSection, KeyFigures, ResponsiveList, LoadingState,
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PageLayout`                                 | Genau einer je Seite. Kopf (`PageHeader`) + Abschnitte mit festem Abstand.                                                                                                                          |
 | `PageHeader`                                 | Nur, wenn eine Seite den Kopf ohne `PageLayout` braucht (selten).                                                                                                                                   |
+| `SectionTabs`                                | Reiter mit Links zu bestehenden Seiten im `tabs`-Slot von `PageLayout`.                                                                                                                             |
 | `PageSection`                                | Jeder inhaltliche Block: Überschrift, eine Zeile Beschreibung, Aktionen, zuklappbare Details. `variant="plain"` für Inhalte, die selbst Karten sind. `disablePadding` für Tabellen bis an den Rand. |
 | `KeyFigures`                                 | Kennzahlen-Reihe, **höchstens 4** Werte: Bezeichnung, Wert, Hinweis. Ein `<dl>`, je Kennzahl ein `div` mit `<dt>` (Bezeichnung + Badge) und `<dd>`s.                                                |
 | `ResponsiveList`                             | Tabelle am PC, Karten unter `sm` (600 px) - die Aktionen bleiben am Handy sichtbar.                                                                                                                 |
@@ -34,6 +35,16 @@ import { PageLayout, PageSection, KeyFigures, ResponsiveList, LoadingState,
 | `useContentWide(minWidth?)`                  | `true`, wenn neben der Seitenleiste genug Platz für eine breite Tabelle ist (Standard `CONTENT_WIDE_MIN`, 920 px Inhalt) - sonst Karten. Siehe „Tabellen nach Inhaltsbreite“.                       |
 
 ## Regeln
+
+**Bereichsreiter.** `tabs={<SectionTabs tabs={…} ariaLabel="Finanzen-Reiter" />}`
+setzt die Reiter direkt unter den Seitenkopf. Jeder Reiter hat `label` und `href`.
+Die aktuelle Adresse markiert das Ziel oder eine Unterseite. Mit `match: 'exact'`
+passt nur das Ziel, mit einer Pfadliste können weitere Pfade zum selben Reiter
+gehören. Der genaueste sichtbare Treffer gewinnt. Rolle, Sitzungsart und
+Pilotbetrieb filtern die Ziele. Ab zwei erlaubten Zielen erscheint die Leiste.
+Auf schmalen Bildschirmen scrollt sie waagrecht, mit der Tastatur bewegt man den
+Fokus mit den Pfeiltasten. Die Reiter sind mindestens 48 px hoch und im Druck
+ausgeblendet.
 
 **Rahmen und Breite.** Den Seitenrand (16 px Handy, 24 px ab Tablet) setzt
 `admin/layout.tsx`. Seiten geben **kein** eigenes `p`, `Container` oder

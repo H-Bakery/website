@@ -44,12 +44,12 @@ import {
   EmptyState,
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
   ResponsiveList,
   type KeyFigure,
   type ResponsiveColumn,
 } from '../../../../components/layout'
+import { FinancePageLayout } from '../FinancePageLayout'
 import {
   FinanceAccessNotice,
   formatSignedEuro,
@@ -333,19 +333,17 @@ export default function BuchungenClient({
     return () => clearTimeout(timer)
   }, [search, query, navigate])
 
-  const back = { href: '/admin/finance', label: 'Finanzen' }
-
   if (state.phase === 'loading') {
     return (
-      <PageLayout title={TITLE} subtitle={SUBTITLE} back={back}>
+      <FinancePageLayout title={TITLE} subtitle={SUBTITLE}>
         <LoadingState label="Buchungen werden geladen" />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
   if (state.phase === 'invalid' || state.phase === 'no-data') {
     return (
-      <PageLayout title={TITLE} subtitle={SUBTITLE} back={back}>
+      <FinancePageLayout title={TITLE} subtitle={SUBTITLE}>
         <EmptyState
           title={
             state.phase === 'invalid'
@@ -365,13 +363,13 @@ export default function BuchungenClient({
             ) : undefined
           }
         />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
   if (state.phase === 'access') {
     return (
-      <PageLayout title={TITLE} subtitle={SUBTITLE} back={back}>
+      <FinancePageLayout title={TITLE} subtitle={SUBTITLE}>
         <FinanceAccessNotice
           kind={state.kind}
           message={state.message}
@@ -379,7 +377,7 @@ export default function BuchungenClient({
           subject="Die Buchungsliste"
           nextPath={buchungenHref(query)}
         />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
@@ -391,11 +389,10 @@ export default function BuchungenClient({
     : plural(list.totals.count, 'Buchung', 'Buchungen')
 
   return (
-    <PageLayout
+    <FinancePageLayout
       title={`${TITLE} – ${formatMonth(list.month)}`}
       documentTitle={TITLE}
       subtitle={SUBTITLE}
-      back={back}
       actions={
         <MonthSwitcher
           list={list}
@@ -520,6 +517,6 @@ export default function BuchungenClient({
           }
         />
       </PageSection>
-    </PageLayout>
+    </FinancePageLayout>
   )
 }

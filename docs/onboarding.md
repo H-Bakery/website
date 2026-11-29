@@ -67,8 +67,10 @@ was die App kann – nur, was die Person morgen braucht.
 
 Kein Zeitplan – der Inhaber geht die Kurzanleitung „Inhaber" einmal selbst durch: Benutzer und PIN,
 Station einrichten und widerrufen, einen Backzettel planen (Korrektur mit Grund), **Freigeben**,
-**Wieder öffnen**, Grundmengen, ein Produkt bearbeiten („Wartet auf Freigabe"), Berichte und
-Finanzen (in der Gruppe **Büro** mit persönlicher Anmeldung) und den **Papierbetrieb** auslösen.
+**Wieder öffnen**, Grundmengen, ein Produkt bearbeiten („Wartet auf Freigabe"), Berichte prüfen
+und den **Papierbetrieb** auslösen. Mit persönlicher Anmeldung **Menü › Finanzen** (Gruppe **Büro**)
+öffnen. Die Monatsanalyse steht im Reiter **Monat**, der Jahresabschluss im Reiter **Jahr**.
+Zum Erfassen und Zuordnen von Belegen **Menü › Finanzen › Reiter Belege** öffnen.
 
 ## 3. Wenn etwas kaputt ist
 

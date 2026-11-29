@@ -21,7 +21,10 @@ jest.mock('@bakery/shared/data-access', () => ({
     getBlob: jest.fn(),
   },
 }))
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }))
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/admin/finance/belege/17',
+  useRouter: () => ({ push: jest.fn() }),
+}))
 
 const get = jest.mocked(apiClient.get)
 const patch = jest.mocked(apiClient.patch)

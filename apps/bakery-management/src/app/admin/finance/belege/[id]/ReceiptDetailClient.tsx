@@ -16,9 +16,9 @@ import {
 import {
   ErrorState,
   LoadingState,
-  PageLayout,
   PageSection,
 } from '../../../../../components/layout'
+import { FinancePageLayout } from '../../FinancePageLayout'
 import { ReceiptFilePreview } from '../../../../../components/receipts/ReceiptFilePreview'
 import {
   bookingLabel,
@@ -383,7 +383,7 @@ export default function ReceiptDetailClient({ id }: { id: number }) {
   }
 
   return (
-    <PageLayout
+    <FinancePageLayout
       title={receipt?.supplier_name ?? 'Beleg prüfen'}
       width="narrow"
       back={{ href: RECEIPTS_PATH, label: 'Belege' }}
@@ -667,6 +667,6 @@ export default function ReceiptDetailClient({ id }: { id: number }) {
           </PageSection>
         </>
       )}
-    </PageLayout>
+    </FinancePageLayout>
   )
 }

@@ -7,6 +7,10 @@
 `/admin/finance/tagesziel` den Break-even als Tagesziel je Wochentag mit Ampel, rückblickend aus den
 Kassenberichten ([kassenberichte.md](kassenberichte.md)).
 
+Mit persönlicher Inhaber-Anmeldung führt **Menü › Finanzen** zu den Reitern **Übersicht**,
+**Buchungen**, **Belege**, **Monat**, **Jahr** und **Tagesziel**. Die Reiter stehen auch auf den
+Detailseiten für Buchungen, Belege und einzelne Monate. Beim Drucken werden sie ausgeblendet.
+
 **Code:** Sanitizer/Formeln `apps/bakery-api/src/services/finance.core.js` · Jahr/Monat
 `apps/bakery-api/src/services/finance-report.core.js` · Tagesziel
 `apps/bakery-api/src/services/targets.core.js` · Routen `src/routes/finance.routes.js`,

@@ -8,6 +8,7 @@ import {
   within,
 } from '@testing-library/react'
 import AdminLayout from './layout'
+import { FinancePageLayout } from './finance/FinancePageLayout'
 import { fakeSession, WithSession } from '../../lib/testing/fakeSession'
 import type { SessionContextValue } from '../../lib/session'
 
@@ -179,10 +180,6 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
         '/admin/abgleich',
         '/admin/rest/auswertung',
         '/admin/finance',
-        '/admin/finance/belege',
-        '/admin/finance/monat',
-        '/admin/finance/jahr',
-        '/admin/finance/tagesziel',
         '/admin/rechnungen',
         '/admin/dienstplan',
         '/admin/products',
@@ -287,6 +284,53 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
       } else {
         expect(hint).not.toBeInTheDocument()
       }
+    }
+  )
+
+  it.each([
+    ['/admin/finance', 'Übersicht', 'Finanzen'],
+    ['/admin/finance/buchungen', 'Buchungen', 'Finanzen › Buchungen'],
+    [
+      '/admin/finance/buchungen/aaaa000000000007',
+      'Buchungen',
+      'Buchungen › Buchung',
+    ],
+    ['/admin/finance/belege', 'Belege', 'Finanzen › Belege'],
+    ['/admin/finance/belege/7', 'Belege', 'Belege › Beleg'],
+    ['/admin/finance/monat', 'Monat', 'Finanzen › Monat'],
+    ['/admin/finance/monat/2026-01', 'Monat', 'Monat › Januar 2026'],
+    ['/admin/finance/jahr', 'Jahr', 'Finanzen › Jahr'],
+    ['/admin/finance/tagesziel', 'Tagesziel', 'Finanzen › Tagesziel'],
+  ])(
+    'markiert Finanzen und den passenden Reiter auf %s',
+    (path, tab, crumb) => {
+      mockPathname = path
+      render(
+        <WithSession value={fakeSession({ role: 'inhaber' })}>
+          <AdminLayout>
+            <FinancePageLayout title="Seiteninhalt" />
+          </AdminLayout>
+        </WithSession>
+      )
+
+      expect(
+        desktopNav().getByRole('link', { name: /^Finanzen/ })
+      ).toHaveAttribute('aria-current', 'page')
+      expect(screen.getByLabelText('Pfad')).toHaveTextContent(crumb)
+      const tabs = within(
+        screen.getByRole('navigation', { name: 'Finanzen-Reiter' })
+      )
+      expect(tabs.getAllByRole('tab').map((item) => item.textContent)).toEqual([
+        'Übersicht',
+        'Buchungen',
+        'Belege',
+        'Monat',
+        'Jahr',
+        'Tagesziel',
+      ])
+      expect(
+        tabs.getByRole('tab', { name: tab, selected: true })
+      ).toHaveAttribute('aria-current', 'page')
     }
   )
 

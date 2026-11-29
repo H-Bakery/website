@@ -163,6 +163,9 @@ describe('Spickzettel (P6)', () => {
       'Wieder öffnen',
       'Grundmengen',
       'Wartet auf Freigabe',
+      'Menü › **Finanzen**',
+      'Reiter: Übersicht, Buchungen, **Belege**',
+      'Monat, Jahr, Tagesziel',
       'Passwort-Anmeldung',
       '10 Minuten',
     ]) {

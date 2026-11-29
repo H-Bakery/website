@@ -14,11 +14,11 @@ import { formatMonth, formatReportDate } from '../../../../../lib/reportFormat'
 import {
   EmptyState,
   LoadingState,
-  PageLayout,
   PageSection,
   ResponsiveList,
   type ResponsiveColumn,
 } from '../../../../../components/layout'
+import { FinancePageLayout } from '../../FinancePageLayout'
 import {
   FinanceAccessNotice,
   formatSignedEuro,
@@ -153,15 +153,15 @@ export default function BuchungDetailClient({ id }: { id: string }) {
 
   if (state.phase === 'loading') {
     return (
-      <PageLayout width="narrow" title={TITLE} back={listBack}>
+      <FinancePageLayout width="narrow" title={TITLE} back={listBack}>
         <LoadingState label="Buchung wird geladen" />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
   if (state.phase === 'not-found' || state.phase === 'no-data') {
     return (
-      <PageLayout width="narrow" title={TITLE} back={listBack}>
+      <FinancePageLayout width="narrow" title={TITLE} back={listBack}>
         <EmptyState
           title="Diese Buchung gibt es nicht"
           description={
@@ -175,13 +175,13 @@ export default function BuchungDetailClient({ id }: { id: string }) {
             </Button>
           }
         />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
   if (state.phase === 'access') {
     return (
-      <PageLayout width="narrow" title={TITLE} back={listBack}>
+      <FinancePageLayout width="narrow" title={TITLE} back={listBack}>
         <FinanceAccessNotice
           kind={state.kind}
           message={state.message}
@@ -189,7 +189,7 @@ export default function BuchungDetailClient({ id }: { id: string }) {
           subject="Die Buchung"
           nextPath={buchungHref(id)}
         />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
@@ -202,7 +202,7 @@ export default function BuchungDetailClient({ id }: { id: string }) {
   }
 
   return (
-    <PageLayout
+    <FinancePageLayout
       width="narrow"
       title={name}
       documentTitle={`${TITLE} – ${name}`}
@@ -315,6 +315,6 @@ export default function BuchungDetailClient({ id }: { id: string }) {
           ) : null}
         </PageSection>
       ) : null}
-    </PageLayout>
+    </FinancePageLayout>
   )
 }

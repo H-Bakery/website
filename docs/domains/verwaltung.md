@@ -65,23 +65,29 @@ die Variable (lokal, CI) ändert sich nichts.
 Ab 900 px steht die Navigation links als feste, bei Bedarf scrollbare Seitenleiste. Am Handy und
 am Tablet hochkant öffnet „☰" dieselbe Liste. Die Einträge folgen dem Tagesablauf.
 
-| Gruppe                  | Einträge in Reihenfolge                                                             |
-| ----------------------- | ----------------------------------------------------------------------------------- |
-| Ganz oben               | Dashboard                                                                           |
-| Backen                  | Backzettel, Backstube, Rezepte                                                      |
-| Laden                   | Vorbestellungen, Abholliste, Sammelstelle Mörsbach, Verkaufspartner, Rest am Abend  |
-| Auswertung              | Kassenberichte, Analysen, Abgleich, Rest-Auswertung                                 |
-| Büro                    | Finanzen, Belege, Monatsanalyse, Jahresabschluss, Tagesziel, Rechnungen, Dienstplan |
-| Sortiment               | Produkte, Social Media                                                              |
-| Abgesetzter Block unten | Benutzer, Einstellungen, Hilfe, Shop                                                |
+| Gruppe                  | Einträge in Reihenfolge                                                            |
+| ----------------------- | ---------------------------------------------------------------------------------- |
+| Ganz oben               | Dashboard                                                                          |
+| Backen                  | Backzettel, Backstube, Rezepte                                                     |
+| Laden                   | Vorbestellungen, Abholliste, Sammelstelle Mörsbach, Verkaufspartner, Rest am Abend |
+| Auswertung              | Kassenberichte, Analysen, Abgleich, Rest-Auswertung                                |
+| Büro                    | Finanzen, Rechnungen, Dienstplan                                                   |
+| Sortiment               | Produkte, Social Media                                                             |
+| Abgesetzter Block unten | Benutzer, Einstellungen, Hilfe, Shop                                               |
 
 Die Rolle, die Sitzungsart und der Pilotbetrieb bestimmen die sichtbaren Einträge. Leere Gruppen
 fallen samt Überschrift weg. Beim Inhaber an einer PIN-Station erscheint an der Stelle der Gruppe
 „Büro" der Hinweis „Büro und Benutzer nur mit persönlicher Anmeldung". Der Shop-Link ist dem
 Inhaber außerhalb des Pilotbetriebs vorbehalten.
 
-Alle Einträge stehen in `MANAGEMENT_NAVIGATION`. `pilotMode.spec.ts` prüft für jeden internen Link
-die zugehörige `page.tsx`. Die Tablet-Ansicht `/backstube` öffnet sich außerhalb der Verwaltung im
+Unter **Büro › Finanzen** stehen die Reiter **Übersicht**, **Buchungen**, **Belege**, **Monat**,
+**Jahr** und **Tagesziel**. „Finanzen“ bleibt auch auf den Unterseiten in der Navigation markiert.
+Der Eintrag und die Reiter erscheinen nur mit persönlicher Inhaber-Anmeldung. Im Pilotbetrieb
+sieht der Inhaber damit 21 Menüeinträge, an der PIN-Station 17.
+
+Die Menüeinträge stehen in `MANAGEMENT_NAVIGATION`, die Finanzen-Reiter in `FINANCE_TABS`.
+`pilotMode.spec.ts` prüft für jeden internen Menü- und Reiterlink die zugehörige `page.tsx`.
+Die Tablet-Ansicht `/backstube` öffnet sich außerhalb der Verwaltung im
 Vollbild.
 
 ## Aufräumen nach dem Umstieg (B12)
@@ -143,7 +149,7 @@ Registrierungsregel stehen **einmal** in `src/lib/pwa.ts`; Manifest (`src/app/ma
 
 ## Layout-Kit (einheitliche Seiten)
 
-Jede Seite unter `/admin` baut auf `src/components/layout/` (`PageLayout`, `PageSection`,
+Jede Seite unter `/admin` baut auf `src/components/layout/` (`PageLayout`, `SectionTabs`, `PageSection`,
 `KeyFigures`, `ResponsiveList`, `DayNavigator`, `LoadingState`/`EmptyState`/`ErrorState`); Regeln
 und Bausteine stehen in `src/components/layout/README.md`, Referenzseiten sind `/admin/settings` und
 `/admin/users`. Kurz: genau ein `PageLayout` je Seite, den Seitenrand setzt `admin/layout.tsx`
@@ -161,7 +167,7 @@ und „nicht verkauft oder nicht kassiert“ erst ab `xl`, je Tag aufgeklappt im
 (`++requestRef.current`) und zeigen bis zur Antwort „wird geladen“ statt des alten Tags unter dem
 neuen Datum - sonst druckte „Drucken“ den Vortag unter dem neuen Titel. Die Fahrer-App folgt
 denselben Regeln in CSS ([`docs/apps/delivery.md`](../apps/delivery.md#oberfläche)).
-Tests: `src/components/layout/layoutKit.spec.tsx`, `focusNotObscured.spec.tsx`,
+Tests: `src/components/layout/layoutKit.spec.tsx`, `SectionTabs.spec.tsx`, `focusNotObscured.spec.tsx`,
 `useContentWide.spec.tsx`.
 
 ## Theme und Dunkelmodus

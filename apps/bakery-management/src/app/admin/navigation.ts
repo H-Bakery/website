@@ -193,34 +193,6 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
   },
   {
     group: 'buero',
-    label: 'Belege',
-    href: '/admin/finance/belege',
-    icon: 'receipts',
-    description: 'Belege erfassen und mit Buchungen abgleichen',
-  },
-  {
-    group: 'buero',
-    label: 'Monatsanalyse',
-    href: '/admin/finance/monat',
-    icon: 'monthreport',
-    description: 'Auffälligkeiten im Monat',
-  },
-  {
-    group: 'buero',
-    label: 'Jahresabschluss',
-    href: '/admin/finance/jahr',
-    icon: 'yearreport',
-    description: 'Einnahmen und Ausgaben im Jahr',
-  },
-  {
-    group: 'buero',
-    label: 'Tagesziel',
-    href: '/admin/finance/tagesziel',
-    icon: 'target',
-    description: 'Break-even-Ampel',
-  },
-  {
-    group: 'buero',
     // Ausgangsrechnungen (ZUGFeRD/Factur-X) - nur Inhaber (ROLE_ACCESS; API:
     // /api/invoices `inhaber`). Im Pilot sichtbar (PILOT_ALLOWED_ROUTES).
     label: 'Rechnungen',
