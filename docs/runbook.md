@@ -951,6 +951,22 @@ Zugriff: `ssh <admin>@bakery-box` (MagicDNS). Die Web-App aus der Ferne:
 `ssh -L 8443:127.0.0.1:443 <admin>@bakery-box`, dann im Browser
 `https://intern.<domain>:8443` mit einem `hosts`-Eintrag `127.0.0.1 intern.<domain>`.
 
+### Zugriff über Tailscale (HTTPS, ts.net)
+
+Im LAN-HTTP-Betrieb kann `tailscale serve` die App mit einem Tailscale-Zertifikat unter
+`https://<box>.<tailnet>.ts.net` anbieten und an Caddy weiterreichen:
+
+```bash
+sudo tailscale serve --bg http://127.0.0.1:80
+```
+
+Die Spracheingabe (`POST /api/sprache/verstehen`) braucht HTTPS und erkennt das am Header
+`X-Forwarded-Proto`. Caddy übernimmt ihn nur von einem Proxy auf der Box selbst
+(`trusted_proxies static 127.0.0.1/32 ::1` im globalen Block beider Caddyfiles); vorher
+überschrieb Caddy ihn mit `http`, und die App antwortete 403 `voice_https_required`. Auf einer Box
+mit älterer Caddyfile nach dem Deploy einmal
+`sudo /opt/bakery/bin/install.sh && sudo systemctl reload caddy`.
+
 Ohne Tailscale (Q8 = nein): Fernwartung nur vor Ort oder per Bildschirmfreigabe vom Büro-PC.
 
 ## 8. Störungen
