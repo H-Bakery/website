@@ -24,33 +24,6 @@ test.describe('Management Workflows', () => {
     await page.goto('/admin')
   })
 
-  test('should display admin dashboard with key metrics', async ({ page }) => {
-    // Verify dashboard loads
-    await expect(page.locator('h1')).toContainText('Dashboard')
-
-    // Check metric cards are visible
-    await expect(
-      page.locator('[data-testid="metric-card-orders"]')
-    ).toBeVisible()
-    await expect(
-      page.locator('[data-testid="metric-card-revenue"]')
-    ).toBeVisible()
-    await expect(
-      page.locator('[data-testid="metric-card-products"]')
-    ).toBeVisible()
-    await expect(
-      page.locator('[data-testid="metric-card-customers"]')
-    ).toBeVisible()
-
-    // Check charts are rendered
-    await expect(page.locator('[data-testid="revenue-chart"]')).toBeVisible()
-    await expect(page.locator('[data-testid="orders-chart"]')).toBeVisible()
-
-    // Verify recent activity section
-    await expect(page.locator('[data-testid="recent-orders"]')).toBeVisible()
-    await expect(page.locator('[data-testid="low-stock-alerts"]')).toBeVisible()
-  })
-
   test('should manage orders workflow', async ({ page }) => {
     // Navigate to orders
     await page.click('[data-testid="nav-orders"]')

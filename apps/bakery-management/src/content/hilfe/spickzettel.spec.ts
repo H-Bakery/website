@@ -65,6 +65,7 @@ describe('Spickzettel (P6)', () => {
   it('Verkauf: Station, Erfassen, Code, Abholliste, nicht abgeholt, Storno, Abmelden, Verbindung', () => {
     const t = text('verkauf')
     for (const needle of [
+      'Die App öffnet **Heute**',
       'PIN',
       'Neue Vorbestellung',
       'Sorte',
@@ -172,6 +173,8 @@ describe('Spickzettel (P6)', () => {
       'Wieder öffnen',
       'Grundmengen',
       'Wartet auf Freigabe',
+      '**Beleg fotografieren** auf **Heute**',
+      'Tagesziel-Ampel',
       'Menü › **Kassenberichte**: Reiter **Tage**, **Übersicht**, **Umsatz** und **Produkte**',
       'Menü › **Abgleich**: Reiter **Abgleich** und **Rest-Auswertung**',
       'Menü › **Finanzen**',

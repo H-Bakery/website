@@ -4,12 +4,19 @@ import { renderWithTheme } from '@bakery/shared/test-utils'
 import { apiClient, ApiError } from '@bakery/shared/data-access'
 
 import ReceiptsClient from './ReceiptsClient'
+import ReceiptsPage from './page'
 import { BookingReceipts } from '../../../../components/receipts/BookingReceipts'
 import { isPathAllowedForRole } from '../../../../lib/roles'
 
 jest.mock('@bakery/shared/data-access', () => ({
   ...jest.requireActual('@bakery/shared/data-access'),
   apiClient: { get: jest.fn(), postFile: jest.fn() },
+}))
+
+const mockReplace = jest.fn()
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/admin/finance/belege',
+  useRouter: () => ({ replace: mockReplace }),
 }))
 
 const get = jest.mocked(apiClient.get)
@@ -57,6 +64,21 @@ it('bietet Umgebungskamera und PDF/XML an und bestätigt die Ablage sofort nach 
     'href',
     '/admin/finance/belege/17'
   )
+})
+
+it('öffnet über ?foto=1 den Erfassungsdialog mit der Umgebungskamera', async () => {
+  renderWithTheme(
+    await ReceiptsPage({ searchParams: Promise.resolve({ foto: '1' }) })
+  )
+  const dialog = screen.getByRole('dialog', { name: 'Beleg erfassen' })
+  expect(
+    within(dialog).getByLabelText('Beleg fotografieren', { selector: 'input' })
+  ).toHaveAttribute('capture', 'environment')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }))
+  expect(mockReplace).toHaveBeenCalledWith('/admin/finance/belege', {
+    scroll: false,
+  })
+  await screen.findByText('Keine Belege zur Prüfung in diesem Monat.')
 })
 
 it('wechselt zwischen Monatslisten und unterscheidet fehlende Bankdaten von einer leeren Liste', async () => {

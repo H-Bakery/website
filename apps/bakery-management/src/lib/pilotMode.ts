@@ -7,7 +7,7 @@
  * Navigation verschwunden und beim direkten Aufruf gesperrt.
  *
  * Es gibt genau EINE Liste erlaubter Routen: `PILOT_ALLOWED_ROUTES`. Navigation,
- * Seiten-Sperre (admin/layout.tsx) und Dashboard-Schnellzugriffe fragen alle
+ * Seiten-Sperre (admin/layout.tsx) und Heute-Karten fragen alle
  * `isPilotPathAllowed()` - wer eine Seite freigibt, ändert nur diese Liste.
  *
  * Achtung: `NEXT_PUBLIC_*` wird von Next.js beim **Build** in den Code
@@ -30,7 +30,7 @@ export function isPilotMode(
 }
 
 /**
- * Im Pilotbetrieb erlaubte Routen. `/admin` (Dashboard) gilt nur exakt, jede
+ * Im Pilotbetrieb erlaubte Routen. `/admin` (Heute) gilt nur exakt, jede
  * andere Route schließt ihre Unterseiten ein (`/admin/finance` deckt
  * `/admin/finance/tagesziel`, `/admin/products` deckt `/admin/products/new`).
  *
@@ -39,7 +39,7 @@ export function isPilotMode(
  * gesperrt sind, sobald es sie gibt.
  */
 export const PILOT_ALLOWED_ROUTES: readonly string[] = [
-  '/admin', // Dashboard (Kasse-Kacheln, Produkte, Tagesziel)
+  '/admin', // Heute
   '/admin/login',
   '/admin/products',
   '/admin/delivery/preorders', // Sammelstelle Mörsbach - nicht /admin/delivery
@@ -100,7 +100,7 @@ function normalizePath(pathname: string): string {
   return path.length > 1 ? path.replace(/\/+$/, '') : path
 }
 
-/** Ob `pathname` unter einer der `routes` liegt (Dashboard nur exakt). */
+/** Ob `pathname` unter einer der `routes` liegt (Heute nur exakt). */
 export function matchesRoute(
   pathname: string,
   routes: readonly string[] = PILOT_ALLOWED_ROUTES

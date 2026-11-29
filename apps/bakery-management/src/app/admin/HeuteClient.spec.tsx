@@ -1,0 +1,295 @@
+import React from 'react'
+import { fireEvent, screen, within } from '@testing-library/react'
+import { renderWithTheme } from '@bakery/shared/test-utils'
+import { apiClient } from '@bakery/shared/data-access'
+import HeuteClient from './HeuteClient'
+import * as pilotMode from '../../lib/pilotMode'
+import { isPathAllowedForRole } from '../../lib/roles'
+import { fakeSession, WithSession } from '../../lib/testing/fakeSession'
+
+jest.mock('@bakery/shared/data-access', () => ({
+  ...jest.requireActual('@bakery/shared/data-access'),
+  apiClient: { get: jest.fn() },
+}))
+
+const mockGet = jest.mocked(apiClient.get)
+const syntheticReport = {
+  date: '2026-01-05',
+  weekday: 'Montag',
+  revenue: 150,
+  receiptCount: 10,
+  avgReceipt: 15,
+  cashShare: 35,
+  cardShare: 65,
+}
+
+const backzettel = 'Backzettel morgen'
+const preorders = 'Vorbestellungen heute'
+const shopCards = [backzettel, preorders, 'Backschrank', 'Rest am Abend']
+const ownerCards = [...shopCards, 'Kasse', 'Abgleich']
+
+function renderHeute(
+  overrides: Parameters<typeof fakeSession>[0],
+  latestReport: React.ComponentProps<typeof HeuteClient>['latestReport'] = null,
+  reportsAvailable = true
+) {
+  const session = fakeSession(overrides)
+  return renderWithTheme(
+    <WithSession value={session}>
+      <HeuteClient
+        latestReport={latestReport}
+        reportsAvailable={reportsAvailable}
+      />
+    </WithSession>
+  )
+}
+
+function card(name: string) {
+  return within(screen.getByRole('region', { name }))
+}
+
+const answer = (data: unknown) => ({ success: true, data: data as never })
+
+function loadFixture(url: string) {
+  if (url.startsWith('/api/backzettel/')) return answer({ status: 'draft' })
+  if (url.startsWith('/api/preorders/day')) {
+    return answer({ summary: { count: 0 }, preorders: [] })
+  }
+  if (url === '/api/partners') return answer([])
+  if (url === '/api/rest')
+    return answer({ status: 'ok', summary: { countedRows: 0, rows: 4 } })
+  if (url === '/api/products') return answer([{}, {}])
+  if (url === '/api/finance/transactions/without-receipt') {
+    return answer({ available: false, transactions: [] })
+  }
+  if (url === '/api/finance/targets/status')
+    return answer({
+      status: 'no-target',
+      reason: 'Keine Zielwerte hinterlegt.',
+    })
+  throw new Error(`Unerwarteter Abruf: ${url}`)
+}
+
+beforeEach(() => {
+  jest.useFakeTimers({ now: new Date(2026, 0, 6, 12) })
+  mockGet.mockReset().mockImplementation(async (url) => loadFixture(url))
+})
+afterEach(() => {
+  jest.useRealTimers()
+})
+
+it.each([
+  {
+    role: 'inhaber',
+    sessionKind: 'personal',
+    expected: [...ownerCards, 'Belege'],
+  },
+  { role: 'inhaber', sessionKind: 'station', expected: ownerCards },
+  { role: 'verkauf', sessionKind: 'station', expected: shopCards },
+  { role: 'backstube', sessionKind: 'station', expected: [backzettel] },
+  { role: 'backstubenleiter', sessionKind: 'personal', expected: [backzettel] },
+] as const)(
+  'zeigt $role ($sessionKind) nur passende Karten und Aktionen',
+  async ({ role, sessionKind, expected }) => {
+    renderHeute({ role, sessionKind }, syntheticReport)
+    expect(
+      screen.getByRole('heading', { name: 'Heute', level: 1 })
+    ).toBeVisible()
+    expect(screen.getByText('Dienstag, 6. Januar 2026')).toBeVisible()
+    expect(
+      screen
+        .getAllByRole('heading', { level: 2 })
+        .map((heading) => heading.textContent)
+    ).toEqual(expected)
+    expect(
+      card(backzettel).getByRole('link', {
+        name: role === 'verkauf' ? 'Ansehen' : 'Planen/Freigeben',
+      })
+    ).toHaveAttribute('href', '/admin/backzettel/2026-01-07')
+    expect(
+      screen.queryByText(/Dashboard|Schnellzugriff/)
+    ).not.toBeInTheDocument()
+    await screen.findByText('Noch nicht freigegeben.')
+    const personalOwner = role === 'inhaber' && sessionKind === 'personal'
+    if (personalOwner) {
+      await screen.findByText(/Kein Tagesziel verfügbar/)
+      expect(
+        card('Belege').getByRole('link', { name: 'Beleg fotografieren' })
+      ).toHaveAttribute('href', '/admin/finance/belege?foto=1')
+    } else {
+      expect(
+        screen.queryByRole('heading', { name: 'Tagesziel' })
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'Beleg fotografieren' })
+      ).not.toBeInTheDocument()
+      expect(
+        mockGet.mock.calls.some(([url]) => url.startsWith('/api/finance/'))
+      ).toBe(false)
+    }
+    for (const link of screen.getAllByRole('link')) {
+      const href = link.getAttribute('href') ?? ''
+      expect(isPathAllowedForRole(href, role, sessionKind)).toBe(true)
+      expect(pilotMode.isPilotPathAllowed(href, true)).toBe(true)
+    }
+  }
+)
+
+it.each([{ role: 'fahrer' as const }, {}])(
+  'lädt ohne Zugriff auf Heute keine Karten (%j)',
+  (session) => {
+    const { container } = renderHeute(session, syntheticReport)
+    expect(container).toBeEmptyDOMElement()
+    expect(mockGet).not.toHaveBeenCalled()
+  }
+)
+
+it('blendet im Pilotbetrieb gesperrte Karten und Unteraktionen aus', async () => {
+  const original = pilotMode.isPilotPathAllowed
+  const hidden = [
+    '/admin/finance/tagesziel',
+    '/admin/partners',
+    '/admin/reports/2026-01-05',
+  ]
+  const pilot = jest
+    .spyOn(pilotMode, 'isPilotPathAllowed')
+    .mockImplementation(
+      (href) => !hidden.includes(href) && original(href, true)
+    )
+  try {
+    renderHeute({ role: 'inhaber' }, syntheticReport)
+    expect(
+      screen.queryByRole('heading', { name: 'Backschrank' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Tagesziel' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: 'Tagesbericht öffnen' })
+    ).not.toBeInTheDocument()
+    expect(
+      card('Kasse').getByRole('link', { name: 'Kassenberichte öffnen' })
+    ).toHaveAttribute('href', '/admin/reports')
+    await card(backzettel).findByText('Noch nicht freigegeben.')
+    expect(
+      mockGet.mock.calls.some(
+        ([url]) =>
+          url === '/api/partners' || url === '/api/finance/targets/status'
+      )
+    ).toBe(false)
+  } finally {
+    pilot.mockRestore()
+  }
+})
+
+it('zeigt Kassentag, Nachträge, Abholungen, letzten Besuch, Zählung und offene Belege aus den Quellen', async () => {
+  mockGet.mockImplementation(async (url) => {
+    if (url.startsWith('/api/backzettel/')) {
+      return answer({
+        status: 'confirmed',
+        deltas: [{ acknowledgedAt: null }, { acknowledgedAt: '2026-01-06' }],
+      })
+    }
+    if (url.startsWith('/api/preorders/day')) {
+      return answer({
+        summary: { count: 4, unpaidTotal: 12, handedOverUnpaidTotal: 4 },
+        preorders: [
+          { status: 'offen' },
+          { status: 'bereit', notCollected: true },
+          { status: 'abgeholt' },
+          { status: 'bereit', anonymizedAt: '2026-01-06' },
+          { status: 'storniert' },
+        ],
+      })
+    }
+    if (url === '/api/partners') return answer([{ id: 1 }])
+    if (url.startsWith('/api/partners/1/visits?')) {
+      return answer([
+        { businessDate: '2026-01-03' },
+        { businessDate: '2026-01-05' },
+      ])
+    }
+    if (url === '/api/rest')
+      return answer({ status: 'ok', summary: { countedRows: 2, rows: 2 } })
+    if (url === '/api/finance/transactions/without-receipt') {
+      return answer({ available: true, transactions: [{ id: 'beispiel-1' }] })
+    }
+    return loadFixture(url)
+  })
+  renderHeute({ role: 'inhaber' }, syntheticReport)
+  expect(card('Kasse').getByText('Stand: Montag, 05.01.2026')).toBeVisible()
+  expect(
+    card('Kasse').getByRole('link', { name: 'Tagesbericht öffnen' })
+  ).toHaveAttribute('href', '/admin/reports/2026-01-05')
+  expect(
+    await card(backzettel).findByText('2 seit Freigabe, davon 1 offen')
+  ).toBeVisible()
+  expect(await card(preorders).findByText('Noch abzuholen')).toBeVisible()
+  expect(card(preorders).getByText('4', { selector: 'dd' })).toBeVisible()
+  expect(card(preorders).getByText('1', { selector: 'dd' })).toBeVisible()
+  expect(card(preorders).getByText(/12,00/)).toBeVisible()
+  expect(
+    card(preorders).getByText(/Zusätzlich ohne Zahlung übergeben/)
+  ).toBeVisible()
+  expect(
+    card(preorders).getByRole('link', { name: 'Abholliste' })
+  ).toHaveAttribute('href', '/admin/preorders/abholliste?date=2026-01-06')
+  expect(
+    await card('Backschrank').findByText('Letzter Besuch: 05.01.2026')
+  ).toBeVisible()
+  expect(await card('Rest am Abend').findByText('Heute gezählt.')).toBeVisible()
+  expect(
+    await card('Belege').findByText('Ausgaben ohne Beleg in diesem Monat')
+  ).toBeVisible()
+  expect(mockGet).toHaveBeenCalledWith(
+    '/api/finance/transactions/without-receipt',
+    { monat: '2026-01' }
+  )
+  expect(await screen.findByText('API erreichbar · 2 Produkte')).toBeVisible()
+})
+
+it('zeigt fehlende Daten als Hinweis und wiederholt nur die fehlgeschlagene Karte', async () => {
+  let preorderFailed = true
+  mockGet.mockImplementation(async (url) => {
+    if (url.startsWith('/api/preorders/day') && preorderFailed) {
+      preorderFailed = false
+      throw new Error('Failed to fetch')
+    }
+    if (url === '/api/products') return answer([])
+    if (url.startsWith('/api/backzettel/'))
+      return answer({ status: 'no-config' })
+    return loadFixture(url)
+  })
+  renderHeute({ role: 'inhaber' })
+  expect(
+    await card(backzettel).findByText('Offen – die Stammdaten fehlen.')
+  ).toBeVisible()
+  expect(
+    await card('Rest am Abend').findByText(
+      'Heute noch keine Zählung gespeichert.'
+    )
+  ).toBeVisible()
+  expect(
+    await card('Backschrank').findByText('Noch kein Besuch erfasst.')
+  ).toBeVisible()
+  expect(
+    await card('Belege').findByText(
+      'Für diesen Monat sind keine Bankbuchungen verfügbar.'
+    )
+  ).toBeVisible()
+  expect(card('Kasse').getByText('Noch kein Kassenbericht.')).toBeVisible()
+  expect(
+    await screen.findByText('API erreichbar · Kein Sortiment verfügbar')
+  ).toBeVisible()
+  expect(await card(preorders).findByText('Nicht geladen.')).toBeVisible()
+  const requestCount = mockGet.mock.calls.length
+  fireEvent.click(
+    card(preorders).getByRole('button', { name: 'Erneut versuchen' })
+  )
+  expect(
+    await card(preorders).findByText('Keine Vorbestellungen für heute.')
+  ).toBeVisible()
+  expect(mockGet.mock.calls.slice(requestCount)).toEqual([
+    ['/api/preorders/day?date=2026-01-06'],
+  ])
+})

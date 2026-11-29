@@ -31,7 +31,7 @@ die Variable (lokal, CI) ändert sich nichts.
 - **Genau eine Liste erlaubter Routen:** `PILOT_ALLOWED_ROUTES` in `src/lib/pilotMode.ts`. `/admin` gilt
   nur exakt, jede andere Route schließt ihre Unterseiten ein (`/admin/finance` deckt Tagesziel;
   `/admin/delivery` ist gesperrt, `/admin/delivery/preorders` offen). Navigation
-  (`getNavigation(pilot)` in `admin/navigation.ts`), Seiten-Sperre, Proxy und Dashboard-Schnellzugriffe
+  (`getNavigation(pilot)` in `admin/navigation.ts`), Seiten-Sperre, Proxy und Karten auf „Heute“
   fragen alle `isPilotPathAllowed()`. **Wer eine Seite freigibt, ändert nur diese Liste.** Die
   rollengefilterte Navigation (`getNavigationForRole()`) baut auf `getNavigation()` auf, nicht auf
   `MANAGEMENT_NAVIGATION`.
@@ -42,13 +42,11 @@ die Variable (lokal, CI) ändert sich nichts.
   Browser `children` durch `PilotUnavailable`. Durchgesetzt wird Zugriff von Rollen (`ROLE_ACCESS`) und den Rollen-Guards der
   API - die API bleibt direkt erreichbar.
 - **Rezepte (`/admin/rezepte`) sind im Pilot freigegeben** (Owner-Wunsch 2026-11-11, aus M5
-  vorgezogen): Eintrag „Rezepte" direkt unter „Backstube", Schnellzugriff auf dem Dashboard. Lesen
+  vorgezogen): Eintrag „Rezepte" direkt unter „Backstube". Lesen
   Inhaber, Backstubenleitung und Backstube; die Formulare (`/admin/rezepte/neu`,
   `/admin/rezepte/bearbeiten/…`) nur Inhaber und Backstubenleitung (`ROLE_ACCESS`,
   `RECIPE_WRITE_PATHS`). Regeln und Bildschirme: [`rezepte.md`](rezepte.md).
-- **Keine Mock-Abfragen.** Seit B12 fragt das Dashboard nur `GET /api/products` (zugleich
-  API-Statusprüfung); „Offene Bestellungen", „Produktionsübersicht" und „Letzte Aktivitäten" sind mit
-  den Demo-Seiten gelöscht. Der `NotificationProvider` bleibt (Einstellungen rufen
+- **Benachrichtigungen.** Der `NotificationProvider` bleibt (Einstellungen rufen
   `useNotifications()`), steckt aber in `SessionNotifications` (`Providers.tsx`): im Pilotbetrieb lädt
   er nichts, pollt nicht und fragt nicht nach Browser-Mitteilungen - die echte API hat kein
   `/api/notifications`. **Ohne Pilotbetrieb** fragt er erst mit angemeldeter Sitzung (vorher 401 +
@@ -67,7 +65,7 @@ am Tablet hochkant öffnet „☰" dieselbe Liste. Die Einträge folgen dem Tage
 
 | Gruppe                  | Einträge in Reihenfolge                                     |
 | ----------------------- | ----------------------------------------------------------- |
-| Ganz oben               | Dashboard                                                   |
+| Ganz oben               | Heute                                                       |
 | Backen                  | Backzettel, Backstube, Rezepte                              |
 | Laden                   | Vorbestellungen, Abholliste, Verkaufspartner, Rest am Abend |
 | Auswertung              | Kassenberichte, Abgleich                                    |
@@ -104,6 +102,31 @@ Die Menüeinträge stehen in `MANAGEMENT_NAVIGATION`, die Reiter in `navigationT
 `pilotMode.spec.ts` prüft für jeden internen Menü- und Reiterlink die zugehörige `page.tsx`.
 Die Tablet-Ansicht `/backstube` öffnet sich außerhalb der Verwaltung im
 Vollbild.
+
+## Startseite „Heute“ (TASK-050)
+
+Inhaber und Verkauf starten auf `/admin`. Die Seite zeigt das Datum und führt in der Reihenfolge
+des Arbeitstags zu den Aufgaben. Backstube und Backstubenleitung öffnen „Heute“ über die
+Navigation. Für Fahrer beginnt der Tag in der Abholliste.
+
+- **Inhaber, Verkauf, Backstube und Backstubenleitung:** „Backzettel morgen“ zeigt Freigabestand
+  und Nachträge. Der Knopf öffnet den Tageszettel direkt. Der Verkauf kann ihn ansehen, die
+  planenden Rollen können ihn bearbeiten und freigeben.
+- **Inhaber und Verkauf:** „Vorbestellungen heute“ zeigt Anzahl, ausstehende Abholungen und offene
+  Zahlungen über alle Abholorte. „Abholliste“ öffnet den heutigen Tag und beginnt im Laden.
+  „Backschrank“ zeigt das Datum des letzten erfassten Besuchs. „Rest am Abend“ zeigt ganztags,
+  ob die Zählung offen, teilweise erfasst oder vollständig gespeichert ist.
+- **Inhaber:** „Kasse“ zeigt den jüngsten Tagesabschluss mit Datum aus dem Berichtsarchiv.
+  „Abgleich“ führt direkt zur Auswertung. Die vorhandene Abgleich-API berechnet den ganzen Zeitraum.
+- **Inhaber mit persönlicher Anmeldung:** In der Kasse steht zusätzlich die Tagesziel-Ampel.
+  „Belege“ zeigt die offenen Ausgaben des Monats, sofern Bankbuchungen vorliegen. „Beleg
+  fotografieren“ öffnet die Erfassung unter `/admin/finance/belege?foto=1`. Dort lässt sich die
+  Umgebungskamera oder Dateiauswahl starten.
+
+Jede Karte und jede Aktion prüft Rolle, Sitzungsart und Pilotbetrieb am Linkziel. Die Karten laden
+einzeln aus den vorhandenen Quellen. Fehlende Daten und Ladefehler stehen an der jeweiligen Karte.
+Bei einem Ladefehler lässt sich diese Karte erneut abrufen. Wer die Produktliste öffnen darf,
+sieht unten Produktzahl und API-Status in einer Zeile.
 
 ## Aufräumen nach dem Umstieg (B12)
 
@@ -219,7 +242,7 @@ Tests: `src/components/layout/layoutKit.spec.tsx`, `SectionTabs.spec.tsx`, `focu
 
 ## Verwaltung auf der echten API (F4)
 
-Die Pilot-Bildschirme (Dashboard, Produkte, Backschrank, Kassenberichte, Analysen, Finanzen,
+Die Pilot-Bildschirme (Heute, Produkte, Backschrank, Kassenberichte, Analysen, Finanzen,
 Tagesziel, Vorbestellungen, Sammelstelle Mörsbach, Backzettel, Einstellungen) sprechen die
 TypeScript-API.
 
@@ -246,16 +269,14 @@ TypeScript-API.
   ohne Beschreibung den Kurztext in den Body (Null-Diff-Invariante, Integrationstest in
   `apps/bakery-api/tests/integration/hqProducts.test.ts`). PUT/POST-Antworten (wie früher der Mock)
   haben kein `rawDescription`; dort ist `description` der Body.
-- Die Dashboard-Kachel zählt `/api/products` (freigegebener Stand, „Verfügbar" inkl. Saisonware) und
-  zeigt „Produkte verwalten" nur Rollen, die `/admin/products` öffnen dürfen.
 - **Backschrank:** CSV-Export über `downloadReportCsv()` → `apiClient.getBlob()` (Bearer, 401 →
   Refresh) statt Link; `deleteVisit()` liefert `{ id, deleted, message }` und die Seite zeigt `message`;
   Standard-Bestückung ist für alle außer `inhaber` nur lesbar. Regeln:
   [`docs/api/partners.md`](../api/partners.md).
 - **403 hat eine Ursache, und die steht da.** Finanzen/Tagesziel an der PIN-Station (403
   `personal_session_required`): „An der PIN-Station nicht verfügbar – bitte am Büro-PC oder eigenen
-  Gerät mit Passwort anmelden." (`PERSONAL_SESSION_HINT` in `src/lib/financeApi.ts`, auch in der
-  Dashboard-Kachel) - **bewusst ohne Anmelde-Link**: eine PIN-Sitzung gibt es nur an einem
+  Gerät mit Passwort anmelden." (`PERSONAL_SESSION_HINT` in `src/lib/financeApi.ts`, auch auf
+  „Heute“) - **bewusst ohne Anmelde-Link**: eine PIN-Sitzung gibt es nur an einem
   Stationsgerät, und eine Passwort-Sitzung dort hielte Finanzen und Benutzerverwaltung 12 h statt
   10 min offen. Analysen für andere Rollen: „Nur für Inhaber" (`components/analytics/OwnerOnlyNotice.tsx`;
   `analyticsService` liefert `forbidden: true`). Kein Export-Knopf in den Analysen -
@@ -304,7 +325,7 @@ fürs Personal: `docs/onboarding.md`; Regel und Vordrucke: `docs/runbook.md` §9
 ## Tests
 
 - Pilotbetrieb: `src/lib/pilotMode.spec.ts`, `src/app/admin/layout.pilot.spec.tsx`,
-  `src/app/admin/DashboardClient.spec.tsx`, `src/lib/oldPageRedirects.spec.ts`,
+  `src/app/admin/HeuteClient.spec.tsx`, `src/lib/oldPageRedirects.spec.ts`,
   `src/app/not-found.spec.tsx`, `src/app/Providers.notifications.spec.tsx`,
   `libs/shared/contexts/src/lib/notification/notification.loadOnMount.spec.tsx`.
 - PWA: `src/lib/pwa.spec.ts` (Manifest, Icon-Dateien und -Größen, Farben gegen MUI,

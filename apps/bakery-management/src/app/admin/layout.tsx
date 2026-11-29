@@ -17,7 +17,7 @@ import {
 } from '@mui/material'
 import {
   Menu as MenuIcon,
-  Dashboard as DashboardIcon,
+  Today as TodayIcon,
   ShoppingCart as OrdersIcon,
   ListAlt as BakingListIcon,
   Category as ProductsIcon,
@@ -115,7 +115,7 @@ interface AdminLayoutProps {
 }
 
 const iconMap: Record<string, React.ReactElement> = {
-  dashboard: <DashboardIcon />,
+  today: <TodayIcon />,
   orders: <OrdersIcon />,
   production: <ProductionIcon />,
   products: <ProductsIcon />,
@@ -200,7 +200,7 @@ function recipeBreadcrumbLabel(href: string): string | null | undefined {
 
 /**
  * Human readable breadcrumb segments for the current path. Ohne
- * `includeRoot` fällt „Dashboard“ weg - für Rollen, die das Dashboard nicht
+ * `includeRoot` fällt „Heute“ weg - für Rollen, die die Startseite nicht
  * öffnen dürfen (Fahrer), wäre es ein toter Anfang.
  */
 function getBreadcrumb(pathname: string, includeRoot = true): string[] {
@@ -306,14 +306,15 @@ function AdminShell({
   const forbidden =
     role !== null && !isPathAllowedForRole(pathname, role, sessionKind)
   const isStation = session?.sessionKind === 'station'
-  // Pfad: nicht auf dem Dashboard selbst (stünde „Dashboard“ über „Dashboard“)
-  // und ohne „Dashboard“ für Rollen, die es nicht öffnen dürfen.
+  // Auf der Startseite genügt die Überschrift „Heute“. Der Pfad auf
+  // Unterseiten beginnt nur für berechtigte Rollen mit „Heute“.
   const breadcrumb =
     pathname === '/admin'
       ? []
       : getBreadcrumb(
           pathname,
-          role === null || isPathAllowedForRole('/admin', role, sessionKind)
+          isPilotPathAllowed('/admin', pilot) &&
+            (role === null || isPathAllowedForRole('/admin', role, sessionKind))
         )
   const [openSubmenus, setOpenSubmenus] = React.useState<
     Record<string, boolean>
@@ -346,7 +347,7 @@ function AdminShell({
   }
 
   const renderNavItem = (item: NavItem) => {
-    const icon = item.icon ? iconMap[item.icon] : <DashboardIcon />
+    const icon = item.icon ? iconMap[item.icon] : <TodayIcon />
 
     // Handle items with submenus
     if (item.submenu) {

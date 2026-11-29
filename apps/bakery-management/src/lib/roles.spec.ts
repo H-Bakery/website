@@ -265,7 +265,7 @@ describe('Backstubenleitung (backstubenleiter) = Backstube plus Rezepte', () => 
 describe('Startseite nach der Anmeldung', () => {
   it.each([
     ['inhaber', '/admin'],
-    ['verkauf', '/admin/preorders'],
+    ['verkauf', '/admin'],
     ['backstube', '/backstube'],
     ['backstubenleiter', '/backstube'],
     ['fahrer', '/admin/preorders/abholliste'],
@@ -283,6 +283,10 @@ describe('Startseite nach der Anmeldung', () => {
     expect(resolvePostLoginPath('inhaber', '//evil.example')).toBe('/admin')
     expect(resolvePostLoginPath('inhaber', '/admin/login')).toBe('/admin')
     expect(resolvePostLoginPath('inhaber', null)).toBe('/admin')
+    expect(resolvePostLoginPath('verkauf', '/admin/finance')).toBe('/admin')
+    expect(resolvePostLoginPath('verkauf', '/admin/preorders')).toBe(
+      '/admin/preorders'
+    )
     // Station einrichten: nach der Anmeldung zurück zu /station
     expect(resolvePostLoginPath('inhaber', '/station')).toBe('/station')
     expect(resolvePostLoginPath('inhaber', '/stationen')).toBe('/admin')

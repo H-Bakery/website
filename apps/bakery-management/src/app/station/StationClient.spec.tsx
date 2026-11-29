@@ -146,10 +146,8 @@ describe('Station', () => {
       expect(submit).toBeEnabled()
       fireEvent.click(submit)
 
-      // Verkauf startet seit M1 (P3 gebaut) in den Vorbestellungen
-      await waitFor(() =>
-        expect(mockReplace).toHaveBeenCalledWith('/admin/preorders')
-      )
+      // Verkauf startet auf „Heute“.
+      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/admin'))
       // führende Null bleibt: die PIN ist ein String
       expect(pinLogin).toHaveBeenCalledWith('st_x', 2, '0420')
     })
@@ -206,7 +204,7 @@ describe('Station', () => {
           stationReturnPath({ id: 2, role: 'verkauf' }, [
             { text: 'x', at: '', path: '/admin/finance' },
           ])
-        ).toBe('/admin/preorders')
+        ).toBe('/admin')
       })
 
       it('ein nicht gespeicherter Vorbestell-Entwurf derselben Person öffnet die Maske', async () => {
@@ -229,9 +227,7 @@ describe('Station', () => {
           '/admin/preorders/neu'
         )
         // eine andere Person landet auf ihrer Startseite
-        expect(stationReturnPath({ id: 3, role: 'verkauf' }, [])).toBe(
-          '/admin/preorders'
-        )
+        expect(stationReturnPath({ id: 3, role: 'verkauf' }, [])).toBe('/admin')
         // tippt sie selbst etwas an, bleibt der Entwurf von 2 (W4-verify r5)
         savePreorderDraft(
           3,
@@ -268,9 +264,7 @@ describe('Station', () => {
         expect(stationReturnPath({ id: 2, role: 'verkauf' }, [])).toBe(
           '/admin/preorders/5'
         )
-        expect(stationReturnPath({ id: 3, role: 'verkauf' }, [])).toBe(
-          '/admin/preorders'
-        )
+        expect(stationReturnPath({ id: 3, role: 'verkauf' }, [])).toBe('/admin')
       })
     })
 

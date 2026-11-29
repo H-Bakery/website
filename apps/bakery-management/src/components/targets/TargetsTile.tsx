@@ -54,16 +54,15 @@ function countedText(days: number): string {
 }
 
 /**
- * Dashboard-Kachel der Tagesziel-Ampel: letzter ausgewerteter Tag, Woche und
+ * Abschnitt der Tagesziel-Ampel: letzter ausgewerteter Tag, Woche und
  * Monat bis zu diesem Tag - die Aggregate genauso groß wie der Einzeltag,
  * denn ein einzelner Tag ist Rauschen. Wie Kasse und Sortiment als
  * `KeyFigures` (Ist-Wert groß, Ampel-Chip neben der Bezeichnung, Ziel als
  * Hinweis); die zweite Stufe (Entnahme, eine Annahme) steht in „Details“.
  *
- * Das Dashboard kommt ohne Anmeldung aus; die Zielwerte nicht. Ohne Token
- * zeigt die Kachel deshalb „Anmeldung erforderlich“ mit Link - keinen Fehler.
+ * Ohne gültige Sitzung zeigt der Abschnitt einen Hinweis zur Anmeldung.
  */
-export default function TargetsTile() {
+export default function TargetsTile({ level = 2 }: { level?: 2 | 3 }) {
   const { isAuthenticated, isLoading: authLoading } = useSession()
   const [state, setState] = useState<TileState>({ phase: 'loading' })
 
@@ -90,8 +89,6 @@ export default function TargetsTile() {
     load()
   }, [authLoading, isAuthenticated, load])
 
-  // Abschnitt des Layout-Kits (h2 „Tagesziel“), wie die übrigen Blöcke des
-  // Dashboards - vorher eigene h5 mit Symbol und eigenem Abstand.
   const frame = (
     children: React.ReactNode,
     actions?: React.ReactNode,
@@ -99,6 +96,7 @@ export default function TargetsTile() {
   ) => (
     <PageSection
       title="Tagesziel"
+      level={level}
       variant="plain"
       data-testid="targets-tile"
       description={
@@ -220,15 +218,17 @@ export default function TargetsTile() {
     hint: (
       <>
         {period.when} · {targetText(period.breakeven)}
-        {period.key === 'month' && projection.projected_actual !== null && (
-          <>
-            <br />
-            Hochrechnung Monatsende: {formatEuro(
-              projection.projected_actual
-            )}{' '}
-            von {formatEuro(projection.month_target ?? 0)}
-          </>
-        )}
+        {period.key === 'month' &&
+          projection.projected_actual !== null &&
+          projection.month_target !== null && (
+            <>
+              <br />
+              Hochrechnung Monatsende: {formatEuro(
+                projection.projected_actual
+              )}{' '}
+              von {formatEuro(projection.month_target)}
+            </>
+          )}
       </>
     ),
     'data-testid': `targets-figure-${period.key}`,

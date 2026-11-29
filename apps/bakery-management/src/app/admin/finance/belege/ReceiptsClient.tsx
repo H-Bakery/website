@@ -2,7 +2,18 @@
 
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Chip, Tab, Tabs, TextField } from '@mui/material'
+import { useRouter } from 'next/navigation'
+import {
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Tab,
+  Tabs,
+  TextField,
+} from '@mui/material'
 import {
   EmptyState,
   ErrorState,
@@ -107,7 +118,10 @@ const bookingColumns: ResponsiveColumn<UncoveredExpense>[] = [
   },
 ]
 
-export default function ReceiptsClient() {
+export default function ReceiptsClient({ photo = false }: { photo?: boolean }) {
+  const router = useRouter()
+  const closePhoto = () =>
+    router.replace('/admin/finance/belege', { scroll: false })
   const [month, setMonth] = useState(currentReceiptMonth)
   const [tab, setTab] = useState<TabName>('Zu prüfen')
   const [refresh, setRefresh] = useState(0)
@@ -153,9 +167,27 @@ export default function ReceiptsClient() {
   const data = state.data
   return (
     <FinancePageLayout title="Belege">
-      <PageSection>
-        <ReceiptUpload onSaved={reload} />
-      </PageSection>
+      {photo ? (
+        <Dialog
+          open
+          onClose={closePhoto}
+          fullWidth
+          maxWidth="sm"
+          aria-labelledby="beleg-erfassen"
+        >
+          <DialogTitle id="beleg-erfassen">Beleg erfassen</DialogTitle>
+          <DialogContent>
+            <ReceiptUpload onSaved={reload} />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={closePhoto}>Schließen</Button>
+          </DialogActions>
+        </Dialog>
+      ) : (
+        <PageSection>
+          <ReceiptUpload onSaved={reload} />
+        </PageSection>
+      )}
       <PageSection>
         <TextField
           label="Monat"

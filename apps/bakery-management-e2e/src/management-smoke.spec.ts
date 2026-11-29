@@ -57,7 +57,7 @@ test.describe('Anmeldung', () => {
     playwright,
     baseURL,
   }) => {
-    // Seiten mit Serverdaten (Dashboard-Kasse, Berichte) schreibt
+    // Seiten mit Serverdaten (Kasse auf „Heute“, Berichte) schreibt
     // src/proxy.ts ohne gültiges Sitzungs-Cookie auf die leere Prüfseite um;
     // /api ohne Token beantwortet die API mit 401.
     const anonymous = await playwright.request.newContext({ baseURL })
@@ -85,7 +85,7 @@ test.describe('mit Sitzung (Inhaber)', () => {
     { label: 'Hell', className: 'light' },
     { label: 'Dunkel', className: 'dark' },
   ]) {
-    test(`Gruppierte Navigation auf Tablet und Handy (${label})`, async ({
+    test(`Heute und gruppierte Navigation auf Tablet und Handy (${label})`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: 1180, height: 800 })
@@ -103,6 +103,15 @@ test.describe('mit Sitzung (Inhaber)', () => {
         new RegExp(`\\b${className}\\b`)
       )
 
+      await page.goto('/admin')
+      await expect(
+        page.getByRole('heading', { name: 'Heute', level: 1 })
+      ).toBeVisible()
+      await expect(
+        page
+          .getByRole('region', { name: 'Belege' })
+          .getByRole('link', { name: 'Beleg fotografieren' })
+      ).toBeVisible()
       const nav = page.getByRole('navigation', { name: 'Hauptnavigation' })
       const menu = page.getByRole('button', { name: 'Navigation öffnen' })
       for (const { width, height } of [
@@ -129,9 +138,10 @@ test.describe('mit Sitzung (Inhaber)', () => {
             nav.getByRole('list', { name, exact: true })
           ).toBeVisible()
         }
-        await expect(
-          nav.getByRole('link', { name: /^Einstellungen/ })
-        ).toHaveAttribute('aria-current', 'page')
+        await expect(nav.getByRole('link', { name: /^Heute/ })).toHaveAttribute(
+          'aria-current',
+          'page'
+        )
         expect(
           await page.locator('html').evaluate((html) => html.scrollWidth)
         ).toBeLessThanOrEqual(width)
@@ -206,26 +216,34 @@ test.describe('mit Sitzung (Inhaber)', () => {
     ).toBeLessThanOrEqual(390)
   })
 
-  test('Dashboard meldet die API erreichbar und zählt das Sortiment', async ({
+  test('Heute zeigt den letzten Kassentag, den API-Status und öffnet die Beleg-Erfassung', async ({
     page,
   }) => {
     const productCount = await apiCount('/api/products')
     expect(productCount).toBeGreaterThan(0)
 
     await page.goto('/admin')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(
-      'Dashboard'
-    )
+    await expect(page).toHaveTitle('Heute')
     await expect(
-      page.getByText('API erreichbar', { exact: true })
+      page.getByRole('heading', { name: 'Heute', level: 1 })
     ).toBeVisible()
-    const productsCard = page
-      .locator('.MuiPaper-root')
-      .filter({ hasText: 'Produkte gesamt' })
-      .first()
-    await expect(productsCard).toContainText(String(productCount))
-    // Kassen-Kachel aus dem synthetischen Kassenbericht (Server-Komponente).
-    await expect(page.getByText(/Stand:/).first()).toBeVisible()
+    await expect(
+      page.getByText(`API erreichbar · ${productCount} Produkte`)
+    ).toBeVisible()
+    await expect(
+      page.getByRole('region', { name: 'Kasse' }).getByText(/^Stand:/)
+    ).toBeVisible()
+
+    await page.getByRole('link', { name: 'Beleg fotografieren' }).click()
+    await expect(page).toHaveURL(/\/admin\/finance\/belege\?foto=1$/)
+    const upload = page.getByRole('dialog', { name: 'Beleg erfassen' })
+    await expect(upload).toBeVisible()
+    await expect(
+      upload.locator('input[aria-label="Beleg fotografieren"]')
+    ).toHaveAttribute('capture', 'environment')
+    await upload.getByRole('button', { name: 'Schließen' }).click()
+    await expect(page).toHaveURL(/\/admin\/finance\/belege$/)
+    await expect(upload).toBeHidden()
   })
 
   test('Produkte: Liste aus /api/hq-products, Bearbeiten öffnet sich', async ({
