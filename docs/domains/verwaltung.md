@@ -60,8 +60,23 @@ die Variable (lokal, CI) ändert sich nichts.
 
 ## Navigation der Verwaltung (TASK-050)
 
-Ab 900 px steht die Navigation links als feste, bei Bedarf scrollbare Seitenleiste. Am Handy und
-am Tablet hochkant öffnet „☰" dieselbe Liste. Die Einträge folgen dem Tagesablauf.
+Ab 900 px steht die Navigation links als feste, bei Bedarf scrollbare Seitenleiste, etwa auf dem
+Tablet quer (1180 px). Am Handy und auf dem Tablet hochkant (etwa 820 px) stehen die häufigsten
+Ziele unten. **Menü** öffnet die nach Tagesablauf gegliederte Liste.
+
+| Rolle                           | Untere Leiste unter 900 px                                 |
+| ------------------------------- | ---------------------------------------------------------- |
+| Verkauf                         | Heute · Vorbestellungen · Rest am Abend · Menü             |
+| Backstube und Backstubenleitung | Backzettel · Backstube · Menü                              |
+| Inhaber, persönlich             | Heute · Vorbestellungen · Kassenberichte · Finanzen · Menü |
+| Inhaber, PIN-Station            | Heute · Vorbestellungen · Kassenberichte · Menü            |
+| Fahrer                          | Abholliste · Vorbestellungen · Menü                        |
+
+Die Leiste verwendet die Beschriftungen und die Seitenmarkierung der Seitenleiste. Die Ziele
+stehen in `BOTTOM_NAV` neben `ROLE_ACCESS`. Auswahl und Reihenfolge richten sich nach der
+Rolle. Sichtbar sind nur Ziele aus dem gefilterten Menü. Die Schaltflächen sind mindestens
+48 px groß. Speichern-Leisten bleiben oberhalb der Navigation. Im Druck ist die Navigation
+ausgeblendet.
 
 | Gruppe                  | Einträge in Reihenfolge                                     |
 | ----------------------- | ----------------------------------------------------------- |
@@ -184,10 +199,10 @@ Registrierungsregel stehen **einmal** in `src/lib/pwa.ts`; Manifest (`src/app/ma
 - **Icons** aus dem Heusser-Monogramm des Shops (`apps/bakery-shop/public/favicon.svg`):
   `node apps/bakery-management/pwa/render-icons.mjs` schreibt die SVG-Quellen nach `pwa/` und die PNGs
   (192/512 `any`, 192/512 `maskable`, 180er Apple-Touch-Icon) nach `public/icons/`.
-- **Layout** geprüft (Playwright, Pilotbetrieb) bei 320, 390, 820, 844×390 und 1440 px in hell und
-  dunkel: kein waagrechtes Scrollen der Seite; unter 900 px (`md`) klappt die Seitenleiste zur
-  Schublade ein - auch auf dem Tablet hochkant (820 px), quer (1180 px) steht sie fest. Breite Tabellen
-  (Kassenberichte, Produktliste) scrollen in ihrem eigenen Container.
+- **Layout:** Unter 900 px (`md`) steht die Schnellnavigation unten, auf dem Tablet quer (1180 px)
+  die feste Seitenleiste links. Playwright prüft die Navigation bei 360, 390, 820 und 1180 px in
+  hell und dunkel sowie waagrechtes Scrollen. Breite Tabellen (Kassenberichte, Produktliste)
+  scrollen in ihrem eigenen Container.
 
 ## Layout-Kit (einheitliche Seiten)
 

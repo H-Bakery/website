@@ -987,7 +987,7 @@ export default function RecipeForm({
         data-testid="recipe-save-bar"
         sx={{
           position: 'sticky',
-          bottom: 0,
+          bottom: 'var(--admin-bottom-nav-offset, 0px)',
           zIndex: 2,
           p: 1.5,
           display: 'flex',

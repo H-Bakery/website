@@ -7,9 +7,11 @@ arbeitet. Die Kurzanleitungen und die Papier-Vordrucke stehen in der App unter
 Betrieb der Box, Störungen und Backup: [runbook.md](runbook.md). Papierbetrieb: Abschnitt
 „Papierbetrieb" unten und [runbook.md §9](runbook.md#9-papierbetrieb-papier-fallback).
 
-Die Seitenleiste gliedert sich in **Backen**, **Laden**, **Auswertung**, **Büro** und **Sortiment**.
-Am Handy oder Tablet hochkant öffnet „☰" das Menü. Jede Rolle sieht die Gruppen, in denen sie
-Seiten öffnen kann. **Hilfe** steht im abgesetzten Block am Ende der Liste.
+Am Handy und auf dem Tablet hochkant (unter 900 px) stehen die häufigsten Ziele der angemeldeten
+Rolle unten. **Menü** ganz rechts öffnet die vollständige Liste mit den erlaubten Seiten.
+Auf dem Tablet quer und am PC (ab 900 px) steht die Liste fest links. Die Gruppen heißen
+**Backen**, **Laden**, **Auswertung**, **Büro** und **Sortiment**. **Hilfe** steht im abgesetzten
+Block am Ende der Liste. Abmelden geht oben rechts.
 
 ## 1. Vorher (Inhaber, einmal)
 
@@ -43,9 +45,10 @@ was die App kann – nur, was die Person morgen braucht.
 | 13–15 | **Fehlerfall:** „Keine Verbindung"-Seite erklären; Aushang Papierbetrieb zeigen; einen **Vorbestellschein** ausfüllen lassen und erklären, wie er später nachgetragen wird (Code auf den Schein, „in App übertragen" ankreuzen).         |
 
 Nach der Anmeldung öffnet sich **Heute**. Auf der Karte **Vorbestellungen heute** führt
-**Abholliste** direkt zum heutigen Tag. Zum Erfassen **Menü › Vorbestellungen** öffnen.
+**Abholliste** direkt zum heutigen Tag. **Vorbestellungen** und **Rest am Abend** stehen
+hochkant direkt unten.
 
-Unter **Menü › Vorbestellungen** den Wechsel zwischen **Liste** und **Tagesübersicht** zeigen.
+Unter **Vorbestellungen** die Erfassung und den Wechsel zwischen **Liste** und **Tagesübersicht** zeigen.
 Die Bestellungen für Mörsbach stehen unter **Vorbestellungen › Reiter Sammelstelle Mörsbach**.
 
 ### Backstube (Backstuben-Tablet)

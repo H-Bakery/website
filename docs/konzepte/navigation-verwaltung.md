@@ -255,17 +255,18 @@ Rechte ändern sich durch das Konzept nicht.
 Untere Leiste mit den häufigsten Zielen der Rolle, ganz rechts „Menü" für die gegliederte Liste.
 Die obere Leiste behält Titel, Name und Abmelden.
 
-| Rolle     | Untere Leiste (Vorgabe)                                                                                   |
-| --------- | --------------------------------------------------------------------------------------------------------- |
-| Verkauf   | Heute · Vorbestellungen · Abholliste · Rest · Menü                                                        |
-| Fahrer    | Abholliste · Vorbestellungen · Menü                                                                       |
-| Backstube | Backzettel · Rezepte · Backstube-Tablet · Menü (das Tablet selbst bleibt `/backstube` mit eigener Leiste) |
-| Inhaber   | Heute · Vorbestellungen · Kasse · Finanzen · Menü                                                         |
+| Rolle                           | Untere Leiste nach Schritt 6                                                             |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| Verkauf                         | Heute · Vorbestellungen · Rest am Abend · Menü                                           |
+| Fahrer                          | Abholliste · Vorbestellungen · Menü                                                      |
+| Backstube und Backstubenleitung | Backzettel · Backstube · Menü (das Tablet selbst öffnet `/backstube` mit eigener Leiste) |
+| Inhaber                         | Heute · Vorbestellungen · Kassenberichte · Finanzen · Menü                               |
 
-Festgelegt je Rolle neben `ROLE_ACCESS` (z. B. `bottomNav: string[]`), gefiltert wie die
-Seitenleiste (an der Station kein „Finanzen" → nächstes Ziel rückt nach). Ab 900 px bleibt die
-feste Seitenleiste. Druckansichten blenden die Leiste aus (`PRINT_HIDDEN`). Touch-Ziele ≥ 48 px,
-Beschriftung immer unter dem Symbol.
+Festgelegt je Rolle in `BOTTOM_NAV` neben `ROLE_ACCESS`, gefiltert wie die Seitenleiste. An der
+PIN-Station zeigt die Leiste für den Inhaber Heute, Vorbestellungen und Kassenberichte sowie
+„Menü“. Die Beschriftungen folgen dem Navigationsmodell. Ab 900 px steht die feste Seitenleiste
+links. Druckansichten blenden die untere Leiste aus (`PRINT_HIDDEN`). Touch-Ziele sind mindestens
+48 px groß. Die Beschriftung steht immer unter dem Symbol.
 
 ### „Heute" statt Dashboard
 
@@ -341,7 +342,7 @@ nachziehen (Befund 10).
 | 3 ✓ | **Reiter Kasse** (Kassenberichte + Analysen) und **Rest & Abgleich**. `/admin/analytics` bleibt mit seinen Kennzahlen, Ranglisten und Zahlungsarten als Reiter **Übersicht** erreichbar. Im Pilot bleiben dem Inhaber 19 Einträge, an der PIN-Station 15.                                       | 19               |
 | 4 ✓ | **Sammelstelle als Reiter in Vorbestellungen.** Liste, Tagesübersicht und Sammelstelle Mörsbach stehen nebeneinander. Die Abholliste behält ihren direkten Menüeintrag. Im Pilot bleiben 18 Einträge für den Inhaber, 14 an der PIN-Station, 9 für den Verkauf und 4 für den Fahrer.            | 18               |
 | 5   | **Namen:** Heute, Backschrank, Kasse, Rest & Abgleich, Backstube-Tablet, Benutzer & Stationen; Beschreibungen vereinheitlichen; Hilfe/Onboarding/E2E nachziehen.                                                                                                                                | 18               |
-| 6   | **Untere Leiste unter 900 px** je Rolle (`bottomNav`), „Menü" öffnet die gegliederte Liste; Playwright bei 390, 820 und 1180 px, hell/dunkel.                                                                                                                                                   | 18               |
+| 6 ✓ | **Untere Leiste unter 900 px** je Rolle (`BOTTOM_NAV`). „Menü“ öffnet die gegliederte Liste. Playwright prüft 360, 390, 820 und 1180 px in hell und dunkel.                                                                                                                                     | 18               |
 | 7 ✓ | **„Heute"-Startseite** (Schritt 5/8) mit Karten je Rolle. Der Verkauf startet auf „Heute“.                                                                                                                                                                                                      | 18               |
 | 8   | optional: **„Springen zu …"** für den Inhaber (N6).                                                                                                                                                                                                                                             | 18               |
 
@@ -351,9 +352,9 @@ untere Leiste, Namen und Symbole, Aufräumen. „Springen zu …" (PR 8 oben) en
 
 ## 6. Fragen an den Inhaber (entschieden 29.11.2026)
 
-Der Inhaber hat das Konzept mit den Vorgaben freigegeben („passt so"). Abweichend von §4 hat die
-untere Leiste für den Verkauf drei Ziele (Heute · Vorbestellungen · Rest am Abend) und für die
-Backstube zwei (Backzettel · Backstube-Tablet); der Verkauf startet auf „Heute". Ob das Laden-Tablet
+Der Inhaber hat das Konzept mit den Vorgaben freigegeben („passt so"). Die untere Leiste hat für
+den Verkauf drei Ziele (Heute · Vorbestellungen · Rest am Abend) und für die Backstube zwei
+(Backzettel · Backstube-Tablet). Der Verkauf startet auf „Heute". Ob das Laden-Tablet
 hochkant oder quer steht, ist offen - beides muss gut gehen. Einzelheiten in
 [`offene-fragen.md`](../offene-fragen.md#task-050---navigation-der-verwaltung-entschieden).
 

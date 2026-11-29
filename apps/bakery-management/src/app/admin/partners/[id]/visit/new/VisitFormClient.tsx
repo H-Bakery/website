@@ -1529,7 +1529,7 @@ export default function VisitFormClient({
       <Box
         sx={{
           position: 'sticky',
-          bottom: 0,
+          bottom: 'var(--admin-bottom-nav-offset, 0px)',
           zIndex: 2,
           mx: { xs: -1.5, sm: -2, md: -3 },
           px: { xs: 1.5, sm: 2, md: 3 },
