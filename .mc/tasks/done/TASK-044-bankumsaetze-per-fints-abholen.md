@@ -2,7 +2,7 @@
 id: TASK-044
 title: Bankumsätze per FinTS automatisch abholen (statt CSV von Hand)
 slug: bankumsaetze-per-fints-abholen
-status: todo
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -17,10 +17,26 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-11-22
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # Bankumsätze per FinTS automatisch abholen (statt CSV von Hand)
+
+## Ergebnis (29.11.2026)
+
+- **Umgesetzt in hq #50 und #52** - mit **AqBanking-CLI 6.9.1** (`aqbanking-tools` aus
+  trixie-backports) statt python-fints. Eine eigene Produktregistrierung ist **nicht nötig**: das
+  unveränderte `aqbanking-cli` bringt seine eigene registrierte Produkt-ID mit. Der Abschnitt
+  „Recherche-Ergebnis“ unten (python-fints, Registrierung) ist damit überholt.
+- **Überlappungstest bestanden:** 52 Tage gegen die CSV, alle gebuchten IDs gleich (nach einer
+  Korrektur der Umlaut-Umschreibung).
+- **Erster echter Lauf am 29.11.2026.** Timer täglich 07:00 als eigener Systembenutzer, die
+  Telegram-Statuszeile (ohne Beträge oder Namen) um 07:30.
+- **Angenommenes Risiko (Inhaber):** Die Agenten laufen als Benutzer `robot` mit sudo und könnten
+  die PIN lesen. Der eigene Benutzer schützt vor Versehen, nicht vor Absicht; ohne TAN vom Handy
+  des Inhabers ist keine Überweisung möglich.
+- Betrieb und Ablauf: hq `data/finance/docs/AUTOMATION.md`, Pi-Seite `agent/CLAUDE.md` §10. Der
+  CSV-Export bleibt als Rückfallweg.
 
 ## Kontext
 

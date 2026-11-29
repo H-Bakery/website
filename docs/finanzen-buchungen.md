@@ -1,6 +1,7 @@
 # Plan: Bankbuchungen in der App - ansehen, zuordnen, mit Rechnungen verknüpfen
 
-Planung mit Umsetzungsstand. Stufe 0 und die unten beschriebenen Teile aus Stufe 3 sind umgesetzt.
+Planung mit Umsetzungsstand. Stufe 0, Stufe 2 b (automatischer Abruf) und die unten beschriebenen
+Teile aus Stufe 3 sind umgesetzt.
 Die weiteren Vorschläge stehen zur Entscheidung des Inhabers.
 Regeln der gebauten Teile: [`domains/finanzen.md`](domains/finanzen.md) (Abschnitt Buchungen),
 API: [`api/hq-data.md`](api/hq-data.md).
@@ -12,8 +13,9 @@ Beträge, Namen und IBANs bleiben in `hq`.
 
 | Was                               | Wo                                                       | Wer pflegt es                                                         |
 | --------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------- |
-| Kontoauszug (CSV-CAMT, Sparkasse) | `hq/data/finance/bank/ksk/*.CSV`                         | Inhaber lädt im Online-Banking herunter                               |
-| Einzelbuchungen je Monat          | `hq/data/finance/transactions/JJJJ-MM.json`              | `import_bank_csv.py` (von Hand am Mac)                                |
+| Kontoauszug (CSV-CAMT, Sparkasse) | `hq/data/finance/bank/ksk/*.CSV`                         | Inhaber lädt im Online-Banking herunter (Rückfallweg)                 |
+| Kontoumsätze per FinTS (camt.052) | `hq/data/finance/bank/ksk/fints/`                        | täglich 07:00 automatisch auf dem Pi (Stufe 2 b)                      |
+| Einzelbuchungen je Monat          | `hq/data/finance/transactions/JJJJ-MM.json`              | `import_bank_csv.py` (im Abruf auf dem Pi, sonst von Hand am Mac)     |
 | Zuordnungsregeln                  | `hq/data/finance/config/categories.json` (≈110 Regeln)   | von Hand in hq; erste passende Regel gewinnt                          |
 | Monatssummen, Berichte            | `finance-summary.json`, `reports/`                       | `analyze_finance.py`                                                  |
 | Ausgangsrechnungen                | Datenbank der App (`/admin/rechnungen`, `/api/invoices`) | Inhaber in der App ([`domains/rechnungen.md`](domains/rechnungen.md)) |
@@ -64,17 +66,17 @@ Ergebnisrechnung und den Jahresabschluss.
 
 ## Stufe 2 - Kontoauszug ohne Mac einlesen
 
-Heute: CSV herunterladen → in hq ablegen → zwei Skripte → PR. Zwei Wege, Entscheidung offen:
-
-- **a) Hochladen in der App** (klein, sicher): `/admin/finance/buchungen` → „Kontoauszug
-  einlesen“ nimmt die CSV, prüft Kopfzeile und Konto, legt sie im Schreib-Klon unter `bank/ksk/`
-  ab; die Action aus Stufe 1 rechnet. Keine Bank-Zugangsdaten auf der Box.
-- **b) Automatisch abholen** wie die Kassenberichte (FinTS/HBCI, z. B. `python-fints`, auf
-  `robot0`). Komfortabel, aber Online-Banking-Zugang und TAN-Verfahren auf einem Gerät im Laden -
-  nur mit ausdrücklicher Zustimmung des Inhabers, Zugang dann nur lesend (falls die Sparkasse das
-  anbietet).
-
-Empfehlung: erst a); b) nur, wenn das Herunterladen wirklich stört.
+- **b) Automatisch abholen - gebaut** (TASK-044, hq #50/#52, seit 29.11.2026 in Betrieb). Ein
+  systemd-Timer auf `robot0` holt jeden Morgen um 07:00 die neuen Buchungen per FinTS mit
+  AqBanking (`aqbanking-cli`, nur Abfragen) als eigener Systembenutzer, legt das camt.052 roh in
+  hq ab, `import_bank_csv.py` bildet daraus dieselben Felder und IDs wie aus der CSV, danach
+  `analyze_finance.py` und ein reiner Daten-Commit auf hq `main`. Um 07:30 geht eine Statuszeile
+  ohne Beträge oder Namen per Telegram an den Inhaber. Alle 90-180 Tage ist eine pushTAN-Freigabe
+  nötig. Betrieb: hq `data/finance/docs/AUTOMATION.md`, Pi-Seite `agent/CLAUDE.md` §10.
+- **a) Hochladen in der App / CSV von Hand - bleibt Rückfallweg.** Die CSV aus dem Online-Banking
+  wird weiterhin unter `bank/ksk/` eingelesen (heute von Hand am Mac). Ein Upload in der App
+  (`/admin/finance/buchungen` → „Kontoauszug einlesen“, Ablage im Schreib-Klon, die Action aus
+  Stufe 1 rechnet) ist nicht gebaut und nur nötig, wenn FinTS dauerhaft hakt.
 
 ## Stufe 3 - Mit Rechnungen verknüpfen
 
@@ -132,11 +134,10 @@ oder erfasst die Felder von Hand und bestätigt den Beleg ausdrücklich.
 
 1. Stufe 1: Reicht „Regel je Gegenseite + Ausnahme je Buchung“? Soll die hq-Action automatisch neu
    rechnen, oder lieber jeder PR von Hand?
-2. Stufe 2: CSV hochladen (a) oder automatisch abholen (b)?
-3. Stufe 3a: Wie oft wird per Überweisung bezahlt - lohnt die Liste „Offene Posten“ jetzt?
-4. Stufe 3b: Sollen Lieferantenbelege digital werden? Wenn ja: Foto am Handy, E-Mail-Weiterleitung
+2. Stufe 3a: Wie oft wird per Überweisung bezahlt - lohnt die Liste „Offene Posten“ jetzt?
+3. Stufe 3b: Sollen Lieferantenbelege digital werden? Wenn ja: Foto am Handy, E-Mail-Weiterleitung
    oder Telegram an Anna? Was sagt der Steuerberater zur Aufbewahrung?
-5. Gibt es außer dem Inhaber jemanden, der Buchungen sehen soll (z. B. Steuerberater, Büro)?
+4. Gibt es außer dem Inhaber jemanden, der Buchungen sehen soll (z. B. Steuerberater, Büro)?
 
 ## Reihenfolge (Vorschlag)
 
@@ -144,7 +145,8 @@ oder erfasst die Felder von Hand und bestätigt den Beleg ausdrücklich.
 | ------- | ---------------------------------------------------- | -------- | ---------------------- |
 | 0       | Liste + Detail (gebaut)                              | –        | –                      |
 | 1       | Zuordnen (Regel/Ausnahme), hq-Action                 | mittel   | Frage 1                |
-| 2a      | CSV-Upload in der App                                | klein    | Frage 2, Stufe 1       |
-| 3a      | Zahlungseingänge ↔ Ausgangsrechnungen, Offene Posten | mittel   | Frage 3                |
-| 3b      | Belege erfassen und verknüpfen                       | groß     | Frage 4, Steuerberater |
+| 2b      | Automatischer Abruf per FinTS (gebaut)               | –        | –                      |
+| 2a      | CSV-Upload in der App (nur als Rückfall)             | klein    | Stufe 1                |
+| 3a      | Zahlungseingänge ↔ Ausgangsrechnungen, Offene Posten | mittel   | Frage 2                |
+| 3b      | Belege erfassen und verknüpfen                       | groß     | Frage 3, Steuerberater |
 | 4       | Auswertungen                                         | je klein | 1, 3                   |

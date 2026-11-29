@@ -2,7 +2,7 @@
 id: TASK-049
 title: Lokale Spracherkennung mit whisper.cpp
 slug: lokale-spracherkennung-whisper
-status: in-progress
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -17,10 +17,17 @@ depends_on:
   - TASK-048
 due_date: ''
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # Lokale Spracherkennung mit whisper.cpp
+
+## Ergebnis (29.11.2026)
+
+Gemergt in #194, am 29.11.2026 auf der Bäckerei-Box in Betrieb genommen. HTTPS kommt über
+`tailscale serve` (Zertifikat unter `*.ts.net`, nur im Tailnet erreichbar,
+[Runbook](../../../docs/runbook.md#zugriff-über-tailscale-https-tsnet)); der Sprachtest des
+Inhabers ist bestanden.
 
 ## Kontext
 
