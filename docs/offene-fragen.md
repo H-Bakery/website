@@ -11,12 +11,12 @@ die Details dazu liegen in `hq`.
 ## Sofort: Freigaben
 
 Erledigt am 23.11.2026: TASK-043, -045, -047 und -048 (PRs #187-#190) gemergt und auf den Pi
-deployt, Migrationen gelaufen.
+deployt, Migrationen gelaufen. Caddy auf dem Pi aktualisiert am 28.11.2026, `trusted_proxies`
+(#197) deployt am 29.11.2026.
 
-| #   | Was                                                                                                                                                                                                                                | Stand                                                                                                 |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| F2  | **Abnahme TASK-043 an einem echten Wochenende:** Abgleich → Umschalter „Euro“, Soll/Ist je Abschnitt plausibel?                                                                                                                    | offen                                                                                                 |
-| F5  | **Caddy auf dem Pi aktualisieren:** `sudo /opt/bakery/bin/install.sh && sudo systemctl reload caddy`. Erst dann gehen Beleg-Uploads bis 15 MB (sonst 5 MB) und das Mikrofon (zusätzlich HTTPS nötig). `deploy.sh` macht das nicht. | offen - der Auto-Modus blockiert den Befehl; selbst ausführen oder freigeben. Nicht um 14:30 / 17:30. |
+| #   | Was                                                                                                             | Stand |
+| --- | --------------------------------------------------------------------------------------------------------------- | ----- |
+| F2  | **Abnahme TASK-043 an einem echten Wochenende:** Abgleich → Umschalter „Euro“, Soll/Ist je Abschnitt plausibel? | offen |
 
 ## TASK-043 - Abgleich in Euro (gemergt)
 
@@ -76,49 +76,26 @@ einfügen) ist nicht gebaut.
 10. **Praxistest:** nach dem Merge eine Testbestellung mit drei Artikeln - lässt sich die Nachricht
     im Laden ohne Rückfrage erfassen?
 
-## TASK-048 - Sprechen statt Tippen (#189, deployt, ausgeschaltet)
+## TASK-048/049 - Sprechen statt Tippen (lokale Erkennung live)
 
-Gebaut als MVP für den Rest am Abend, **ausgeschaltet**. Der Mikrofonknopf setzt
-`VOICE_ENABLED=1`, einen konfigurierten Sprachanbieter und HTTPS voraus. Gewählte Vorgaben:
+Seit 29.11.2026 in Betrieb: Erkennung lokal mit whisper.cpp auf der Box (TASK-049, #194), ohne
+Schlüssel und ohne Anbietergebühren, Aufnahmen bleiben auf der Box. HTTPS kommt über
+`tailscale serve` (`*.ts.net`, nur im Tailnet). Der Sprachtest des Inhabers ist bestanden. Noch
+offen:
 
-1. **STT-Anbieter:** Der Inhaber bevorzugt `local` (TASK-049). Auf der Bäckerei-Box
-   läuft die Erkennung mit whisper.cpp ohne Schlüssel und Anbietergebühren. Die Aufnahme
-   bleibt auf der Box. HTTPS ist weiterhin für das Mikrofon nötig. Welches Modell und
-   welcher Audiokontext bewähren sich im Server-Benchmark? Vorgabe für den Test ist
-   `small-q5_1` mit automatischem Kontext je Clip. Mistral (EU) und OpenAI bleiben
-   Cloud-Optionen mit umstellbarem Modell (`VOICE_STT_MODEL`).
-2. **Claude:** Haiku 5.5 nur für freie Sätze, die der eigene Parser nicht löst; eigener
-   API-Schlüssel mit Ausgabelimit in der Console. Ohne Schlüssel läuft nur der Parser. Wer legt
-   die Schlüssel an?
-3. **Budget:** 10 € im Monat für Cloud-Aufrufe. Die harte Grenze liegt in der Anbieter-Console.
-   10 Aufnahmen/Minute und 150/Tag je Person gelten auch bei lokaler Erkennung.
-4. **Aliase** („Brezel“, „Weck“, Mundart): optionale Datei `hq/config/sprache.yaml` (Produkt-id →
+1. **Aliase** („Brezel“, „Weck“, Mundart): optionale Datei `hq/config/sprache.yaml` (Produkt-id →
    Liste). Wer pflegt sie (Anna?)
-5. **Transkripte und Audio:** werden nicht gespeichert.
-6. **„Dazu“-Sätze** („noch zwei Weck dazu“): nur absolute Zahlen, sonst „unsicher“.
-7. **Geräte und Team:** jedes Gerät mit Rolle Verkauf/Inhaber über HTTPS, freiwillig; das Team
+2. **„Dazu“-Sätze** („noch zwei Weck dazu“): Vorgabe nur absolute Zahlen, sonst „unsicher“.
+3. **Geräte und Team:** jedes Gerät mit Rolle Verkauf/Inhaber über HTTPS, freiwillig; das Team
    wird vorher schriftlich informiert (Art. 13 DSGVO). Wer informiert, und wann?
-8. **Warnung bei 80 % Budget:** Vorgabe Log + Anzeige. Zusätzlich Telegram?
-9. **Phase 2** (Kundendaten im Prompt): eigene Freigabe nach dem Pilot.
-10. **Vor dem Pilot:** HTTPS im LAN (DNS-01-Zertifikat, Q2) - ohne HTTPS gibt der Browser das
-    Mikrofon nicht frei; bei Cloud-Nutzung Auftragsverarbeitungsverträge in hq ablegen;
-    Testaufnahmen und Messung am Laden-Tablet. Die Caddy-Änderung (Mikrofon erlauben) wirkt erst nach F5.
+4. **Nur falls später Cloud-Anbieter (Mistral, OpenAI, Claude) dazukommen:** Warnung bei 80 % des
+   Monatsbudgets (Vorgabe Log + Anzeige) - zusätzlich Telegram? Dann auch
+   Auftragsverarbeitungsverträge in hq ablegen.
+5. **Phase 2** (Kundendaten im Prompt): eigene Freigabe nach dem Pilot.
 
-## TASK-044 - Bankumsätze per FinTS (entschieden, nicht begonnen)
+## TASK-044 - Bankumsätze per FinTS (erledigt)
 
-**Entschieden am 28.11.2026: automatisch per FinTS** - kein Dritter (Aggregator), kein bezahltes
-EBICS. Die PIN liegt dann root-only auf dem Pi, alle 90-180 Tage bestätigst du eine pushTAN.
-Details und Umsetzung: `.mc/tasks/todo/TASK-044-bankumsaetze-per-fints-abholen.md`.
-
-1. **Produktregistrierung beantragen** (Formular auf
-   [fints.org](https://www.fints.org/de/hersteller/produktregistrierung), im Original
-   unterschrieben einsenden; Nummer kommt nach 10-15 Werktagen). **Das ist der nächste Schritt** -
-   ohne Nummer kein Test gegen die Bank.
-2. Eigener Lese-Zugang bei der Sparkasse möglich (zweiter Anmeldename nur mit
-   Abfrageberechtigung)? Sonst: eigener Zugang des Inhabers ok?
-3. Commits direkt auf hq `main` (wie die Kasse) oder Zweig + PR? Vorgabe: `main`, reine Daten.
-4. Telegram: nur „N neue Buchungen, Stand …“ oder nur bei Fehlern? Vorgabe: Anzahl + Datum.
-5. Rückfall auf den CSV-Upload, wenn FinTS bei der Sparkasse hakt - ok? Vorgabe: ja.
+Läuft seit 29.11.2026 täglich auf dem Pi (hq #50/#52), Betrieb: hq `data/finance/docs/AUTOMATION.md`.
 
 ## TASK-046 - Agentische Bäckerei-Beratung (nicht begonnen)
 
@@ -164,22 +141,22 @@ Inhaber 25 → 18 Einträge, keine Adresse ändert sich. Details:
 
 1. Stufe 1: Reicht „Regel je Gegenseite + Ausnahme je Buchung“? Soll eine hq-Action automatisch
    neu rechnen?
-2. Stufe 2: CSV hochladen (a) oder automatisch abholen (b)? (= TASK-044 Frage 1)
-3. Stufe 3a: Wie oft wird per Überweisung bezahlt - lohnt die Liste „Offene Posten“ jetzt?
-4. Gibt es außer dem Inhaber jemanden, der Buchungen sehen soll (Steuerberater, Büro)?
-5. **Kategorien für fünf Lieferantenzahlungen**, die keine Regel trifft (Namen in hq, Kontoauszug
+2. Stufe 3a: Wie oft wird per Überweisung bezahlt - lohnt die Liste „Offene Posten“ jetzt?
+3. Gibt es außer dem Inhaber jemanden, der Buchungen sehen soll (Steuerberater, Büro)?
+4. **Kategorien für fünf Lieferantenzahlungen**, die keine Regel trifft (Namen in hq, Kontoauszug
    bis 20.11.). Kategorie nennen → Regel wird eingetragen.
 
 ## Kasse und Daten (aus der Kassenanalyse)
 
-1. **Was wird an der Kasse für halbe Kranzkuchen bzw. Kuchenstücke gebucht?** Davon hängt das
-   Kuchen-Soll im Abgleich ab.
-2. **Stornos:** kurz den Grund notieren (Liste/Kasse)? Überweisungs-Bestellungen gar nicht erst in
+Erledigt: Der Fehler im Kassen-Konverter (7 % und 0 % Umsatzsteuer beide als „0 %“) ist in hq #51
+behoben; 432 von 434 Tagen sind per `--vat-only` korrigiert.
+
+1. **Stornos:** kurz den Grund notieren (Liste/Kasse)? Überweisungs-Bestellungen gar nicht erst in
    die Kasse tippen?
-3. **Fehler im Kassen-Konverter (hq):** 7 % und 0 % Umsatzsteuer landen beide als „0 %“. Soll das
-   behoben und die bisherigen Tage neu umgerechnet werden (eigener hq-PR)? **Vorgabe: ja**, sobald
-   du zustimmst.
-4. **Sammeltasten** („Brötchen, sonstige“ usw.) machen einen wachsenden Teil des Umsatzes aus und
+2. **Sammeltasten** („Brötchen, sonstige“ usw.) machen einen wachsenden Teil des Umsatzes aus und
    verhindern eine Auswertung je Produkt. Können an der Kasse mehr Einzeltasten genutzt werden?
-5. **Rezepte und Einkaufspreise:** Für Deckungsbeiträge je Produkt braucht es bestätigte Rezepte
+3. **Rezepte und Einkaufspreise:** Für Deckungsbeiträge je Produkt braucht es bestätigte Rezepte
    und echte Einkaufspreise. Wer kann die liefern (Bäcker-Prüfbogen, BÄKO-Rechnungen)?
+4. **Alte Tage komplett neu umrechnen?** (niedrige Priorität) Ein voller Neulauf des Konverters
+   würde 413 Dateien um `group_name` ergänzen und in 74 Dateien aus 2025 die Artikellisten ändern.
+   Die Umsatzsteuer ist davon unabhängig schon korrigiert.

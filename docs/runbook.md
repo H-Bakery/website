@@ -824,6 +824,8 @@ vor der Freigabe der Verwaltung ausführen.
 
 Der **Lese-Klon** `/var/lib/bakery/hq` steht immer auf `origin/main` (roadmap §4a). Produkte,
 Kassenberichte, Finanzen und Tagesziel liest die App von dort.
+Die Bankbuchungen kommen täglich um 07:00 per FinTS in hq an - außerhalb der App, als eigener
+Benutzer `bakery-bank` mit eigenem hq-Klon; Betrieb und Störungen: `agent/CLAUDE.md` §10.
 
 - `bakery-hq-sync.timer`: alle 10 Minuten, dazu 14:50 und 17:50 (20 Minuten nach den
   Pipeline-Läufen auf `robot0`). War die Box um 14:50 aus, läuft der Sync beim Start nach.
