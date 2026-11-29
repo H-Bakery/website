@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import Link from 'next/link'
 import { Alert, Box, Button, Stack } from '@mui/material'
 import { CameraAltOutlined, UploadFileOutlined } from '@mui/icons-material'
@@ -15,17 +15,26 @@ export function ReceiptUpload({
   bookingId,
   disabled,
   onSaved,
+  cameraButtonRef,
 }: {
   receiptId?: number
   bookingId?: string
   disabled?: boolean
   onSaved?: (id: number) => void
+  cameraButtonRef?: React.Ref<HTMLButtonElement>
 }) {
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState<number | null>(null)
   const [duplicate, setDuplicate] = useState<number | null>(null)
   const [error, setError] = useState('')
+  const cameraInput = useRef<HTMLInputElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
   const main = !receiptId && !bookingId
+  const fileLabel = receiptId
+    ? 'Seite hinzufügen'
+    : bookingId
+    ? 'Beleg hinzufügen'
+    : 'Datei wählen'
 
   async function choose(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
@@ -67,14 +76,18 @@ export function ReceiptUpload({
         }}
       >
         {main && (
-          <Button
-            component="label"
-            variant="contained"
-            startIcon={<CameraAltOutlined />}
-            disabled={disabled || busy}
-          >
-            Beleg fotografieren
+          <>
+            <Button
+              ref={cameraButtonRef}
+              variant="contained"
+              startIcon={<CameraAltOutlined />}
+              disabled={disabled || busy}
+              onClick={() => cameraInput.current?.click()}
+            >
+              Beleg fotografieren
+            </Button>
             <input
+              ref={cameraInput}
               hidden
               type="file"
               accept="image/*"
@@ -83,38 +96,29 @@ export function ReceiptUpload({
               disabled={disabled || busy}
               onChange={choose}
             />
-          </Button>
+          </>
         )}
         <Button
-          component="label"
           variant={main ? 'outlined' : 'contained'}
           startIcon={<UploadFileOutlined />}
           disabled={disabled || busy}
+          onClick={() => fileInput.current?.click()}
         >
-          {receiptId
-            ? 'Seite hinzufügen'
-            : bookingId
-            ? 'Beleg hinzufügen'
-            : 'Datei wählen'}
-          <input
-            hidden
-            type="file"
-            accept={
-              main
-                ? '.pdf,.xml,application/pdf,application/xml,text/xml'
-                : 'image/*,.heic,.pdf,.xml,application/pdf,application/xml,text/xml'
-            }
-            aria-label={
-              receiptId
-                ? 'Seite hinzufügen'
-                : bookingId
-                ? 'Beleg hinzufügen'
-                : 'Datei wählen'
-            }
-            disabled={disabled || busy}
-            onChange={choose}
-          />
+          {fileLabel}
         </Button>
+        <input
+          ref={fileInput}
+          hidden
+          type="file"
+          accept={
+            main
+              ? '.pdf,.xml,application/pdf,application/xml,text/xml'
+              : 'image/*,.heic,.pdf,.xml,application/pdf,application/xml,text/xml'
+          }
+          aria-label={fileLabel}
+          disabled={disabled || busy}
+          onChange={choose}
+        />
       </Box>
       {busy && (
         <Alert severity="info" role="status">

@@ -12,8 +12,12 @@ import {
   PageSection,
 } from '../../components/layout'
 import TargetsTile from '../../components/targets/TargetsTile'
-import { abhollisteHref, isWaiting } from '../../lib/abholliste'
-import { fetchBackzettelDay } from '../../lib/backzettelApi'
+import { abhollisteHref, waitingForPickup } from '../../lib/abholliste'
+import {
+  DELTAS_PENDING_MAX_RELOADS,
+  DELTAS_PENDING_RELOAD_MS,
+  fetchBackzettelDay,
+} from '../../lib/backzettelApi'
 import { openDeltas } from '../../lib/backzettelFormat'
 import { fetchPartners, fetchVisits } from '../../lib/partnerApi'
 import {
@@ -46,7 +50,10 @@ interface Props {
   reportsAvailable: boolean
 }
 
-type CardLoader = (today: string) => Promise<React.ReactNode>
+type CardLoader = (
+  today: string,
+  reload: { count: number; after: (delay: number) => void }
+) => Promise<React.ReactNode>
 
 function TodayCard({
   today,
@@ -70,16 +77,26 @@ function TodayCard({
 
   useEffect(() => {
     let active = true
-    load(today).then(
-      (content) => {
-        if (active) setState({ content })
-      },
-      () => {
-        if (active) setState({ error: true })
-      }
-    )
+    let timer: ReturnType<typeof setTimeout> | undefined
+    function request(count: number) {
+      load(today, {
+        count,
+        after: (delay) => {
+          if (active) timer = setTimeout(() => request(count + 1), delay)
+        },
+      }).then(
+        (content) => {
+          if (active) setState({ content })
+        },
+        () => {
+          if (active) setState({ error: true })
+        }
+      )
+    }
+    request(0)
     return () => {
       active = false
+      clearTimeout(timer)
     }
   }, [load, today, retry])
 
@@ -127,7 +144,7 @@ function CardLink({
   )
 }
 
-async function loadBackzettel(today: string): Promise<React.ReactNode> {
+const loadBackzettel: CardLoader = async (today, reload) => {
   const result = await fetchBackzettelDay(shiftDate(today, 1))
   switch (result.status) {
     case 'no-config':
@@ -137,12 +154,21 @@ async function loadBackzettel(today: string): Promise<React.ReactNode> {
     case 'draft':
       return 'Noch nicht freigegeben.'
     case 'confirmed': {
-      const open = openDeltas(result).length
-      const deltas = result.deltasPending
-        ? 'Nachträge werden noch ermittelt.'
-        : result.deltas.length
-        ? `${result.deltas.length} seit Freigabe, davon ${open} offen`
-        : 'Keine erfasst'
+      let deltas = 'Keine erfasst'
+      if (result.deltasPending === null) {
+        deltas = 'Offen – die Stammdaten fehlen.'
+      } else if (result.deltasPending === true) {
+        if (reload.count < DELTAS_PENDING_MAX_RELOADS) {
+          const delay = reload.count === 0 ? 1 : 2
+          reload.after(DELTAS_PENDING_RELOAD_MS * delay)
+          deltas = 'Nachträge werden noch ermittelt.'
+        } else {
+          deltas = 'Offen – Nachträge noch nicht vollständig ermittelt.'
+        }
+      } else if (result.deltas.length) {
+        const open = openDeltas(result).length
+        deltas = `${result.deltas.length} seit Freigabe, davon ${open} offen`
+      }
       return (
         <KeyFigures
           variant="plain"
@@ -170,9 +196,7 @@ async function loadPreorders(today: string): Promise<React.ReactNode> {
         { label: 'Bestellungen', value: summary.count },
         {
           label: 'Noch abzuholen',
-          value: preorders.filter(
-            (preorder) => isWaiting(preorder) && !preorder.anonymizedAt
-          ).length,
+          value: waitingForPickup(preorders).length,
         },
         {
           label: 'Offene Zahlungen',
@@ -188,13 +212,15 @@ async function loadPreorders(today: string): Promise<React.ReactNode> {
   )
 }
 
+const VISIT_LOOKBACK_DAYS = 60
+
 async function loadLastVisit(today: string): Promise<React.ReactNode> {
   const partners = await fetchPartners()
+  const range = { from: shiftDate(today, -VISIT_LOOKBACK_DAYS), to: today }
   // Die Besuchsliste ist je Partner bereits chronologisch sortiert.
   const dates = await Promise.all(
     partners.map(
-      async ({ id }) =>
-        (await fetchVisits(id, { to: today })).at(-1)?.businessDate
+      async ({ id }) => (await fetchVisits(id, range)).at(-1)?.businessDate
     )
   )
   const latest = dates.reduce<string | undefined>(
@@ -203,7 +229,7 @@ async function loadLastVisit(today: string): Promise<React.ReactNode> {
   )
   return latest
     ? `Letzter Besuch: ${formatReportDate(latest)}`
-    : 'Noch kein Besuch erfasst.'
+    : `Kein Besuch in den letzten ${VISIT_LOOKBACK_DAYS} Tagen.`
 }
 
 async function loadRest(today: string): Promise<React.ReactNode> {

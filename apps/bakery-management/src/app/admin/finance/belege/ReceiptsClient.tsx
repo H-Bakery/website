@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -126,6 +126,13 @@ export default function ReceiptsClient({ photo = false }: { photo?: boolean }) {
   const [tab, setTab] = useState<TabName>('Zu prüfen')
   const [refresh, setRefresh] = useState(0)
   const [state, setState] = useState<{ data?: Listing; error?: string }>({})
+  const cameraButton = useRef<HTMLButtonElement>(null)
+  const wasPhoto = useRef(photo)
+
+  useEffect(() => {
+    if (wasPhoto.current && !photo) cameraButton.current?.focus()
+    wasPhoto.current = photo
+  }, [photo])
 
   useEffect(() => {
     if (!month) return
@@ -171,6 +178,7 @@ export default function ReceiptsClient({ photo = false }: { photo?: boolean }) {
         <Dialog
           open
           onClose={closePhoto}
+          disableRestoreFocus
           fullWidth
           maxWidth="sm"
           aria-labelledby="beleg-erfassen"
@@ -185,7 +193,7 @@ export default function ReceiptsClient({ photo = false }: { photo?: boolean }) {
         </Dialog>
       ) : (
         <PageSection>
-          <ReceiptUpload onSaved={reload} />
+          <ReceiptUpload onSaved={reload} cameraButtonRef={cameraButton} />
         </PageSection>
       )}
       <PageSection>

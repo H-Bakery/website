@@ -47,8 +47,7 @@ Fixtures, Snapshots, Screenshots oder Commit-Messages.
   `requirePersonalSession`, B3-Anmeldung); ohne Token 401, mit falscher Rolle oder an der
   PIN-Station 403 (`personal_session_required`). Die App zeigt dann „An der PIN-Station nicht
   verfügbar – bitte am Büro-PC oder eigenen Gerät mit Passwort anmelden.“
-  (`PERSONAL_SESSION_HINT` in `financeApi.ts`, auch in der Dashboard-Kachel) - bewusst ohne
-  Anmelde-Link.
+  (`PERSONAL_SESSION_HINT` in `financeApi.ts`). Der Hinweis enthält keinen Anmelde-Link.
 - `apps/bakery-management/src/lib/finance.ts` ist ein serverseitiger Loader, der denselben Core per
   `require` mit `// nx-ignore-next-line` und `eslint-disable-line` lädt. **Beide Marker müssen an
   genau dieser Stelle bleiben**, sonst hängt `bakery-management` im Nx-Graph an `bakery-api` und
@@ -175,7 +174,8 @@ Lieferant und gleiche Rechnungsnummer lösen einen Hinweis „Schon erfasst?“ 
 
 ## Tagesziel-Ampel (`/admin/finance/tagesziel`)
 
-Dashboard-Kachel (`components/targets/TargetsTile.tsx`) und Detailseite.
+Die Karte **Kasse** auf **Heute** zeigt die Tagesziel-Ampel (`components/targets/TargetsTile.tsx`)
+bei persönlicher Inhaber-Anmeldung. Die Detailseite steht unter **Büro › Finanzen › Tagesziel**.
 
 - **Die gesamte Rechnung steht genau einmal**, in `targets.core.js` (dependency-freies CommonJS):
   - Kostenbasis (`computeCostBase`): Fixkosten = Netto aller `ausgabe`/`offen`-Kategorien außerhalb

@@ -238,12 +238,19 @@ test.describe('mit Sitzung (Inhaber)', () => {
     await expect(page).toHaveURL(/\/admin\/finance\/belege\?foto=1$/)
     const upload = page.getByRole('dialog', { name: 'Beleg erfassen' })
     await expect(upload).toBeVisible()
-    await expect(
-      upload.locator('input[aria-label="Beleg fotografieren"]')
-    ).toHaveAttribute('capture', 'environment')
-    await upload.getByRole('button', { name: 'Schließen' }).click()
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      upload
+        .getByRole('button', { name: 'Beleg fotografieren' })
+        .press('Enter'),
+    ])
+    expect(await chooser.element().getAttribute('capture')).toBe('environment')
+    await upload.getByRole('button', { name: 'Schließen' }).press('Enter')
     await expect(page).toHaveURL(/\/admin\/finance\/belege$/)
     await expect(upload).toBeHidden()
+    await expect(
+      page.getByRole('button', { name: 'Beleg fotografieren' })
+    ).toBeFocused()
   })
 
   test('Produkte: Liste aus /api/hq-products, Bearbeiten öffnet sich', async ({

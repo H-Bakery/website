@@ -110,18 +110,22 @@ des Arbeitstags zu den Aufgaben. Backstube und Backstubenleitung öffnen „Heut
 Navigation. Für Fahrer beginnt der Tag in der Abholliste.
 
 - **Inhaber, Verkauf, Backstube und Backstubenleitung:** „Backzettel morgen“ zeigt Freigabestand
-  und Nachträge. Der Knopf öffnet den Tageszettel direkt. Der Verkauf kann ihn ansehen, die
-  planenden Rollen können ihn bearbeiten und freigeben.
+  und Nachträge. Bei fehlenden Stammdaten bleibt der Nachtragsstand offen. Solange Nachträge
+  im Hintergrund ermittelt werden, lädt die Karte bis zu sechsmal nach. Der Knopf öffnet den
+  Tageszettel direkt. Der Verkauf kann ihn ansehen, die planenden Rollen können ihn bearbeiten
+  und freigeben.
 - **Inhaber und Verkauf:** „Vorbestellungen heute“ zeigt Anzahl, ausstehende Abholungen und offene
   Zahlungen über alle Abholorte. „Abholliste“ öffnet den heutigen Tag und beginnt im Laden.
-  „Backschrank“ zeigt das Datum des letzten erfassten Besuchs. „Rest am Abend“ zeigt ganztags,
-  ob die Zählung offen, teilweise erfasst oder vollständig gespeichert ist.
+  „Backschrank“ sucht den letzten erfassten Besuch in den vergangenen 60 Tagen und zeigt einen
+  Hinweis, wenn es im Zeitraum keinen Besuch gab. „Rest am Abend“ zeigt ganztags, ob die Zählung
+  offen, teilweise erfasst oder vollständig gespeichert ist.
 - **Inhaber:** „Kasse“ zeigt den jüngsten Tagesabschluss mit Datum aus dem Berichtsarchiv.
   „Abgleich“ führt direkt zur Auswertung. Die vorhandene Abgleich-API berechnet den ganzen Zeitraum.
 - **Inhaber mit persönlicher Anmeldung:** In der Kasse steht zusätzlich die Tagesziel-Ampel.
   „Belege“ zeigt die offenen Ausgaben des Monats, sofern Bankbuchungen vorliegen. „Beleg
   fotografieren“ öffnet die Erfassung unter `/admin/finance/belege?foto=1`. Dort lässt sich die
-  Umgebungskamera oder Dateiauswahl starten.
+  Umgebungskamera oder Dateiauswahl auch per Tastatur starten. Beim Schließen wechselt der
+  Fokus zu „Beleg fotografieren“ auf der Belegseite.
 
 Jede Karte und jede Aktion prüft Rolle, Sitzungsart und Pilotbetrieb am Linkziel. Die Karten laden
 einzeln aus den vorhandenen Quellen. Fehlende Daten und Ladefehler stehen an der jeweiligen Karte.

@@ -86,7 +86,8 @@ Die Produktseiten holen ihre Daten im Browser über `fetchManagementProducts()` 
 `fetchManagementProduct()` (kein `fs`). Neu/Bearbeiten nur für `inhaber` (die API antwortet sonst
 403); andere Rollen sehen die Liste ohne Stift. Der Partner-Katalog der Erfassungsmaske liest weiter
 serverseitig aus `HQ_PRODUCTS_DIR` (`hqProductsFs.ts`, dasselbe Verzeichnis wie die API). Die
-Dashboard-Kachel zählt `/api/products` (freigegebener Stand).
+Produktliste steht unter **Sortiment › Produkte**. Unten auf **Heute** zeigt die Statuszeile
+die Anzahl der Produkte aus `/api/products` (freigegebener Stand).
 
 ## Preisliste (Export)
 

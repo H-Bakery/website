@@ -1,8 +1,9 @@
 # Kassenberichte (hq/data/reports)
 
 Die Management-App zeigt unter `/admin/reports` die **Tagesabschlüsse der Kasse** aus
-`hq/data/reports/converted/` (ein JSON je Tag und Kasse, `YYYY-MM-DD_<Kasse>[_2].json`). Das
-Dashboard („Kasse · Stand: <Tag>“) und `/admin/analytics/*` rechnen mit denselben Daten.
+`hq/data/reports/converted/` (ein JSON je Tag und Kasse, `YYYY-MM-DD_<Kasse>[_2].json`). Die
+Karte **Kasse** auf **Heute** zeigt den jüngsten Tagesabschluss mit Datum. Die Analysen
+(`/admin/analytics/*`) verwenden dieselben Berichte.
 
 Unter **Auswertung › Kassenberichte** öffnet der Reiter **Tage** das Berichtsarchiv. Er bleibt
 auch auf einem einzelnen Kassentag aktiv. **Übersicht** öffnet die Analysen
@@ -27,9 +28,9 @@ Pfad: `HQ_REPORTS_DIR`, sonst `<website>/../hq/data/reports`.
 - **Der Loader lädt den Core zur Laufzeit** über Nodes `createRequire` aus dem Monorepo, weil ein
   statischer Import einer App vom Modul-Grenzen-Lint verboten ist (`Imports of apps are forbidden`) -
   wer die Datei verschiebt, muss `CORE_DIR` in `reports.ts` nachziehen. Das Berichtsarchiv, der
-  Kassentag und die Kassen-Kachel des Dashboards sind Server-Komponenten auf diesem Loader; die
-  Wache davor ist `src/proxy.ts` (nur Rollen, die `/admin/reports` öffnen dürfen). Die Analysen
-  holen ihre Daten über die API.
+  Kassentag und die Server-Komponente von **Heute** lesen über diesen Loader. Zugriff auf die
+  Kassendaten haben Rollen, die `/admin/reports` öffnen dürfen. Die Analysen holen ihre Daten
+  über die API.
 - **`payment: 'Unbar'` ist Karte.** Wer auf `'Karte'` filtert, bekommt null. `'Keine'` sind
   Gutscheineinlösungen und 0-Euro-Bons („Ohne Zahlung“).
 - **Ein Tag ohne Datei ist eine Lücke, kein Umsatz 0** (`status: 'no-data'`). Montag ist Ruhetag,

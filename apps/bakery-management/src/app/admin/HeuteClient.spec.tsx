@@ -1,8 +1,12 @@
 import React from 'react'
-import { fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { renderWithTheme } from '@bakery/shared/test-utils'
 import { apiClient } from '@bakery/shared/data-access'
 import HeuteClient from './HeuteClient'
+import {
+  DELTAS_PENDING_MAX_RELOADS,
+  DELTAS_PENDING_RELOAD_MS,
+} from '../../lib/backzettelApi'
 import * as pilotMode from '../../lib/pilotMode'
 import { isPathAllowedForRole } from '../../lib/roles'
 import { fakeSession, WithSession } from '../../lib/testing/fakeSession'
@@ -24,6 +28,7 @@ const syntheticReport = {
 }
 
 const backzettel = 'Backzettel morgen'
+const backzettelUrl = '/api/backzettel/2026-01-07'
 const preorders = 'Vorbestellungen heute'
 const shopCards = [backzettel, preorders, 'Backschrank', 'Rest am Abend']
 const ownerCards = [...shopCards, 'Kasse', 'Abgleich']
@@ -187,6 +192,7 @@ it('zeigt Kassentag, Nachträge, Abholungen, letzten Besuch, Zählung und offene
     if (url.startsWith('/api/backzettel/')) {
       return answer({
         status: 'confirmed',
+        deltasPending: false,
         deltas: [{ acknowledgedAt: null }, { acknowledgedAt: '2026-01-06' }],
       })
     }
@@ -237,6 +243,9 @@ it('zeigt Kassentag, Nachträge, Abholungen, letzten Besuch, Zählung und offene
   expect(
     await card('Backschrank').findByText('Letzter Besuch: 05.01.2026')
   ).toBeVisible()
+  expect(mockGet).toHaveBeenCalledWith(
+    '/api/partners/1/visits?from=2025-11-07&to=2026-01-06'
+  )
   expect(await card('Rest am Abend').findByText('Heute gezählt.')).toBeVisible()
   expect(
     await card('Belege').findByText('Ausgaben ohne Beleg in diesem Monat')
@@ -246,6 +255,100 @@ it('zeigt Kassentag, Nachträge, Abholungen, letzten Besuch, Zählung und offene
     { monat: '2026-01' }
   )
   expect(await screen.findByText('API erreichbar · 2 Produkte')).toBeVisible()
+})
+
+it('zeigt Nachträge bei fehlenden Stammdaten als offen und lädt sie nicht erneut', async () => {
+  mockGet.mockResolvedValueOnce(
+    answer({ status: 'confirmed', deltasPending: null, deltas: [] })
+  )
+  renderHeute({ role: 'backstube' })
+  expect(
+    await card(backzettel).findByText('Offen – die Stammdaten fehlen.')
+  ).toBeVisible()
+  expect(card(backzettel).queryByText('Keine erfasst')).not.toBeInTheDocument()
+
+  await act(async () => {
+    jest.advanceTimersByTime(DELTAS_PENDING_RELOAD_MS * 2)
+  })
+  expect(mockGet.mock.calls).toEqual([[backzettelUrl]])
+})
+
+it('lädt ausstehende Nachträge nach und beendet den Abruf, sobald sie erfasst sind', async () => {
+  mockGet
+    .mockResolvedValueOnce(
+      answer({ status: 'confirmed', deltasPending: true, deltas: [] })
+    )
+    .mockResolvedValueOnce(
+      answer({
+        status: 'confirmed',
+        deltasPending: false,
+        deltas: [{ acknowledgedAt: null }],
+      })
+    )
+  renderHeute({ role: 'backstube' })
+  expect(
+    await card(backzettel).findByText('Nachträge werden noch ermittelt.')
+  ).toBeVisible()
+  expect(mockGet.mock.calls).toEqual([[backzettelUrl]])
+
+  await act(async () => {
+    jest.advanceTimersByTime(DELTAS_PENDING_RELOAD_MS)
+  })
+  expect(
+    card(backzettel).getByText('1 seit Freigabe, davon 1 offen')
+  ).toBeVisible()
+
+  await act(async () => {
+    jest.advanceTimersByTime(DELTAS_PENDING_RELOAD_MS * 3)
+  })
+  expect(mockGet.mock.calls).toEqual([[backzettelUrl], [backzettelUrl]])
+})
+
+it('begrenzt das Nachladen und lässt ausstehende Nachträge offen', async () => {
+  mockGet.mockResolvedValue(
+    answer({ status: 'confirmed', deltasPending: true, deltas: [] })
+  )
+  renderHeute({ role: 'backstube' })
+  await card(backzettel).findByText('Nachträge werden noch ermittelt.')
+
+  for (let count = 0; count < DELTAS_PENDING_MAX_RELOADS; count++) {
+    await act(async () => {
+      jest.advanceTimersByTime(DELTAS_PENDING_RELOAD_MS)
+    })
+    if (count > 0) {
+      expect(mockGet).toHaveBeenCalledTimes(count + 1)
+      await act(async () => {
+        jest.advanceTimersByTime(DELTAS_PENDING_RELOAD_MS)
+      })
+    }
+    expect(mockGet).toHaveBeenCalledTimes(count + 2)
+  }
+  expect(
+    card(backzettel).getByText(
+      'Offen – Nachträge noch nicht vollständig ermittelt.'
+    )
+  ).toBeVisible()
+  await act(async () => {
+    jest.advanceTimersByTime(DELTAS_PENDING_RELOAD_MS * 3)
+  })
+  expect(mockGet).toHaveBeenCalledTimes(DELTAS_PENDING_MAX_RELOADS + 1)
+})
+
+it('fragt je Partner nur die letzten 60 Tage ab und zeigt einen leeren Zeitraum an', async () => {
+  const range = 'from=2025-11-07&to=2026-01-06'
+  mockGet.mockImplementation(async (url) => {
+    if (url === '/api/partners') return answer([{ id: 1 }, { id: 2 }])
+    if (url === `/api/partners/1/visits?${range}`) return answer([])
+    if (url === `/api/partners/2/visits?${range}`) return answer([])
+    return loadFixture(url)
+  })
+  renderHeute({ role: 'verkauf', sessionKind: 'station' })
+  expect(
+    await card('Backschrank').findByText('Kein Besuch in den letzten 60 Tagen.')
+  ).toBeVisible()
+  expect(mockGet.mock.calls.filter(([url]) => url.includes('/visits'))).toEqual(
+    [[`/api/partners/1/visits?${range}`], [`/api/partners/2/visits?${range}`]]
+  )
 })
 
 it('zeigt fehlende Daten als Hinweis und wiederholt nur die fehlgeschlagene Karte', async () => {
@@ -270,7 +373,7 @@ it('zeigt fehlende Daten als Hinweis und wiederholt nur die fehlgeschlagene Kart
     )
   ).toBeVisible()
   expect(
-    await card('Backschrank').findByText('Noch kein Besuch erfasst.')
+    await card('Backschrank').findByText('Kein Besuch in den letzten 60 Tagen.')
   ).toBeVisible()
   expect(
     await card('Belege').findByText(
