@@ -172,7 +172,6 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
         '/admin/rezepte',
         '/admin/preorders',
         '/admin/preorders/abholliste',
-        '/admin/delivery/preorders',
         '/admin/partners',
         '/admin/rest',
         '/admin/reports',
@@ -198,7 +197,6 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
         '/admin/rezepte',
         '/admin/preorders',
         '/admin/preorders/abholliste',
-        '/admin/delivery/preorders',
         '/admin/partners',
         '/admin/rest',
         '/admin/reports',
@@ -218,7 +216,6 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
         '/admin/backzettel',
         '/admin/preorders',
         '/admin/preorders/abholliste',
-        '/admin/delivery/preorders',
         '/admin/partners',
         '/admin/rest',
         '/admin/products',
@@ -240,18 +237,17 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
     },
     {
       role: 'fahrer',
-      sessionKind: 'station',
+      sessionKind: 'personal',
       headings: ['Laden'],
       hrefs: [
         '/admin/preorders',
         '/admin/preorders/abholliste',
-        '/admin/delivery/preorders',
         '/admin/settings',
         '/admin/hilfe',
       ],
     },
   ] as const)(
-    '$role ($sessionKind) sieht die bisherigen Ziele in der neuen Reihenfolge und nur gefüllte Gruppen',
+    '$role ($sessionKind) sieht die vorgesehenen Ziele und nur gefüllte Gruppen',
     ({ role, sessionKind, hrefs, headings }) => {
       renderLayout('/admin/settings', fakeSession({ role, sessionKind }))
       const nav = desktopNav()

@@ -38,11 +38,11 @@ import {
   ErrorState,
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
   useContentWide,
   type KeyFigure,
 } from '../../../../components/layout'
+import { PreordersPageLayout } from '../PreordersPageLayout'
 import PaymentNote from '../../../../components/preorders/PaymentNote'
 import PreorderStatusChip from '../../../../components/preorders/PreorderStatusChip'
 import {
@@ -562,7 +562,7 @@ export default function PreorderDayClient({
   return (
     <Box className="preorder-day-root">
       {printStyles}
-      <PageLayout
+      <PreordersPageLayout
         // Das Datum bleibt zusammen („Mi, 18.11.2026“) - bei 1180 px brach
         // der Titel sonst nach „Mi,“ um (UI-Runde 2).
         title={`Vorbestellungen ${
@@ -570,7 +570,6 @@ export default function PreorderDayClient({
             ? formatDateWithWeekday(date).replace(/ /g, '\u00a0')
             : ''
         }`.trim()}
-        back={{ href: '/admin/preorders', label: 'Alle Vorbestellungen' }}
         actions={
           <>
             {dateNav}
@@ -918,7 +917,7 @@ export default function PreorderDayClient({
             </>
           )
         )}
-      </PageLayout>
+      </PreordersPageLayout>
     </Box>
   )
 }

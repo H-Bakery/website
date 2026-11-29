@@ -42,6 +42,9 @@ was die App kann – nur, was die Person morgen braucht.
 | 12–13 | **Stornieren:** Übungsbestellung öffnen → „Auf „Offen" zurück" → **Stornieren**. Die Übung ist damit aus allen Summen.                                                                                                                   |
 | 13–15 | **Fehlerfall:** „Keine Verbindung"-Seite erklären; Aushang Papierbetrieb zeigen; einen **Vorbestellschein** ausfüllen lassen und erklären, wie er später nachgetragen wird (Code auf den Schein, „in App übertragen" ankreuzen).         |
 
+Unter **Menü › Vorbestellungen** den Wechsel zwischen **Liste** und **Tagesübersicht** zeigen.
+Die Bestellungen für Mörsbach stehen unter **Vorbestellungen › Reiter Sammelstelle Mörsbach**.
+
 ### Backstube (Backstuben-Tablet)
 
 | Min.  | Was                                                                                                                                                                                                                         |
@@ -62,6 +65,8 @@ was die App kann – nur, was die Person morgen braucht.
 | 3–6   | **Abholliste** Kindergarten Mörsbach: Tag mit den Pfeilen, Suche, **Drucken**. Klar sagen: unterwegs gibt es kein Bäckerei-WLAN – dort gilt die gedruckte Liste.         |
 | 6–10  | An der Übungsbestellung (Abholung Sammelstelle, vom Verkauf angelegt): **Übergeben** → „Bezahlt und übergeben"; ⋮ › „Nicht abgeholt". Zurücknehmen kann nur der Verkauf. |
 | 10–15 | **Zurück in der Bäckerei:** Haken vom Papier in die App übertragen, Liste beim Verkauf abgeben. Abmelden.                                                                |
+
+Für Bestellungen und Backliste **Menü › Vorbestellungen › Reiter Sammelstelle Mörsbach** öffnen.
 
 ### Inhaber (Büro-PC und Handy)
 

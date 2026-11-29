@@ -106,6 +106,7 @@ describe('ROLE_ACCESS - die eine Rollen-Tabelle', () => {
     ['backstubenleiter', '/admin/abgleich', false],
     ['fahrer', '/admin/abgleich', false],
     ['backstube', '/admin/preorders', false],
+    ['fahrer', '/admin/delivery/preorders', true],
     ['backstube', '/admin/reports', false],
     ['fahrer', '/admin/delivery/preorders/backliste', true],
     ['fahrer', '/admin/delivery/preorders/7', true],
@@ -352,14 +353,14 @@ describe('getNavigationForRole', () => {
   })
 
   it.each([
-    ['personal', 19],
-    ['station', 15],
+    ['inhaber', 'personal', 18],
+    ['inhaber', 'station', 14],
+    ['verkauf', 'station', 9],
+    ['fahrer', 'personal', 4],
   ] as const)(
-    'zeigt dem Inhaber im Pilotbetrieb (%s) %i Menüeinträge',
-    (kind, count) => {
-      expect(hrefs(getNavigationForRole('inhaber', true, kind))).toHaveLength(
-        count
-      )
+    'zeigt für %s im Pilotbetrieb (%s) %i Menüeinträge',
+    (role, kind, count) => {
+      expect(hrefs(getNavigationForRole(role, true, kind))).toHaveLength(count)
     }
   )
 

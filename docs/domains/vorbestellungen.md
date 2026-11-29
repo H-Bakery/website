@@ -310,7 +310,12 @@ React in `src/lib/abholliste.ts`.
 
 ## Sammelstelle Mörsbach (`/admin/delivery/preorders*`)
 
-Navigationspunkt „Sammelstelle Mörsbach" (eigene Liste mit Bestellschluss, Backliste und Lieferstelle).
+Unter **Menü › Vorbestellungen** stehen die Reiter **Liste**, **Tagesübersicht** und
+**Sammelstelle Mörsbach**. Die Tagesübersicht übernimmt aus der Liste den einzelnen gefilterten
+Abholtag, sonst den nächsten Backtag. Die Sammelstelle hat ihre eigene Liste mit Bestellschluss,
+Backliste und Lieferstelle. Ihre Seiten bleiben unter `/admin/delivery/preorders` erreichbar.
+Auf ihnen bleibt „Vorbestellungen“ in der Seitenleiste und „Sammelstelle Mörsbach“ in der Pfadzeile
+sichtbar. Die Abholliste steht direkt im Menü.
 
 - Liste, Backliste und Lieferstelle lesen und schreiben über `src/lib/preordersApi.ts`
   (`fetchPreorderDay(date, pointId)`, `cancelPreorder`, `savePickupPoint`). Erfassen und Bearbeiten

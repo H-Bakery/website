@@ -34,7 +34,6 @@ import {
   ManageAccounts as UsersIcon,
   Checklist as PickupIcon,
   HelpOutline as HelpIcon,
-  Place as PickupPointIcon,
   EventNote as DienstplanIcon,
   MenuBook as RecipesIcon,
   RequestQuote as InvoicesIcon,
@@ -50,7 +49,7 @@ import {
   type NavItem,
   isNavItemActive,
 } from './navigation'
-import { FINANCE_TABS } from './navigationTabs'
+import { FINANCE_TABS, PREORDER_TABS } from './navigationTabs'
 import { isPilotMode, isPilotPathAllowed } from '../../lib/pilotMode'
 import PilotUnavailable from '../../components/pilot/PilotUnavailable'
 import { useOptionalSession } from '../../lib/session'
@@ -131,7 +130,6 @@ const iconMap: Record<string, React.ReactElement> = {
   users: <UsersIcon />,
   pickup: <PickupIcon />,
   help: <HelpIcon />,
-  pickuppoint: <PickupPointIcon />,
   abgleich: <AbgleichIcon />,
   dienstplan: <DienstplanIcon />,
   recipes: <RecipesIcon />,
@@ -164,7 +162,6 @@ const DYNAMIC_BREADCRUMB_LABELS: Record<string, string | null> = {
   // Vorbestellungen (P1/P3): der Code steht auf der Seite selbst.
   '/admin/preorders/[id]': 'Vorbestellung',
   '/admin/preorders/neu': 'Neue Vorbestellung',
-  '/admin/preorders/tag': 'Tagesübersicht',
   '/admin/products/new': 'Neues Produkt',
   // W4-verify r3: Unterseiten ohne eigenen Navigationseintrag
   '/admin/analytics': 'Analysen',
@@ -215,9 +212,16 @@ function getBreadcrumb(pathname: string, includeRoot = true): string[] {
   return segments
     .map((segment, index) => {
       const href = '/' + segments.slice(0, index + 1).join('/')
-      const match = flat.find((item) => item.href === href)
+      // Die Sammelstelle gehört fachlich zu den Vorbestellungen.
+      const navHref =
+        href === '/admin/delivery' && segments[2] === 'preorders'
+          ? '/admin/preorders'
+          : href
+      const match = flat.find((item) => item.href === navHref)
       if (match) return match.label
-      const tab = FINANCE_TABS.find((item) => item.href === href)
+      const tab = [...FINANCE_TABS, ...PREORDER_TABS].find(
+        (item) => item.href === href
+      )
       if (tab) return tab.label
       // Submenu parents ("Bäckerei") carry no href of their own, so match them by
       // the path their children share — otherwise the raw segment leaks through.

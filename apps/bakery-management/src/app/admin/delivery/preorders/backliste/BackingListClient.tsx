@@ -31,9 +31,9 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
-  PageLayout,
   PageSection,
 } from '../../../../../components/layout'
+import { PreordersPageLayout } from '../../../preorders/PreordersPageLayout'
 import {
   DELIVERY_WEEKDAY_LABELS,
   PickupPoint,
@@ -240,7 +240,7 @@ export default function BackingListClient({
   return (
     <Box className="backing-list-root">
       {printStyles}
-      <PageLayout
+      <PreordersPageLayout
         width="narrow"
         title="Backliste Vorbestellungen"
         back={{ href: listHref, label: 'Zurück zur Sammelstelle' }}
@@ -426,7 +426,7 @@ export default function BackingListClient({
             </Typography>
           </PageSection>
         )}
-      </PageLayout>
+      </PreordersPageLayout>
     </Box>
   )
 }

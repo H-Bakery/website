@@ -48,11 +48,11 @@ import {
   ErrorState,
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
   useContentWide,
   type KeyFigure,
 } from '../../../../components/layout'
+import { PreordersPageLayout } from '../../preorders/PreordersPageLayout'
 import {
   cancelPreorder,
   fetchPickupPoints,
@@ -480,9 +480,9 @@ export default function PreorderListClient({
   // schoben den Tagwähler danach um ~100 px nach unten (UI-Runde 2).
   if (loadingPoints) {
     return (
-      <PageLayout width="wide" title={pageTitle}>
+      <PreordersPageLayout width="wide" title={pageTitle}>
         <LoadingState label="Sammelstelle wird geladen …" />
-      </PageLayout>
+      </PreordersPageLayout>
     )
   }
 
@@ -491,7 +491,7 @@ export default function PreorderListClient({
     loading || (!day && !error && Boolean(pointId) && isBusinessDate(date))
 
   return (
-    <PageLayout
+    <PreordersPageLayout
       width="wide"
       title={pageTitle}
       subtitle={[
@@ -550,14 +550,17 @@ export default function PreorderListClient({
           severity="warning"
           icon={<AddressIcon />}
           action={
-            <Button
-              component={NextLink}
-              href={pickupPointHref}
-              color="inherit"
-              size="small"
-            >
-              Adresse nachtragen
-            </Button>
+            // Fahrer dürfen die Lieferstelle nicht bearbeiten (ROLE_ACCESS).
+            mayEditPoint ? (
+              <Button
+                component={NextLink}
+                href={pickupPointHref}
+                color="inherit"
+                size="small"
+              >
+                Adresse nachtragen
+              </Button>
+            ) : undefined
           }
         >
           Für {point.name} ist noch keine Straße hinterlegt - sie fehlt dann
@@ -924,6 +927,6 @@ export default function PreorderListClient({
           </Button>
         </DialogActions>
       </Dialog>
-    </PageLayout>
+    </PreordersPageLayout>
   )
 }

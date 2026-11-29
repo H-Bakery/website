@@ -397,6 +397,9 @@ describe('PreorderListClient (Mörsbach, P2 auf /api/preorders)', () => {
       screen.queryByRole('link', { name: 'Vorbestellung erfassen' })
     ).not.toBeInTheDocument()
     expect(
+      screen.queryByRole('link', { name: /Sammelstelle (ansehen|bearbeiten)/ })
+    ).not.toBeInTheDocument()
+    expect(
       screen.queryByRole('button', { name: /stornieren$/ })
     ).not.toBeInTheDocument()
     expect(
@@ -406,6 +409,19 @@ describe('PreorderListClient (Mörsbach, P2 auf /api/preorders)', () => {
     ).toHaveAttribute('href', '/admin/delivery/preorders/1')
     // Nur-Lesen: kein Stift-Symbol (UI-Runde 1).
     expect(screen.queryByTestId('EditIcon')).not.toBeInTheDocument()
+    // Die Lieferstelle ist für Fahrer gesperrt - auch nicht über den Hinweis.
+    expect(
+      screen.queryByRole('link', { name: 'Adresse nachtragen' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen
+        .getAllByRole('link')
+        .some((link) =>
+          (link.getAttribute('href') ?? '').includes(
+            '/admin/delivery/preorders/lieferstelle'
+          )
+        )
+    ).toBe(false)
   })
 
   it('warnt, wenn der gewählte Tag kein Liefertag der Sammelstelle ist', async () => {

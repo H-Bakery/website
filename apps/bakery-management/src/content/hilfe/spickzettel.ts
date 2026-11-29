@@ -81,6 +81,7 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
           '**Menge** im Ziffernblock tippen, dann **Hinzufügen**. Für jedes Produkt wiederholen.',
           'Schon bezahlt? Schalter auf **Bezahlt** stellen.',
           '**Vorbestellung speichern** tippen.',
+          'Bestellungen für Mörsbach findest du unter Menü › **Vorbestellungen** › Reiter **Sammelstelle Mörsbach**.',
         ],
       },
       {
@@ -301,6 +302,7 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
         title: 'Vor der Fahrt',
         steps: [
           'Tag mit den Pfeilen wählen, Abholort **Kindergarten Mörsbach** prüfen.',
+          'Bestellungen und Backliste findest du unter Menü › **Vorbestellungen** › Reiter **Sammelstelle Mörsbach**.',
           '**Drucken** tippen (oder im Laden drucken lassen) und die Liste mitnehmen.',
           'Unterwegs gibt es kein Bäckerei-WLAN: dort gilt die gedruckte Liste.',
         ],

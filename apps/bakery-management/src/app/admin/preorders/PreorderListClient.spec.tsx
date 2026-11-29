@@ -114,6 +114,9 @@ describe('PreorderListClient (P3)', () => {
         expect.objectContaining({ from: '2026-11-13', to: '2026-11-13' })
       )
     )
+    expect(
+      screen.getByRole('link', { name: 'Tagesübersicht' })
+    ).toHaveAttribute('href', '/admin/preorders/tag?date=2026-11-13')
     await user.type(screen.getByLabelText('Suche'), 'Erika')
     await waitFor(() =>
       expect(mockList).toHaveBeenLastCalledWith(

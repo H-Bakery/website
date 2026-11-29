@@ -20,3 +20,9 @@ export const ABGLEICH_TABS = [
   { label: 'Abgleich', href: '/admin/abgleich' },
   { label: 'Rest-Auswertung', href: '/admin/rest/auswertung' },
 ] satisfies readonly SectionTab[]
+
+export const PREORDER_TABS = [
+  { label: 'Liste', href: '/admin/preorders' },
+  { label: 'Tagesübersicht', href: '/admin/preorders/tag', match: 'exact' },
+  { label: 'Sammelstelle Mörsbach', href: '/admin/delivery/preorders' },
+] satisfies readonly SectionTab[]

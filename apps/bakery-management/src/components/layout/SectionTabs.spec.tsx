@@ -5,6 +5,7 @@ import {
   ABGLEICH_TABS,
   FINANCE_TABS,
   KASSE_TABS,
+  PREORDER_TABS,
 } from '../../app/admin/navigationTabs'
 import { fakeSession, WithSession } from '../../lib/testing/fakeSession'
 import { SectionTabs, type SectionTab } from './SectionTabs'
@@ -156,4 +157,47 @@ it('blendet die Reiterleiste bei nur einem erlaubten Ziel aus', () => {
     { label: 'Einstellungen', href: '/admin/settings' },
   ])
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+})
+
+it.each([
+  ['inhaber', 'personal', true],
+  ['inhaber', 'station', true],
+  ['verkauf', 'station', true],
+  ['fahrer', 'personal', true],
+  ['backstube', 'station', false],
+  ['backstubenleiter', 'station', false],
+] as const)(
+  'zeigt die Vorbestellungen-Reiter für %s (%s) gemäß Rollenfreigabe',
+  (role, sessionKind, visible) => {
+    mockPathname = '/admin/delivery/preorders'
+    renderTabs(fakeSession({ role, sessionKind }), PREORDER_TABS)
+    const nav = screen.queryByRole('navigation')
+    if (!visible) {
+      expect(nav).not.toBeInTheDocument()
+      return
+    }
+    expect(screen.getAllByRole('link').map((tab) => tab.textContent)).toEqual([
+      'Liste',
+      'Tagesübersicht',
+      'Sammelstelle Mörsbach',
+    ])
+    expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent(
+      'Sammelstelle Mörsbach'
+    )
+  }
+)
+
+it.each([
+  ['/admin/preorders', 'Liste'],
+  ['/admin/preorders/17', 'Liste'],
+  ['/admin/preorders/neu', 'Liste'],
+  ['/admin/preorders/tag', 'Tagesübersicht'],
+  ['/admin/delivery/preorders/backliste', 'Sammelstelle Mörsbach'],
+  ['/admin/delivery/preorders/lieferstelle', 'Sammelstelle Mörsbach'],
+  ['/admin/delivery/preorders/new', 'Sammelstelle Mörsbach'],
+  ['/admin/delivery/preorders/17', 'Sammelstelle Mörsbach'],
+])('markiert auf %s den Reiter %s', (path, label) => {
+  mockPathname = path
+  renderTabs(fakeSession({ role: 'inhaber' }), PREORDER_TABS)
+  expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent(label)
 })

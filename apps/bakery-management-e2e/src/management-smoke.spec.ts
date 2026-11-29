@@ -410,14 +410,48 @@ test.describe('mit Sitzung (Inhaber)', () => {
     await expect(tabs).toBeHidden()
   })
 
-  test('Sammelstelle Mörsbach liest den Alias der echten API', async ({
+  test('Vorbestellungen erreichen die Tagesübersicht und Sammelstelle über Reiter', async ({
     page,
   }) => {
-    await page.goto('/admin/delivery/preorders')
+    await page.goto('/admin/preorders')
+    const tabs = page.getByRole('navigation', {
+      name: 'Vorbestellungen-Reiter',
+    })
+    const dayTab = tabs.getByRole('link', { name: 'Tagesübersicht' })
+    const moersbachTab = tabs.getByRole('link', {
+      name: 'Sammelstelle Mörsbach',
+    })
+    await expect(tabs.getByRole('link', { name: 'Liste' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    await clickUntilURL(page, dayTab, /\/admin\/preorders\/tag(?:\?|$)/)
+    await expect(dayTab).toHaveAttribute('aria-current', 'page')
+    await clickUntilURL(
+      page,
+      moersbachTab,
+      /\/admin\/delivery\/preorders(?:\?|$)/
+    )
+    await expect(moersbachTab).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(
       page.getByRole('alert').filter({ hasText: /Fehler/ })
     ).toHaveCount(0)
+    await page.setViewportSize({ width: 1180, height: 800 })
+    const nav = page.getByRole('navigation', { name: 'Hauptnavigation' })
+    await expect(
+      nav.getByRole('link', { name: /^Vorbestellungen/ })
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(
+      nav.getByRole('link', { name: /Sammelstelle Mörsbach/ })
+    ).toHaveCount(0)
+    for (const width of [1180, 820, 390]) {
+      await page.setViewportSize({ width, height: width === 820 ? 1180 : 800 })
+      await expect(moersbachTab).toBeInViewport()
+      expect(
+        await page.locator('html').evaluate((html) => html.scrollWidth)
+      ).toBeLessThanOrEqual(width)
+    }
   })
 })
 

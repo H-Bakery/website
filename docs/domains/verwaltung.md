@@ -65,15 +65,15 @@ die Variable (lokal, CI) ändert sich nichts.
 Ab 900 px steht die Navigation links als feste, bei Bedarf scrollbare Seitenleiste. Am Handy und
 am Tablet hochkant öffnet „☰" dieselbe Liste. Die Einträge folgen dem Tagesablauf.
 
-| Gruppe                  | Einträge in Reihenfolge                                                            |
-| ----------------------- | ---------------------------------------------------------------------------------- |
-| Ganz oben               | Dashboard                                                                          |
-| Backen                  | Backzettel, Backstube, Rezepte                                                     |
-| Laden                   | Vorbestellungen, Abholliste, Sammelstelle Mörsbach, Verkaufspartner, Rest am Abend |
-| Auswertung              | Kassenberichte, Abgleich                                                           |
-| Büro                    | Finanzen, Rechnungen, Dienstplan                                                   |
-| Sortiment               | Produkte, Social Media                                                             |
-| Abgesetzter Block unten | Benutzer, Einstellungen, Hilfe, Shop                                               |
+| Gruppe                  | Einträge in Reihenfolge                                     |
+| ----------------------- | ----------------------------------------------------------- |
+| Ganz oben               | Dashboard                                                   |
+| Backen                  | Backzettel, Backstube, Rezepte                              |
+| Laden                   | Vorbestellungen, Abholliste, Verkaufspartner, Rest am Abend |
+| Auswertung              | Kassenberichte, Abgleich                                    |
+| Büro                    | Finanzen, Rechnungen, Dienstplan                            |
+| Sortiment               | Produkte, Social Media                                      |
+| Abgesetzter Block unten | Benutzer, Einstellungen, Hilfe, Shop                        |
 
 Die Rolle, die Sitzungsart und der Pilotbetrieb bestimmen die sichtbaren Einträge. Leere Gruppen
 fallen samt Überschrift weg. Beim Inhaber an einer PIN-Station erscheint an der Stelle der Gruppe
@@ -88,7 +88,17 @@ Unter **Auswertung › Kassenberichte** stehen die Reiter **Tage**, **Übersicht
 **Produkte**. Unter **Auswertung › Abgleich** folgen **Abgleich** und **Rest-Auswertung**.
 Beide Bereiche sind dem Inhaber zugänglich, auch an der PIN-Station. Die Seitenleiste markiert
 auf jedem Reiter den zugehörigen Menüeintrag. Die Zählung **Laden › Rest am Abend** hat ihren
-eigenen Eintrag. Im Pilotbetrieb sieht der Inhaber 19 Menüeinträge, an der PIN-Station 15.
+eigenen Eintrag.
+
+Unter **Laden › Vorbestellungen** stehen **Liste**, **Tagesübersicht** und **Sammelstelle
+Mörsbach**. Der Eintrag „Vorbestellungen“ bleibt auch auf den Sammelstellen-Seiten unter
+`/admin/delivery/preorders` markiert. Die **Abholliste** behält ihren eigenen Eintrag ohne
+Reiterleiste. Die Reiter sind für Inhaber (persönlich und an der PIN-Station), Verkauf und Fahrer
+sichtbar. Fahrer können die Bestellungen und die Backliste der Sammelstelle ansehen.
+Backstube und Backstubenleitung haben keinen Zugriff auf die Vorbestellungen.
+
+Im Pilotbetrieb sieht der Inhaber persönlich 18 Menüeinträge, an der PIN-Station 14,
+der Verkauf 9 und der Fahrer 4.
 
 Die Menüeinträge stehen in `MANAGEMENT_NAVIGATION`, die Reiter in `navigationTabs.ts`.
 `pilotMode.spec.ts` prüft für jeden internen Menü- und Reiterlink die zugehörige `page.tsx`.

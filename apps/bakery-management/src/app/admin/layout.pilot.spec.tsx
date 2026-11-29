@@ -38,7 +38,7 @@ describe('AdminLayout im Pilotbetrieb (NEXT_PUBLIC_PILOT_MODE=1)', () => {
     ;[
       'Dashboard',
       'Produkte',
-      'Sammelstelle Mörsbach',
+      'Vorbestellungen',
       'Verkaufspartner',
       'Kassenberichte',
       'Abgleich',
@@ -54,6 +54,7 @@ describe('AdminLayout im Pilotbetrieb (NEXT_PUBLIC_PILOT_MODE=1)', () => {
       'Monatsanalyse',
       'Jahresabschluss',
       'Tagesziel',
+      'Sammelstelle Mörsbach',
       'Analysen',
       'Rest-Auswertung',
       'Anmeldung',
