@@ -231,6 +231,8 @@ function PartnerToday({
             href={`${base}/report`}
             variant="outlined"
             startIcon={<ReportIcon />}
+            // Am Handy über beide Spalten, sonst passt das Wort nicht.
+            sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
           >
             Besuchsauswertung
           </Button>

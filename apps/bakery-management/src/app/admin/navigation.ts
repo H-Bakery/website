@@ -130,7 +130,7 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     label: 'Abholliste',
     href: '/admin/preorders/abholliste',
     icon: 'pickup',
-    description: 'Übergabe abhaken, drucken',
+    description: 'Übergabe und Druck',
   },
   {
     group: 'laden',
@@ -165,7 +165,7 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     href: '/admin/abgleich',
     activePaths: ['/admin/rest/auswertung'],
     icon: 'abgleich',
-    description: 'Restmengen und Differenzen',
+    description: 'Rest und Differenzen',
   },
   {
     group: 'buero',
