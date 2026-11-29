@@ -63,7 +63,7 @@ describe('proxy', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('ohne Cookie: auch Dashboard, Kassentag und /backstube', async () => {
+  it('ohne Cookie: auch „Heute“, Kassentag und /backstube', async () => {
     for (const path of ['/admin', '/admin/reports/2026-01-06', '/backstube']) {
       const response = await proxy(request(path))
       expect(rewrittenTo(response)).toBe(SESSION_CHECK_PATH)

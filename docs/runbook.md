@@ -541,7 +541,7 @@ sudo -u bakery bash -c 'set -a; . /etc/bakery/bakery.env; set +a; cd /opt/bakery
   wieder und beendet alle seine Sitzungen (vergessenes Passwort, gesperrtes Konto). Es gibt kein
   Standardkonto; `BOOTSTRAP_ADMIN_*` wird in Produktion ignoriert.
 - Danach in der App: Inhaber registriert Laden- und Backstube-Tablet als Station
-  (`POST /api/auth/stations`, Oberfläche kommt mit F1) und setzt die PINs unter Benutzer.
+  (`POST /api/auth/stations`, Oberfläche kommt mit F1) und setzt die PINs unter **Benutzer & Stationen**.
 
 Vorbestellungen aus dem Mock-Server übernehmen (B7, einmal vor dem Go-live 17.11.): die Datei
 `apps/bakery-api/data/delivery-store.json` vom Entwicklungsrechner auf die Box kopieren, erst

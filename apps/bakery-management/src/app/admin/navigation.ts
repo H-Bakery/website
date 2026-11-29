@@ -41,7 +41,7 @@ export interface NavItem {
 
 /**
  * Markiert den Eintrag mit dem genauesten passenden Pfad. So gehört
- * /admin/rest/auswertung zu „Abgleich“, obwohl /admin/rest auch passt.
+ * /admin/rest/auswertung zu „Rest & Abgleich“, obwohl /admin/rest auch passt.
  */
 export function isNavItemActive(
   pathname: string,
@@ -93,10 +93,10 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
   },
   {
     group: 'backen',
-    label: 'Backstube',
+    label: 'Backstube-Tablet',
     href: '/backstube',
     icon: 'production',
-    description: 'Tablet-Ansicht der Backstube',
+    description: 'Backzettel zum Abhaken',
   },
   {
     group: 'backen',
@@ -106,10 +106,10 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     label: 'Rezepte',
     href: '/admin/rezepte',
     icon: 'recipes',
-    description: 'Nachschlagen, anlegen, ändern',
+    description: 'Lesen und bearbeiten',
     readOnly: {
       path: '/admin/rezepte/neu',
-      description: 'Nachschlagen und drucken',
+      description: 'Lesen und drucken',
     },
   },
   {
@@ -119,7 +119,7 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     activePaths: ['/admin/delivery/preorders'],
     icon: 'orders',
     // kurz genug für die 280-px-Seitenleiste (sonst „Tagesübersi…“)
-    description: 'Erfassen, Liste, Übersicht',
+    description: 'Erfassen und nachsehen',
     readOnly: {
       path: '/admin/preorders/neu',
       description: 'Liste und Tagesübersicht',
@@ -134,10 +134,10 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
   },
   {
     group: 'laden',
-    label: 'Verkaufspartner',
+    label: 'Backschrank',
     href: '/admin/partners',
     icon: 'partners',
-    description: 'Backschrank & Lieferpartner',
+    description: 'Besuche und Bestückung',
   },
   {
     group: 'laden',
@@ -151,21 +151,21 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
   },
   {
     group: 'auswertung',
-    label: 'Kassenberichte',
+    label: 'Kasse',
     href: '/admin/reports',
     activePaths: ['/admin/analytics'],
     icon: 'reports',
-    description: 'Tagesabschlüsse & Analysen',
+    description: 'Abschlüsse und Analysen',
   },
   {
     group: 'auswertung',
     // Abgleich Produktion ↔ Kasse: nur Inhaber (ROLE_ACCESS; API:
     // GET /api/abgleich `inhaber`).
-    label: 'Abgleich',
+    label: 'Rest & Abgleich',
     href: '/admin/abgleich',
     activePaths: ['/admin/rest/auswertung'],
     icon: 'abgleich',
-    description: 'Produktion ↔ Kasse',
+    description: 'Restmengen und Differenzen',
   },
   {
     group: 'buero',
@@ -181,7 +181,7 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     label: 'Rechnungen',
     href: '/admin/rechnungen',
     icon: 'invoices',
-    description: 'Ausstellen, PDF mit ZUGFeRD',
+    description: 'Erstellen und drucken',
   },
   {
     group: 'buero',
@@ -191,14 +191,14 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     label: 'Dienstplan',
     href: '/admin/dienstplan',
     icon: 'dienstplan',
-    description: 'Schichten, Urlaub & Mitarbeiter',
+    description: 'Schichten und Urlaub',
   },
   {
     group: 'sortiment',
     label: 'Produkte',
     href: '/admin/products',
     icon: 'products',
-    description: 'Produktverwaltung',
+    description: 'Sortiment und Preise',
     readOnly: {
       path: '/admin/products/new',
       description: 'Sortiment nachschlagen',
@@ -215,31 +215,31 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     group: 'konto',
     // F1: Konten, Rollen, Passwörter, PINs und Stationen - nur Inhaber
     // (ROLE_ACCESS in src/lib/roles.ts, API: /api/users nur `inhaber`).
-    label: 'Benutzer',
+    label: 'Benutzer & Stationen',
     href: '/admin/users',
     icon: 'users',
-    description: 'Konten, Rollen & PINs',
+    description: 'Konten, Rollen, Stationen',
   },
   {
     group: 'konto',
     label: 'Einstellungen',
     href: '/admin/settings',
     icon: 'settings',
-    description: 'Darstellung, Passwort & PIN',
+    description: 'Darstellung, eigene PIN',
   },
   {
     group: 'konto',
     label: 'Hilfe',
     href: '/admin/hilfe',
     icon: 'help',
-    description: 'Kurzanleitung & Papierbetrieb',
+    description: 'Anleitungen und Vordrucke',
   },
   {
     group: 'konto',
-    label: 'Shop',
+    label: 'Onlineladen',
     href: SHOP_URL,
     icon: 'shop',
-    description: 'Zum Online-Shop',
+    description: 'Sortiment für Kunden',
     external: true,
   },
 ]

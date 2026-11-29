@@ -31,7 +31,7 @@ const backzettel = 'Backzettel morgen'
 const backzettelUrl = '/api/backzettel/2026-01-07'
 const preorders = 'Vorbestellungen heute'
 const shopCards = [backzettel, preorders, 'Backschrank', 'Rest am Abend']
-const ownerCards = [...shopCards, 'Kasse', 'Abgleich']
+const ownerCards = [...shopCards, 'Kasse', 'Rest & Abgleich']
 
 function renderHeute(
   overrides: Parameters<typeof fakeSession>[0],
@@ -173,7 +173,7 @@ it('blendet im Pilotbetrieb gesperrte Karten und Unteraktionen aus', async () =>
       screen.queryByRole('link', { name: 'Tagesbericht öffnen' })
     ).not.toBeInTheDocument()
     expect(
-      card('Kasse').getByRole('link', { name: 'Kassenberichte öffnen' })
+      card('Kasse').getByRole('link', { name: 'Kasse öffnen' })
     ).toHaveAttribute('href', '/admin/reports')
     await card(backzettel).findByText('Noch nicht freigegeben.')
     expect(

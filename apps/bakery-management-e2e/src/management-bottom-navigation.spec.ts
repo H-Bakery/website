@@ -4,7 +4,7 @@ import { signIn } from './login'
 const sessions = [
   {
     role: 'inhaber',
-    labels: ['Heute', 'Vorbestellungen', 'Kassenberichte', 'Finanzen', 'Menü'],
+    labels: ['Heute', 'Vorbestellungen', 'Kasse', 'Finanzen', 'Menü'],
     groups: ['Backen', 'Laden', 'Auswertung', 'Büro', 'Sortiment'],
   },
   {
@@ -124,6 +124,17 @@ for (const { role, labels, groups } of sessions) {
           ).toBeVisible()
         }
         await expectNoOverflow()
+        if (width === 1180) {
+          const descriptions = grouped.locator('.MuiListItemText-secondary')
+          await expect(descriptions.first()).toBeVisible()
+          expect(
+            await descriptions.evaluateAll((items) =>
+              items
+                .filter((item) => item.scrollWidth > item.clientWidth)
+                .map((item) => item.textContent)
+            )
+          ).toEqual([])
+        }
 
         if (width < 900) {
           await page.keyboard.press('Escape')

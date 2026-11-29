@@ -66,7 +66,7 @@ describe('Hilfe (/admin/hilfe, P6)', () => {
       'backstubenleiter',
       'Kurzanleitung Backstubenleitung',
       [
-        'Backzettel und Backstube',
+        'Backzettel und Backstube-Tablet',
         'Rezept nachschlagen',
         'Neues Rezept',
         'Rezept ändern',
@@ -87,7 +87,7 @@ describe('Hilfe (/admin/hilfe, P6)', () => {
       'inhaber',
       'Kurzanleitung Inhaber',
       [
-        'Benutzer und PIN',
+        'Benutzer & Stationen',
         'Station einrichten',
         'Backzettel planen und freigeben',
         'Grundmengen',

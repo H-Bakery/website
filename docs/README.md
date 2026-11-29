@@ -29,7 +29,7 @@
 [Rechnungen (ZUGFeRD)](./domains/rechnungen.md) ·
 [Rest am Abend](./domains/rest-am-abend.md) ·
 [Rezepte](./domains/rezepte.md) ·
-[Verkaufspartner](./domains/verkaufspartner.md) ·
+[Backschrank](./domains/verkaufspartner.md) ·
 [Verwaltung (Pilotbetrieb, PWA, Hilfe)](./domains/verwaltung.md) ·
 [Vorbestellungen](./domains/vorbestellungen.md)
 

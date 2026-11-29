@@ -87,6 +87,7 @@ describe('Spickzettel (P6)', () => {
   it('Backstube: Heute/Morgen, Abhaken, Nachträge, Vorbereitung, Drucken, nicht freigegeben', () => {
     const t = text('backstube')
     for (const needle of [
+      'Die App öffnet das **Backstube-Tablet**',
       'Heute',
       'Morgen',
       'Kästchen',
@@ -166,7 +167,7 @@ describe('Spickzettel (P6)', () => {
   it('Inhaber: Benutzer/PIN/Station, Backzettel, Grundmengen, Produkte, Finanzen, Papierbetrieb', () => {
     const t = text('inhaber')
     for (const needle of [
-      'Neuer Benutzer',
+      'Menü › **Benutzer & Stationen** › **Neuer Benutzer**',
       'PIN setzen',
       'Gerät als Station einrichten',
       'Jetzt freigeben',
@@ -175,8 +176,8 @@ describe('Spickzettel (P6)', () => {
       'Wartet auf Freigabe',
       '**Beleg fotografieren** auf **Heute**',
       'Tagesziel-Ampel',
-      'Menü › **Kassenberichte**: Reiter **Tage**, **Übersicht**, **Umsatz** und **Produkte**',
-      'Menü › **Abgleich**: Reiter **Abgleich** und **Rest-Auswertung**',
+      'Menü › **Kasse**: Reiter **Tage**, **Übersicht**, **Umsatz** und **Produkte**',
+      'Menü › **Rest & Abgleich**: Reiter **Abgleich** und **Rest-Auswertung**',
       'Menü › **Finanzen**',
       'Reiter: Übersicht, Buchungen, **Belege**',
       'Monat, Jahr, Tagesziel',

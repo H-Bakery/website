@@ -237,7 +237,7 @@ export default function UsersClient() {
 
   return (
     <PageLayout
-      title="Benutzer"
+      title="Benutzer & Stationen"
       subtitle="Konten, Rollen, Passwörter und PINs für die Stationen"
       actions={
         <Button

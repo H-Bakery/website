@@ -5,7 +5,7 @@ Die Management-App zeigt unter `/admin/reports` die **Tagesabschlüsse der Kasse
 Karte **Kasse** auf **Heute** zeigt den jüngsten Tagesabschluss mit Datum. Die Analysen
 (`/admin/analytics/*`) verwenden dieselben Berichte.
 
-Unter **Auswertung › Kassenberichte** öffnet der Reiter **Tage** das Berichtsarchiv. Er bleibt
+Unter **Auswertung › Kasse** öffnet der Reiter **Tage** das Berichtsarchiv. Er bleibt
 auch auf einem einzelnen Kassentag aktiv. **Übersicht** öffnet die Analysen
 (`/admin/analytics`) mit Kennzahlen, Ranglisten und Zahlungsarten. Daneben stehen **Umsatz** und
 **Produkte** für die Detailanalysen. Die Reiter sind für den Inhaber auch an der PIN-Station

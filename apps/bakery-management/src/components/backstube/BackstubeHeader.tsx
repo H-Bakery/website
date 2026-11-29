@@ -172,7 +172,7 @@ export function BackstubeHeader({
               fontWeight: 600,
             }}
           >
-            <span>Backstube{userName ? ` · ${userName}` : ''}</span>
+            <span>Backstube-Tablet{userName ? ` · ${userName}` : ''}</span>
             {loadedAt && (
               <Box
                 component="span"

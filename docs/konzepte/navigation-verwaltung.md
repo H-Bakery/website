@@ -226,9 +226,8 @@ Hinweise zur Gliederung:
   (z. B. „Belege" → `/admin/finance/belege`). Der Eintrag „Finanzen" bleibt auf allen Unterseiten
   markiert. Seit Schritt 2 deckt der Präfix `/admin/finance` alle Reiter ab. Abholliste und
   Vorbestellungen behalten die Regel, dass der genauere Menüeintrag gewinnt.
-- **„Rest & Abgleich"** öffnet den Abgleich; ob die Rest-Auswertung oder der Abgleich der erste
-  Reiter ist, entscheidet der Inhaber (Frage N4). „Rest am Abend" (Zählen, Verkauf) bleibt im Laden,
-  weil es eine Aufgabe ist, keine Auswertung.
+- **„Rest & Abgleich“** öffnet den ersten Reiter **Abgleich**, gefolgt von **Rest-Auswertung**
+  (N4). Die Zählung steht unter **Laden › Rest am Abend**.
 - **Sammelstelle Mörsbach** wird Reiter von Vorbestellungen (Vorgabe, Frage N1). Ihre Seiten
   (Backliste, Lieferstelle, Erfassen) behalten die Adressen unter `/admin/delivery/preorders`.
 - **Tagesziel** wandert als Reiter zu Finanzen; die Ampel steht ohnehin auf „Heute".
@@ -238,13 +237,13 @@ Hinweise zur Gliederung:
 
 ### Je Rolle (gleiche Gliederung, gefiltert)
 
-| Rolle                  | Seitenleiste (Gruppe: Einträge)                                                                                                                          | Anzahl (heute) |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| Inhaber, persönlich    | wie oben                                                                                                                                                 | 18 (25)        |
-| Inhaber, PIN-Station   | Heute · Backen 3 · Laden 4 · Auswertung 2 · Sortiment 2 · Einstellungen, Hilfe; dazu eine graue Zeile „Büro und Benutzer nur mit persönlicher Anmeldung" | 14 (17)        |
-| Verkauf (Laden-Tablet) | Heute · Backen: Backzettel (lesen) · Laden: Vorbestellungen, Abholliste, Backschrank, Rest am Abend · Sortiment: Produkte (lesen) · Einstellungen, Hilfe | 9 (10)         |
-| Backstube / -leitung   | Heute · Backen: Backzettel, Backstube-Tablet, Rezepte · Laden: Rest am Abend (lesen) · Einstellungen, Hilfe                                              | 7 (7)          |
-| Fahrer (eigenes Handy) | Laden: Abholliste, Vorbestellungen (lesen, mit Reiter Sammelstelle) · Einstellungen, Hilfe                                                               | 4 (5)          |
+| Rolle                  | Seitenleiste (Gruppe: Einträge)                                                                                                                                                        | Anzahl (heute) |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| Inhaber, persönlich    | wie oben                                                                                                                                                                               | 18 (25)        |
+| Inhaber, PIN-Station   | Heute · Backen 3 · Laden 4 · Auswertung 2 · Sortiment 2 · Einstellungen, Hilfe; dazu eine graue Zeile „Büro sowie Benutzer & Stationen sind nur mit persönlicher Anmeldung verfügbar.“ | 14 (17)        |
+| Verkauf (Laden-Tablet) | Heute · Backen: Backzettel (lesen) · Laden: Vorbestellungen, Abholliste, Backschrank, Rest am Abend · Sortiment: Produkte (lesen) · Einstellungen, Hilfe                               | 9 (10)         |
+| Backstube / -leitung   | Heute · Backen: Backzettel, Backstube-Tablet, Rezepte · Laden: Rest am Abend (lesen) · Einstellungen, Hilfe                                                                            | 7 (7)          |
+| Fahrer (eigenes Handy) | Laden: Abholliste, Vorbestellungen (lesen, mit Reiter Sammelstelle) · Einstellungen, Hilfe                                                                                             | 4 (5)          |
 
 Leere Gruppen fallen weg, die Überschrift mit ihnen. Startseiten bleiben wie in `ROLE_ACCESS`
 (Verkauf `/admin/preorders` → künftig „Heute", Frage N3; Backstube `/backstube`; Fahrer Abholliste).
@@ -255,15 +254,15 @@ Rechte ändern sich durch das Konzept nicht.
 Untere Leiste mit den häufigsten Zielen der Rolle, ganz rechts „Menü" für die gegliederte Liste.
 Die obere Leiste behält Titel, Name und Abmelden.
 
-| Rolle                           | Untere Leiste nach Schritt 6                                                             |
-| ------------------------------- | ---------------------------------------------------------------------------------------- |
-| Verkauf                         | Heute · Vorbestellungen · Rest am Abend · Menü                                           |
-| Fahrer                          | Abholliste · Vorbestellungen · Menü                                                      |
-| Backstube und Backstubenleitung | Backzettel · Backstube · Menü (das Tablet selbst öffnet `/backstube` mit eigener Leiste) |
-| Inhaber                         | Heute · Vorbestellungen · Kassenberichte · Finanzen · Menü                               |
+| Rolle                           | Untere Leiste nach Schritt 6                                                                    |
+| ------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Verkauf                         | Heute · Vorbestellungen · Rest am Abend · Menü                                                  |
+| Fahrer                          | Abholliste · Vorbestellungen · Menü                                                             |
+| Backstube und Backstubenleitung | Backzettel · Backstube-Tablet · Menü (das Tablet selbst öffnet `/backstube` mit eigener Leiste) |
+| Inhaber                         | Heute · Vorbestellungen · Kasse · Finanzen · Menü                                               |
 
 Festgelegt je Rolle in `BOTTOM_NAV` neben `ROLE_ACCESS`, gefiltert wie die Seitenleiste. An der
-PIN-Station zeigt die Leiste für den Inhaber Heute, Vorbestellungen und Kassenberichte sowie
+PIN-Station zeigt die Leiste für den Inhaber Heute, Vorbestellungen und Kasse sowie
 „Menü“. Die Beschriftungen folgen dem Navigationsmodell. Ab 900 px steht die feste Seitenleiste
 links. Druckansichten blenden die untere Leiste aus (`PRINT_HIDDEN`). Touch-Ziele sind mindestens
 48 px groß. Die Beschriftung steht immer unter dem Symbol.
@@ -280,7 +279,7 @@ mehr - dafür ist die Navigation da. Karten je Rolle, sortiert nach Tageszeit:
 | Backschrank           | letzter Besuch (Datum)                                                 | Inhaber, Verkauf     |
 | Rest am Abend         | heute gezählt ja/nein (ab Nachmittag)                                  | Inhaber, Verkauf     |
 | Kasse                 | jüngster Tagesabschluss mit Datum (wie heute), Tagesziel-Ampel         | Inhaber              |
-| Abgleich              | Tage mit ungeklärten Mengen                                            | Inhaber              |
+| Rest & Abgleich       | Tage mit ungeklärten Mengen                                            | Inhaber              |
 | Belege                | Ausgaben ohne Beleg im Monat, Knopf „Beleg fotografieren"              | Inhaber (persönlich) |
 
 Produktzahl und API-Status rücken als kleine Zeile nach unten. Die Seite bleibt unter `/admin`;
@@ -323,7 +322,7 @@ sinnvoll; bei 18 Einträgen kein Muss (Frage N6).
 | Einstellungen `/admin/settings`                   | unten › Einstellungen (Beschreibung „Darstellung, eigene PIN") | gleich  | Text                      |
 | Hilfe `/admin/hilfe`                              | unten › Hilfe                                                  | gleich  | unverändert               |
 | Anmeldung `/admin/login`                          | aus dem Modell entfernt (steht in der Kopfzeile)               | gleich  | aufgeräumt                |
-| Shop (extern)                                     | unten, nur ohne Pilotbetrieb (wie heute)                       | –       | unverändert               |
+| Shop (extern)                                     | **Onlineladen**, unten und nur ohne Pilotbetrieb               | –       | umbenannt                 |
 
 **Keine Adresse ändert sich.** Sollte die Umsetzung doch eine verschieben, kommt sie in
 `OLD_PAGE_REDIRECTS` (`next.config.js`) mit Test in `oldPageRedirects.spec.ts`; Lesezeichen und
@@ -341,7 +340,7 @@ nachziehen (Befund 10).
 | 2 ✓ | **Reiter Finanzen** (Übersicht · Buchungen · Belege · Monat · Jahr · Tagesziel) als gemeinsamer Baustein im Layout-Kit (`components/layout/`), Markierung „Finanzen" auf allen Unterseiten; Belege, Tagesziel, Jahr, Monat aus der Leiste.                                                      | 21               |
 | 3 ✓ | **Reiter Kasse** (Kassenberichte + Analysen) und **Rest & Abgleich**. `/admin/analytics` bleibt mit seinen Kennzahlen, Ranglisten und Zahlungsarten als Reiter **Übersicht** erreichbar. Im Pilot bleiben dem Inhaber 19 Einträge, an der PIN-Station 15.                                       | 19               |
 | 4 ✓ | **Sammelstelle als Reiter in Vorbestellungen.** Liste, Tagesübersicht und Sammelstelle Mörsbach stehen nebeneinander. Die Abholliste behält ihren direkten Menüeintrag. Im Pilot bleiben 18 Einträge für den Inhaber, 14 an der PIN-Station, 9 für den Verkauf und 4 für den Fahrer.            | 18               |
-| 5   | **Namen:** Heute, Backschrank, Kasse, Rest & Abgleich, Backstube-Tablet, Benutzer & Stationen; Beschreibungen vereinheitlichen; Hilfe/Onboarding/E2E nachziehen.                                                                                                                                | 18               |
+| 5 ✓ | **Namen und Symbole** (Schritt 7/8): Heute, Backschrank, Kasse, Rest & Abgleich, Backstube-Tablet, Benutzer & Stationen; Beschreibungen vereinheitlichen; Hilfe/Onboarding/E2E nachziehen.                                                                                                      | 18               |
 | 6 ✓ | **Untere Leiste unter 900 px** je Rolle (`BOTTOM_NAV`). „Menü“ öffnet die gegliederte Liste. Playwright prüft 360, 390, 820 und 1180 px in hell und dunkel.                                                                                                                                     | 18               |
 | 7 ✓ | **„Heute"-Startseite** (Schritt 5/8) mit Karten je Rolle. Der Verkauf startet auf „Heute“.                                                                                                                                                                                                      | 18               |
 | 8   | optional: **„Springen zu …"** für den Inhaber (N6).                                                                                                                                                                                                                                             | 18               |

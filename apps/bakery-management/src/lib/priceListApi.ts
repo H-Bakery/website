@@ -167,7 +167,7 @@ export async function fetchPriceList(
 
 /**
  * CSV für Excel (Semikolon, Dezimalkomma, BOM). Über `getBlob`, weil ein
- * schlichter Link kein Token trüge (wie der Partner-Report).
+ * schlichter Link kein Token trüge (wie die Besuchsauswertung).
  */
 export async function downloadPriceListCsv(
   options: PriceListOptions,

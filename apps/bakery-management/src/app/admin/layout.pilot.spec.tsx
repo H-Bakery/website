@@ -44,9 +44,9 @@ describe('AdminLayout im Pilotbetrieb (NEXT_PUBLIC_PILOT_MODE=1)', () => {
       'Heute',
       'Produkte',
       'Vorbestellungen',
-      'Verkaufspartner',
-      'Kassenberichte',
-      'Abgleich',
+      'Backschrank',
+      'Kasse',
+      'Rest & Abgleich',
       'Finanzen',
       'Social Media',
       'Einstellungen',
@@ -69,11 +69,11 @@ describe('AdminLayout im Pilotbetrieb (NEXT_PUBLIC_PILOT_MODE=1)', () => {
       'Lagerbestand',
       'Unverkaufte Produkte',
       'Lieferung',
-      'Kasse',
+      'Kassenberichte',
       'Personal',
       'Benachrichtigungen',
       'Team-Chat',
-      'Shop',
+      'Onlineladen',
     ].forEach((label) => expect(nav.queryByText(label)).not.toBeInTheDocument())
   })
 

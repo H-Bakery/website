@@ -42,7 +42,7 @@ die Variable (lokal, CI) ändert sich nichts.
   Browser `children` durch `PilotUnavailable`. Durchgesetzt wird Zugriff von Rollen (`ROLE_ACCESS`) und den Rollen-Guards der
   API - die API bleibt direkt erreichbar.
 - **Rezepte (`/admin/rezepte`) sind im Pilot freigegeben** (Owner-Wunsch 2026-11-11, aus M5
-  vorgezogen): Eintrag „Rezepte" direkt unter „Backstube". Lesen
+  vorgezogen): Eintrag „Rezepte" direkt unter „Backstube-Tablet". Lesen
   Inhaber, Backstubenleitung und Backstube; die Formulare (`/admin/rezepte/neu`,
   `/admin/rezepte/bearbeiten/…`) nur Inhaber und Backstubenleitung (`ROLE_ACCESS`,
   `RECIPE_WRITE_PATHS`). Regeln und Bildschirme: [`rezepte.md`](rezepte.md).
@@ -64,13 +64,13 @@ Ab 900 px steht die Navigation links als feste, bei Bedarf scrollbare Seitenleis
 Tablet quer (1180 px). Am Handy und auf dem Tablet hochkant (etwa 820 px) stehen die häufigsten
 Ziele unten. **Menü** öffnet die nach Tagesablauf gegliederte Liste.
 
-| Rolle                           | Untere Leiste unter 900 px                                 |
-| ------------------------------- | ---------------------------------------------------------- |
-| Verkauf                         | Heute · Vorbestellungen · Rest am Abend · Menü             |
-| Backstube und Backstubenleitung | Backzettel · Backstube · Menü                              |
-| Inhaber, persönlich             | Heute · Vorbestellungen · Kassenberichte · Finanzen · Menü |
-| Inhaber, PIN-Station            | Heute · Vorbestellungen · Kassenberichte · Menü            |
-| Fahrer                          | Abholliste · Vorbestellungen · Menü                        |
+| Rolle                           | Untere Leiste unter 900 px                        |
+| ------------------------------- | ------------------------------------------------- |
+| Verkauf                         | Heute · Vorbestellungen · Rest am Abend · Menü    |
+| Backstube und Backstubenleitung | Backzettel · Backstube-Tablet · Menü              |
+| Inhaber, persönlich             | Heute · Vorbestellungen · Kasse · Finanzen · Menü |
+| Inhaber, PIN-Station            | Heute · Vorbestellungen · Kasse · Menü            |
+| Fahrer                          | Abholliste · Vorbestellungen · Menü               |
 
 Die Leiste verwendet die Beschriftungen und die Seitenmarkierung der Seitenleiste. Die Ziele
 stehen in `BOTTOM_NAV` neben `ROLE_ACCESS`. Auswahl und Reihenfolge richten sich nach der
@@ -80,27 +80,27 @@ Beim Tastaturwechsel prüft die App nach jedem Scrollschritt erneut, ob eine Lei
 verdeckt. So bleibt der Fokus auch bei übereinanderliegenden Leisten sichtbar. Im Druck ist
 die Navigation ausgeblendet.
 
-| Gruppe                  | Einträge in Reihenfolge                                     |
-| ----------------------- | ----------------------------------------------------------- |
-| Ganz oben               | Heute                                                       |
-| Backen                  | Backzettel, Backstube, Rezepte                              |
-| Laden                   | Vorbestellungen, Abholliste, Verkaufspartner, Rest am Abend |
-| Auswertung              | Kassenberichte, Abgleich                                    |
-| Büro                    | Finanzen, Rechnungen, Dienstplan                            |
-| Sortiment               | Produkte, Social Media                                      |
-| Abgesetzter Block unten | Benutzer, Einstellungen, Hilfe, Shop                        |
+| Gruppe                  | Einträge in Reihenfolge                                 |
+| ----------------------- | ------------------------------------------------------- |
+| Ganz oben               | Heute                                                   |
+| Backen                  | Backzettel, Backstube-Tablet, Rezepte                   |
+| Laden                   | Vorbestellungen, Abholliste, Backschrank, Rest am Abend |
+| Auswertung              | Kasse, Rest & Abgleich                                  |
+| Büro                    | Finanzen, Rechnungen, Dienstplan                        |
+| Sortiment               | Produkte, Social Media                                  |
+| Abgesetzter Block unten | Benutzer & Stationen, Einstellungen, Hilfe, Onlineladen |
 
 Die Rolle, die Sitzungsart und der Pilotbetrieb bestimmen die sichtbaren Einträge. Leere Gruppen
 fallen samt Überschrift weg. Beim Inhaber an einer PIN-Station erscheint an der Stelle der Gruppe
-„Büro" der Hinweis „Büro und Benutzer nur mit persönlicher Anmeldung". Der Shop-Link ist dem
-Inhaber außerhalb des Pilotbetriebs vorbehalten.
+„Büro“ der Hinweis „Büro sowie Benutzer & Stationen sind nur mit persönlicher Anmeldung verfügbar.“
+Der Link **Onlineladen** ist dem Inhaber außerhalb des Pilotbetriebs vorbehalten.
 
 Unter **Büro › Finanzen** stehen die Reiter **Übersicht**, **Buchungen**, **Belege**, **Monat**,
 **Jahr** und **Tagesziel**. „Finanzen“ bleibt auch auf den Unterseiten in der Navigation markiert.
 Der Eintrag und die Reiter erscheinen nur mit persönlicher Inhaber-Anmeldung.
 
-Unter **Auswertung › Kassenberichte** stehen die Reiter **Tage**, **Übersicht**, **Umsatz** und
-**Produkte**. Unter **Auswertung › Abgleich** folgen **Abgleich** und **Rest-Auswertung**.
+Unter **Auswertung › Kasse** stehen die Reiter **Tage**, **Übersicht**, **Umsatz** und
+**Produkte**. Unter **Auswertung › Rest & Abgleich** folgen **Abgleich** und **Rest-Auswertung**.
 Beide Bereiche sind dem Inhaber zugänglich, auch an der PIN-Station. Die Seitenleiste markiert
 auf jedem Reiter den zugehörigen Menüeintrag. Die Zählung **Laden › Rest am Abend** hat ihren
 eigenen Eintrag.
@@ -137,7 +137,7 @@ Navigation. Für Fahrer beginnt der Tag in der Abholliste.
   Hinweis, wenn es im Zeitraum keinen Besuch gab. „Rest am Abend“ zeigt ganztags, ob die Zählung
   offen, teilweise erfasst oder vollständig gespeichert ist.
 - **Inhaber:** „Kasse“ zeigt den jüngsten Tagesabschluss mit Datum aus dem Berichtsarchiv.
-  „Abgleich“ führt direkt zur Auswertung. Die vorhandene Abgleich-API berechnet den ganzen Zeitraum.
+  „Rest & Abgleich“ öffnet den Reiter „Abgleich“. Die Abgleich-API berechnet den ganzen Zeitraum.
 - **Inhaber mit persönlicher Anmeldung:** In der Kasse steht zusätzlich die Tagesziel-Ampel.
   „Belege“ zeigt die offenen Ausgaben des Monats, sofern Bankbuchungen vorliegen. „Beleg
   fotografieren“ öffnet die Erfassung unter `/admin/finance/belege?foto=1`. Dort lässt sich die
@@ -264,7 +264,7 @@ Tests: `src/components/layout/layoutKit.spec.tsx`, `SectionTabs.spec.tsx`, `focu
 
 ## Verwaltung auf der echten API (F4)
 
-Die Pilot-Bildschirme (Heute, Produkte, Backschrank, Kassenberichte, Analysen, Finanzen,
+Die Pilot-Bildschirme (Heute, Produkte, Backschrank, Kasse, Rest & Abgleich, Finanzen,
 Tagesziel, Vorbestellungen, Sammelstelle Mörsbach, Backzettel, Einstellungen) sprechen die
 TypeScript-API.
 

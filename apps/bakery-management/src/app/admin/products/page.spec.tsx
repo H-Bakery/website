@@ -135,7 +135,7 @@ describe('ProductListClient (admin/products)', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('filtert nach Status - „Verfügbar“ zählt Saisonware mit wie das Dashboard', () => {
+  it('filtert nach Status - „Verfügbar“ zählt Saisonware mit wie „Heute“', () => {
     renderWithTheme(<ProductListClient products={products} />)
     const filter = screen.getByRole('group', { name: 'Nach Status filtern' })
     expect(within(filter).getByText('Alle 3')).toBeInTheDocument()

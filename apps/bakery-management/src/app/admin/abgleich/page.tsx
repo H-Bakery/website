@@ -2,7 +2,7 @@ import React from 'react'
 import AbgleichClient from './AbgleichClient'
 
 export const metadata = {
-  title: 'Abgleich Produktion ↔ Kasse - Bäckerei Heusser',
+  title: 'Abgleich - Bäckerei Heusser',
 }
 
 /**

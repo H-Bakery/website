@@ -275,6 +275,9 @@ describe('Abgleich Produktion ↔ Kasse', () => {
   it('zeigt je Posten Ungeklärt, Ampel und den Hinweis „keine Beweise“', async () => {
     render(<AbgleichClient />)
     const plunder = await screen.findByTestId('item-testplunder')
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Abgleich' })
+    ).toBeInTheDocument()
     expect(mocked.fetchAbgleich).toHaveBeenCalledWith({})
     expect(within(plunder).getByText('+6 St.')).toBeTruthy()
     expect(within(plunder).getByText('prüfen')).toBeTruthy()

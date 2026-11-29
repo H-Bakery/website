@@ -120,6 +120,10 @@ describe('ReportsArchiveClient', () => {
       />
     )
 
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Kasse' })
+    ).toBeInTheDocument()
+    expect(document.title).toBe('Kasse - Bäckerei Heusser')
     expect(screen.getByText('300,00 €')).toBeInTheDocument()
     expect(screen.getByText('60,0 % bar')).toBeInTheDocument()
 

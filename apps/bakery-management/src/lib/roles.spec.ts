@@ -237,16 +237,14 @@ describe('Backstubenleitung (backstubenleiter) = Backstube plus Rezepte', () => 
     expect(roleIncludes('inhaber', 'backstube')).toBe(false)
   })
 
-  it('Rezepte im Menü: für die Backstube „Nachschlagen und drucken“', () => {
+  it('Rezepte im Menü: für die Backstube „Lesen und drucken“', () => {
     const entry = (role: PilotRole) =>
       getNavigationForRole(role, true).find(
         (item) => item.href === '/admin/rezepte'
       )
-    expect(entry('inhaber')?.description).toBe('Nachschlagen, anlegen, ändern')
-    expect(entry('backstubenleiter')?.description).toBe(
-      'Nachschlagen, anlegen, ändern'
-    )
-    expect(entry('backstube')?.description).toBe('Nachschlagen und drucken')
+    expect(entry('inhaber')?.description).toBe('Lesen und bearbeiten')
+    expect(entry('backstubenleiter')?.description).toBe('Lesen und bearbeiten')
+    expect(entry('backstube')?.description).toBe('Lesen und drucken')
     expect(entry('verkauf')).toBeUndefined()
     expect(entry('fahrer')).toBeUndefined()
   })
@@ -375,7 +373,7 @@ describe('getNavigationForRole', () => {
           (item) => item.external
         )
         expect(external.map((item) => item.label)).toEqual(
-          role === 'inhaber' ? ['Shop'] : []
+          role === 'inhaber' ? ['Onlineladen'] : []
         )
       }
     }
@@ -448,7 +446,7 @@ describe('Station (PIN-Sitzung)', () => {
     )
   })
 
-  it('blendet „Benutzer“ an der Station aus der Navigation aus', () => {
+  it('blendet „Benutzer & Stationen“ an der Station aus der Navigation aus', () => {
     const navHrefs = (kind: 'personal' | 'station' | null) =>
       hrefs(getNavigationForRole('inhaber', true, kind))
     expect(navHrefs('personal')).toContain('/admin/users')

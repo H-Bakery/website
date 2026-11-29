@@ -79,7 +79,7 @@ describe('SessionCheckPending (Ersatzseite des Proxys)', () => {
     }
   })
 
-  it('direkt aufgerufen: weiter zum Dashboard', () => {
+  it('direkt aufgerufen: weiter zu „Heute“', () => {
     mockPathname = '/admin/sitzung-pruefen'
     renderPending(fakeSession({ role: 'inhaber' }))
     expect(mockReplace).toHaveBeenCalledWith('/admin')
