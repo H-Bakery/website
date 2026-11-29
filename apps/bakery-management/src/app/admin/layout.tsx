@@ -27,7 +27,6 @@ import {
   PhotoCamera as SocialMediaIcon,
   Settings as SettingsIcon,
   Handshake as PartnersIcon,
-  Insights as AnalyticsIcon,
   ExpandLess,
   ExpandMore,
   RemoveShoppingCart as UnsoldIcon,
@@ -36,7 +35,6 @@ import {
   Checklist as PickupIcon,
   HelpOutline as HelpIcon,
   Place as PickupPointIcon,
-  QueryStats as RestSummaryIcon,
   EventNote as DienstplanIcon,
   MenuBook as RecipesIcon,
   RequestQuote as InvoicesIcon,
@@ -51,7 +49,6 @@ import {
   getNavigation,
   type NavItem,
   isNavItemActive,
-  navHrefs,
 } from './navigation'
 import { FINANCE_TABS } from './navigationTabs'
 import { isPilotMode, isPilotPathAllowed } from '../../lib/pilotMode'
@@ -130,13 +127,11 @@ const iconMap: Record<string, React.ReactElement> = {
   settings: <SettingsIcon />,
   partners: <PartnersIcon />,
   unsold: <UnsoldIcon />,
-  analytics: <AnalyticsIcon />,
   finance: <FinanceIcon />,
   users: <UsersIcon />,
   pickup: <PickupIcon />,
   help: <HelpIcon />,
   pickuppoint: <PickupPointIcon />,
-  restsummary: <RestSummaryIcon />,
   abgleich: <AbgleichIcon />,
   dienstplan: <DienstplanIcon />,
   recipes: <RecipesIcon />,
@@ -172,8 +167,10 @@ const DYNAMIC_BREADCRUMB_LABELS: Record<string, string | null> = {
   '/admin/preorders/tag': 'Tagesübersicht',
   '/admin/products/new': 'Neues Produkt',
   // W4-verify r3: Unterseiten ohne eigenen Navigationseintrag
+  '/admin/analytics': 'Analysen',
   '/admin/analytics/products': 'Produkte',
   '/admin/analytics/revenue': 'Umsatz',
+  '/admin/rest/auswertung': 'Rest-Auswertung',
   '/admin/finance/buchungen/[id]': 'Buchung',
   '/admin/finance/belege/[id]': 'Beleg',
   '/admin/nicht-verfuegbar': 'Nicht verfügbar',
@@ -301,7 +298,6 @@ function AdminShell({
         : getNavigation(pilot),
     [pilot, role, sessionKind]
   )
-  const allHrefs = React.useMemo(() => navHrefs(navigation), [navigation])
   const blocked = !isPilotPathAllowed(pathname, pilot)
   const forbidden =
     role !== null && !isPathAllowedForRole(pathname, role, sessionKind)
@@ -322,7 +318,7 @@ function AdminShell({
       getNavigation(pilot)
         .filter((item) =>
           item.submenu?.some((sub) =>
-            isNavItemActive(pathname, sub.href, allHrefs)
+            isNavItemActive(pathname, sub.href, navigation)
           )
         )
         .map((item) => [item.label, true])
@@ -352,7 +348,7 @@ function AdminShell({
     if (item.submenu) {
       const isSubmenuOpen = openSubmenus[item.label] || false
       const hasActiveChild = item.submenu.some((subItem) =>
-        isNavItemActive(pathname, subItem.href, allHrefs)
+        isNavItemActive(pathname, subItem.href, navigation)
       )
 
       return (
@@ -385,7 +381,11 @@ function AdminShell({
           >
             {item.submenu.map((subItem) => {
               if (!subItem.href) return null
-              const isActive = isNavItemActive(pathname, subItem.href, allHrefs)
+              const isActive = isNavItemActive(
+                pathname,
+                subItem.href,
+                navigation
+              )
               const subIcon = subItem.icon ? iconMap[subItem.icon] : null
 
               return (
@@ -440,7 +440,7 @@ function AdminShell({
 
     // Handle regular items
     if (!item.href) return null
-    const isActive = isNavItemActive(pathname, item.href, allHrefs)
+    const isActive = isNavItemActive(pathname, item.href, navigation)
     return (
       <ListItem key={item.href} disablePadding>
         <ListItemButton

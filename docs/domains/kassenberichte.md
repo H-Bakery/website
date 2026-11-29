@@ -4,6 +4,12 @@ Die Management-App zeigt unter `/admin/reports` die **Tagesabschlüsse der Kasse
 `hq/data/reports/converted/` (ein JSON je Tag und Kasse, `YYYY-MM-DD_<Kasse>[_2].json`). Das
 Dashboard („Kasse · Stand: <Tag>“) und `/admin/analytics/*` rechnen mit denselben Daten.
 
+Unter **Auswertung › Kassenberichte** öffnet der Reiter **Tage** das Berichtsarchiv. Er bleibt
+auch auf einem einzelnen Kassentag aktiv. **Übersicht** öffnet die Analysen
+(`/admin/analytics`) mit Kennzahlen, Ranglisten und Zahlungsarten. Daneben stehen **Umsatz** und
+**Produkte** für die Detailanalysen. Die Reiter sind für den Inhaber auch an der PIN-Station
+sichtbar.
+
 **Code:** Formeln `apps/bakery-api/src/services/reports.core.js` · Datei-Lese-Schicht
 `reports-files.core.js` · Routen `apps/bakery-api/src/routes/reports.routes.js` (bis B12
 `reports.mock.js`) · Einhängen in die echte API `src/routes/hq-data.routes.ts` · Loader der Management-App

@@ -1,7 +1,11 @@
 import React from 'react'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { FINANCE_TABS } from '../../app/admin/navigationTabs'
+import {
+  ABGLEICH_TABS,
+  FINANCE_TABS,
+  KASSE_TABS,
+} from '../../app/admin/navigationTabs'
 import { fakeSession, WithSession } from '../../lib/testing/fakeSession'
 import { SectionTabs, type SectionTab } from './SectionTabs'
 
@@ -96,6 +100,41 @@ it.each([
 it('blendet Reiter ohne Sitzung aus', () => {
   render(<SectionTabs ariaLabel="Testreiter" tabs={FINANCE_TABS} />)
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+})
+
+describe.each([
+  {
+    name: 'Kassenberichte',
+    tabs: KASSE_TABS,
+    labels: ['Tage', 'Übersicht', 'Umsatz', 'Produkte'],
+  },
+  {
+    name: 'Abgleich',
+    tabs: ABGLEICH_TABS,
+    labels: ['Abgleich', 'Rest-Auswertung'],
+  },
+])('$name', ({ tabs, labels }) => {
+  it.each(['personal', 'station'] as const)(
+    'zeigt dem Inhaber (%s) alle Reiter in der vorgesehenen Reihenfolge',
+    (sessionKind) => {
+      mockPathname = tabs[0].href
+      renderTabs(fakeSession({ role: 'inhaber', sessionKind }), tabs)
+      expect(screen.getAllByRole('link').map((tab) => tab.textContent)).toEqual(
+        labels
+      )
+    }
+  )
+
+  it.each([
+    ['verkauf', 'station'],
+    ['backstube', 'station'],
+    ['backstubenleiter', 'station'],
+    ['fahrer', 'personal'],
+  ] as const)('blendet die Reiter für %s (%s) aus', (role, sessionKind) => {
+    mockPathname = tabs[0].href
+    renderTabs(fakeSession({ role, sessionKind }), tabs)
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
 })
 
 it('filtert nach Rolle, Sitzung und Pilotbetrieb', () => {

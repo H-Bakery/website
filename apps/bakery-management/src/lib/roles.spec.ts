@@ -26,6 +26,7 @@ const authCore =
     roleAllows: (role: string, allowed: string[]) => boolean
   }
 import type { NavItem } from '../app/admin/navigation'
+import { ABGLEICH_TABS, KASSE_TABS } from '../app/admin/navigationTabs'
 
 function hrefs(items: NavItem[]): string[] {
   return items.flatMap((item) =>
@@ -287,6 +288,22 @@ describe('Startseite nach der Anmeldung', () => {
   })
 })
 
+describe('Zugriff auf Kassenberichte und Abgleich', () => {
+  it.each(PILOT_ROLES)(
+    'alle Reiter und Tagesberichte sind für %s nur als Inhaber erlaubt',
+    (role) => {
+      const paths = [...KASSE_TABS, ...ABGLEICH_TABS].map(({ href }) => href)
+      for (const kind of ['personal', 'station'] as const) {
+        for (const path of [...paths, '/admin/reports/2026-03-31']) {
+          expect(isPathAllowedForRole(path, role, kind)).toBe(
+            role === 'inhaber'
+          )
+        }
+      }
+    }
+  )
+})
+
 describe('isProtectedPath', () => {
   it('schützt /admin und /backstube, nicht die Anmeldung und die Station', () => {
     expect(isProtectedPath('/admin')).toBe(true)
@@ -317,33 +334,34 @@ describe('getNavigationForRole', () => {
   })
 
   it('Rest am Abend (M4) steht mit und ohne Pilotbetrieb im Menü (Entscheidung 2026-11-08)', () => {
-    expect(hrefs(getNavigationForRole('verkauf', false))).toContain(
-      '/admin/rest'
-    )
-    expect(hrefs(getNavigationForRole('verkauf', false))).not.toContain(
-      '/admin/rest/auswertung'
-    )
-    expect(hrefs(getNavigationForRole('backstube', false))).toContain(
-      '/admin/rest'
-    )
-    expect(hrefs(getNavigationForRole('inhaber', false))).toEqual(
-      expect.arrayContaining(['/admin/rest', '/admin/rest/auswertung'])
-    )
-    for (const role of ['inhaber', 'verkauf', 'backstube'] as PilotRole[]) {
-      expect(hrefs(getNavigationForRole(role, true))).toContain('/admin/rest')
-    }
-    expect(hrefs(getNavigationForRole('inhaber', true))).toContain(
-      '/admin/rest/auswertung'
-    )
-    for (const role of ['verkauf', 'backstube', 'fahrer'] as PilotRole[]) {
-      expect(hrefs(getNavigationForRole(role, true))).not.toContain(
-        '/admin/rest/auswertung'
+    for (const pilot of [false, true]) {
+      for (const role of [
+        'inhaber',
+        'verkauf',
+        'backstube',
+        'backstubenleiter',
+      ] as const) {
+        const items = hrefs(getNavigationForRole(role, pilot))
+        expect(items).toContain('/admin/rest')
+        expect(items).not.toContain('/admin/rest/auswertung')
+      }
+      expect(hrefs(getNavigationForRole('fahrer', pilot))).not.toContain(
+        '/admin/rest'
       )
     }
-    expect(hrefs(getNavigationForRole('fahrer', true))).not.toContain(
-      '/admin/rest'
-    )
   })
+
+  it.each([
+    ['personal', 19],
+    ['station', 15],
+  ] as const)(
+    'zeigt dem Inhaber im Pilotbetrieb (%s) %i Menüeinträge',
+    (kind, count) => {
+      expect(hrefs(getNavigationForRole('inhaber', true, kind))).toHaveLength(
+        count
+      )
+    }
+  )
 
   it('außerhalb des Pilotbetriebs bekommt nur der Inhaber den Shop-Link', () => {
     for (const role of PILOT_ROLES) {

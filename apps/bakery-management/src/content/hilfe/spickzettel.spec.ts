@@ -163,6 +163,8 @@ describe('Spickzettel (P6)', () => {
       'Wieder öffnen',
       'Grundmengen',
       'Wartet auf Freigabe',
+      'Menü › **Kassenberichte**: Reiter **Tage**, **Übersicht**, **Umsatz** und **Produkte**',
+      'Menü › **Abgleich**: Reiter **Abgleich** und **Rest-Auswertung**',
       'Menü › **Finanzen**',
       'Reiter: Übersicht, Buchungen, **Belege**',
       'Monat, Jahr, Tagesziel',

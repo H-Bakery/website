@@ -112,7 +112,7 @@ describe('AdminLayout', () => {
       'Sammelstelle Mörsbach',
       'Verkaufspartner',
       'Kassenberichte',
-      'Analysen',
+      'Abgleich',
       'Einstellungen',
     ].forEach((label) => {
       expect(nav.getByText(label)).toBeInTheDocument()
@@ -273,25 +273,41 @@ describe('AdminLayout', () => {
     )
   })
 
-  it('names analytics sub-pages and report days in German (W4-verify r3)', () => {
-    renderLayout('/admin/analytics/products')
-    expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard › Analysen › Produkte'
-    )
-    cleanup()
-    renderLayout('/admin/analytics/revenue')
-    expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Dashboard › Analysen › Umsatz'
-    )
-    cleanup()
-    renderLayout('/admin/reports/2026-11-05')
-    expect(screen.getByLabelText('Pfad')).toHaveTextContent(
-      'Kassenberichte › Donnerstag, 05.11.2026'
-    )
-    expect(screen.getByLabelText('Pfad').textContent).not.toContain(
-      '2026-11-05'
-    )
-  })
+  it.each([
+    ['/admin/reports', 'Kassenberichte', 'Dashboard › Kassenberichte'],
+    [
+      '/admin/reports/2026-11-05',
+      'Kassenberichte',
+      'Kassenberichte › Donnerstag, 05.11.2026',
+    ],
+    ['/admin/analytics', 'Kassenberichte', 'Dashboard › Analysen'],
+    [
+      '/admin/analytics/revenue',
+      'Kassenberichte',
+      'Dashboard › Analysen › Umsatz',
+    ],
+    [
+      '/admin/analytics/products',
+      'Kassenberichte',
+      'Dashboard › Analysen › Produkte',
+    ],
+    ['/admin/abgleich', 'Abgleich', 'Dashboard › Abgleich'],
+    [
+      '/admin/rest/auswertung',
+      'Abgleich',
+      'Dashboard › Rest am Abend › Rest-Auswertung',
+    ],
+    ['/admin/rest', 'Rest am Abend', 'Dashboard › Rest am Abend'],
+  ])(
+    'markiert auf %s genau einen Menüeintrag und zeigt den Pfad',
+    (path, label, crumb) => {
+      renderLayout(path)
+      const nav = getDesktopNav()
+      const active = nav.getAllByRole('link', { current: 'page' })
+      expect(active).toEqual([nav.getByText(label).closest('a')])
+      expect(screen.getByLabelText('Pfad')).toHaveTextContent(crumb)
+    }
+  )
 
   it('drops the bare /admin/delivery segment (B12: no page of its own)', () => {
     renderLayout('/admin/delivery/preorders/backliste')
@@ -313,7 +329,7 @@ describe('AdminLayout', () => {
     )
   })
 
-  it('gibt Sammelstelle und Rest-Auswertung eigene Symbole (Review r1)', () => {
+  it('gibt der Sammelstelle ein eigenes Symbol (Review r1)', () => {
     renderLayout('/admin')
     const nav = getDesktopNav()
     const iconOf = (label: string) =>
@@ -323,6 +339,5 @@ describe('AdminLayout', () => {
         ?.querySelector('svg')
         ?.getAttribute('data-testid')
     expect(iconOf('Sammelstelle Mörsbach')).not.toBe(iconOf('Vorbestellungen'))
-    expect(iconOf('Rest-Auswertung')).not.toBe(iconOf('Analysen'))
   })
 })

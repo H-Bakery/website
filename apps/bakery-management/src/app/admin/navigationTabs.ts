@@ -8,3 +8,15 @@ export const FINANCE_TABS = [
   { label: 'Jahr', href: '/admin/finance/jahr' },
   { label: 'Tagesziel', href: '/admin/finance/tagesziel' },
 ] satisfies readonly SectionTab[]
+
+export const KASSE_TABS = [
+  { label: 'Tage', href: '/admin/reports' },
+  { label: 'Übersicht', href: '/admin/analytics', match: 'exact' },
+  { label: 'Umsatz', href: '/admin/analytics/revenue' },
+  { label: 'Produkte', href: '/admin/analytics/products' },
+] satisfies readonly SectionTab[]
+
+export const ABGLEICH_TABS = [
+  { label: 'Abgleich', href: '/admin/abgleich' },
+  { label: 'Rest-Auswertung', href: '/admin/rest/auswertung' },
+] satisfies readonly SectionTab[]

@@ -25,6 +25,8 @@ export interface NavItem {
   group: NavGroup
   label: string
   href?: string
+  /** Weitere Pfade, auf denen dieser Menüeintrag markiert wird. */
+  activePaths?: readonly string[]
   icon?: string
   description?: string
   external?: boolean
@@ -38,38 +40,40 @@ export interface NavItem {
 }
 
 /**
- * Whether `href` should be highlighted for the current `pathname`.
- * The dashboard (`/admin`) only matches exactly, every other item also matches
- * nested routes (e.g. `/admin/products/new` highlights "Produkte").
+ * Markiert den Eintrag mit dem genauesten passenden Pfad. So gehört
+ * /admin/rest/auswertung zu „Abgleich“, obwohl /admin/rest auch passt.
  */
 export function isNavItemActive(
   pathname: string,
   href?: string,
-  siblings: readonly (string | undefined)[] = []
+  navigation: readonly NavItem[] = MANAGEMENT_NAVIGATION
 ): boolean {
   if (!href) return false
-  if (href === '/admin') return pathname === '/admin'
-  const matches = (candidate: string) =>
-    pathname === candidate || pathname.startsWith(`${candidate}/`)
-  if (!matches(href)) return false
-  // Ein genauerer Eintrag gewinnt: auf /admin/preorders/abholliste ist
-  // „Abholliste“ markiert, nicht zusätzlich „Vorbestellungen“.
-  return !siblings.some(
-    (other) =>
-      !!other &&
-      other !== href &&
-      other.length > href.length &&
-      other.startsWith(`${href}/`) &&
-      matches(other)
-  )
+  let activeHref: string | undefined
+  let bestMatchLength = 0
+  for (const item of navItems(navigation)) {
+    if (!item.href || item.external) continue
+    for (const path of [item.href, ...(item.activePaths ?? [])]) {
+      if (
+        path.length > bestMatchLength &&
+        (pathname === path ||
+          (path !== '/admin' && pathname.startsWith(`${path}/`)))
+      ) {
+        activeHref = item.href
+        bestMatchLength = path.length
+      }
+    }
+  }
+  return activeHref === href
 }
 
-/** Alle `href` einer Navigation (inkl. Untermenüs) - für `isNavItemActive`. */
+function navItems(items: readonly NavItem[]): NavItem[] {
+  return items.flatMap((item) => [item, ...navItems(item.submenu ?? [])])
+}
+
+/** Alle Linkziele einer Navigation (inkl. Untermenüs). */
 export function navHrefs(items: readonly NavItem[]): string[] {
-  return items.flatMap((item) => [
-    ...(item.href ? [item.href] : []),
-    ...navHrefs(item.submenu ?? []),
-  ])
+  return navItems(items).flatMap(({ href }) => (href ? [href] : []))
 }
 
 export const MANAGEMENT_NAVIGATION: NavItem[] = [
@@ -157,15 +161,9 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     group: 'auswertung',
     label: 'Kassenberichte',
     href: '/admin/reports',
+    activePaths: ['/admin/analytics'],
     icon: 'reports',
-    description: 'Tagesabschlüsse der Kasse',
-  },
-  {
-    group: 'auswertung',
-    label: 'Analysen',
-    href: '/admin/analytics',
-    icon: 'analytics',
-    description: 'Umsatz & Produkte',
+    description: 'Tagesabschlüsse & Analysen',
   },
   {
     group: 'auswertung',
@@ -173,16 +171,9 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     // GET /api/abgleich `inhaber`).
     label: 'Abgleich',
     href: '/admin/abgleich',
+    activePaths: ['/admin/rest/auswertung'],
     icon: 'abgleich',
     description: 'Produktion ↔ Kasse',
-  },
-  {
-    group: 'auswertung',
-    // M4: nur Inhaber (ROLE_ACCESS; API: GET /api/rest/summary).
-    label: 'Rest-Auswertung',
-    href: '/admin/rest/auswertung',
-    icon: 'restsummary',
-    description: 'Gebacken, verkauft, übrig',
   },
   {
     group: 'buero',

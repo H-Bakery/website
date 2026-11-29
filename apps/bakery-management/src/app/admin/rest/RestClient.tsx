@@ -28,7 +28,11 @@ import NumberPad, {
 } from '../../../components/sprache/NumberPad'
 import MicButton from '../../../components/sprache/MicButton'
 import type { VoiceEntry } from '../../../components/sprache/VoiceSheet'
-import { REST_COUNT_WRITE_ROLES } from '../../../lib/roles'
+import {
+  isPathAllowedForRole,
+  REST_COUNT_WRITE_ROLES,
+} from '../../../lib/roles'
+import { isPilotPathAllowed } from '../../../lib/pilotMode'
 import { describeBackstubeError } from '../../../lib/backstubeErrors'
 import {
   addDaysIso,
@@ -341,6 +345,10 @@ export default function RestClient({ initialDate }: RestClientProps) {
   const router = useRouter()
   const session = useOptionalSession()
   const role = session?.user?.role ?? null
+  const summaryHref = '/admin/rest/auswertung'
+  const mayViewSummary =
+    isPathAllowedForRole(summaryHref, role, session?.sessionKind) &&
+    isPilotPathAllowed(summaryHref)
   const mayCount = role !== null && REST_COUNT_WRITE_ROLES.includes(role)
   // Entwürfe nur für Rollen, die zählen, und je Person: Wer nur liest, sieht
   // immer den Server-Stand; an der PIN-Station erbt niemand die Zahlen der
@@ -664,10 +672,10 @@ export default function RestClient({ initialDate }: RestClientProps) {
               <NextIcon />
             </IconButton>
           </Box>
-          {role === 'inhaber' && (
+          {mayViewSummary && (
             <Button
               component={Link}
-              href="/admin/rest/auswertung"
+              href={summaryHref}
               variant="outlined"
               sx={{ minHeight: 48 }}
             >

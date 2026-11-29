@@ -70,7 +70,7 @@ am Tablet hochkant öffnet „☰" dieselbe Liste. Die Einträge folgen dem Tage
 | Ganz oben               | Dashboard                                                                          |
 | Backen                  | Backzettel, Backstube, Rezepte                                                     |
 | Laden                   | Vorbestellungen, Abholliste, Sammelstelle Mörsbach, Verkaufspartner, Rest am Abend |
-| Auswertung              | Kassenberichte, Analysen, Abgleich, Rest-Auswertung                                |
+| Auswertung              | Kassenberichte, Abgleich                                                           |
 | Büro                    | Finanzen, Rechnungen, Dienstplan                                                   |
 | Sortiment               | Produkte, Social Media                                                             |
 | Abgesetzter Block unten | Benutzer, Einstellungen, Hilfe, Shop                                               |
@@ -82,10 +82,15 @@ Inhaber außerhalb des Pilotbetriebs vorbehalten.
 
 Unter **Büro › Finanzen** stehen die Reiter **Übersicht**, **Buchungen**, **Belege**, **Monat**,
 **Jahr** und **Tagesziel**. „Finanzen“ bleibt auch auf den Unterseiten in der Navigation markiert.
-Der Eintrag und die Reiter erscheinen nur mit persönlicher Inhaber-Anmeldung. Im Pilotbetrieb
-sieht der Inhaber damit 21 Menüeinträge, an der PIN-Station 17.
+Der Eintrag und die Reiter erscheinen nur mit persönlicher Inhaber-Anmeldung.
 
-Die Menüeinträge stehen in `MANAGEMENT_NAVIGATION`, die Finanzen-Reiter in `FINANCE_TABS`.
+Unter **Auswertung › Kassenberichte** stehen die Reiter **Tage**, **Übersicht**, **Umsatz** und
+**Produkte**. Unter **Auswertung › Abgleich** folgen **Abgleich** und **Rest-Auswertung**.
+Beide Bereiche sind dem Inhaber zugänglich, auch an der PIN-Station. Die Seitenleiste markiert
+auf jedem Reiter den zugehörigen Menüeintrag. Die Zählung **Laden › Rest am Abend** hat ihren
+eigenen Eintrag. Im Pilotbetrieb sieht der Inhaber 19 Menüeinträge, an der PIN-Station 15.
+
+Die Menüeinträge stehen in `MANAGEMENT_NAVIGATION`, die Reiter in `navigationTabs.ts`.
 `pilotMode.spec.ts` prüft für jeden internen Menü- und Reiterlink die zugehörige `page.tsx`.
 Die Tablet-Ansicht `/backstube` öffnet sich außerhalb der Verwaltung im
 Vollbild.

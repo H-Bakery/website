@@ -10,6 +10,11 @@ import { ApiError } from '@bakery/shared/data-access'
 import RestAuswertungClient from './RestAuswertungClient'
 import * as api from '../../../../lib/restApi'
 import type { RestSummary } from '../../../../lib/restApi'
+import { fakeSession, WithSession } from '../../../../lib/testing/fakeSession'
+
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/admin/rest/auswertung',
+}))
 
 jest.mock('../../../../lib/restApi', () => {
   const actual = jest.requireActual('../../../../lib/restApi')
@@ -213,14 +218,25 @@ describe('Rest-Auswertung', () => {
     )
   })
 
-  it('links to the Abgleich Produktion ↔ Kasse', async () => {
-    render(<RestAuswertungClient />)
+  it('verlinkt den Abgleich im ersten Reiter', async () => {
+    render(
+      <WithSession value={fakeSession({ role: 'inhaber' })}>
+        <RestAuswertungClient />
+      </WithSession>
+    )
     await screen.findByTestId('item-weck')
-    expect(
-      screen
-        .getByRole('link', { name: 'Abgleich mit Kasse' })
-        .getAttribute('href')
-    ).toBe('/admin/abgleich')
+    const tabs = within(
+      screen.getByRole('navigation', { name: 'Abgleich-Reiter' })
+    )
+    expect(tabs.getAllByRole('link')[0]).toHaveTextContent('Abgleich')
+    expect(tabs.getByRole('link', { name: 'Abgleich' })).toHaveAttribute(
+      'href',
+      '/admin/abgleich'
+    )
+    expect(tabs.getByRole('link', { name: 'Rest-Auswertung' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
   })
 
   it('shows the API message (e.g. 403 for non-owners)', async () => {
