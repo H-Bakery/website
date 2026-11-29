@@ -26,6 +26,7 @@ jest.mock('@bakery/shared/data-access', () => {
 
 const authState = { isAuthenticated: false, isLoading: false }
 jest.mock('../../../lib/session', () => ({
+  ...jest.requireActual('../../../lib/session'),
   useSession: () => authState,
 }))
 

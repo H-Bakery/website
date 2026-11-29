@@ -25,6 +25,7 @@ jest.mock('@bakery/shared/data-access', () => {
 
 const authState = { isAuthenticated: true, isLoading: false }
 jest.mock('../../../../lib/session', () => ({
+  ...jest.requireActual('../../../../lib/session'),
   useSession: () => authState,
 }))
 
@@ -324,7 +325,16 @@ describe('BuchungDetailClient', () => {
   })
 
   it('zeigt Betrag, Felder, Zuordnung und weitere Buchungen', async () => {
-    respond(detailFixture())
+    apiClient.get
+      .mockResolvedValueOnce({
+        success: true,
+        status: 'ok',
+        data: detailFixture(),
+      })
+      .mockResolvedValue({
+        success: true,
+        data: { available: true, proposals: [], links: [] },
+      })
     renderWithTheme(<BuchungDetailClient id="aaaa000000000001" />)
     expect(
       await screen.findByRole('heading', {
@@ -343,6 +353,9 @@ describe('BuchungDetailClient', () => {
     expect(
       screen.getByRole('link', { name: /Buchungen Februar 2026/ })
     ).toHaveAttribute('href', '/admin/finance/buchungen?monat=2026-02')
+    expect(
+      await screen.findByText('Keine Verknüpfung vorhanden.')
+    ).toBeInTheDocument()
   })
 
   it('404: Hinweis statt Fehler', async () => {

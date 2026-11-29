@@ -27,9 +27,6 @@ import {
   CheckCircleOutline as OkIcon,
   ErrorOutline as WarnIcon,
   Login as LoginIcon,
-  Summarize as YearReportIcon,
-  CalendarMonth as MonthReportIcon,
-  ReceiptLong as TransactionsIcon,
 } from '@mui/icons-material'
 import {
   Bar,
@@ -43,7 +40,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { RECEIPTS_PATH } from '../../../lib/receiptsApi'
 import { useSession } from '../../../lib/session'
 import {
   classifyFinanceError,
@@ -64,9 +60,9 @@ import {
   ErrorState,
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
 } from '../../../components/layout'
+import { FinancePageLayout } from './FinancePageLayout'
 import { PresetButtons } from '../../../components/analytics/DateRangeFilter'
 
 // ---------------------------------------------------------------------------
@@ -607,40 +603,32 @@ export default function FinanceClient() {
 
   if (state.phase === 'loading') {
     return (
-      <PageLayout title={TITLE} subtitle={SUBTITLE}>
+      <FinancePageLayout title={TITLE} subtitle={SUBTITLE}>
         <LoadingState label="Finanzdaten werden geladen" />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
   if (state.phase === 'access') {
     return (
-      <PageLayout title={TITLE} subtitle={SUBTITLE}>
+      <FinancePageLayout title={TITLE} subtitle={SUBTITLE}>
         <AccessNotice
           kind={state.kind}
           message={state.message}
           onRetry={() => void load()}
         />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
   if (state.phase === 'no-data') {
     return (
-      <PageLayout
-        title={TITLE}
-        subtitle={SUBTITLE}
-        actions={
-          <Button component={Link} href={RECEIPTS_PATH} variant="outlined">
-            Belege
-          </Button>
-        }
-      >
+      <FinancePageLayout title={TITLE} subtitle={SUBTITLE}>
         <EmptyState
           title="Keine Finanzdaten vorhanden"
           description={`${state.reason} Die Daten entstehen im hq-Repo unter data/finance (Import der Kontoauszüge); es werden bewusst keine Beispielwerte angezeigt.`}
         />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
@@ -655,41 +643,10 @@ export default function FinanceClient() {
   const lastMonth = availableMonths[availableMonths.length - 1] ?? ''
 
   return (
-    <PageLayout
+    <FinancePageLayout
       title={TITLE}
       subtitle={SUBTITLE}
       status={<InvariantBadge invariant={summary.derived.invariant} />}
-      actions={
-        <>
-          <Button
-            component={Link}
-            href="/admin/finance/jahr"
-            variant="outlined"
-            startIcon={<YearReportIcon />}
-          >
-            Jahresabschluss
-          </Button>
-          <Button
-            component={Link}
-            href="/admin/finance/monat"
-            variant="outlined"
-            startIcon={<MonthReportIcon />}
-          >
-            Monatsanalyse
-          </Button>
-          <Button
-            component={Link}
-            href="/admin/finance/buchungen"
-            variant="outlined"
-            startIcon={<TransactionsIcon />}
-          >
-            Buchungen
-          </Button>
-          <Button component={Link} href={RECEIPTS_PATH} variant="outlined">
-            Belege
-          </Button>
-        </>
-      }
     >
       <PageSection
         detailsLabel="Was diese Zahlen sind"
@@ -810,6 +767,6 @@ export default function FinanceClient() {
           </Box>
         )}
       </PageSection>
-    </PageLayout>
+    </FinancePageLayout>
   )
 }

@@ -46,10 +46,10 @@ import {
   EmptyState,
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
   type KeyFigure,
 } from '../../../../components/layout'
+import { FinancePageLayout } from '../FinancePageLayout'
 import {
   CategoryBars,
   ChartFigure,
@@ -541,19 +541,17 @@ export default function MonatsanalyseClient({
     void load()
   }, [authLoading, isAuthenticated, load])
 
-  const back = { href: '/admin/finance', label: 'Finanzen' }
-
   if (state.phase === 'loading') {
     return (
-      <PageLayout title={TITLE} subtitle={SUBTITLE} back={back}>
+      <FinancePageLayout title={TITLE} subtitle={SUBTITLE}>
         <LoadingState label="Monatsanalyse wird geladen" />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
   if (state.phase === 'invalid' || state.phase === 'no-data') {
     return (
-      <PageLayout title={TITLE} subtitle={SUBTITLE} back={back}>
+      <FinancePageLayout title={TITLE} subtitle={SUBTITLE}>
         <EmptyState
           title={
             state.phase === 'invalid'
@@ -573,13 +571,13 @@ export default function MonatsanalyseClient({
             ) : undefined
           }
         />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
   if (state.phase === 'access') {
     return (
-      <PageLayout title={TITLE} subtitle={SUBTITLE} back={back}>
+      <FinancePageLayout title={TITLE} subtitle={SUBTITLE}>
         <FinanceAccessNotice
           kind={state.kind}
           message={state.message}
@@ -587,7 +585,7 @@ export default function MonatsanalyseClient({
           subject="Die Monatsanalyse"
           nextPath={month ? monthHref(month) : '/admin/finance/monat'}
         />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
@@ -625,7 +623,7 @@ export default function MonatsanalyseClient({
         kasseNote={kasseIncomplete}
       />
       <Box className="fin-screen">
-        <PageLayout
+        <FinancePageLayout
           title={`${TITLE} – ${report.label}`}
           subtitle={SUBTITLE}
           back={{
@@ -850,7 +848,7 @@ export default function MonatsanalyseClient({
               <ReportNotes notes={notes} />
             </PageSection>
           )}
-        </PageLayout>
+        </FinancePageLayout>
       </Box>
     </Box>
   )

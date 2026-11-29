@@ -67,9 +67,9 @@ import {
   ErrorState,
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
 } from '../../../../components/layout'
+import { FinancePageLayout } from '../FinancePageLayout'
 import DateRangeFilter from '../../../../components/analytics/DateRangeFilter'
 import { weekPresets } from '../../../../components/analytics/dateRange'
 
@@ -702,28 +702,28 @@ export default function TagesZielClient() {
 
   if (state.phase === 'loading') {
     return (
-      <PageLayout title={title} subtitle={subtitle}>
+      <FinancePageLayout title={title} subtitle={subtitle}>
         <LoadingState label="Tagesziel wird geladen" />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
   if (state.phase === 'access') {
     return (
-      <PageLayout title={title} subtitle={subtitle}>
+      <FinancePageLayout title={title} subtitle={subtitle}>
         <AccessNotice
           kind={state.kind}
           message={state.message}
           onRetry={() => void load()}
         />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
   if (state.phase === 'no-target') {
     const cfg = state.partial?.config
     return (
-      <PageLayout title={title} subtitle={subtitle}>
+      <FinancePageLayout title={title} subtitle={subtitle}>
         <EmptyState
           title="Kein Tagesziel verfügbar"
           description={
@@ -741,7 +741,7 @@ export default function TagesZielClient() {
             </>
           }
         />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
@@ -770,7 +770,7 @@ export default function TagesZielClient() {
   const days = (n: number) => `${n} Tag${n === 1 ? '' : 'e'} bewertet`
 
   return (
-    <PageLayout
+    <FinancePageLayout
       title={title}
       width="default"
       subtitle={
@@ -1077,7 +1077,7 @@ export default function TagesZielClient() {
         {monthError && <Alert severity="error">{monthError}</Alert>}
         {monthView && <MonthSummary view={monthView} level={level} />}
       </PageSection>
-    </PageLayout>
+    </FinancePageLayout>
   )
 }
 

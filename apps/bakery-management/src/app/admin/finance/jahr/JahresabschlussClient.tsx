@@ -46,10 +46,10 @@ import {
   EmptyState,
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
   type KeyFigure,
 } from '../../../../components/layout'
+import { FinancePageLayout } from '../FinancePageLayout'
 import {
   CategoryBars,
   ChartFigure,
@@ -647,15 +647,15 @@ export default function JahresabschlussClient({
 
   if (state.phase === 'loading') {
     return (
-      <PageLayout title={TITLE} subtitle={SUBTITLE}>
+      <FinancePageLayout title={TITLE} subtitle={SUBTITLE}>
         <LoadingState label="Jahresabschluss wird geladen" />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
   if (state.phase === 'access') {
     return (
-      <PageLayout title={TITLE} subtitle={SUBTITLE}>
+      <FinancePageLayout title={TITLE} subtitle={SUBTITLE}>
         <FinanceAccessNotice
           kind={state.kind}
           message={state.message}
@@ -663,17 +663,13 @@ export default function JahresabschlussClient({
           subject="Der Jahresabschluss"
           nextPath={year ? yearHref(year) : '/admin/finance/jahr'}
         />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
   if (state.phase === 'no-data') {
     return (
-      <PageLayout
-        title={TITLE}
-        subtitle={SUBTITLE}
-        back={{ href: '/admin/finance', label: 'Finanzen' }}
-      >
+      <FinancePageLayout title={TITLE} subtitle={SUBTITLE}>
         <EmptyState
           title="Kein Jahresabschluss möglich"
           description={`${state.reason} Die Bankdaten kommen aus dem Import der Kontoauszüge; Beispielwerte gibt es bewusst nicht.`}
@@ -690,7 +686,7 @@ export default function JahresabschlussClient({
             ) : undefined
           }
         />
-      </PageLayout>
+      </FinancePageLayout>
     )
   }
 
@@ -713,10 +709,9 @@ export default function JahresabschlussClient({
         flowCaption={yearFlowCaption(report)}
       />
       <Box className="fin-screen">
-        <PageLayout
+        <FinancePageLayout
           title={`${TITLE} ${report.year}`}
           subtitle={SUBTITLE}
-          back={{ href: '/admin/finance', label: 'Finanzen' }}
           status={
             <Chip
               label={yearStatusLabel(report)}
@@ -858,7 +853,7 @@ export default function JahresabschlussClient({
               <Typography color="text.secondary">Keine Hinweise.</Typography>
             )}
           </PageSection>
-        </PageLayout>
+        </FinancePageLayout>
       </Box>
     </Box>
   )

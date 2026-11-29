@@ -224,8 +224,8 @@ Hinweise zur Gliederung:
 
 - **Reiter sind lokale Navigation**, keine neuen Seiten: sie verlinken die bestehenden Adressen
   (z. B. „Belege" → `/admin/finance/belege`). Der Eintrag „Finanzen" bleibt auf allen Unterseiten
-  markiert (`isNavItemActive` braucht dafür eine Liste zugehöriger Pfade je Eintrag statt der
-  heutigen „genauerer Eintrag gewinnt"-Regel).
+  markiert. Seit Schritt 2 deckt der Präfix `/admin/finance` alle Reiter ab. Abholliste und
+  Vorbestellungen behalten die Regel, dass der genauere Menüeintrag gewinnt.
 - **„Rest & Abgleich"** öffnet den Abgleich; ob die Rest-Auswertung oder der Abgleich der erste
   Reiter ist, entscheidet der Inhaber (Frage N4). „Rest am Abend" (Zählen, Verkauf) bleibt im Laden,
   weil es eine Aufgabe ist, keine Auswertung.
@@ -337,7 +337,7 @@ nachziehen (Befund 10).
 | PR  | Inhalt                                                                                                                                                                                                                                                                                          | Inhaber-Einträge |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | 1 ✓ | **Gruppen und Reihenfolge.** `NavItem.group`, Gruppen-Überschriften (`ListSubheader`), Reihenfolge nach Tagesablauf, `PILOT_UPCOMING_NAVIGATION`/`ready` in die Hauptliste falten (`pilotMode.spec.ts` anpassen), toter Eintrag „Anmeldung" raus, doppelte Symbole ersetzen. Keine Umbenennung. | 25               |
-| 2   | **Reiter Finanzen** (Übersicht · Buchungen · Belege · Monat · Jahr · Tagesziel) als gemeinsamer Baustein im Layout-Kit (`components/layout/`), Markierung „Finanzen" auf allen Unterseiten; Belege, Tagesziel, Jahr, Monat aus der Leiste.                                                      | 21               |
+| 2 ✓ | **Reiter Finanzen** (Übersicht · Buchungen · Belege · Monat · Jahr · Tagesziel) als gemeinsamer Baustein im Layout-Kit (`components/layout/`), Markierung „Finanzen" auf allen Unterseiten; Belege, Tagesziel, Jahr, Monat aus der Leiste.                                                      | 21               |
 | 3   | **Reiter Kasse** (Kassenberichte + Analysen) und **Rest & Abgleich**; zwei Einträge weniger.                                                                                                                                                                                                    | 19               |
 | 4   | **Sammelstelle als Reiter in Vorbestellungen** - erst nach Antwort auf N1; Fahrer-Rechte unverändert.                                                                                                                                                                                           | 18               |
 | 5   | **Namen:** Heute, Backschrank, Kasse, Rest & Abgleich, Backstube-Tablet, Benutzer & Stationen; Beschreibungen vereinheitlichen; Hilfe/Onboarding/E2E nachziehen.                                                                                                                                | 18               |

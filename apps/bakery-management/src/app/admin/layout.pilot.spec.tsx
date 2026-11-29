@@ -43,7 +43,6 @@ describe('AdminLayout im Pilotbetrieb (NEXT_PUBLIC_PILOT_MODE=1)', () => {
       'Kassenberichte',
       'Analysen',
       'Finanzen',
-      'Tagesziel',
       'Social Media',
       'Einstellungen',
       'Hilfe',
@@ -52,6 +51,10 @@ describe('AdminLayout im Pilotbetrieb (NEXT_PUBLIC_PILOT_MODE=1)', () => {
       'Rest-Auswertung',
     ].forEach((label) => expect(nav.getByText(label)).toBeInTheDocument())
     ;[
+      'Belege',
+      'Monatsanalyse',
+      'Jahresabschluss',
+      'Tagesziel',
       'Anmeldung',
       'Bestellungen',
       'Bäckerei',

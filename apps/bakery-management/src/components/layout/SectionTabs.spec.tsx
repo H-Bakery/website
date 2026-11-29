@@ -1,0 +1,120 @@
+import React from 'react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { FINANCE_TABS } from '../../app/admin/navigationTabs'
+import { fakeSession, WithSession } from '../../lib/testing/fakeSession'
+import { SectionTabs, type SectionTab } from './SectionTabs'
+
+let mockPathname = '/admin/finance'
+jest.mock('next/navigation', () => ({ usePathname: () => mockPathname }))
+
+const originalPilotMode = process.env.NEXT_PUBLIC_PILOT_MODE
+
+beforeEach(() => {
+  mockPathname = '/admin/finance'
+  process.env.NEXT_PUBLIC_PILOT_MODE = '1'
+})
+
+afterEach(() => {
+  if (originalPilotMode === undefined) delete process.env.NEXT_PUBLIC_PILOT_MODE
+  else process.env.NEXT_PUBLIC_PILOT_MODE = originalPilotMode
+})
+
+function renderTabs(
+  session = fakeSession({ role: 'inhaber' }),
+  tabs: readonly SectionTab[] = FINANCE_TABS
+) {
+  return render(
+    <WithSession value={session}>
+      <SectionTabs ariaLabel="Testreiter" tabs={tabs} />
+    </WithSession>
+  )
+}
+
+it.each([
+  ['/admin/finance', 'Übersicht', '/admin/finance'],
+  ['/admin/finance/belege/7', 'Belege', '/admin/finance/belege'],
+  ['/admin/finance/monat/2026-01', 'Monat', '/admin/finance/monat'],
+])('markiert auf %s nur den passenden Reiter', (path, label, href) => {
+  mockPathname = path
+  renderTabs()
+  const nav = screen.getByRole('navigation', { name: 'Testreiter' })
+  const list = within(nav).getByRole('list')
+  const links = within(list).getAllByRole('link')
+  const current = within(list).getByRole('link', { current: 'page' })
+  expect(current).toHaveTextContent(label)
+  expect(current).toHaveAttribute('href', href)
+  for (const link of links.filter((link) => link !== current)) {
+    expect(link).not.toHaveAttribute('aria-current')
+  }
+})
+
+it('lässt die Auswahl auf einem unpassenden Pfad leer', () => {
+  mockPathname = '/admin/finance/belege-archiv'
+  renderTabs()
+  expect(
+    screen.queryByRole('link', { current: 'page' })
+  ).not.toBeInTheDocument()
+})
+
+it('ordnet einen weiteren Pfad dem genauesten passenden Reiter zu', () => {
+  mockPathname = '/admin/reports/2026-01-01'
+  renderTabs(fakeSession({ role: 'inhaber' }), [
+    { label: 'Start', href: '/admin' },
+    { label: 'Kasse', href: '/admin/analytics', match: ['/admin/reports'] },
+  ])
+  expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent(
+    'Kasse'
+  )
+})
+
+it('erreicht alle Links der Reihe nach mit der Tabulatortaste', async () => {
+  mockPathname = '/admin/finance/tagesziel'
+  const user = userEvent.setup()
+  renderTabs()
+
+  for (const { label } of FINANCE_TABS) {
+    await user.tab()
+    expect(screen.getByRole('link', { name: label })).toHaveFocus()
+  }
+  expect(
+    screen.getByRole('link', { name: 'Tagesziel', current: 'page' })
+  ).toHaveFocus()
+})
+
+it.each([
+  ['inhaber', 'station'],
+  ['verkauf', 'personal'],
+  ['backstube', 'station'],
+  ['backstubenleiter', 'station'],
+  ['fahrer', 'personal'],
+] as const)('zeigt für %s (%s) keine Finanzen-Reiter', (role, sessionKind) => {
+  renderTabs(fakeSession({ role, sessionKind }))
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+})
+
+it('blendet Reiter ohne Sitzung aus', () => {
+  render(<SectionTabs ariaLabel="Testreiter" tabs={FINANCE_TABS} />)
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+})
+
+it('filtert nach Rolle, Sitzung und Pilotbetrieb', () => {
+  renderTabs(fakeSession({ role: 'inhaber', sessionKind: 'station' }), [
+    { label: 'Kasse (Demo)', href: '/admin/cash' },
+    { label: 'Finanzen', href: '/admin/finance' },
+    { label: 'Berichte', href: '/admin/reports' },
+    { label: 'Einstellungen', href: '/admin/settings' },
+  ])
+  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+    'Berichte',
+    'Einstellungen',
+  ])
+})
+
+it('blendet die Reiterleiste bei nur einem erlaubten Ziel aus', () => {
+  renderTabs(fakeSession({ role: 'verkauf' }), [
+    { label: 'Finanzen', href: '/admin/finance' },
+    { label: 'Einstellungen', href: '/admin/settings' },
+  ])
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+})

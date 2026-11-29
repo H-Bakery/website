@@ -52,18 +52,7 @@ describe('management navigation model', () => {
         'Auswertung',
         ['Kassenberichte', 'Analysen', 'Abgleich', 'Rest-Auswertung'],
       ],
-      [
-        'Büro',
-        [
-          'Finanzen',
-          'Belege',
-          'Monatsanalyse',
-          'Jahresabschluss',
-          'Tagesziel',
-          'Rechnungen',
-          'Dienstplan',
-        ],
-      ],
+      ['Büro', ['Finanzen', 'Rechnungen', 'Dienstplan']],
       ['Sortiment', ['Produkte', 'Social Media']],
       [null, ['Benutzer', 'Einstellungen', 'Hilfe', 'Shop']],
     ])

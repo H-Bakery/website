@@ -140,8 +140,71 @@ test.describe('mit Sitzung (Inhaber)', () => {
           await expect(nav).toBeHidden()
         }
       }
+
+      await page.goto('/admin/finance')
+      const finance = page.getByRole('navigation', { name: 'Finanzen-Reiter' })
+      const overview = finance.getByRole('link', { name: 'Übersicht' })
+      await expect(overview).toHaveAttribute('aria-current', 'page')
+      const labels = [
+        'Übersicht',
+        'Buchungen',
+        'Belege',
+        'Monat',
+        'Jahr',
+        'Tagesziel',
+      ]
+      const links = finance.getByRole('link')
+      await expect(links).toHaveText(labels)
+      for (const width of [1180, 820, 390]) {
+        await page.setViewportSize({
+          width,
+          height: width === 820 ? 1180 : 800,
+        })
+        await expect(finance).toBeVisible()
+        const heights = await links.evaluateAll((items) =>
+          items.map((link) => link.getBoundingClientRect().height)
+        )
+        expect(Math.min(...heights)).toBeGreaterThanOrEqual(48)
+        expect(
+          await page.locator('html').evaluate((html) => html.scrollWidth)
+        ).toBeLessThanOrEqual(width)
+      }
+      await overview.focus()
+      for (const label of labels.slice(1)) {
+        await page.keyboard.press('Tab')
+        await expect(finance.getByRole('link', { name: label })).toBeFocused()
+      }
+      const target = finance.getByRole('link', { name: 'Tagesziel' })
+      await expect(target).toHaveCSS('outline-style', 'solid')
+      await expect(async () => {
+        if (!page.url().endsWith('/admin/finance/tagesziel')) {
+          await target.press('Enter', { timeout: 2_000 })
+        }
+        await expect(page).toHaveURL(/\/admin\/finance\/tagesziel$/, {
+          timeout: 2_000,
+        })
+      }).toPass({ timeout: 20_000 })
+      await expect(target).toHaveAttribute('aria-current', 'page')
     })
   }
+
+  test('Finanzen zeigt den aktiven Reiter beim direkten Aufruf am Handy', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await page.goto('/admin/finance/tagesziel')
+    const finance = page.getByRole('navigation', { name: 'Finanzen-Reiter' })
+    const list = finance.getByRole('list')
+    const target = list.getByRole('link', { name: 'Tagesziel' })
+    await expect(target).toHaveAttribute('aria-current', 'page')
+    await expect(target).toBeInViewport({ ratio: 0.99 })
+    expect(
+      await list.evaluate((element) => element.scrollLeft)
+    ).toBeGreaterThan(0)
+    expect(
+      await page.locator('html').evaluate((html) => html.scrollWidth)
+    ).toBeLessThanOrEqual(390)
+  })
 
   test('Dashboard meldet die API erreichbar und zählt das Sortiment', async ({
     page,
@@ -246,6 +309,27 @@ test.describe('mit Sitzung (Inhaber)', () => {
     })
   }
 
+  for (const [label, path, printView] of [
+    ['Monat', '/admin/finance/monat', 'month-print'],
+    ['Jahr', '/admin/finance/jahr', 'year-print'],
+  ]) {
+    test(`Finanzen-Reiter ${label} bleiben beim Drucken ausgeblendet`, async ({
+      page,
+    }) => {
+      await page.goto(path)
+      const finance = page.getByRole('navigation', { name: 'Finanzen-Reiter' })
+      await expect(finance.getByRole('link', { name: label })).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+      const printDocument = page.getByTestId(printView)
+      await expect(printDocument).toBeAttached()
+      await page.emulateMedia({ media: 'print' })
+      await expect(printDocument).toBeVisible()
+      await expect(finance).toBeHidden()
+    })
+  }
+
   test('Sammelstelle Mörsbach liest den Alias der echten API', async ({
     page,
   }) => {
@@ -273,6 +357,9 @@ test.describe('Rollen', () => {
 
     await page.goto('/admin/finance')
     await expect(page.getByText(/Kein Zugriff/).first()).toBeVisible()
+    await expect(
+      page.getByRole('navigation', { name: 'Finanzen-Reiter' })
+    ).toHaveCount(0)
   })
 
   test('Inhaber an der PIN-Station: Finanzen verlangen die Passwort-Anmeldung', async ({
@@ -283,6 +370,9 @@ test.describe('Rollen', () => {
     // Seit W4-verify r2 steht /admin/finance in PERSONAL_ONLY_ROUTES: das
     // Layout sperrt die Seite an der Station, bevor sie selbst lädt.
     await expect(page.getByText(/Kein Zugriff/).first()).toBeVisible()
+    await expect(
+      page.getByRole('navigation', { name: 'Finanzen-Reiter' })
+    ).toHaveCount(0)
     await expect(
       page.getByText(
         'Diese Seite ist an einer Station nicht verfügbar. Bitte an einem eigenen Gerät mit Benutzername und Passwort anmelden.'

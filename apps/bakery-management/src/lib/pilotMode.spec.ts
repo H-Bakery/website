@@ -14,6 +14,7 @@ import {
   getNavigation,
   navHrefs,
 } from '../app/admin/navigation'
+import { FINANCE_TABS } from '../app/admin/navigationTabs'
 
 // roadmap §3 „Management app, route by route“
 const KEEP = [
@@ -219,9 +220,6 @@ describe('Pilot-Navigation', () => {
         '/admin/reports',
         '/admin/analytics',
         '/admin/finance',
-        '/admin/finance/tagesziel',
-        '/admin/finance/jahr',
-        '/admin/finance/monat',
         '/admin/social-media',
         '/admin/settings',
         '/admin/hilfe',
@@ -284,6 +282,14 @@ describe('Seiten für die Navigation', () => {
   it.each(internalHrefs)('%s hat eine eigene page.tsx', (href) => {
     expect(fs.existsSync(path.join(appDir, href, 'page.tsx'))).toBe(true)
   })
+
+  it.each(FINANCE_TABS)(
+    'Finanzen-Reiter $label hat eine im Pilotbetrieb erlaubte Seite',
+    ({ href }) => {
+      expect(isPilotPathAllowed(href, true)).toBe(true)
+      expect(fs.existsSync(path.join(appDir, href, 'page.tsx'))).toBe(true)
+    }
+  )
 })
 
 describe('vorhandene Seiten im Pilotbetrieb (B12)', () => {

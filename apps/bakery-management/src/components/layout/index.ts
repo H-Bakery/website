@@ -13,6 +13,11 @@ export {
 } from './PageLayout'
 export { PageSection, type PageSectionProps } from './PageSection'
 export {
+  SectionTabs,
+  type SectionTab,
+  type SectionTabsProps,
+} from './SectionTabs'
+export {
   KeyFigures,
   MAX_KEY_FIGURES,
   type KeyFigure,

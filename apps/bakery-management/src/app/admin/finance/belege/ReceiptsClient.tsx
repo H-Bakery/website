@@ -7,11 +7,11 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
-  PageLayout,
   PageSection,
   ResponsiveList,
   type ResponsiveColumn,
 } from '../../../../components/layout'
+import { FinancePageLayout } from '../FinancePageLayout'
 import { ReceiptUpload } from '../../../../components/receipts/ReceiptUpload'
 import { classifyFinanceError } from '../../../../lib/financeApi'
 import { formatReportDate } from '../../../../lib/reportFormat'
@@ -152,10 +152,7 @@ export default function ReceiptsClient() {
 
   const data = state.data
   return (
-    <PageLayout
-      title="Belege"
-      back={{ href: '/admin/finance', label: 'Finanzen' }}
-    >
+    <FinancePageLayout title="Belege">
       <PageSection>
         <ReceiptUpload onSaved={reload} />
       </PageSection>
@@ -217,6 +214,6 @@ export default function ReceiptsClient() {
           />
         )}
       </PageSection>
-    </PageLayout>
+    </FinancePageLayout>
   )
 }
