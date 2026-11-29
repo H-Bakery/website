@@ -9,7 +9,9 @@ Kassenberichten ([kassenberichte.md](kassenberichte.md)).
 
 Mit persönlicher Inhaber-Anmeldung führt **Menü › Finanzen** zu den Reitern **Übersicht**,
 **Buchungen**, **Belege**, **Monat**, **Jahr** und **Tagesziel**. Die Reiter stehen auch auf den
-Detailseiten für Buchungen, Belege und einzelne Monate. Beim Drucken werden sie ausgeblendet.
+Detailseiten für Buchungen, Belege und einzelne Monate. Die Tabulatortaste erreicht jeden Link.
+Am Handy lässt sich die Liste waagrecht scrollen. Beim Öffnen einer Seite rückt der aktive Reiter
+ins Sichtfeld und ist unterstrichen. Beim Drucken werden die Reiter ausgeblendet.
 
 **Code:** Sanitizer/Formeln `apps/bakery-api/src/services/finance.core.js` · Jahr/Monat
 `apps/bakery-api/src/services/finance-report.core.js` · Tagesziel

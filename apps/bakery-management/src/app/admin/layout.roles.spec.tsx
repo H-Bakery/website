@@ -320,17 +320,13 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
       const tabs = within(
         screen.getByRole('navigation', { name: 'Finanzen-Reiter' })
       )
-      expect(tabs.getAllByRole('tab').map((item) => item.textContent)).toEqual([
-        'Übersicht',
-        'Buchungen',
-        'Belege',
-        'Monat',
-        'Jahr',
-        'Tagesziel',
-      ])
-      expect(
-        tabs.getByRole('tab', { name: tab, selected: true })
-      ).toHaveAttribute('aria-current', 'page')
+      expect(tabs.getAllByRole('link').map((item) => item.textContent)).toEqual(
+        ['Übersicht', 'Buchungen', 'Belege', 'Monat', 'Jahr', 'Tagesziel']
+      )
+      expect(tabs.getByRole('link', { name: tab })).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
     }
   )
 

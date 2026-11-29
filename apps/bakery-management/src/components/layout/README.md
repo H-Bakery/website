@@ -37,14 +37,15 @@ import { PageLayout, PageSection, KeyFigures, ResponsiveList, LoadingState,
 ## Regeln
 
 **Bereichsreiter.** `tabs={<SectionTabs tabs={…} ariaLabel="Finanzen-Reiter" />}`
-setzt die Reiter direkt unter den Seitenkopf. Jeder Reiter hat `label` und `href`.
-Die aktuelle Adresse markiert das Ziel oder eine Unterseite. Mit `match: 'exact'`
+setzt eine Liste von Seitenlinks direkt unter den Seitenkopf. Jeder Reiter hat
+`label` und `href`. Der zur aktuellen Adresse passende Link ist unterstrichen
+und trägt `aria-current="page"`. Mit `match: 'exact'`
 passt nur das Ziel, mit einer Pfadliste können weitere Pfade zum selben Reiter
 gehören. Der genaueste sichtbare Treffer gewinnt. Rolle, Sitzungsart und
 Pilotbetrieb filtern die Ziele. Ab zwei erlaubten Zielen erscheint die Leiste.
-Auf schmalen Bildschirmen scrollt sie waagrecht, mit der Tastatur bewegt man den
-Fokus mit den Pfeiltasten. Die Reiter sind mindestens 48 px hoch und im Druck
-ausgeblendet.
+Auf schmalen Bildschirmen scrollt die Liste waagrecht und rückt beim Öffnen
+den aktuellen Link ins Sichtfeld. Die Tabulatortaste erreicht jeden Link.
+Die Reiter sind mindestens 48 px hoch und im Druck ausgeblendet.
 
 **Rahmen und Breite.** Den Seitenrand (16 px Handy, 24 px ab Tablet) setzt
 `admin/layout.tsx`. Seiten geben **kein** eigenes `p`, `Container` oder

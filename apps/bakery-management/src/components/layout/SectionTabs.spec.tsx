@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FINANCE_TABS } from '../../app/admin/navigationTabs'
 import { fakeSession, WithSession } from '../../lib/testing/fakeSession'
@@ -38,20 +38,23 @@ it.each([
 ])('markiert auf %s nur den passenden Reiter', (path, label, href) => {
   mockPathname = path
   renderTabs()
-  expect(
-    screen.getByRole('tab', { name: label, selected: true })
-  ).toHaveAttribute('href', href)
-  expect(screen.getByRole('tab', { selected: true })).toHaveAttribute(
-    'aria-current',
-    'page'
-  )
-  expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
+  const nav = screen.getByRole('navigation', { name: 'Testreiter' })
+  const list = within(nav).getByRole('list')
+  const links = within(list).getAllByRole('link')
+  const current = within(list).getByRole('link', { current: 'page' })
+  expect(current).toHaveTextContent(label)
+  expect(current).toHaveAttribute('href', href)
+  for (const link of links.filter((link) => link !== current)) {
+    expect(link).not.toHaveAttribute('aria-current')
+  }
 })
 
 it('lässt die Auswahl auf einem unpassenden Pfad leer', () => {
   mockPathname = '/admin/finance/belege-archiv'
   renderTabs()
-  expect(screen.queryByRole('tab', { selected: true })).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('link', { current: 'page' })
+  ).not.toBeInTheDocument()
 })
 
 it('ordnet einen weiteren Pfad dem genauesten passenden Reiter zu', () => {
@@ -60,20 +63,23 @@ it('ordnet einen weiteren Pfad dem genauesten passenden Reiter zu', () => {
     { label: 'Start', href: '/admin' },
     { label: 'Kasse', href: '/admin/analytics', match: ['/admin/reports'] },
   ])
-  expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Kasse')
+  expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent(
+    'Kasse'
+  )
 })
 
-it('fokussiert den aktiven Link mit Tab und wechselt den Fokus mit Pfeiltasten', async () => {
+it('erreicht alle Links der Reihe nach mit der Tabulatortaste', async () => {
+  mockPathname = '/admin/finance/tagesziel'
   const user = userEvent.setup()
   renderTabs()
 
-  await user.tab()
-  expect(screen.getByRole('tab', { name: 'Übersicht' })).toHaveFocus()
-  await user.keyboard('{ArrowRight}')
-  const bookings = screen.getByRole('tab', { name: 'Buchungen' })
-  expect(bookings).toHaveFocus()
-  expect(bookings).toHaveAttribute('href', '/admin/finance/buchungen')
-  expect(bookings).not.toHaveAttribute('aria-current')
+  for (const { label } of FINANCE_TABS) {
+    await user.tab()
+    expect(screen.getByRole('link', { name: label })).toHaveFocus()
+  }
+  expect(
+    screen.getByRole('link', { name: 'Tagesziel', current: 'page' })
+  ).toHaveFocus()
 })
 
 it.each([
@@ -99,7 +105,7 @@ it('filtert nach Rolle, Sitzung und Pilotbetrieb', () => {
     { label: 'Berichte', href: '/admin/reports' },
     { label: 'Einstellungen', href: '/admin/settings' },
   ])
-  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
     'Berichte',
     'Einstellungen',
   ])

@@ -143,36 +143,39 @@ test.describe('mit Sitzung (Inhaber)', () => {
 
       await page.goto('/admin/finance')
       const finance = page.getByRole('navigation', { name: 'Finanzen-Reiter' })
-      const overview = finance.getByRole('tab', { name: 'Übersicht' })
+      const overview = finance.getByRole('link', { name: 'Übersicht' })
       await expect(overview).toHaveAttribute('aria-current', 'page')
-      await expect(finance.getByRole('tab')).toHaveText([
+      const labels = [
         'Übersicht',
         'Buchungen',
         'Belege',
         'Monat',
         'Jahr',
         'Tagesziel',
-      ])
+      ]
+      const links = finance.getByRole('link')
+      await expect(links).toHaveText(labels)
       for (const width of [1180, 820, 390]) {
         await page.setViewportSize({
           width,
           height: width === 820 ? 1180 : 800,
         })
         await expect(finance).toBeVisible()
-        const heights = await finance
-          .getByRole('tab')
-          .evaluateAll((tabs) =>
-            tabs.map((tab) => tab.getBoundingClientRect().height)
-          )
+        const heights = await links.evaluateAll((items) =>
+          items.map((link) => link.getBoundingClientRect().height)
+        )
         expect(Math.min(...heights)).toBeGreaterThanOrEqual(48)
         expect(
           await page.locator('html').evaluate((html) => html.scrollWidth)
         ).toBeLessThanOrEqual(width)
       }
       await overview.focus()
-      const target = finance.getByRole('tab', { name: 'Tagesziel' })
-      await page.keyboard.press('End')
-      await expect(target).toBeFocused()
+      for (const label of labels.slice(1)) {
+        await page.keyboard.press('Tab')
+        await expect(finance.getByRole('link', { name: label })).toBeFocused()
+      }
+      const target = finance.getByRole('link', { name: 'Tagesziel' })
+      await expect(target).toHaveCSS('outline-style', 'solid')
       await expect(async () => {
         if (!page.url().endsWith('/admin/finance/tagesziel')) {
           await target.press('Enter', { timeout: 2_000 })
@@ -184,6 +187,24 @@ test.describe('mit Sitzung (Inhaber)', () => {
       await expect(target).toHaveAttribute('aria-current', 'page')
     })
   }
+
+  test('Finanzen zeigt den aktiven Reiter beim direkten Aufruf am Handy', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await page.goto('/admin/finance/tagesziel')
+    const finance = page.getByRole('navigation', { name: 'Finanzen-Reiter' })
+    const list = finance.getByRole('list')
+    const target = list.getByRole('link', { name: 'Tagesziel' })
+    await expect(target).toHaveAttribute('aria-current', 'page')
+    await expect(target).toBeInViewport({ ratio: 0.99 })
+    expect(
+      await list.evaluate((element) => element.scrollLeft)
+    ).toBeGreaterThan(0)
+    expect(
+      await page.locator('html').evaluate((html) => html.scrollWidth)
+    ).toBeLessThanOrEqual(390)
+  })
 
   test('Dashboard meldet die API erreichbar und zählt das Sortiment', async ({
     page,
@@ -297,7 +318,7 @@ test.describe('mit Sitzung (Inhaber)', () => {
     }) => {
       await page.goto(path)
       const finance = page.getByRole('navigation', { name: 'Finanzen-Reiter' })
-      await expect(finance.getByRole('tab', { name: label })).toHaveAttribute(
+      await expect(finance.getByRole('link', { name: label })).toHaveAttribute(
         'aria-current',
         'page'
       )
