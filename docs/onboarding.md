@@ -67,8 +67,13 @@ was die App kann – nur, was die Person morgen braucht.
 
 Kein Zeitplan – der Inhaber geht die Kurzanleitung „Inhaber" einmal selbst durch: Benutzer und PIN,
 Station einrichten und widerrufen, einen Backzettel planen (Korrektur mit Grund), **Freigeben**,
-**Wieder öffnen**, Grundmengen, ein Produkt bearbeiten („Wartet auf Freigabe"), Berichte prüfen
-und den **Papierbetrieb** auslösen. Mit persönlicher Anmeldung **Menü › Finanzen** (Gruppe **Büro**)
+**Wieder öffnen**, Grundmengen, ein Produkt bearbeiten („Wartet auf Freigabe") und den
+**Papierbetrieb** auslösen. In der Gruppe **Auswertung** unter **Kassenberichte** die Reiter
+**Tage**, **Übersicht**, **Umsatz** und **Produkte** durchgehen. Unter **Abgleich** zwischen
+**Abgleich** und **Rest-Auswertung** wechseln. Beide Bereiche sind für den Inhaber auch an
+der PIN-Station sichtbar. Die Zählung für den Verkauf steht unter **Laden › Rest am Abend**.
+
+Mit persönlicher Anmeldung **Menü › Finanzen** (Gruppe **Büro**)
 öffnen. Die Monatsanalyse steht im Reiter **Monat**, der Jahresabschluss im Reiter **Jahr**.
 Zum Erfassen und Zuordnen von Belegen **Menü › Finanzen › Reiter Belege** öffnen.
 

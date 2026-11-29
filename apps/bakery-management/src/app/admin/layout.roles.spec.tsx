@@ -176,9 +176,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
         '/admin/partners',
         '/admin/rest',
         '/admin/reports',
-        '/admin/analytics',
         '/admin/abgleich',
-        '/admin/rest/auswertung',
         '/admin/finance',
         '/admin/rechnungen',
         '/admin/dienstplan',
@@ -204,9 +202,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
         '/admin/partners',
         '/admin/rest',
         '/admin/reports',
-        '/admin/analytics',
         '/admin/abgleich',
-        '/admin/rest/auswertung',
         '/admin/products',
         '/admin/social-media',
         '/admin/settings',
@@ -361,28 +357,12 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
     }
   )
 
-  it('Rest am Abend: Inhaber sieht Zählliste und Auswertung (Entscheidung 2026-11-08)', () => {
-    renderLayout('/admin', fakeSession({ role: 'inhaber' }))
-    expect(navLabels()).toEqual(
-      expect.arrayContaining(['Rest am Abend', 'Rest-Auswertung'])
-    )
-    for (const path of ['/admin/rest', '/admin/rest/auswertung']) {
-      cleanup()
-      renderLayout(path, fakeSession({ role: 'inhaber' }))
-      expect(screen.getByText('Seiteninhalt')).toBeInTheDocument()
-      expect(
-        screen.queryByText('Im Pilotbetrieb nicht verfügbar')
-      ).not.toBeInTheDocument()
-      expect(screen.queryByText('Kein Zugriff')).not.toBeInTheDocument()
-    }
-  })
-
-  it.each(['verkauf', 'backstube'] as const)(
-    '%s zählt den Rest am Abend, die Auswertung bleibt Inhaber',
+  it.each(['verkauf', 'backstube', 'backstubenleiter'] as const)(
+    '%s kann Rest am Abend öffnen, die Auswertung bleibt Inhabern vorbehalten',
     (role) => {
       renderLayout('/admin/rest', fakeSession({ role }))
       expect(navLabels()).toContain('Rest am Abend')
-      expect(navLabels()).not.toContain('Rest-Auswertung')
+      expect(navLabels()).not.toContain('Abgleich')
       expect(screen.getByText('Seiteninhalt')).toBeInTheDocument()
       cleanup()
       renderLayout('/admin/rest/auswertung', fakeSession({ role }))

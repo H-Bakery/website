@@ -1,4 +1,5 @@
 'use client'
+import { AbgleichPageLayout } from './AbgleichPageLayout'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
@@ -51,7 +52,6 @@ import {
 import {
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
   type KeyFigure,
 } from '../../../components/layout'
@@ -633,10 +633,9 @@ export default function AbgleichClient() {
     : []
 
   return (
-    <PageLayout
+    <AbgleichPageLayout
       title="Abgleich Produktion ↔ Kasse"
       subtitle="Gebacken, verkauft, übrig - was bleibt ungeklärt?"
-      back={{ href: '/admin/rest/auswertung', label: 'Rest-Auswertung' }}
       actions={
         mode === 'stueck' && (
           <Button
@@ -995,6 +994,6 @@ export default function AbgleichClient() {
           )}
         </>
       )}
-    </PageLayout>
+    </AbgleichPageLayout>
   )
 }

@@ -201,7 +201,7 @@ Heute                         /admin
   Backschrank                 /admin/partners
   Rest am Abend               /admin/rest
 ─ Auswertung ─────────────────
-  Kasse                       /admin/reports             (Reiter: Tage · Umsatz · Produkte)
+  Kasse                       /admin/reports             (Reiter: Tage · Übersicht · Umsatz · Produkte)
   Rest & Abgleich             /admin/abgleich            (Reiter: Abgleich · Rest-Auswertung)
 ─ Büro ───────────────────────  (nur persönliche Anmeldung)
   Finanzen                    /admin/finance             (Reiter: Übersicht · Buchungen · Belege · Monat · Jahr · Tagesziel)
@@ -306,7 +306,7 @@ sinnvoll; bei 18 Einträgen kein Muss (Frage N6).
 | Verkaufspartner `/admin/partners`                 | Laden › **Backschrank**                                        | gleich  | umbenannt                 |
 | Produkte `/admin/products`                        | Sortiment › Produkte                                           | gleich  | verschoben                |
 | Kassenberichte `/admin/reports`                   | Auswertung › **Kasse** (Reiter Tage)                           | gleich  | umbenannt, zusammengelegt |
-| Analysen `/admin/analytics`                       | Reiter „Umsatz"/„Produkte" in Kasse                            | gleich  | aus Leiste → Reiter       |
+| Analysen `/admin/analytics`                       | Reiter „Übersicht" (dazu „Umsatz"/„Produkte") in Kasse         | gleich  | aus Leiste → Reiter       |
 | Rest-Auswertung `/admin/rest/auswertung`          | Reiter in **Rest & Abgleich**                                  | gleich  | aus Leiste → Reiter       |
 | Abgleich `/admin/abgleich`                        | Auswertung › **Rest & Abgleich**                               | gleich  | umbenannt, zusammengelegt |
 | Finanzen `/admin/finance`                         | Büro › Finanzen (Reiter Übersicht)                             | gleich  | verschoben                |
@@ -338,7 +338,7 @@ nachziehen (Befund 10).
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | 1 ✓ | **Gruppen und Reihenfolge.** `NavItem.group`, Gruppen-Überschriften (`ListSubheader`), Reihenfolge nach Tagesablauf, `PILOT_UPCOMING_NAVIGATION`/`ready` in die Hauptliste falten (`pilotMode.spec.ts` anpassen), toter Eintrag „Anmeldung" raus, doppelte Symbole ersetzen. Keine Umbenennung. | 25               |
 | 2 ✓ | **Reiter Finanzen** (Übersicht · Buchungen · Belege · Monat · Jahr · Tagesziel) als gemeinsamer Baustein im Layout-Kit (`components/layout/`), Markierung „Finanzen" auf allen Unterseiten; Belege, Tagesziel, Jahr, Monat aus der Leiste.                                                      | 21               |
-| 3   | **Reiter Kasse** (Kassenberichte + Analysen) und **Rest & Abgleich**; zwei Einträge weniger.                                                                                                                                                                                                    | 19               |
+| 3 ✓ | **Reiter Kasse** (Kassenberichte + Analysen) und **Rest & Abgleich**. `/admin/analytics` bleibt mit seinen Kennzahlen, Ranglisten und Zahlungsarten als Reiter **Übersicht** erreichbar. Im Pilot bleiben dem Inhaber 19 Einträge, an der PIN-Station 15.                                       | 19               |
 | 4   | **Sammelstelle als Reiter in Vorbestellungen** - erst nach Antwort auf N1; Fahrer-Rechte unverändert.                                                                                                                                                                                           | 18               |
 | 5   | **Namen:** Heute, Backschrank, Kasse, Rest & Abgleich, Backstube-Tablet, Benutzer & Stationen; Beschreibungen vereinheitlichen; Hilfe/Onboarding/E2E nachziehen.                                                                                                                                | 18               |
 | 6   | **Untere Leiste unter 900 px** je Rolle (`bottomNav`), „Menü" öffnet die gegliederte Liste; Playwright bei 390, 820 und 1180 px, hell/dunkel.                                                                                                                                                   | 18               |

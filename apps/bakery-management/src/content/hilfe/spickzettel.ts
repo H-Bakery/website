@@ -394,7 +394,8 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
       {
         title: 'Berichte und Finanzen',
         steps: [
-          'Kassenberichte und Analysen: nur Inhaber.',
+          'Menü › **Kassenberichte**: Reiter **Tage**, **Übersicht**, **Umsatz** und **Produkte**.',
+          'Menü › **Abgleich**: Reiter **Abgleich** und **Rest-Auswertung**.',
           'Menü › **Finanzen** mit Passwort-Anmeldung öffnen.',
           'Reiter: Übersicht, Buchungen, **Belege** (erfassen und zuordnen), Monat, Jahr, Tagesziel.',
         ],

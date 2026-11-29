@@ -1,4 +1,5 @@
 'use client'
+import { KassePageLayout } from '../../reports/KassePageLayout'
 import React, { useState } from 'react'
 import {
   Alert,
@@ -27,7 +28,6 @@ import {
   ErrorState,
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
 } from '../../../../components/layout'
 import { formatEuro } from '../../../../lib/reportFormat'
@@ -155,10 +155,9 @@ export default function ProductAnalyticsPage({
   }
 
   return (
-    <PageLayout
+    <KassePageLayout
       title="Produktanalyse"
       subtitle="Verkaufte Mengen je Produkt aus den Kassenberichten"
-      back={{ href: '/admin/analytics', label: 'Analysen' }}
     >
       <DateRangeFilter
         from={range.from}
@@ -223,6 +222,6 @@ export default function ProductAnalyticsPage({
           </PageSection>
         </>
       )}
-    </PageLayout>
+    </KassePageLayout>
   )
 }

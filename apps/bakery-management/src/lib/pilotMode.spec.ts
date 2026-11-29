@@ -14,7 +14,11 @@ import {
   getNavigation,
   navHrefs,
 } from '../app/admin/navigation'
-import { FINANCE_TABS } from '../app/admin/navigationTabs'
+import {
+  ABGLEICH_TABS,
+  FINANCE_TABS,
+  KASSE_TABS,
+} from '../app/admin/navigationTabs'
 
 // roadmap §3 „Management app, route by route“
 const KEEP = [
@@ -133,9 +137,7 @@ describe('isPilotPathAllowed', () => {
     expect(PILOT_ALLOWED_ROUTES).toContain('/admin/rest')
     expect(PILOT_HIDDEN_ROUTES).not.toContain('/admin/rest')
     expect(isPilotPathAllowed('/admin/restx', true)).toBe(false)
-    expect(navHrefs(getNavigation(true))).toEqual(
-      expect.arrayContaining(['/admin/rest', '/admin/rest/auswertung'])
-    )
+    expect(navHrefs(getNavigation(true))).toContain('/admin/rest')
   })
 
   it('gibt den Abgleich Produktion ↔ Kasse im Pilot frei (nur Inhaber)', () => {
@@ -218,7 +220,6 @@ describe('Pilot-Navigation', () => {
         '/admin/delivery/preorders',
         '/admin/partners',
         '/admin/reports',
-        '/admin/analytics',
         '/admin/finance',
         '/admin/social-media',
         '/admin/settings',
@@ -283,8 +284,8 @@ describe('Seiten für die Navigation', () => {
     expect(fs.existsSync(path.join(appDir, href, 'page.tsx'))).toBe(true)
   })
 
-  it.each(FINANCE_TABS)(
-    'Finanzen-Reiter $label hat eine im Pilotbetrieb erlaubte Seite',
+  it.each([...FINANCE_TABS, ...KASSE_TABS, ...ABGLEICH_TABS])(
+    'Reiter $label ($href) hat eine im Pilotbetrieb erlaubte Seite',
     ({ href }) => {
       expect(isPilotPathAllowed(href, true)).toBe(true)
       expect(fs.existsSync(path.join(appDir, href, 'page.tsx'))).toBe(true)

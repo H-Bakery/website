@@ -3,6 +3,9 @@
 Der Verkauf zählt bei Ladenschluss am Laden-Tablet (PIN-Station), was übrig ist; der Inhaber sieht
 unter `/admin/rest/auswertung` gebacken / verkauft / Rest / Restquote je Posten.
 
+Die Zählliste steht unter **Laden › Rest am Abend**. Der Inhaber erreicht die Auswertung über
+den Knopf **Auswertung** auf der Zählliste oder unter **Auswertung › Abgleich › Rest-Auswertung**.
+
 **Code:** Rechnung `apps/bakery-api/src/services/rest-am-abend.core.js` · DB, Transaktion, Audit
 `rest-am-abend.service.ts` · Routen `src/routes/rest.routes.ts` (`/api/rest`) · Management-App
 `src/lib/restApi.ts`, `src/app/admin/rest/RestClient.tsx`,
@@ -116,7 +119,8 @@ Budget und Datenweitergabe sind im [API-Vertrag](../api/sprache.md) beschrieben.
 ## Querverbindungen
 
 - **Abgleich Produktion ↔ Kasse:** gebacken − CAP − verkauft − Rest je Posten, mit denselben
-  Bausteinen (`abgleich.core.js`, siehe [abgleich.md](abgleich.md)); verlinkt aus der Auswertung.
+  Bausteinen (`abgleich.core.js`, siehe [abgleich.md](abgleich.md)); erreichbar über den ersten
+  Reiter **Abgleich** neben **Rest-Auswertung**.
   Bewusste Abweichung (vorläufig): der Abgleich vergleicht Stück-Posten, deren Produkte je ein
   Stück sind, Stück gegen Stück (`soldBasis: 'stueck'`); die Auswertung hier zeigt dieselben
   Stückzahlen weiter als „nicht umgerechnet“, bis der Inhaber die Regel bestätigt - dann wandert

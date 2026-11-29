@@ -1,7 +1,7 @@
 'use client'
+import { KassePageLayout } from '../reports/KassePageLayout'
 import React, { useState } from 'react'
-import Link from 'next/link'
-import { Alert, Box, Button, Link as MuiLink, Typography } from '@mui/material'
+import { Alert, Box, Button, Typography } from '@mui/material'
 import { analyticsService } from '@bakery/shared/data-access'
 import type {
   AnalyticsSummary,
@@ -29,7 +29,6 @@ import {
   ErrorState,
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
 } from '../../../components/layout'
 import { formatEuro } from '../../../lib/reportFormat'
@@ -129,27 +128,9 @@ export default function AnalyticsPage({
   }
 
   return (
-    <PageLayout
+    <KassePageLayout
       title="Analysen"
       subtitle="Umsatz und Verkäufe aus den Kassenberichten"
-      actions={
-        <>
-          <Button
-            component={Link}
-            href="/admin/analytics/revenue"
-            variant="outlined"
-          >
-            Umsatzanalyse
-          </Button>
-          <Button
-            component={Link}
-            href="/admin/analytics/products"
-            variant="outlined"
-          >
-            Produktanalyse
-          </Button>
-        </>
-      }
     >
       <DateRangeFilter
         from={range.from}
@@ -204,11 +185,7 @@ export default function AnalyticsPage({
             details={
               <Typography variant="body2" color="text.secondary">
                 Quelle: Kassenberichte aus dem HQ-Archiv (Tagesabschlüsse).
-                Karte = Zahlungsart „Unbar“ der Kasse. Einzelne Tage im{' '}
-                <MuiLink component={Link} href="/admin/reports">
-                  Berichtsarchiv
-                </MuiLink>
-                .
+                Karte = Zahlungsart „Unbar“ der Kasse.
               </Typography>
             }
             detailsLabel="Quelle"
@@ -231,15 +208,6 @@ export default function AnalyticsPage({
               title="Top-Produkte"
               description="Nach Umsatz"
               disablePadding
-              actions={
-                <Button
-                  component={Link}
-                  href="/admin/analytics/products"
-                  size="small"
-                >
-                  Alle Produkte
-                </Button>
-              }
             >
               <ProductRanking
                 products={data.top}
@@ -266,6 +234,6 @@ export default function AnalyticsPage({
           </PageSection>
         </>
       )}
-    </PageLayout>
+    </KassePageLayout>
   )
 }

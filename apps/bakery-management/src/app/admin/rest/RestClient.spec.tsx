@@ -377,7 +377,7 @@ describe('Rest am Abend - Zählung', () => {
     expect(
       screen.getByRole('button', { name: 'Weck: nichts übrig' })
     ).toHaveProperty('disabled', true)
-    expect(screen.queryByRole('button', { name: 'Auswertung' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Auswertung' })).toBeNull()
   })
 
   it('a failed day switch does not keep showing the previous day', async () => {

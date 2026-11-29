@@ -309,6 +309,70 @@ test.describe('mit Sitzung (Inhaber)', () => {
     })
   }
 
+  for (const { section, start, tabs } of [
+    {
+      section: 'Kassenberichte',
+      start: '/admin/reports/2026-03-31',
+      tabs: [
+        ['Tage', '/admin/reports'],
+        ['Übersicht', '/admin/analytics'],
+        ['Umsatz', '/admin/analytics/revenue'],
+        ['Produkte', '/admin/analytics/products'],
+      ],
+    },
+    {
+      section: 'Abgleich',
+      start: '/admin/abgleich',
+      tabs: [
+        ['Abgleich', '/admin/abgleich'],
+        ['Rest-Auswertung', '/admin/rest/auswertung'],
+      ],
+    },
+  ]) {
+    test(`${section}: Reiter wechseln und markieren den Menüeintrag`, async ({
+      page,
+    }) => {
+      await page.goto(start)
+      const navigation = page.getByRole('navigation', {
+        name: `${section}-Reiter`,
+      })
+      const sidebar = page.getByRole('navigation', { name: 'Hauptnavigation' })
+      const activeSection = sidebar.getByRole('link', {
+        name: new RegExp(`^${section}`),
+      })
+      await expect(navigation.getByRole('link')).toHaveText(
+        tabs.map(([label]) => label)
+      )
+      await expect(
+        navigation.getByRole('link', { name: tabs[0][0] })
+      ).toHaveAttribute('aria-current', 'page')
+
+      for (const width of [390, 820, 1180]) {
+        await page.setViewportSize({
+          width,
+          height: width === 820 ? 1180 : 800,
+        })
+        await expect(navigation).toBeVisible()
+        expect(
+          await page.locator('html').evaluate((html) => html.scrollWidth)
+        ).toBeLessThanOrEqual(width)
+      }
+      await expect(activeSection).toHaveAttribute('aria-current', 'page')
+
+      for (const [label, href] of tabs) {
+        const tab = navigation.getByRole('link', { name: label, exact: true })
+        await clickUntilURL(page, tab, new RegExp(`${href}$`))
+        await expect(tab).toHaveAttribute('aria-current', 'page')
+        await expect(activeSection).toHaveAttribute('aria-current', 'page')
+        await expect(
+          sidebar.getByRole('link', { name: /^Rest am Abend/ })
+        ).not.toHaveAttribute('aria-current')
+      }
+      await page.emulateMedia({ media: 'print' })
+      await expect(navigation).toBeHidden()
+    })
+  }
+
   for (const [label, path, printView] of [
     ['Monat', '/admin/finance/monat', 'month-print'],
     ['Jahr', '/admin/finance/jahr', 'year-print'],
@@ -330,6 +394,22 @@ test.describe('mit Sitzung (Inhaber)', () => {
     })
   }
 
+  test('Kassentag druckt die Kennzahlen ohne Reiterleiste', async ({
+    page,
+  }) => {
+    await page.goto('/admin/reports/2026-03-31')
+    const tabs = page.getByRole('navigation', {
+      name: 'Kassenberichte-Reiter',
+    })
+    await expect(tabs.getByRole('link', { name: 'Tage' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    await page.emulateMedia({ media: 'print' })
+    await expect(page.getByLabel('Kennzahlen des Tages')).toBeVisible()
+    await expect(tabs).toBeHidden()
+  })
+
   test('Sammelstelle Mörsbach liest den Alias der echten API', async ({
     page,
   }) => {
@@ -342,6 +422,24 @@ test.describe('mit Sitzung (Inhaber)', () => {
 })
 
 test.describe('Rollen', () => {
+  test('Verkauf kann Rest am Abend öffnen, die Auswertung bleibt gesperrt', async ({
+    page,
+  }) => {
+    await signIn(page, 'verkauf')
+    await page.goto('/admin/rest')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Rest am Abend'
+    )
+    await expect(
+      page.getByRole('link', { name: 'Auswertung', exact: true })
+    ).toHaveCount(0)
+    await page.goto('/admin/rest/auswertung')
+    await expect(page.getByText(/Kein Zugriff/).first()).toBeVisible()
+    await expect(
+      page.getByRole('navigation', { name: 'Abgleich-Reiter' })
+    ).toHaveCount(0)
+  })
+
   test('Verkauf sieht Produkte ohne Bearbeiten und keine Finanzen', async ({
     page,
   }) => {

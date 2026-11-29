@@ -1,4 +1,5 @@
 'use client'
+import { KassePageLayout } from '../KassePageLayout'
 import React, { useState } from 'react'
 import Link from 'next/link'
 import {
@@ -31,7 +32,6 @@ import {
 import {
   EmptyState,
   KeyFigures,
-  PageLayout,
   PageSection,
 } from '../../../../components/layout'
 
@@ -92,7 +92,7 @@ export default function DayReportClient({
 
   if (report.status !== 'ok') {
     return (
-      <PageLayout
+      <KassePageLayout
         title={
           invalidDate
             ? 'Kassenbericht'
@@ -111,7 +111,7 @@ export default function DayReportClient({
             description="Ruhetag, Betriebsferien oder fehlender Export. Das ist eine Lücke, kein Umsatz von 0 €."
           />
         )}
-      </PageLayout>
+      </KassePageLayout>
     )
   }
 
@@ -141,7 +141,7 @@ export default function DayReportClient({
   }
 
   return (
-    <PageLayout
+    <KassePageLayout
       title={formatReportDateLong(report.date, report.weekday)}
       back={BACK}
       actions={nav}
@@ -359,6 +359,6 @@ export default function DayReportClient({
           </TableContainer>
         </PageSection>
       </Box>
-    </PageLayout>
+    </KassePageLayout>
   )
 }

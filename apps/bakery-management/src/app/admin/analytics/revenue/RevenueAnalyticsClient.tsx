@@ -1,10 +1,9 @@
 'use client'
+import { KassePageLayout } from '../../reports/KassePageLayout'
 import React, { useState } from 'react'
-import Link from 'next/link'
 import {
   Alert,
   Button,
-  Link as MuiLink,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
@@ -32,7 +31,6 @@ import {
   ErrorState,
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
 } from '../../../../components/layout'
 import { formatEuro } from '../../../../lib/reportFormat'
@@ -167,10 +165,9 @@ export default function RevenueAnalyticsPage({
   }
 
   return (
-    <PageLayout
+    <KassePageLayout
       title="Umsatzanalyse"
       subtitle="Umsatzentwicklung aus den Tagesabschlüssen der Kasse"
-      back={{ href: '/admin/analytics', label: 'Analysen' }}
     >
       <DateRangeFilter
         from={range.from}
@@ -207,18 +204,13 @@ export default function RevenueAnalyticsPage({
             <Typography variant="body2" color="text.secondary">
               Quelle: Kassenberichte aus dem HQ-Archiv. Wochen sind
               Kalenderwochen (Mo–So), am Rand des Zeitraums oft nur
-              angeschnitten - der Tooltip nennt die Tage mit Bericht. Details je
-              Tag im{' '}
-              <MuiLink component={Link} href="/admin/reports">
-                Berichtsarchiv
-              </MuiLink>
-              .
+              angeschnitten - der Tooltip nennt die Tage mit Bericht.
             </Typography>
           }
         >
           <RevenueChart data={points} granularity={granularity} />
         </PageSection>
       )}
-    </PageLayout>
+    </KassePageLayout>
   )
 }

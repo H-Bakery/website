@@ -1,4 +1,5 @@
 'use client'
+import { KassePageLayout } from './KassePageLayout'
 import React, { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -26,12 +27,7 @@ import {
   formatPercent,
   formatReportDate,
 } from '../../../lib/reportFormat'
-import {
-  EmptyState,
-  KeyFigures,
-  PageLayout,
-  PageSection,
-} from '../../../components/layout'
+import { EmptyState, KeyFigures, PageSection } from '../../../components/layout'
 import { TOUCH_MEDIA } from '../../../lib/muiTheme'
 import { plural } from '../../../lib/plural'
 import DateRangeFilter from '../../../components/analytics/DateRangeFilter'
@@ -343,7 +339,7 @@ export default function ReportsArchiveClient({
   const gapCount = list.days.filter((d) => d.status === 'no-data').length
 
   return (
-    <PageLayout
+    <KassePageLayout
       title="Kassenberichte"
       subtitle="Tagesabschlüsse der Kasse"
       width="default"
@@ -468,6 +464,6 @@ export default function ReportsArchiveClient({
       >
         {compact ? <DayCards days={days} /> : <DayTable days={days} />}
       </PageSection>
-    </PageLayout>
+    </KassePageLayout>
   )
 }

@@ -48,10 +48,7 @@ describe('management navigation model', () => {
           'Rest am Abend',
         ],
       ],
-      [
-        'Auswertung',
-        ['Kassenberichte', 'Analysen', 'Abgleich', 'Rest-Auswertung'],
-      ],
+      ['Auswertung', ['Kassenberichte', 'Abgleich']],
       ['Büro', ['Finanzen', 'Rechnungen', 'Dienstplan']],
       ['Sortiment', ['Produkte', 'Social Media']],
       [null, ['Benutzer', 'Einstellungen', 'Hilfe', 'Shop']],
@@ -96,14 +93,9 @@ describe('isNavItemActive', () => {
   })
 
   it('lets the more specific item win (P2 Abholliste under Vorbestellungen)', () => {
-    const hrefs = ['/admin/preorders', '/admin/preorders/abholliste']
     const path = '/admin/preorders/abholliste'
-    expect(isNavItemActive(path, '/admin/preorders', hrefs)).toBe(false)
-    expect(isNavItemActive(path, '/admin/preorders/abholliste', hrefs)).toBe(
-      true
-    )
-    expect(
-      isNavItemActive('/admin/preorders/7', '/admin/preorders', hrefs)
-    ).toBe(true)
+    expect(isNavItemActive(path, '/admin/preorders')).toBe(false)
+    expect(isNavItemActive(path, '/admin/preorders/abholliste')).toBe(true)
+    expect(isNavItemActive('/admin/preorders/7', '/admin/preorders')).toBe(true)
   })
 })

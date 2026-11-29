@@ -41,20 +41,21 @@ describe('AdminLayout im Pilotbetrieb (NEXT_PUBLIC_PILOT_MODE=1)', () => {
       'Sammelstelle Mörsbach',
       'Verkaufspartner',
       'Kassenberichte',
-      'Analysen',
+      'Abgleich',
       'Finanzen',
       'Social Media',
       'Einstellungen',
       'Hilfe',
       'Dienstplan', // TASK-042, für den Inhaber freigegeben (2026-11-08)
       'Rest am Abend', // M4, im Pilot freigegeben (2026-11-08)
-      'Rest-Auswertung',
     ].forEach((label) => expect(nav.getByText(label)).toBeInTheDocument())
     ;[
       'Belege',
       'Monatsanalyse',
       'Jahresabschluss',
       'Tagesziel',
+      'Analysen',
+      'Rest-Auswertung',
       'Anmeldung',
       'Bestellungen',
       'Bäckerei',

@@ -1,4 +1,5 @@
 'use client'
+import { AbgleichPageLayout } from '../../abgleich/AbgleichPageLayout'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
@@ -15,7 +16,6 @@ import {
   useTheme,
 } from '@mui/material'
 import { Download as DownloadIcon } from '@mui/icons-material'
-import Link from 'next/link'
 import {
   DAY_STATUS_LABELS,
   downloadRestCsv,
@@ -32,7 +32,6 @@ import {
   KeyFigures,
   LoadingState,
   MAX_KEY_FIGURES,
-  PageLayout,
   PageSection,
   type KeyFigure,
 } from '../../../../components/layout'
@@ -398,31 +397,20 @@ export default function RestAuswertungClient() {
   const presets = data ? weekPresets(data.today) : []
 
   return (
-    <PageLayout
+    <AbgleichPageLayout
       title="Rest-Auswertung"
       subtitle="Gebacken, verkauft und übrig - je Posten"
       back={{ href: '/admin/rest', label: 'Rest am Abend' }}
       actions={
-        <>
-          {/* Abgleich Produktion ↔ Kasse: gebacken − CAP − verkauft − Rest. */}
-          <Button
-            component={Link}
-            href="/admin/abgleich"
-            variant="outlined"
-            sx={{ minHeight: 44 }}
-          >
-            Abgleich mit Kasse
-          </Button>
-          <Button
-            variant="outlined"
-            startIcon={<DownloadIcon />}
-            onClick={() => void csv()}
-            disabled={!data || csvBusy}
-            sx={{ minHeight: 44 }}
-          >
-            CSV
-          </Button>
-        </>
+        <Button
+          variant="outlined"
+          startIcon={<DownloadIcon />}
+          onClick={() => void csv()}
+          disabled={!data || csvBusy}
+          sx={{ minHeight: 44 }}
+        >
+          CSV
+        </Button>
       }
     >
       {/* Erst mit Daten: vorher stünden leere Von/Bis-Felder (tt.mm.jjjj)
@@ -633,6 +621,6 @@ export default function RestAuswertungClient() {
           </PageSection>
         </>
       )}
-    </PageLayout>
+    </AbgleichPageLayout>
   )
 }

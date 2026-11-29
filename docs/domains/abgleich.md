@@ -93,8 +93,9 @@ Routen `src/routes/abgleich.routes.ts` (`/api/abgleich`) · Management-App
 - **Zeitraum:** ohne Angabe die letzten 7 Backtage vor heute (heute ist noch nicht
   abgeschlossen), höchstens 62 Tage.
 - **Nur Inhaber:** `ROLE_ACCESS` (Inhaber hat alle Routen), `PILOT_ALLOWED_ROUTES` enthält
-  `/admin/abgleich`, die API prüft `requireRole('inhaber')`. Verlinkt in der Navigation unter der
-  Rest-Auswertung und von der Rest-Auswertung („Abgleich mit Kasse“).
+  `/admin/abgleich`, die API prüft `requireRole('inhaber')`. Unter **Auswertung › Abgleich**
+  stehen **Abgleich** und **Rest-Auswertung** als Reiter. An der PIN-Station sieht der Inhaber
+  beide Reiter ebenfalls.
 
 ## Euro-Abgleich
 

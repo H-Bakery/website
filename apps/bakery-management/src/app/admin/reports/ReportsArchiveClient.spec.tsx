@@ -11,6 +11,7 @@ import type {
 
 const mockPush = jest.fn()
 jest.mock('next/navigation', () => ({
+  usePathname: () => '/admin/reports',
   useRouter: () => ({
     push: mockPush,
     replace: jest.fn(),
