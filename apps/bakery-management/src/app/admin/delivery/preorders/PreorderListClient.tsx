@@ -550,14 +550,17 @@ export default function PreorderListClient({
           severity="warning"
           icon={<AddressIcon />}
           action={
-            <Button
-              component={NextLink}
-              href={pickupPointHref}
-              color="inherit"
-              size="small"
-            >
-              Adresse nachtragen
-            </Button>
+            // Fahrer dürfen die Lieferstelle nicht bearbeiten (ROLE_ACCESS).
+            mayEditPoint ? (
+              <Button
+                component={NextLink}
+                href={pickupPointHref}
+                color="inherit"
+                size="small"
+              >
+                Adresse nachtragen
+              </Button>
+            ) : undefined
           }
         >
           Für {point.name} ist noch keine Straße hinterlegt - sie fehlt dann
