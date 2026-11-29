@@ -290,6 +290,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
       role: 'inhaber',
       sessionKind: 'personal',
       headings: ['Backen', 'Laden', 'Auswertung', 'Büro', 'Sortiment'],
+      maxEntries: 18,
       hrefs: [
         '/admin',
         '/admin/backzettel',
@@ -315,6 +316,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
       role: 'inhaber',
       sessionKind: 'station',
       headings: ['Backen', 'Laden', 'Auswertung', 'Sortiment'],
+      maxEntries: 14,
       hrefs: [
         '/admin',
         '/admin/backzettel',
@@ -336,6 +338,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
       role: 'verkauf',
       sessionKind: 'station',
       headings: ['Backen', 'Laden', 'Sortiment'],
+      maxEntries: 9,
       hrefs: [
         '/admin',
         '/admin/backzettel',
@@ -352,18 +355,21 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
       role: 'backstube',
       sessionKind: 'station',
       headings: ['Backen', 'Laden'],
+      maxEntries: 7,
       hrefs: backstubeHrefs,
     },
     {
       role: 'backstubenleiter',
       sessionKind: 'station',
       headings: ['Backen', 'Laden'],
+      maxEntries: 7,
       hrefs: backstubeHrefs,
     },
     {
       role: 'fahrer',
       sessionKind: 'personal',
       headings: ['Laden'],
+      maxEntries: 4,
       hrefs: [
         '/admin/preorders',
         '/admin/preorders/abholliste',
@@ -373,12 +379,15 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
     },
   ] as const)(
     '$role ($sessionKind) sieht die vorgesehenen Ziele und nur gefüllte Gruppen',
-    ({ role, sessionKind, hrefs, headings }) => {
+    ({ role, sessionKind, hrefs, headings, maxEntries }) => {
       renderLayout('/admin/settings', fakeSession({ role, sessionKind }))
       const nav = desktopNav()
-      expect(
-        nav.getAllByRole('link').map((link) => link.getAttribute('href'))
-      ).toEqual(hrefs)
+      const links = nav.getAllByRole('link')
+      expect(links.length).toBeLessThanOrEqual(maxEntries)
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(hrefs)
+      for (const href of hrefs) {
+        expect(isPathAllowedForRole(href, role, sessionKind)).toBe(true)
+      }
       const labelledLists = nav
         .getAllByRole('list')
         .filter((list) => list.hasAttribute('aria-labelledby'))
@@ -387,7 +396,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
         expect(labelledLists[index]).toHaveAccessibleName(heading)
         expect(
           within(labelledLists[index]).getAllByRole('link').length
-        ).toBeGreaterThan(0)
+        ).toBeLessThanOrEqual(4)
       })
 
       const hint = nav.queryByText(
@@ -431,8 +440,8 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
       )
 
       expect(
-        desktopNav().getByRole('link', { name: /^Finanzen/ })
-      ).toHaveAttribute('aria-current', 'page')
+        desktopNav().getByRole('link', { current: 'page' })
+      ).toHaveAttribute('href', '/admin/finance')
       expect(screen.getByLabelText('Pfad')).toHaveTextContent(crumb)
       const tabs = within(
         screen.getByRole('navigation', { name: 'Finanzen-Reiter' })

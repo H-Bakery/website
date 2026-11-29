@@ -1,13 +1,12 @@
 # Navigation der Verwaltung aufräumen (Konzept)
 
-Stand 29.11.2026 · Task: [`TASK-050`](../../.mc/tasks/todo/TASK-050-navigation-verwaltung-aufraeumen.md) ·
-Entscheidungen des Inhabers (29.11.2026, „passt so"): [`offene-fragen.md`](../offene-fragen.md#task-050---navigation-der-verwaltung-entschieden)
+**Umgesetzt am 29.11.2026.** [Abnahme und PR-Schritte](../../.mc/tasks/done/TASK-050-navigation-verwaltung-aufraeumen.md) ·
+[Entscheidungen des Inhabers](../offene-fragen.md#task-050---navigation-der-verwaltung-entschieden) ·
+[Aktuelle Navigation](../domains/verwaltung.md#navigation-der-verwaltung-task-050)
 
-Auftrag des Inhabers: „den aufräumen, quasi die Navigation". Die Seitenleiste der Verwaltung
-(`apps/bakery-management`) ist mit jedem Feature um einen Eintrag gewachsen. Dieses Dokument hält den
-heutigen Stand fest (aus dem Code), fasst Empfehlungen aus Forschung und Plattform-Richtlinien
-zusammen und schlägt eine neue Gliederung vor, die in kleinen PRs ohne kaputte Adressen kommt.
-**Es ändert keinen Code.**
+Die folgenden Abschnitte halten den Bestand vor TASK-050, die Recherche und den ursprünglichen
+Vorschlag für die Gliederung der Verwaltung fest. Abschnitt 5 dokumentiert die tatsächlich
+umgesetzten Schritte.
 
 ## 1. Kurzfassung
 
@@ -340,14 +339,13 @@ nachziehen (Befund 10).
 | 2 ✓ | **Reiter Finanzen** (Übersicht · Buchungen · Belege · Monat · Jahr · Tagesziel) als gemeinsamer Baustein im Layout-Kit (`components/layout/`), Markierung „Finanzen" auf allen Unterseiten; Belege, Tagesziel, Jahr, Monat aus der Leiste.                                                      | 21               |
 | 3 ✓ | **Reiter Kasse** (Kassenberichte + Analysen) und **Rest & Abgleich**. `/admin/analytics` bleibt mit seinen Kennzahlen, Ranglisten und Zahlungsarten als Reiter **Übersicht** erreichbar. Im Pilot bleiben dem Inhaber 19 Einträge, an der PIN-Station 15.                                       | 19               |
 | 4 ✓ | **Sammelstelle als Reiter in Vorbestellungen.** Liste, Tagesübersicht und Sammelstelle Mörsbach stehen nebeneinander. Die Abholliste behält ihren direkten Menüeintrag. Im Pilot bleiben 18 Einträge für den Inhaber, 14 an der PIN-Station, 9 für den Verkauf und 4 für den Fahrer.            | 18               |
-| 5 ✓ | **Namen und Symbole** (Schritt 7/8): Heute, Backschrank, Kasse, Rest & Abgleich, Backstube-Tablet, Benutzer & Stationen; Beschreibungen vereinheitlichen; Hilfe/Onboarding/E2E nachziehen.                                                                                                      | 18               |
+| 5 ✓ | **„Heute“-Startseite** mit Karten je Rolle. Der Verkauf startet auf „Heute“.                                                                                                                                                                                                                    | 18               |
 | 6 ✓ | **Untere Leiste unter 900 px** je Rolle (`BOTTOM_NAV`). „Menü“ öffnet die gegliederte Liste. Playwright prüft 360, 390, 820 und 1180 px in hell und dunkel.                                                                                                                                     | 18               |
-| 7 ✓ | **„Heute"-Startseite** (Schritt 5/8) mit Karten je Rolle. Der Verkauf startet auf „Heute“.                                                                                                                                                                                                      | 18               |
-| 8   | optional: **„Springen zu …"** für den Inhaber (N6).                                                                                                                                                                                                                                             | 18               |
+| 7 ✓ | **Namen und Symbole** vereinheitlicht und Hilfe, Onboarding sowie Tests nachgezogen.                                                                                                                                                                                                            | 18               |
+| 8 ✓ | **Aufräumen und Abschluss.** Untermenü-Code entfernt, Abnahmetests für Rollen, Reiter und bestehende Adressen ergänzt und Navigation dokumentiert.                                                                                                                                              | 18               |
 
-Der Inhaber hat die Fragen am 29.11.2026 beantwortet (§6); umgesetzt wird in dieser Reihenfolge:
-Gruppen, Reiter Finanzen, Reiter Kasse und Rest & Abgleich, Sammelstelle als Reiter, „Heute",
-untere Leiste, Namen und Symbole, Aufräumen. „Springen zu …" (PR 8 oben) entfällt vorerst (N6).
+„Springen zu …“ ist gemäß N6 zurückgestellt. Die optionalen Reiter im Backzettel und im
+Dienstplan bleiben Folgearbeit.
 
 ## 6. Fragen an den Inhaber (entschieden 29.11.2026)
 

@@ -31,8 +31,6 @@ import {
   PhotoCamera as SocialMediaIcon,
   Settings as SettingsIcon,
   Kitchen as PartnersIcon,
-  ExpandLess,
-  ExpandMore,
   RemoveShoppingCart as UnsoldIcon,
   AccountBalance as FinanceIcon,
   ManageAccounts as UsersIcon,
@@ -51,7 +49,7 @@ import {
   NAV_GROUPS,
   getNavigation,
   type NavItem,
-  isNavItemActive,
+  getActiveNavHref,
 } from './navigation'
 import {
   ABGLEICH_TABS,
@@ -191,8 +189,6 @@ const DYNAMIC_BREADCRUMB_LABELS: Record<string, string | null> = {
   '/admin/partners/[id]/report': 'Besuchsauswertung',
   // Vorbestellungen an der Sammelstelle: die nackte ID sagt niemandem etwas,
   // die Referenz (MO-…) steht auf der Seite selbst.
-  // `/admin/delivery` selbst ist keine Seite mehr (B12, Weiterleitung).
-  '/admin/delivery': null,
   '/admin/delivery/preorders/[id]': 'Vorbestellung',
   '/admin/delivery/preorders/new': 'Neue Vorbestellung',
   '/admin/delivery/preorders/backliste': 'Backliste',
@@ -239,12 +235,8 @@ function recipeBreadcrumbLabel(href: string): string | null | undefined {
  */
 function getBreadcrumb(pathname: string, includeRoot = true): string[] {
   const segments = pathname.split('/').filter(Boolean)
-  const flat = MANAGEMENT_NAVIGATION.flatMap((item) => [
-    item,
-    ...(item.submenu ?? []),
-  ])
   // Reiter mit eigener Adresse stehen im Pfad unter ihrem Menüeintrag.
-  const section = flat.find(({ activePaths }) =>
+  const section = MANAGEMENT_NAVIGATION.find(({ activePaths }) =>
     activePaths?.some(
       (path) => pathname === path || pathname.startsWith(`${path}/`)
     )
@@ -261,15 +253,9 @@ function getBreadcrumb(pathname: string, includeRoot = true): string[] {
       const tab = tabs.find((item) => item.href === href)
       if (section && index === 1)
         return href === pathname ? tab?.label ?? null : null
-      const match = flat.find((item) => item.href === href)
+      const match = MANAGEMENT_NAVIGATION.find((item) => item.href === href)
       if (match) return match.label
       if (tab) return tab.label
-      // Submenu parents ("Bäckerei") carry no href of their own, so match them by
-      // the path their children share — otherwise the raw segment leaks through.
-      const parent = MANAGEMENT_NAVIGATION.find((item) =>
-        item.submenu?.some((sub) => sub.href?.startsWith(`${href}/`))
-      )
-      if (parent) return parent.label
       const pattern = href
         .replace(/\/\d+(?=\/|$)/g, '/[id]')
         .replace(/^(\/admin\/finance\/buchungen)\/[^/]+$/, '$1/[id]')
@@ -350,11 +336,12 @@ function AdminShell({
   const bottomItems = role
     ? BOTTOM_NAV[role].flatMap((href) => {
         const item = navigation.find((entry) => entry.href === href)
-        return item ? [{ ...item, href }] : []
+        return item ? [item] : []
       })
     : []
-  const activeBottomHref = bottomItems.find(({ href }) =>
-    isNavItemActive(pathname, href, navigation)
+  const activeHref = getActiveNavHref(pathname, navigation)
+  const activeBottomHref = bottomItems.find(
+    ({ href }) => href === activeHref
   )?.href
   const blocked = !isPilotPathAllowed(pathname, pilot)
   const forbidden =
@@ -370,107 +357,14 @@ function AdminShell({
           isPilotPathAllowed('/admin', pilot) &&
             (role === null || isPathAllowedForRole('/admin', role, sessionKind))
         )
-  const [openSubmenus, setOpenSubmenus] = React.useState<
-    Record<string, boolean>
-  >(() =>
-    Object.fromEntries(
-      getNavigation(pilot)
-        .filter((item) =>
-          item.submenu?.some((sub) =>
-            isNavItemActive(pathname, sub.href, navigation)
-          )
-        )
-        .map((item) => [item.label, true])
-    )
-  )
-
   // Auch beim Drehen ins Querformat die modale Schublade schließen.
   React.useEffect(() => {
     setMobileOpen(false)
   }, [pathname, isDesktop])
 
-  const handleSubmenuToggle = (label: string) => {
-    setOpenSubmenus((prev) => ({
-      ...prev,
-      [label]: !prev[label],
-    }))
-  }
-
   const renderNavItem = (item: NavItem, closeDrawer?: () => void) => {
-    const icon = item.icon ? iconMap[item.icon] : <TodayIcon />
+    const icon = iconMap[item.icon]
 
-    // Handle items with submenus
-    if (item.submenu) {
-      const isSubmenuOpen = openSubmenus[item.label] || false
-      const hasActiveChild = item.submenu.some((subItem) =>
-        isNavItemActive(pathname, subItem.href, navigation)
-      )
-
-      return (
-        <React.Fragment key={item.label}>
-          <ListItem disablePadding>
-            <ListItemButton
-              dense
-              onClick={() => handleSubmenuToggle(item.label)}
-              aria-expanded={isSubmenuOpen}
-              sx={{
-                ...navItemSx,
-                backgroundColor: hasActiveChild
-                  ? 'action.selected'
-                  : 'transparent',
-              }}
-            >
-              <ListItemIcon>{icon}</ListItemIcon>
-              <ListItemText
-                primary={item.label}
-                secondary={item.description}
-                {...navTextProps}
-              />
-              {isSubmenuOpen ? <ExpandLess /> : <ExpandMore />}
-            </ListItemButton>
-          </ListItem>
-          <List
-            component="div"
-            disablePadding
-            sx={{ display: isSubmenuOpen ? 'block' : 'none' }}
-          >
-            {item.submenu.map((subItem) => {
-              if (!subItem.href) return null
-              const isActive = isNavItemActive(
-                pathname,
-                subItem.href,
-                navigation
-              )
-              const subIcon = subItem.icon ? iconMap[subItem.icon] : null
-
-              return (
-                <ListItem key={subItem.href} disablePadding>
-                  <ListItemButton
-                    dense
-                    component={Link}
-                    href={subItem.href}
-                    onClick={closeDrawer}
-                    selected={isActive}
-                    aria-current={isActive ? 'page' : undefined}
-                    title={subItem.description}
-                    sx={{ ...navItemSx, pl: 4 }}
-                  >
-                    {subIcon && <ListItemIcon>{subIcon}</ListItemIcon>}
-                    <ListItemText
-                      primary={subItem.label}
-                      secondary={subItem.description}
-                      {...navTextProps}
-                    />
-                  </ListItemButton>
-                </ListItem>
-              )
-            })}
-          </List>
-        </React.Fragment>
-      )
-    }
-
-    // Handle external links
     if (item.external) {
       return (
         <ListItem key={item.href} disablePadding>
@@ -495,9 +389,7 @@ function AdminShell({
       )
     }
 
-    // Handle regular items
-    if (!item.href) return null
-    const isActive = isNavItemActive(pathname, item.href, navigation)
+    const isActive = item.href === activeHref
     return (
       <ListItem key={item.href} disablePadding>
         <ListItemButton
@@ -873,7 +765,7 @@ function AdminShell({
                 href={href}
                 value={href}
                 label={label}
-                icon={icon ? iconMap[icon] : undefined}
+                icon={iconMap[icon]}
                 aria-current={href === activeBottomHref ? 'page' : undefined}
                 sx={bottomNavActionSx}
               />

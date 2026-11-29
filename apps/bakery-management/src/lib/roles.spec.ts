@@ -29,9 +29,7 @@ import type { NavItem } from '../app/admin/navigation'
 import { ABGLEICH_TABS, KASSE_TABS } from '../app/admin/navigationTabs'
 
 function hrefs(items: NavItem[]): string[] {
-  return items.flatMap((item) =>
-    item.submenu ? hrefs(item.submenu) : item.href ? [item.href] : []
-  )
+  return items.map((item) => item.href)
 }
 
 describe('ROLE_ACCESS - die eine Rollen-Tabelle', () => {

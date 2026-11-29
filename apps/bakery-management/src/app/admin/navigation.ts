@@ -24,13 +24,12 @@ type NavGroup = (typeof NAV_GROUPS)[number]['id']
 export interface NavItem {
   group: NavGroup
   label: string
-  href?: string
+  href: string
   /** Weitere Pfade, auf denen dieser Menüeintrag markiert wird. */
   activePaths?: readonly string[]
-  icon?: string
-  description?: string
+  icon: string
+  description: string
   external?: boolean
-  submenu?: NavItem[]
   /**
    * Für Rollen, die `path` nicht öffnen dürfen, steht `description` statt der
    * normalen Beschreibung da (der Fahrer liest Vorbestellungen nur - kein
@@ -43,16 +42,14 @@ export interface NavItem {
  * Markiert den Eintrag mit dem genauesten passenden Pfad. So gehört
  * /admin/rest/auswertung zu „Rest & Abgleich“, obwohl /admin/rest auch passt.
  */
-export function isNavItemActive(
+export function getActiveNavHref(
   pathname: string,
-  href?: string,
-  navigation: readonly NavItem[] = MANAGEMENT_NAVIGATION
-): boolean {
-  if (!href) return false
+  navigation: readonly NavItem[]
+): string | undefined {
   let activeHref: string | undefined
   let bestMatchLength = 0
-  for (const item of navItems(navigation)) {
-    if (!item.href || item.external) continue
+  for (const item of navigation) {
+    if (item.external) continue
     for (const path of [item.href, ...(item.activePaths ?? [])]) {
       if (
         path.length > bestMatchLength &&
@@ -64,16 +61,7 @@ export function isNavItemActive(
       }
     }
   }
-  return activeHref === href
-}
-
-function navItems(items: readonly NavItem[]): NavItem[] {
-  return items.flatMap((item) => [item, ...navItems(item.submenu ?? [])])
-}
-
-/** Alle Linkziele einer Navigation (inkl. Untermenüs). */
-export function navHrefs(items: readonly NavItem[]): string[] {
-  return navItems(items).flatMap(({ href }) => (href ? [href] : []))
+  return activeHref
 }
 
 export const MANAGEMENT_NAVIGATION: NavItem[] = [
@@ -244,21 +232,11 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
   },
 ]
 
-/** Entfernt alles, was im Pilotbetrieb gesperrt ist (auch externe Links). */
-export function filterNavigationForPilot(items: NavItem[]): NavItem[] {
-  return items.flatMap((item): NavItem[] => {
-    if (item.submenu) {
-      const submenu = filterNavigationForPilot(item.submenu)
-      return submenu.length > 0 ? [{ ...item, submenu }] : []
-    }
-    // Der Shop läuft nicht auf der Bäckerei-Box.
-    if (item.external || !item.href) return []
-    return isPilotPathAllowed(item.href, true) ? [item] : []
-  })
-}
-
 export function getNavigation(pilot: boolean = isPilotMode()): NavItem[] {
+  // Der Onlineladen läuft außerhalb des Pilotbetriebs.
   return pilot
-    ? filterNavigationForPilot(MANAGEMENT_NAVIGATION)
+    ? MANAGEMENT_NAVIGATION.filter(
+        ({ href, external }) => !external && isPilotPathAllowed(href, pilot)
+      )
     : MANAGEMENT_NAVIGATION
 }

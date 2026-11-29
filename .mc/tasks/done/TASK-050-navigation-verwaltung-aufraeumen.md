@@ -2,7 +2,7 @@
 id: TASK-050
 title: Navigation der Verwaltung aufräumen - Gruppen nach Tagesablauf, Reiter, untere Leiste, „Heute"
 slug: navigation-verwaltung-aufraeumen
-status: todo
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -53,40 +53,46 @@ Offene Fragen: [`docs/offene-fragen.md`](../../../docs/offene-fragen.md#task-050
 **Nicht-Ziel:** Adressen umbenennen, Rechte ändern, neue Fachfunktionen. Der Mikrofon-Knopf
 („Sprache", TASK-048/049) bleibt in „Rest am Abend" und wird kein Menüeintrag.
 
-## Umsetzung (kleine PRs, Reihenfolge im Konzept §5)
+## Umgesetzt
 
-1. Gruppen + Reihenfolge, `PILOT_UPCOMING_NAVIGATION` in die Hauptliste falten, doppelte Symbole
-   ersetzen (keine Umbenennung).
-2. Reiter Finanzen (Übersicht · Buchungen · Belege · Monat · Jahr · Tagesziel).
-3. Reiter Kasse (Kassenberichte + Analysen) und Rest & Abgleich.
-4. Sammelstelle als Reiter in Vorbestellungen (nach Antwort N1).
-5. Namen vereinheitlichen, Hilfe-Texte/Onboarding/E2E nachziehen.
-6. Untere Leiste je Rolle unter 900 px (nach Antwort N3).
-7. „Heute"-Startseite (nach Antwort N3/N5).
-8. Optional: „Springen zu …" (N6).
+1. Seitenleiste nach Tagesablauf gruppiert (#199).
+2. Finanzen mit sechs Reitern gebündelt (#200).
+3. Reiter für Kasse und Rest & Abgleich eingeführt (#201).
+4. Sammelstelle Mörsbach in Vorbestellungen aufgenommen (#202).
+5. „Heute“ mit Karten je Rolle und Belegfoto für den persönlich angemeldeten Inhaber
+   eingeführt. Der Verkauf startet auf „Heute“ (#203).
+6. Untere Leiste je Rolle für Handy und Tablet hochkant eingeführt (#204).
+7. Namen, Symbole und zugehörige Texte vereinheitlicht (#205).
+8. Untermenü-Code entfernt, Abnahmetests ergänzt und die Navigation dokumentiert.
+
+Die Suche „Springen zu …“ ist gemäß N6 zurückgestellt. Die Reiter „Tage · Grundmengen“ im
+Backzettel und „Plan · Mitarbeiter“ im Dienstplan sind optionale Folgearbeit. Die bestehenden
+Schaltflächen „Grundmengen“ und „Mitarbeiter“ führen weiterhin zu den entsprechenden Seiten.
 
 ## Abnahme
 
-- [ ] Seitenleiste ab 900 px mit Gruppenüberschriften in der Reihenfolge Heute · Backen · Laden ·
+- [x] Seitenleiste ab 900 px mit Gruppenüberschriften in der Reihenfolge Heute · Backen · Laden ·
       Auswertung · Büro · Sortiment · (unten) Benutzer & Stationen, Einstellungen, Hilfe; leere
       Gruppen erscheinen nicht.
-- [ ] Inhaber (persönlich) höchstens 18 Einträge, PIN-Station höchstens 14, Verkauf höchstens 9,
-      Fahrer höchstens 4; nachgewiesen in `layout.roles.spec.tsx`/`roles.spec.ts`.
-- [ ] An einer PIN-Station fehlt die Gruppe „Büro" samt Benutzer; ein grauer Hinweis sagt, dass sie
+- [x] Im Pilotbetrieb für Inhaber (persönlich) höchstens 18 Einträge, PIN-Station höchstens 14,
+      Verkauf höchstens 9, Fahrer höchstens 4. Das prüft `layout.roles.spec.tsx`.
+- [x] An einer PIN-Station fehlt die Gruppe „Büro" samt Benutzer; ein grauer Hinweis sagt, dass sie
       nur mit persönlicher Anmeldung erscheint.
-- [ ] Finanzen, Kasse, Rest & Abgleich (und nach N1 Vorbestellungen) haben Reiter; der Eintrag der
+- [x] Finanzen, Kasse, Rest & Abgleich (und nach N1 Vorbestellungen) haben Reiter; der Eintrag der
       Seitenleiste bleibt auf jeder Unterseite markiert (`aria-current`).
-- [ ] **Keine Adresse bricht:** jede heutige Route öffnet dieselbe Seite; wird doch eine verschoben,
-      steht sie in `OLD_PAGE_REDIRECTS` mit Test in `oldPageRedirects.spec.ts`.
-- [ ] Rollen-Matrix unverändert (`roles.spec.ts` grün ohne Änderung an `ROLE_ACCESS`-Routen).
-- [ ] Ein Name je Sache in Seitenleiste, Pfadzeile, Seitentitel, „Heute", Hilfe (`spickzettel.ts`)
+- [x] **Keine Adresse bricht:** Jede bisherige Route bleibt erreichbar. `oldPageRedirects.spec.ts`
+      prüft alle 25 früheren Menüadressen gegen die Seiten und `OLD_PAGE_REDIRECTS`.
+- [x] Rollen-Matrix unverändert (`roles.spec.ts`). Der neue Startpunkt für den Verkauf steht
+      zuerst in der vorhandenen Liste seiner Startseiten.
+- [x] Ein Name je Sache in Seitenleiste, Pfadzeile, Seitentitel, „Heute", Hilfe (`spickzettel.ts`)
       und `docs/onboarding.md`; keine englischen Menünamen außer „Social Media" (falls N2 so
       entschieden).
-- [ ] Keine zwei Einträge mit demselben Symbol.
-- [ ] Unter 900 px untere Leiste je Rolle mit Beschriftung, Touch-Ziele ≥ 48 px, im Druck
+- [x] Keine zwei Einträge mit demselben Symbol.
+- [x] Unter 900 px untere Leiste je Rolle mit Beschriftung, Touch-Ziele ≥ 48 px, im Druck
       ausgeblendet; Playwright bei 390, 820 und 1180 px in hell und dunkel ohne waagrechtes
-      Scrollen.
-- [ ] „Heute" zeigt je Rolle nur Karten, deren Seite die Rolle öffnen darf (gleiche Regel wie heute
-      `allowed()` im Dashboard), und keine Schnellzugriff-Kacheln mehr.
-- [ ] `docs/domains/verwaltung.md` beschreibt die neue Gliederung; nur synthetische Daten in Tests
+      Scrollen (`management-bottom-navigation.spec.ts`, Inhaber und Verkauf; lokal und in der
+      CI grün). Fahrer und Backstube sind per Jest geprüft (kein E2E-Konto).
+- [x] „Heute“ zeigt je Rolle nur Karten mit erlaubten Linkzielen. Die früheren
+      Schnellzugriff-Kacheln sind entfernt.
+- [x] `docs/domains/verwaltung.md` beschreibt die neue Gliederung; nur synthetische Daten in Tests
       und Bildschirmfotos.

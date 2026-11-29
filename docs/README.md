@@ -15,7 +15,9 @@
 | [brand-identity.md](./brand-identity.md)                                 | Brand and website guide                                                                                         |
 | [fernzugriff-fahrer.md](./fernzugriff-fahrer.md)                         | Remote access for the Fahrer-App (Q8) - draft for the owner, not built                                          |
 | [finanzen-buchungen.md](./finanzen-buchungen.md)                         | Bank bookings: list + detail built; plan for categorising in the app, CSV upload, linking invoices and receipts |
-| [konzepte/navigation-verwaltung.md](./konzepte/navigation-verwaltung.md) | Konzept: Navigation der Verwaltung aufräumen (TASK-050) - Bestand, Recherche, Vorschlag, Fragen                 |
+| [konzepte/navigation-verwaltung.md](./konzepte/navigation-verwaltung.md) | Umgesetztes Konzept zur Navigation der Verwaltung                                                               |
+
+Die PR-Schritte und Prüfergebnisse stehen in der [Abnahme von TASK-050](../.mc/tasks/done/TASK-050-navigation-verwaltung-aufraeumen.md).
 
 **Domains** (German, rules as seen from outside the code):
 [Abgleich Produktion ↔ Kasse](./domains/abgleich.md) ·
@@ -30,7 +32,7 @@
 [Rest am Abend](./domains/rest-am-abend.md) ·
 [Rezepte](./domains/rezepte.md) ·
 [Backschrank](./domains/verkaufspartner.md) ·
-[Verwaltung (Pilotbetrieb, PWA, Hilfe)](./domains/verwaltung.md) ·
+[Verwaltung (Navigation, Pilotbetrieb, PWA, Hilfe)](./domains/verwaltung.md) ·
 [Vorbestellungen](./domains/vorbestellungen.md)
 
 **Real API internals** (English): [overview](./api/overview.md) · [auth](./api/auth.md) ·

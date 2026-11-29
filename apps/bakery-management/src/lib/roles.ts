@@ -162,12 +162,12 @@ const BACKSTUBE_ROUTES: readonly RouteRule[] = [
  * DIE Zuordnung Rolle → Routen + Startseite.
  *
  * - inhaber: alles, Start auf „Heute“. Nur er: u. a. Benutzer, Finanzen,
- *   Belege (`/admin/finance/belege`), Dienstplan, Rechnungen (`/admin/rechnungen`, API `/api/invoices`) und
+ *   Belege (`/admin/finance/belege`), Dienstplan, Rechnungen und
  *   der Abgleich Produktion ↔ Kasse (`/admin/abgleich`, API `/api/abgleich`).
  * - verkauf: Vorbestellungen (M1, inkl. Abholliste darunter), Sammelstelle
- *   Mörsbach (heute die einzige Vorbestell-Erfassung), Produkte nur lesen
+ *   Mörsbach, Produkte nur lesen
  *   (Liste und Preisliste, ohne Bearbeiten/Neu), Backschrank, Backzettel nur lesen (Z5, ohne
- *   Grundmengen). Start: /admin/preorders (P3).
+ *   Grundmengen). Start: /admin („Heute“).
  * - backstube: Backzettel, Backstube-Tablet, Rezepte nur lesen (ohne
  *   Anlegen/Bearbeiten). Start: /backstube.
  * - backstubenleiter: wie backstube, dazu Rezepte anlegen und ändern.
@@ -341,18 +341,17 @@ export function resolvePostLoginPath(
   return startPathForRole(role)
 }
 
-function filterForRole(
-  items: NavItem[],
+/**
+ * Navigation für Rolle, Modus und Sitzungsart: `getNavigation(pilot)`,
+ * gefiltert nach `ROLE_ACCESS` (an einer Station ohne `PERSONAL_ONLY_ROUTES`).
+ */
+export function getNavigationForRole(
   role: PilotRole,
-  sessionKind: AccessSessionKind | null
+  pilot: boolean = isPilotMode(),
+  sessionKind: AccessSessionKind | null = null
 ): NavItem[] {
-  return items.flatMap((item): NavItem[] => {
-    if (item.submenu) {
-      const submenu = filterForRole(item.submenu, role, sessionKind)
-      return submenu.length > 0 ? [{ ...item, submenu }] : []
-    }
+  return getNavigation(pilot).flatMap((item): NavItem[] => {
     if (item.external) return role === 'inhaber' ? [item] : []
-    if (!item.href) return []
     if (!isPathAllowedForRole(item.href, role, sessionKind)) return []
     // Nur lesen: Beschreibung ohne das, was die Rolle nicht darf.
     if (
@@ -363,16 +362,4 @@ function filterForRole(
     }
     return [item]
   })
-}
-
-/**
- * Navigation für Rolle, Modus und Sitzungsart: `getNavigation(pilot)`,
- * gefiltert nach `ROLE_ACCESS` (an einer Station ohne `PERSONAL_ONLY_ROUTES`).
- */
-export function getNavigationForRole(
-  role: PilotRole,
-  pilot: boolean = isPilotMode(),
-  sessionKind: AccessSessionKind | null = null
-): NavItem[] {
-  return filterForRole(getNavigation(pilot), role, sessionKind)
 }

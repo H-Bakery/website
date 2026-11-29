@@ -52,7 +52,7 @@ describe('Heute-Seite (Server)', () => {
   })
 
   it('verwendet „Heute“ als Dokumenttitel', () => {
-    expect(metadata.title).toBe('Heute')
+    expect(metadata.title).toBe('Heute - Bäckerei Heusser')
   })
 
   it.each(['personal', 'station'])(
