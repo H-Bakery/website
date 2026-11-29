@@ -158,7 +158,6 @@ export default function ProductAnalyticsPage({
     <KassePageLayout
       title="Produktanalyse"
       subtitle="Verkaufte Mengen je Produkt aus den Kassenberichten"
-      back={{ href: '/admin/analytics', label: 'Analysen' }}
     >
       <DateRangeFilter
         from={range.from}

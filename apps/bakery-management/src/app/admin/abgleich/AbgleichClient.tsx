@@ -636,7 +636,6 @@ export default function AbgleichClient() {
     <AbgleichPageLayout
       title="Abgleich Produktion ↔ Kasse"
       subtitle="Gebacken, verkauft, übrig - was bleibt ungeklärt?"
-      back={{ href: '/admin/rest/auswertung', label: 'Rest-Auswertung' }}
       actions={
         mode === 'stueck' && (
           <Button

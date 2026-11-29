@@ -394,6 +394,22 @@ test.describe('mit Sitzung (Inhaber)', () => {
     })
   }
 
+  test('Kassentag druckt die Kennzahlen ohne Reiterleiste', async ({
+    page,
+  }) => {
+    await page.goto('/admin/reports/2026-03-31')
+    const tabs = page.getByRole('navigation', {
+      name: 'Kassenberichte-Reiter',
+    })
+    await expect(tabs.getByRole('link', { name: 'Tage' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    await page.emulateMedia({ media: 'print' })
+    await expect(page.getByLabel('Kennzahlen des Tages')).toBeVisible()
+    await expect(tabs).toBeHidden()
+  })
+
   test('Sammelstelle Mörsbach liest den Alias der echten API', async ({
     page,
   }) => {

@@ -168,7 +168,6 @@ export default function RevenueAnalyticsPage({
     <KassePageLayout
       title="Umsatzanalyse"
       subtitle="Umsatzentwicklung aus den Tagesabschlüssen der Kasse"
-      back={{ href: '/admin/analytics', label: 'Analysen' }}
     >
       <DateRangeFilter
         from={range.from}
