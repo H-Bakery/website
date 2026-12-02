@@ -1,6 +1,6 @@
 # Offene Fragen an den Inhaber
 
-Stand 29.11.2026. Eine Liste für alle Entscheidungen, die die Umsetzung braucht. Wo schon gebaut
+Stand 02.12.2026. Eine Liste für alle Entscheidungen, die die Umsetzung braucht. Wo schon gebaut
 wird, steht die **gewählte Vorgabe** dabei - die gilt, bis du etwas anderes sagst. Antworten
 einfach hier eintragen (oder per Nachricht), danach wird die Vorgabe angepasst und die Frage
 gestrichen.
@@ -132,6 +132,25 @@ Vorgaben; die Umsetzung kommt in acht kleinen PRs, keine Adresse ändert sich, R
    Eintrag.
 6. **N6 Suche** „Springen zu …": vorerst nicht.
 7. **N7 Backstube:** wie heute.
+
+## Sprint Dezember - Vorbereitung
+
+Neue Aufgaben TASK-051 bis TASK-055 in `.mc/tasks/todo/`. Bis zur Antwort gilt die Vorgabe.
+
+1. **A1 Abnahmen (TASK-051):** Wann laufen die Abnahmen im Realbetrieb, und wer macht welche
+   (Verkauf am Laden-Tablet, Fahrer am Handy, Inhaber im Büro)? Vorgabe: ein Termin je Funktion,
+   der Inhaber legt ihn fest.
+2. **A2 Ablage der Ergebnisse:** Vorgabe: Datum, bestanden/nicht bestanden und Befund in `hq`
+   (privat), nicht im öffentlichen Repo. Wo genau - z. B. neben den Projektnotizen?
+3. **A3 Laden-Tablet hochkant oder quer?** (aus N3 noch offen) Beides wird unterstützt; die Abnahme
+   prüft die Lage, in der das Tablet wirklich steht.
+4. **B1 CSV-Dateiname Backschrank (TASK-053):** Vorgabe `backschrank-<name>-<von>-bis-<bis>.csv`
+   statt `partner-report-…`. Verlässt sich irgendwo etwas auf den alten Namen (Ordner,
+   Excel-Vorlage, Steuerberater)?
+5. **C1 Reiter Backzettel und Dienstplan (TASK-054/055):** Laut Konzept freigegeben, in TASK-050
+   zurückgestellt. Jetzt im Freeze (bis 24.12.) oder erst im Januar? Vorgabe: Dienstplan (nur
+   Inhaber) jetzt, Backzettel erst nach Weihnachten, weil die Backstube täglich damit arbeitet.
+6. **TASK-046 Beratung:** weiter offen (Fragen 1-9 oben). Ohne Entscheidung wird nichts gebaut.
 
 ## Bankbuchungen in der App (`docs/finanzen-buchungen.md`)
 
