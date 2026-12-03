@@ -82,21 +82,21 @@ und dem Hinweis „geplante Änderungen 2027 noch nicht berücksichtigt“; die 
 
 ### 3.2 Sozialversicherung
 
-| Wert                                          | 2026                                                                                                                                     | 2027                                   | Quelle                                                                                                                                                                                                                                                                             |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| BBG KV/PV (Monat / Jahr)                      | 5.812,50 € / 69.750 €                                                                                                                    | 6.375 € / 76.500 €                     | [SV-Rechengrößen 2026](https://www.gesetze-im-internet.de/svbezgrv_2026/BJNR1160A0025.html), [BMAS: Rechengrößen 2027](https://www.bmas.de/DE/Service/Presse/Pressemitteilungen/2026/bundeskabinett-beschliesst-sozialversicherungsrechengroessen-2027.html), Bundesrat 20.11.2026 |
-| BBG RV/AV (bundeseinheitlich)                 | 8.450 € / 101.400 €                                                                                                                      | 8.850 € / 106.200 €                    | ebenda                                                                                                                                                                                                                                                                             |
-| Bezugsgröße (Monat)                           | 3.955 €                                                                                                                                  | 4.130 €                                | ebenda                                                                                                                                                                                                                                                                             |
-| KV allgemein (je Hälfte AN/AG)                | 14,6 %                                                                                                                                   | 14,6 %                                 | § 241 SGB V                                                                                                                                                                                                                                                                        |
-| Ø-Zusatzbeitrag (je Hälfte)                   | 2,9 %                                                                                                                                    | 2,9 %                                  | [BMG 30.10.2026](https://www.bundesgesundheitsministerium.de/presse/pressemitteilungen/zusatzbeitragssatz-gkv-2027-festgelegt); der Satz der eigenen Kasse gilt                                                                                                                    |
-| RV                                            | 18,6 %                                                                                                                                   | 18,6 %                                 | [Rentenversicherungsbericht 2026](https://www.bundesregierung.de/breg-de/bundesregierung/bundeskanzleramt/rentenversicherungsbericht-2026-2461526)                                                                                                                                 |
-| AV                                            | 2,6 %                                                                                                                                    | 2,6 %                                  | § 341 SGB III                                                                                                                                                                                                                                                                      |
-| PV (je Hälfte, außer Sachsen)                 | 3,6 %                                                                                                                                    | 3,6 %                                  | [§ 55 SGB XI](https://www.gesetze-im-internet.de/sgb_11/__55.html) mit Verordnung                                                                                                                                                                                                  |
-| PV-Kinderlosenzuschlag (nur AN, ab 23)        | 0,6 Punkte                                                                                                                               | 0,6 (Entwurf: 0,9)                     | § 55 Abs. 3 SGB XI; BT-Drs. 21/8869                                                                                                                                                                                                                                                |
-| PV-Abschlag je Kind (2. bis 5. Kind unter 25) | −0,25 Punkte vom AN-Anteil                                                                                                               | unverändert                            | § 55 Abs. 3 SGB XI                                                                                                                                                                                                                                                                 |
-| Insolvenzgeldumlage (nur AG)                  | 0,15 %                                                                                                                                   | 0,15 %                                 | § 360 SGB III                                                                                                                                                                                                                                                                      |
-| U1 / U2 (nur AG, je Krankenkasse)             | Beispiel AOK RPS 2026: U1 1,9-4,1 % je Erstattungssatz, U2 0,59 %                                                                        | Sätze kommen im Dezember               | [AOK Rheinland-Pfalz/Saarland](https://www.aok.de/fk/rps/tools/weitere-inhalte/beitraege-und-rechengroessen-der-sozialversicherung/umlage-und-erstattungssaetze/) - Beispiel, nicht Vorgabe                                                                                        |
-| BG (BGN, nur AG)                              | Lohnsumme × Gefahrklasse × Beitragsfuß ÷ 1000, jährlich nachträglich; Bäckereien: Gefahrtarifstelle 9, Gefahrklasse 4,78 (Tarif ab 2025) | Beitragsfuß legt die BGN jährlich fest | [DGUV Beitragsberechnung](https://dguv.de/de/ihr_partner/unternehmen/beitragsberechnung/index.jsp), [BGN-Gefahrtarif](https://bgn.de/mitgliedschaft-beitrag/beitrag/gefahrtarife/Gefahrtarif_BGN_ab_2025.pdf)                                                                      |
+| Wert                                          | 2026                                                                                                                                     | 2027                                                                                                                                 | Quelle                                                                                                                                                                                                                                                                             |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BBG KV/PV (Monat / Jahr)                      | 5.812,50 € / 69.750 €                                                                                                                    | KV 6.375 € / 76.500 €; PV nach geltendem Recht 6.075 €, 6.375 € erst mit dem Pflegeneuordnungsgesetz (Entwurf) - vor TASK-061 prüfen | [SV-Rechengrößen 2026](https://www.gesetze-im-internet.de/svbezgrv_2026/BJNR1160A0025.html), [BMAS: Rechengrößen 2027](https://www.bmas.de/DE/Service/Presse/Pressemitteilungen/2026/bundeskabinett-beschliesst-sozialversicherungsrechengroessen-2027.html), Bundesrat 20.11.2026 |
+| BBG RV/AV (bundeseinheitlich)                 | 8.450 € / 101.400 €                                                                                                                      | 8.850 € / 106.200 €                                                                                                                  | ebenda                                                                                                                                                                                                                                                                             |
+| Bezugsgröße (Monat)                           | 3.955 €                                                                                                                                  | 4.130 €                                                                                                                              | ebenda                                                                                                                                                                                                                                                                             |
+| KV allgemein (je Hälfte AN/AG)                | 14,6 %                                                                                                                                   | 14,6 %                                                                                                                               | § 241 SGB V                                                                                                                                                                                                                                                                        |
+| Ø-Zusatzbeitrag (je Hälfte)                   | 2,9 %                                                                                                                                    | 2,9 %                                                                                                                                | [BMG 30.10.2026](https://www.bundesgesundheitsministerium.de/presse/pressemitteilungen/zusatzbeitragssatz-gkv-2027-festgelegt); der Satz der eigenen Kasse gilt                                                                                                                    |
+| RV                                            | 18,6 %                                                                                                                                   | 18,6 %                                                                                                                               | [Rentenversicherungsbericht 2026](https://www.bundesregierung.de/breg-de/bundesregierung/bundeskanzleramt/rentenversicherungsbericht-2026-2461526)                                                                                                                                 |
+| AV                                            | 2,6 %                                                                                                                                    | 2,6 %                                                                                                                                | § 341 SGB III                                                                                                                                                                                                                                                                      |
+| PV (je Hälfte, außer Sachsen)                 | 3,6 %                                                                                                                                    | 3,6 %                                                                                                                                | [§ 55 SGB XI](https://www.gesetze-im-internet.de/sgb_11/__55.html) mit Verordnung                                                                                                                                                                                                  |
+| PV-Kinderlosenzuschlag (nur AN, ab 23)        | 0,6 Punkte                                                                                                                               | 0,6 (Entwurf: 0,9)                                                                                                                   | § 55 Abs. 3 SGB XI; BT-Drs. 21/8869                                                                                                                                                                                                                                                |
+| PV-Abschlag je Kind (2. bis 5. Kind unter 25) | −0,25 Punkte vom AN-Anteil                                                                                                               | unverändert                                                                                                                          | § 55 Abs. 3 SGB XI                                                                                                                                                                                                                                                                 |
+| Insolvenzgeldumlage (nur AG)                  | 0,15 %                                                                                                                                   | 0,15 %                                                                                                                               | § 360 SGB III                                                                                                                                                                                                                                                                      |
+| U1 / U2 (nur AG, je Krankenkasse)             | Beispiel AOK RPS 2026: U1 1,9-4,1 % je Erstattungssatz, U2 0,59 %                                                                        | Sätze kommen im Dezember                                                                                                             | [AOK Rheinland-Pfalz/Saarland](https://www.aok.de/fk/rps/tools/weitere-inhalte/beitraege-und-rechengroessen-der-sozialversicherung/umlage-und-erstattungssaetze/) - Beispiel, nicht Vorgabe                                                                                        |
+| BG (BGN, nur AG)                              | Lohnsumme × Gefahrklasse × Beitragsfuß ÷ 1000, jährlich nachträglich; Bäckereien: Gefahrtarifstelle 9, Gefahrklasse 4,78 (Tarif ab 2025) | Beitragsfuß legt die BGN jährlich fest                                                                                               | [DGUV Beitragsberechnung](https://dguv.de/de/ihr_partner/unternehmen/beitragsberechnung/index.jsp), [BGN-Gefahrtarif](https://bgn.de/mitgliedschaft-beitrag/beitrag/gefahrtarife/Gefahrtarif_BGN_ab_2025.pdf)                                                                      |
 
 ### 3.3 Minijob und Übergangsbereich (Midijob)
 
@@ -108,14 +108,16 @@ und dem Hinweis „geplante Änderungen 2027 noch nicht berücksichtigt“; die 
 | Pauschsteuer (inkl. Soli und KiSt) | 2 %                                       | 2 % (Entwurf: 5 %)                                                                  | [§ 40a Abs. 2 EStG](https://www.gesetze-im-internet.de/estg/__40a.html)                                                                         |
 | Umlagen Minijob U1 / U2            | 0,8 % / 0,22 %                            | noch nicht veröffentlicht                                                           | Minijob-Zentrale                                                                                                                                |
 | Übergangsbereich                   | 603,01-2.000 €                            | 633,01-2.000 €                                                                      | § 20 Abs. 2 SGB IV                                                                                                                              |
-| Gesamt-Bemessung BE                | F·G + ([OG/(OG−G)] − [G/(OG−G)]·F)·(AE−G) | gleich                                                                              | § 20a SGB IV                                                                                                                                    |
-| AN-Bemessung                       | OG/(OG−G)·(AE−G)                          | gleich                                                                              | § 20a SGB IV                                                                                                                                    |
+| Gesamt-Bemessung BE                | F·G + ([OG/(OG−G)] − [G/(OG−G)]·F)·(AE−G) | gleich                                                                              | § 20 Abs. 2a SGB IV                                                                                                                             |
+| AN-Bemessung                       | OG/(OG−G)·(AE−G)                          | gleich                                                                              | § 20 Abs. 2a SGB IV                                                                                                                             |
 | Faktor F                           | 0,6619 (= 28 / 42,3)                      | 0,7683 (= 32,5 / 42,3; neue Formel nach dem BStabG, amtliche Bekanntgabe steht aus) | [TK: Faktor F](https://www.tk.de/firmenkunden/versicherung/beitraege-faq-und-mehr/zahlen-und-grenzwerte/faktor-f-2033036); BGBl. 2026 I Nr. 228 |
 
-Im Übergangsbereich zahlt die Arbeitnehmerin die halben Sätze auf die AN-Bemessung (plus vollen
-Kinderlosenzuschlag, minus Kinderabschlag), der Arbeitgeber den Gesamtbeitrag auf BE minus den
-AN-Anteil. Welche Bemessung der Kinderlosenzuschlag im Übergangsbereich nimmt, vor TASK-061 im
-Gemeinsamen Rundschreiben der Spitzenverbände zum Übergangsbereich nachlesen.
+Im Übergangsbereich zahlt die Arbeitnehmerin die halben Sätze auf die AN-Bemessung, der
+Arbeitgeber den Gesamtbeitrag auf BE minus den AN-Anteil. Nach Recherche (03.12.2026) nimmt der
+Kinderlosenzuschlag die Gesamt-Bemessung BE, der Kinderabschlag die AN-Bemessung; Rundungsfolge
+nach § 2 BVV. Beides vor TASK-061 im Gemeinsamen Rundschreiben der Spitzenverbände zum
+Übergangsbereich bestätigen. Minijob: die KV-Pauschale fällt nur für gesetzlich Versicherte an;
+bei RV-Pflicht gilt eine Mindestbemessung von 175 € (§ 163 Abs. 8 SGB VI).
 
 ### 3.4 Zuschläge, Sachbezug, Mindestlohn, Arbeitszeit
 
@@ -146,17 +148,17 @@ Prozentsätze als Zahl mit zwei Nachkommastellen, Datumsfelder `DATEONLY`.
 
 Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derselben Person.
 
-| Feld                            | Inhalt                                                                                                |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `employee_id`, `valid_from`     | Person, gültig ab (eindeutig je Person und Datum; liegt in der Beschäftigung)                         |
-| `employment_type`               | vollzeit, teilzeit, minijob, midijob (neu, wird sonst aus dem Brutto erkannt), aushilfe; leer = offen |
-| `weekly_hours`                  | vereinbarte Wochenstunden (0-60) oder leer = offen                                                    |
-| `wage_mode`                     | `grundlohn` (folgt der Grundlohn-Tabelle, 4.2) oder `individuell`                                     |
-| `hourly_wage_cents`             | nur bei `individuell`: eigener Stundenlohn                                                            |
-| `responsibility_level_id`       | Verantwortungsstufe (4.2) oder leer                                                                   |
-| `surcharge_profile_id`          | welche Zuschlagsregeln gelten (4.3), leer = keine                                                     |
-| `benefit_cents`, `benefit_kind` | Sachbezug je Monat (z. B. 5000 = 50 € Tankgutschein), Art (`gutschein`, `sonstiges`), leer = keiner   |
-| `fixed_monthly_cents`           | optional: festes Monatsgehalt statt Stundenlohn × Stunden (für später; zunächst leer)                 |
+| Feld                                                 | Inhalt                                                                                                                                                          |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `employee_id`, `valid_from`                          | Person, gültig ab (eindeutig je Person und Datum; liegt in der Beschäftigung)                                                                                   |
+| `employment_type`                                    | vollzeit, teilzeit, minijob, midijob (neu), aushilfe (= kurzfristige Beschäftigung); leer = offen; vom Steuerberater bestätigt (`employment_confirmed` ja/nein) |
+| `weekly_hours`                                       | vereinbarte Wochenstunden (0-60) oder leer = offen                                                                                                              |
+| `wage_mode`                                          | `grundlohn` (folgt der Grundlohn-Tabelle, 4.2) oder `individuell`                                                                                               |
+| `hourly_wage_cents`                                  | nur bei `individuell`: eigener Stundenlohn                                                                                                                      |
+| `responsibility_level_id`                            | Verantwortungsstufe (4.2) oder leer                                                                                                                             |
+| `surcharge_profile_id`                               | welche Zuschlagsregeln gelten (4.3), leer = keine                                                                                                               |
+| `benefit_cents`, `benefit_kind`, `benefit_confirmed` | Sachbezug je Monat (z. B. 5000 = 50 € Tankgutschein), Art (`gutschein`, `sonstiges`), Bedingungen vom Steuerberater bestätigt ja/nein; leer = keiner            |
+| `fixed_monthly_cents`                                | optional: festes Monatsgehalt statt Stundenlohn × Stunden (für später; zunächst leer)                                                                           |
 
 - **Regeln:** Soll, Lohn und Prüfungen eines Tages lesen den Stand, der an diesem Tag gilt. Ein
   Monat mit Wechsel wird tageweise geteilt (Soll je Tag nach dem dann gültigen Stand, Stunden nach
@@ -185,8 +187,9 @@ Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derse
 - **Fairness-Ansicht:** je Person Stundensatz, Abstand zum Grundlohn, Stufe; `individuell` ist
   markiert („weicht vom Grundlohn ab: +0,50 €/h“). Keine Sperre - nur sichtbar.
 - **Mindestlohn-Prüfung:** Grundlohn bzw. individueller Lohn unter dem Mindestlohn des Tages ist
-  ein **Fehler** in der Übersicht („unter Mindestlohn 2027: 14,60 €“). Zuschläge und Sachbezüge
-  zählen dafür nicht mit (vorsichtige Auslegung).
+  ein deutlicher **Prüfhinweis** in der Übersicht („unter Mindestlohn 2027: 14,60 € - prüfen“).
+  Kein Urteil: manche Zulagen und Sonn-/Feiertagszuschläge können auf den Mindestlohn
+  angerechnet werden (BAG 5 AZR 431/16); die App rechnet vorsichtig nur Grundlohn.
 
 ### 4.3 Zuschlagsregeln - `surcharge_profiles`, `surcharge_rules`
 
@@ -263,22 +266,27 @@ Datei (Stufe 1), ELStAM-Abrufe. Die App fragt nichts davon ab; die Felder gibt e
 Je Person und Monat, aus Plan-Stunden (später Ist, Abschnitt 9) und dem je Tag gültigen
 Vertragsstand:
 
-| Posten                    | Rechnung                                                                                                                                                                                                               |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Grundlohn                 | Σ Schichtstunden × Grundlohn (bzw. individueller Lohn) des Tages                                                                                                                                                       |
-| Verantwortungszulage      | Σ Stunden × Zulage je Stunde, oder Zulage je Monat (anteilig bei Eintritt/Austritt im Monat)                                                                                                                           |
-| Überstunden               | wie heute (Plan − Soll im Monat, nur positiv) - aber **nur, wenn Überstunden bezahlt werden** (P6); sonst bleiben sie Zeitguthaben und kosten im Monat nichts. Die Grundlohn-Zeile zählt dann nur Stunden bis zum Soll |
-| Zuschläge steuerfrei      | Abschnitt 5.3                                                                                                                                                                                                          |
-| Zuschläge steuerpflichtig | vertraglicher Zuschlag über dem steuerfreien Satz                                                                                                                                                                      |
-| Sachbezug                 | Wert des Gutscheins (Abschnitt 5.4)                                                                                                                                                                                    |
-| **Gesamtbrutto**          | Summe; daraus **steuerpflichtiges Brutto** und **SV-Brutto** (ohne steuer-/beitragsfreie Teile)                                                                                                                        |
+| Posten                    | Rechnung                                                                                                                                                                                                                         |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Grundlohn                 | bezahlte Normalstunden × Grundlohn (bzw. individueller Lohn) des Tages: mit Soll höchstens bis zum Soll des Monats, ohne Soll (Aushilfe) alle Schichtstunden; dazu bezahlte Abwesenheit (unten)                                  |
+| Verantwortungszulage      | Σ Stunden × Zulage je Stunde, oder Zulage je Monat (anteilig bei Eintritt/Austritt im Monat)                                                                                                                                     |
+| Überstunden               | max(0, Plan − Soll des Monats) × Stundensatz (+ Mehrarbeitszuschlag, falls vereinbart, P6) - **nur, wenn Überstunden bezahlt werden**; sonst Zeitguthaben ohne Kosten im Monat. Nie doppelt: die Grundlohn-Zeile endet beim Soll |
+| Zuschläge steuerfrei      | Abschnitt 5.3                                                                                                                                                                                                                    |
+| Zuschläge steuerpflichtig | vertraglicher Zuschlag über dem steuerfreien Satz                                                                                                                                                                                |
+| Sachbezug                 | Wert des Gutscheins (Abschnitt 5.4)                                                                                                                                                                                              |
+| **Gesamtbrutto**          | Summe; daraus **steuerpflichtiges Brutto** und **SV-Brutto** (ohne steuer-/beitragsfreie Teile)                                                                                                                                  |
 
-**Bezahlte Abwesenheit** (Urlaub, Feiertag): Die Plan-Stunden kennen keinen Urlaubslohn. Damit der
-Monat nicht zu niedrig aussieht, zählt ein Urlaubstag mit dem Tages-Soll als bezahlte Stunden
-(Lohnausfallprinzip, ohne Zuschläge - vereinfacht, beschriftet). Ein Feiertag ist geschlossen und
-hat kein Soll; bei Stundenlohn ohne Monatsgehalt fällt dafür Feiertagslohn an (§ 2 EFZG), den die
-Schätzung als Soll-Stunden des Feiertags ansetzt. „abwesend“ (auch Krankheit, die nicht
-gespeichert wird) zählt wie Urlaub mit dem Tages-Soll. Abweichungen dazu zeigt der Abgleich.
+**Bezahlte Abwesenheit** (Urlaub, Feiertag) - eine beschriftete **Näherung**:
+
+- **Urlaub** und **„abwesend“** (auch Krankheit, die nicht gespeichert wird): Tages-Soll als
+  bezahlte Stunden zum Stundensatz, ohne Zuschläge. Gesetzlich richtet sich das Urlaubsentgelt nach
+  dem Durchschnitt der letzten 13 Wochen einschließlich regelmäßiger Zuschläge (§ 11 BUrlG) - die
+  Näherung liegt bei Nachtarbeit darunter; der Abgleich zeigt die Differenz.
+- **Feiertag:** Das Soll ist heute 0 (geschlossen). Feiertagslohn ist für die Arbeit geschuldet,
+  die wegen des Feiertags ausfällt (§ 2 EFZG); die Schätzung setzt Wochenstunden ÷ offene
+  Wochentage für einen Feiertag an, der auf einen sonst offenen Wochentag fällt.
+- **Schicht an einem Abwesenheitstag** (heute ein Hinweis, kein Fehler): bezahlt wird die Schicht,
+  die Abwesenheit des Tages zählt nicht zusätzlich.
 
 ### 5.2 Zeitfenster aus den Schichten
 
@@ -293,7 +301,9 @@ Für jede Schicht rechnet der Kern die Minuten je Zeitfenster aus Beginn und End
    des Tages aus dem Kalender der Bäckerei (`kalender.core.js`). Eine Sonderöffnung am Feiertag
    ist trotzdem Feiertagsarbeit.
 4. **Über Mitternacht:** Heute gibt es keine Schicht über Mitternacht. Beginnt die Backstube vor
-   0 Uhr (P4), braucht es TASK-075 (Ende < Beginn = Folgetag). Erst dann greift der 40-%-Satz für
+   0 Uhr (P4), braucht es TASK-075 (Ende < Beginn = Folgetag; angezeigt am Starttag, für Lohn,
+   Monat, Vertragsstand und Sonn-/Feiertag aber an Mitternacht geteilt - jede Minute zählt an
+   ihrem Kalendertag). Erst dann greift der 40-%-Satz für
    0-4 Uhr („wenn die Arbeit vor 0 Uhr aufgenommen wurde“) und die Regel, dass Sonntags- und
    Feiertagszuschläge auch für 0-4 Uhr des Folgetags gelten.
 
@@ -313,15 +323,20 @@ Zahlte der Inhaber 30 % statt 25 %, wären 5 Prozentpunkte (2,25 €) steuer- un
 - Je Minute: steuerfreier Satz = min(vertraglicher Satz, Satz nach § 3b für dieses Fenster).
   Nachtzuschlag kann **zusätzlich** zu Sonntag oder Feiertag steuerfrei sein; Sonntag und Feiertag
   zusammen nicht (es gilt nur der Feiertagssatz).
-- Basis ist der **Grundlohn im Sinn von § 3b Abs. 2** (laufender Stundenlohn einschließlich
-  regelmäßiger Zulagen, also Grundlohn + Verantwortungszulage je Stunde), **höchstens 50 €/h**
+- Basis ist der **Grundlohn im Sinn von § 3b Abs. 2 EStG und R 3b LStR**: der laufende
+  Arbeitslohn für die regelmäßige Arbeitszeit, auf eine Stunde umgerechnet - also Grundlohn +
+  Zulage je Stunde **plus** regelmäßige Monatszulagen ÷ regelmäßige Monatsstunden, **höchstens 50 €/h**
   für die Steuer und **höchstens 25 €/h** für die Beitragsfreiheit in der SV. (Entwurf 2027:
   75 €/h für Sonn- und Feiertagszuschläge - für eine Bäckerei ohne Wirkung, die Grenze steht
   trotzdem je Jahr und Art in den Parametern.)
-- Steuerfreie Zuschläge zählen nicht zum Minijob-Verdienst und nicht zum SV-Brutto, solange der
-  Grundlohn unter 25 €/h liegt.
-- Nur für **tatsächlich geleistete** Arbeit: Zuschläge für Urlaub/Feiertag (Lohnausfall) sind
-  steuerpflichtig - in der Schätzung gibt es sie deshalb nicht (vereinfacht, beschriftet).
+- Der Kern führt drei Beträge getrennt: **vertraglich**, **steuerfrei**, **beitragsfrei**. Liegt der
+  Grundlohn über 25 €/h, ist ein Teil des steuerfreien Zuschlags beitragspflichtig und zählt dann
+  auch zum Minijob-Verdienst; darunter zählen steuerfreie Zuschläge weder zum SV-Brutto noch zum
+  Minijob-Verdienst.
+- Die Steuerfreiheit gilt nur für **tatsächlich geleistete** Arbeit zu den begünstigten Zeiten. Aus
+  geplanten Schichten mit verorteter Pause ist die Aufteilung eine **Prognose** und so beschriftet;
+  belastbar wird sie erst mit Ist-Zeiten (Abschnitt 9). Zuschläge für Urlaub/Feiertag ohne Arbeit
+  sind steuerpflichtig - in der Schätzung gibt es sie nicht (vereinfacht, beschriftet).
 
 ### 5.4 Sachbezug (Tankgutschein)
 
@@ -334,30 +349,44 @@ Zahlte der Inhaber 30 % statt 25 %, wären 5 Prozentpunkte (2,25 €) steuer- un
   verbindet, zeigt den Hinweis „Gehaltsumwandlung - der Gutschein wäre steuerpflichtig“.
 - Der Gutschein muss die Bedingungen für Sachbezüge erfüllen (ZAG-Kriterien, z. B. Gutschein
   einer Tankstellenkette; keine frei verwendbare Geldkarte). Das prüft der Steuerberater; die App
-  fragt nur die Art ab.
-- In der Schätzung steht der Sachbezug im Brutto (als steuerfreier Posten), mindert aber die
-  Auszahlung nicht und erhöht die Arbeitgeberkosten um seinen Wert.
+  fragt **„Bedingungen bestätigt (Steuerberater)“ ja/nein** ab. Ohne Bestätigung bleibt die
+  Steuerfreiheit „offen“ (Netto mit und ohne Steuerfreiheit nebeneinander).
+- Maßgeblich ist der im Monat **tatsächlich gewährte** Betrag: Vorgabe der Betrag des Vertragsstands
+  am Monatsende; ein abweichend gewährter Betrag lässt sich je Monat von Hand eintragen.
+- In der Schätzung steht der Sachbezug im Brutto und im **Netto** (steuerfreier Posten), aber
+  **nicht in der Auszahlung**: Auszahlung = Netto − Sachbezug − Abzüge. Die Arbeitgeberkosten
+  steigen um seinen Wert. Der Abgleich mit der Bank vergleicht deshalb Auszahlung, nie Netto.
 
 ### 5.5 Minijob, Midijob, Mindestlohn
 
-- **Minijob:** Verdienst (Brutto ohne steuerfreie Zuschläge und ohne steuerfreien Sachbezug) im
-  Monat höchstens bis zur Grenze; die Jahresbetrachtung (Grenze × 12) steht daneben. Ein
-  gelegentliches, nicht vorhersehbares Überschreiten (höchstens zweimal im Jahr, je bis zum
-  Doppelten) ist erlaubt - die App warnt trotzdem und überlässt die Bewertung dem Steuerberater.
+- **Einordnung kommt vom Vertragsstand, nicht aus einem Monat.** Ob jemand Minijob, Midijob oder
+  voll beitragspflichtig ist, hängt vom **regelmäßigen** Verdienst ab (vorausschauende
+  Jahresbetrachtung, ggf. Zusammenrechnung mit anderen Jobs, § 8 SGB IV) - das bestätigt der
+  Steuerberater. Die App rechnet mit der im Vertragsstand bestätigten Art und vergleicht nur:
+  Prognose des Jahresverdiensts aus Vertragsstand und Plan gegen die Grenze, Monatswerte als
+  **Hinweis**. Gelegentliches, nicht vorhersehbares Überschreiten (höchstens zwei Monate im
+  Zeitjahr, § 8 Abs. 1b SGB IV) bewertet der Steuerberater.
+- **Aushilfe** heißt in der App künftig ausdrücklich „kurzfristige Beschäftigung“ (höchstens drei
+  Monate oder 70 Arbeitstage im Kalenderjahr, § 8 Abs. 1 Nr. 2 SGB IV) - in Stufe 1 **nicht
+  unterstützt** (Brutto und Lohnkosten ja, Netto/SV „offen“).
+- **Minijob:** Verdienst = Brutto ohne steuer- und beitragsfreie Teile.
   Arbeitgeber zahlt Pauschalen (KV, RV, Pauschsteuer, Umlagen; die KV-Pauschale steigt 2027
   von 13 % auf 17,5 % und folgt künftig dem Ø-Zusatzbeitrag), Beschäftigte den RV-Eigenanteil,
   wenn nicht befreit.
 - **Midijob (Übergangsbereich):** Brutto zwischen Minijob-Grenze und 2.000 €: reduzierte
-  Beitragsbemessung nach § 20a SGB IV (Formeln in 3.3): die Arbeitnehmerin zahlt ihre halben
+  Beitragsbemessung nach § 20 Abs. 2a SGB IV (Formeln in 3.3): die Arbeitnehmerin zahlt ihre halben
   Sätze auf die reduzierte AN-Bemessung, der Arbeitgeber den Gesamtbeitrag auf BE minus den
   AN-Anteil. Der Faktor F wird ab 2027 anders berechnet (BStabG) - er steht je Jahr in den
-  Parametern, nie im Code hergeleitet. Wird aus dem Brutto erkannt; `employment_type` ist nur die
-  Absicht.
+  Parametern, nie im Code hergeleitet. Die Formel greift für das jeweilige Monatsentgelt einer als
+  Midijob bzw. sozialversicherungspflichtig bestätigten Beschäftigung.
 - **Mindestlohn:** siehe 4.2. Die Jahreswerte stehen in den Parametern.
 - **Nachtarbeit nach dem ArbZG:** Für Bäckereien ist Nachtzeit 22-5 Uhr, Nachtarbeit mehr als
-  zwei Stunden davon. Nachtarbeitnehmer haben Anspruch auf bezahlte freie Tage oder einen
-  angemessenen Zuschlag (§ 6 Abs. 5 ArbZG), falls kein Tarifvertrag etwas regelt (P3, P18). Die
-  App zeigt bei Personen mit Nachtarbeit ohne Zuschlagsprofil einen Hinweis.
+  zwei Stunden davon. **Nachtarbeitnehmer** im Sinn von § 2 Abs. 5 ArbZG (normalerweise
+  Nachtarbeit in Wechselschicht oder an mindestens 48 Tagen im Jahr) haben Anspruch auf bezahlte
+  freie Tage **oder** einen angemessenen Zuschlag (§ 6 Abs. 5 ArbZG), falls kein Tarifvertrag
+  etwas regelt (P3, P18). Die App zeigt bei Personen mit regelmäßiger Nachtarbeit ohne
+  Zuschlagsprofil einen Prüfhinweis („Ausgleich für Nachtarbeit geregelt? Zuschlag oder freie
+  Tage“) - kein Urteil.
 
 ## 6. Rechenkern
 
@@ -379,15 +408,24 @@ Wie bei allen Formeln (CLAUDE.md): **genau einmal**, dependency-freies CommonJS 
   (`tools/lohnsteuer/generate.mjs`, nur Entwicklungszeit) übersetzt ihn **einmal je Jahr** in
   `lohnsteuer-JJJJ.core.js`; die erzeugte Datei wird eingecheckt und im PR gelesen. Kein
   Laufzeit-Paket, keine zweite Implementierung.
-- Eingaben (Auszug aus dem PAP): Lohnzahlungszeitraum Monat, laufender Arbeitslohn, Steuerklasse,
+- Eingaben (Auszug aus dem PAP): Lohnzahlungszeitraum, laufender Arbeitslohn, Steuerklasse,
   Faktor, Kinderfreibeträge, Kirchensteuer ja/nein, Zusatzbeitrag, PV-Zuschlag/-Abschlag,
   gesetzlich versichert, Freibetrag. Ausgaben: Lohnsteuer, Soli, Bemessungsgrundlage der
   Kirchensteuer (× 9 % Saarland).
+- **Zuordnung der übrigen PAP-Eingaben** (festgelegt im Generator-PR): `KRV`/`ALV` aus der Art der
+  Beschäftigung (rentenversicherungspflichtig, arbeitslosenversicherungspflichtig - Standard ja);
+  `ALTER1`/`AJAHR` (Altersentlastungsbetrag ab 64) und Versorgungsbezüge → **nicht unterstützt**,
+  weil die App kein Geburtsdatum speichert; Merkmal „über 64“ gibt es nicht, das Netto solcher
+  Personen bleibt „offen“. Merkmale gelten mit dem Stand am Ende des Lohnzahlungszeitraums.
+- **Eintritt/Austritt im Monat:** Teillohnzahlungszeitraum - Lohnsteuer nach dem PAP mit
+  Tageslohnzeitraum (LZZ Tag) × Kalendertage (R 39b.5 LStR), SV-Bemessungsgrenzen anteilig nach
+  SV-Tagen (§ 1 BVV, 30 Tage je voller Monat).
 - **Sonstige Bezüge** (Weihnachtsgeld, Einmalzahlungen) kennt der PAP; die erste Stufe rechnet nur
   laufenden Monatslohn (P12).
-- **Vorsorgepauschale:** Seit 2026 gibt es keine Mindestvorsorgepauschale mehr; KV/PV gehen mit
-  den tatsächlichen Sätzen (Zusatzbeitrag der Kasse, PV-Zuschlag/-Abschlag) ein, dazu ein Teil
-  für die AV. Darum braucht der PAP diese Merkmale aus 4.4 - ohne sie ist das Netto „offen“.
+- **Vorsorgepauschale:** Seit 2026 gibt es keine Mindestvorsorgepauschale mehr; die Teilbeträge
+  (RV, KV mit ermäßigtem Satz und halbem Zusatzbeitrag, PV mit Zuschlag/Abschlag, AV) rechnet der
+  PAP nach **seinen** Regeln - nicht nach den echten Beiträgen aus 6.3. Darum braucht der PAP die
+  Merkmale aus 4.4 - ohne sie ist das Netto „offen“.
 - **Tests:** (a) die **Prüftabelle** im PAP-PDF (Jahreslohnsteuer je Steuerklasse für eine Reihe
   von Jahreslöhnen); (b) 20-30 erfundene Monatsfälle (Steuerklassen I-VI, mit/ohne Kirche, Kinder,
   Minijob individuell, Midijob, über der BBG), deren Sollwerte mit dem **Lohnsteuerrechner des
@@ -412,18 +450,23 @@ Wie bei allen Formeln (CLAUDE.md): **genau einmal**, dependency-freies CommonJS 
   Beitragsbescheid (Box, nicht `hq`), ohne Bescheid „BG offen“; im Abgleich nur im Jahr.
 - **Gesamtkosten Arbeitgeber** = Gesamtbrutto + AG-Anteile SV + Umlagen + (Minijob-Pauschalen
   und -Pauschsteuer) + BG-Schätzung. Sachbezug ist im Brutto enthalten.
+- Der Kern liefert immer **Netto** und **Auszahlung** getrennt (`netCents`, `payoutCents`):
+  Auszahlung = Netto − Sachbezug − Abzüge.
 - Rundung: je Beitragsanteil auf den Cent (kaufmännisch); der PAP rundet nach seinen eigenen
   Regeln.
 
 ### 6.4 Brutto ↔ Netto
 
 - **Netto aus Brutto:** Brutto-Aufbau → SV-Anteile → Lohnsteuer/Soli/KiSt (PAP) → Netto →
-  Auszahlung (Netto − Abzüge; Abzüge erst mit P12).
-- **Brutto aus Netto:** Das Netto steigt monoton mit dem Brutto; der Kern sucht das kleinste
-  Brutto in Cent, dessen Netto das Ziel erreicht (Intervallhalbierung, höchstens ~25 Schritte), und
-  gibt Brutto, erreichtes Netto, Stundensatz bei gegebenen Wochenstunden und die
-  Arbeitgeberkosten zurück. An Sprungstellen (Minijob-Grenze, Midijob-Beginn) sagt das Ergebnis,
-  dass ein kleineres Brutto auf der anderen Seite der Grenze dasselbe Netto bringen könnte.
+  Auszahlung (Netto − Sachbezug − Abzüge; Abzüge erst mit P12).
+- **Brutto aus Netto:** **je Beschäftigungsart getrennt** (Minijob mit Pauschsteuer, Übergangsbereich,
+  voll beitragspflichtig) - innerhalb einer Art steigt das Netto mit dem Brutto, über die Grenzen
+  hinweg nicht (Netto kann beim Wechsel aus dem Minijob fallen). Je Art sucht der Kern das
+  kleinste Brutto in Cent innerhalb der Grenzen dieser Art, dessen Netto das Ziel erreicht
+  (Intervallhalbierung, höchstens ~25 Schritte). Ergebnis: je Art Brutto, erreichtes Netto,
+  Stundensatz bei gegebenen Wochenstunden, Arbeitgeberkosten - oder „mit dieser Art nicht
+  erreichbar“. Der Rechner zeigt die erreichbaren Arten nebeneinander; die bestätigte Art der
+  Person steht oben.
 - Steuerfreie Zuschläge und Sachbezug fließen netto voll durch; der Rechner zeigt sie getrennt
   („Netto aus Grundlohn“, „steuerfrei obendrauf“).
 
@@ -488,6 +531,10 @@ verwendete Parameter („Parameter 2027, Stand …; Lohnsteuer nach PAP 2027“)
   Merkmale aus einer Person übernehmen oder als Annahme eingeben, Sachbezug, Zuschlagsprofil mit
   typischen Nachtstunden je Woche. Ergebnis: Brutto, Netto, nötiger Stundensatz, Kosten
   Arbeitgeber, „1 € mehr netto kostet … € Arbeitgeberkosten“. Für Verhandlungen.
+- **Stundenmodell im Szenario:** Das Brutto kommt sonst aus den Schichten. Ändert ein Szenario die
+  Wochenstunden, rechnet es mit **Monatsstunden = Wochenstunden × Öffnungstage des Monats ÷ offene
+  Wochentage** (wie das Soll) und verteilt Zuschlagsminuten im selben Verhältnis wie im Plan des
+  Monats (ohne Plan: keine Zuschläge, beschriftet).
 - **Szenario:** Person + Monat wählen, Änderungen kombinieren (+5 h/Woche, +50 € Tankgutschein,
   Verantwortungsstufe, neuer Grundlohn für alle), Ergebnis **neben** dem Ist-Plan: Δ Brutto,
   Δ Netto, Δ Arbeitgeberkosten je Monat und Jahr, Minijob-/Midijob-Wechsel, Mindestlohn. **Nicht
@@ -521,34 +568,35 @@ nutzen ein nachgebautes, erfundenes Beispiel). Personen werden über eine Zuordn
 **„bar ausgezahlt“:** in der Sicht „Abgleich“ (TASK-071) je Person und Monat Betrag und Datum einer Barzahlung
 (Minijobs, Aushilfen). Ohne Eintrag und ohne Überweisung steht „Auszahlung fehlt“.
 
-### 8.3 Wie Löhne auf dem Konto aussehen (Muster aus den Bankdaten)
+### 8.3 Wie Lohnzahlungen auf dem Konto aussehen (Muster)
 
-Aus den echten Buchungen in hq (hier nur die Muster, keine Namen oder Beträge):
+Der Abgleich muss mit diesen Mustern umgehen können (allgemein beschrieben; Beispiele in Tests
+sind erfunden):
 
 - **Netto je Person als eigene Überweisung**, Kategorie `personal/loehne`, Gegenseite = Name der
-  Person, Verwendungszweck „Lohn MM/JJJJ“. Manchmal in **„Abschlag“** (Monatsmitte) und **„Rest“**
-  (Monatsende) geteilt, manchmal eine eigene **„Korrektur“** für einen früheren Monat. **Der Monat
-  im Verwendungszweck kann falsch sein** (ein „Rest“ für November stand als „10/JJJJ“ da) - also
-  über **Person + Buchungsmonat mit Toleranz** zuordnen, der Verwendungszweck ist nur ein Hinweis.
-- **Minijobs und Aushilfen tauchen nicht als Überweisung auf** (vermutlich bar bezahlt, auch nicht
-  über die Kasse). Darum braucht es je Person und Monat einen Eintrag **„bar ausgezahlt“**
-  (Betrag, Datum) - sonst gibt es für sie keine Ist-Seite.
-- **Sozialversicherung** wird monatlich **je Krankenkasse** (mehrere) und von der
-  **Minijob-Zentrale** (Knappschaft-Bahn-See) abgebucht - Summen, nicht je Person.
-  **Erstattungen aus U1/U2** (AAG) kommen als **Gutschriften** in derselben Kategorie und
-  mindern die Monatssumme.
-- **Lohnsteuer** geht **vierteljährlich** an die Finanzkasse (vierteljährliche
-  Lohnsteuer-Anmeldung) - der Vergleich läuft je Quartal.
-- **Berufsgenossenschaft** als jährlicher Vorschuss - Vergleich nur im Jahr.
+  Person, Verwendungszweck etwa „Lohn MM/JJJJ“ - teils in **„Abschlag“** (Monatsmitte) und
+  **„Rest“** (Monatsende) geteilt, teils eine eigene **„Korrektur“** für einen früheren Monat. Der
+  Monat im Verwendungszweck ist von Hand getippt und **kann falsch sein** - also über **Person +
+  Buchungsdatum mit Toleranz** zuordnen, der Verwendungszweck ist nur ein Hinweis.
+- **Wer nicht überwiesen wird** (z. B. bar bezahlte Minijobs oder Aushilfen - ob und wer, klärt
+  P10), braucht je Person und Monat einen Eintrag **„bar ausgezahlt“** (Betrag, Datum) - sonst
+  gibt es für ihn keine Ist-Seite.
+- **Sozialversicherung** wird monatlich **je Krankenkasse** und von der **Minijob-Zentrale**
+  (Knappschaft-Bahn-See) abgebucht - Summen, nicht je Person. **Erstattungen aus U1/U2** (AAG)
+  kommen als **Gutschriften** in derselben Kategorie.
+- **Lohnsteuer** geht je **Anmeldungszeitraum** an die Finanzkasse - monatlich, vierteljährlich
+  oder jährlich, je nach Lohnsteuer des Vorjahres (§ 41a Abs. 2 EStG); fällig am 10. nach Ende
+  des Zeitraums. Der Zeitraum ist eine Einstellung je Jahr (P11, Vorgabe vierteljährlich).
+- **Berufsgenossenschaft** als jährlicher Vorschuss bzw. Bescheid - Vergleich nur im Jahr.
 
 ### 8.4 Was mit was verglichen wird
 
-| Ebene                   | Plan (geschätzt)                                                                                     | Abrechnung (Steuerberater)          | Ist (Bank / bar)                                                                                                       |
-| ----------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| **je Person und Monat** | Stunden, Brutto, **Netto**, AG-Kosten                                                                | Stunden, Brutto, Netto, Auszahlung  | **Σ Überweisungen** an die Person (Abschlag + Rest, Korrekturen dem gemeinten Monat zugeordnet) **+ „bar ausgezahlt“** |
-| **je Monat (Summe)**    | SV gesamt (AN + AG + Umlagen + Minijob-Abgaben)                                                      | dieselbe Summe aus den Abrechnungen | Σ Abbuchungen `personal/sozialversicherung` aller Kassen und der Minijob-Zentrale **minus** U1/U2-Erstattungen         |
-| **je Quartal (Summe)**  | Σ LSt + Soli + KiSt (Minijob-Pauschsteuer geht an die Minijob-Zentrale, steckt also in der SV-Summe) | dieselbe Summe                      | Abbuchung `steuern/lohnsteuer` des Quartals                                                                            |
-| **je Jahr**             | BG-Schätzung                                                                                         | -                                   | `personal/berufsgenossenschaft`                                                                                        |
+| Ebene                     | Plan (geschätzt)                                                                                     | Abrechnung (Steuerberater)          | Ist (Bank / bar)                                                                                                                           |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| **je Person und Monat**   | Stunden, Brutto, **Netto**, AG-Kosten                                                                | Stunden, Brutto, Netto, Auszahlung  | **Σ Überweisungen** an die Person (Abschlag + Rest, Korrekturen dem gemeinten Monat zugeordnet) **+ „bar ausgezahlt“**                     |
+| **je Monat (Summe)**      | SV gesamt (AN + AG + Umlagen + Minijob-Abgaben)                                                      | dieselbe Summe aus den Abrechnungen | Σ Abbuchungen `personal/sozialversicherung` aller Kassen und der Minijob-Zentrale; **U1/U2-Erstattungen getrennt daneben**, nie verrechnet |
+| **je Anmeldungszeitraum** | Σ LSt + Soli + KiSt (Minijob-Pauschsteuer geht an die Minijob-Zentrale, steckt also in der SV-Summe) | dieselbe Summe                      | Abbuchung `steuern/lohnsteuer` bis zum 10. nach Ende des Zeitraums (beim Quartal also im Folgequartal)                                     |
+| **je Jahr**               | BG-Schätzung                                                                                         | -                                   | `personal/berufsgenossenschaft`                                                                                                            |
 
 **Zuordnung Überweisung → Person und Monat** (Regeln einmal im Kern):
 
@@ -567,7 +615,8 @@ Aus den echten Buchungen in hq (hier nur die Muster, keine Namen oder Beträge):
 
 - **„Beschäftigungsart passt nicht zur Auszahlung“:** Person steht als Minijob, bekommt aber
   regelmäßig mehr ausgezahlt, als bei der Minijob-Grenze netto möglich ist (oder eine Teilzeitkraft
-  liegt dauerhaft unter der Grenze). Vorschlag: Vertragsstand prüfen.
+  liegt dauerhaft unter der Grenze). Vorschlag: Vertragsstand mit dem Steuerberater prüfen - nur
+  ein Hinweis, die App stellt die Art nie selbst um.
 - Person mit Schichten, aber ohne Überweisung und ohne „bar ausgezahlt“ → „Auszahlung fehlt“.
 - Überweisung an eine Person ohne Schichten im Monat → „Zahlung ohne geplante Stunden“.
 - Netto der Abrechnung ≠ Σ Ist-Auszahlungen → Abweichung (Vorschuss, Pfändung, Korrektur?).
@@ -579,21 +628,28 @@ Aus den echten Buchungen in hq (hier nur die Muster, keine Namen oder Beträge):
   Krankheit/Entgeltfortzahlung, Rückrechnung, Jahresausgleich, SV-Schätzung, Zahlung im anderen
   Monat, U1/U2-Erstattung) und lässt sich als „geklärt“ mit kurzem Vermerk abhaken (Vermerk nicht
   im Audit).
-- SV-Beiträge sind am drittletzten Bankarbeitstag des Monats fällig (geschätzt, Korrektur im
-  Folgemonat) - eine Differenz, die sich im Folgemonat ausgleicht, wird als solche gezeigt.
+- **Beitragsmonat:** SV-Beiträge für Monat M sind am drittletzten Bankarbeitstag von M fällig
+  (geschätzt, Korrektur im Folgemonat). Eine Abbuchung gehört zu dem Beitragsmonat, in dessen
+  Fälligkeitsfenster sie liegt (drittletzter Bankarbeitstag ± 5 Tage, Vorgabe); eine Differenz,
+  die sich im Folgemonat ausgleicht, wird als solche gezeigt. U1/U2-Erstattungen sind Erträge
+  eines früheren Krankheits-/Mutterschutzfalls und stehen als eigene Zeile, nicht als Abweichung.
 - **Fehlende Daten:** Monat ohne Abrechnung = „Abrechnung fehlt“, Monat ohne Bankdaten = „keine
   Bankdaten“, Quartal noch nicht fällig = „noch nicht fällig“ - nie 0, nie eine Differenz.
 
 ## 9. Ist-Stunden (Stechuhr) - spätere Stufe
 
 - **Pflicht zur Arbeitszeiterfassung:** Nach dem BAG (13.09.2022, 1 ABR 22/21) müssen Arbeitgeber
-  Beginn, Ende und Dauer der Arbeitszeit erfassen (§ 3 Abs. 2 Nr. 1 ArbSchG, EuGH C-55/18). Für
-  Minijobs schreibt § 17 MiLoG die Aufzeichnung ausdrücklich vor (spätestens am siebten Tag nach
-  der Arbeit, zwei Jahre aufbewahren); § 16 Abs. 2 ArbZG verlangt die Aufzeichnung der Zeit über
-  acht Stunden werktäglich und aller Sonn- und Feiertagsarbeit. Der Dienstplan allein (Plan) ist
-  keine Erfassung der tatsächlichen Zeit.
+  Beginn, Ende und Dauer der **tatsächlichen** Arbeitszeit aller Beschäftigten erfassen (§ 3 Abs. 2
+  Nr. 1 ArbSchG, EuGH C-55/18); die Form ist derzeit frei. Zusätzlich: § 17 MiLoG für geringfügig
+  Beschäftigte (und bestimmte Branchen) - Beginn, Ende, Dauer spätestens am siebten Tag nach der
+  Arbeit, zwei Jahre aufbewahren; § 16 Abs. 2 ArbZG - Arbeitszeit über die werktägliche Grenze
+  hinaus aufzeichnen, mindestens zwei Jahre aufbewahren. Der Dienstplan (Plan) ist keine Erfassung
+  der tatsächlichen Zeit.
 - **Ablauf:** An der PIN-Station tippt die Person „Kommen“ / „Gehen“ (eigene PIN, die Station
-  kennt die Person über die Verknüpfung Mitarbeiter ↔ Login). Pause als Minuten beim „Gehen“
+  kennt die Person über die Verknüpfung Mitarbeiter ↔ Login). Das braucht eine **eigene
+  Stations-Route**, die nur für den angemeldeten Login und den mit ihm verknüpften Mitarbeiter
+  bucht - die Dienstplan-Routen bleiben Inhaber-only. Ohne Verknüpfung kein Stempeln („Bitte beim
+  Inhaber verknüpfen lassen“); der Inhaber trägt die Zeit dann nach. Pause als Minuten beim „Gehen“
   oder als „Pause beginnen/beenden“ (P17). Vergessene Buchung → Nachtrag durch den Inhaber mit
   Pflichtgrund; das Audit sagt „Zeit nachgetragen“, ohne Zeiten.
 - **Ist statt Plan:** Ein Monat wird „abgeschlossen“, wenn alle Ist-Zeiten da sind; ab dann rechnet
@@ -645,12 +701,12 @@ Jede Aufgabe ist klein (S = bis ein Tag, M = zwei bis drei Tage), einzeln testba
 |                   | TASK-062 Lohnsteuer nach PAP 2026 (Generator + Tests)    | M     | -            |
 |                   | TASK-063 Lohnsteuer nach PAP 2027                        | S     | 062          |
 |                   | TASK-064 Steuer- und SV-Merkmale je Person               | M     | 056          |
-|                   | TASK-065 Lohnschätzung je Person und Monat (API)         | M     | 058-064      |
+|                   | TASK-065 Lohnschätzung je Person und Monat (API)         | M     | 058-062, 064 |
 | **D Ansichten**   | TASK-066 Lohnübersicht im Reiter „Stunden & Lohn“        | M     | 065, 055     |
 |                   | TASK-067 Lohn-Detail je Person und Lohnvorschau (Druck)  | M     | 066          |
 |                   | TASK-068 Brutto↔Netto-Rechner                            | M     | 065          |
-|                   | TASK-069 Szenarien                                       | M     | 068          |
-| **E Abgleich**    | TASK-070 Abrechnung des Steuerberaters von Hand erfassen | M     | -            |
+|                   | TASK-069 Szenarien                                       | M     | 068, 057     |
+| **E Abgleich**    | TASK-070 Abrechnung des Steuerberaters von Hand erfassen | M     | 055          |
 |                   | TASK-071 Abgleich Plan ↔ Abrechnung ↔ Bank               | M     | 065, 070     |
 |                   | TASK-072 Import Lohnjournal (CSV, dann PDF)              | M     | 070, P8      |
 | **F Ist-Stunden** | TASK-073 Stechuhr an der PIN-Station                     | M     | 056, P17     |

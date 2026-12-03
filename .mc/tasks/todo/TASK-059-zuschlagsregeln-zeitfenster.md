@@ -35,8 +35,11 @@ Grundlohn höchstens 50 €/h (Steuer), 25 €/h (SV, § 1 Abs. 1 Nr. 1 SvEV). O
   Mitternacht erlaubt -, `percent`, `valid_from`); Vertragsstand bekommt `surcharge_profile_id`.
 - Kern (`lohn.core.js`): `shiftSegments(shift, dayInfo)` - Pause in die Mitte der Schicht legen
   (Vorgabe), Minuten je vertraglicher Regel und je steuerlichem Fenster; `surchargeSplit(segments,
-rules, hourlyRate, params)` → vertraglicher Zuschlag, steuerfreier Teil, beitragsfreier Teil,
-  steuerpflichtiger Rest. Nacht zusätzlich zu Sonntag/Feiertag; Sonntag und Feiertag nie zusammen.
+rules, baseRate, params)` → **drei Beträge getrennt**: vertraglich, steuerfrei, beitragsfrei
+  (dazu steuer- und beitragspflichtiger Rest). `baseRate` = Grundlohn nach § 3b Abs. 2 / R 3b:
+  Stundensatz + regelmäßige Monatszulagen ÷ regelmäßige Monatsstunden. Über 25 €/h ist ein Teil
+  des steuerfreien Zuschlags beitragspflichtig (zählt dann auch zum Minijob-Verdienst). Ergebnis
+  aus Plan-Schichten trägt `projected: true` und heißt in der Oberfläche „Prognose“. Nacht zusätzlich zu Sonntag/Feiertag; Sonntag und Feiertag nie zusammen.
   Feiertage aus `vacation.core.js`, Tagesart aus `kalender.core.js`.
 - Die § 3b-Sätze und Grenzen stehen in `lohn-parameter.core.js` (TASK-061 oder hier angelegt).
 - `GET /api/dienstplan/hours` liefert je Person und Monat die Zuschlags-Minuten und -Beträge

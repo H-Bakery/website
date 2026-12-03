@@ -13,7 +13,8 @@ tags:
   - personalsteuerung
 sprint: ''
 depends_on:
-  - TASK-073 TASK-065
+  - TASK-073
+  - TASK-065
 due_date: ''
 created: 2026-12-03
 updated: 2026-12-03

@@ -14,6 +14,7 @@ tags:
 sprint: ''
 depends_on:
   - TASK-068
+  - TASK-057
 due_date: ''
 created: 2026-12-03
 updated: 2026-12-03
@@ -28,6 +29,9 @@ Tankgutschein über 50 € bekommt?“, „… wenn der Grundlohn für alle um 0
 
 ## Umfang
 
+- Stundenmodell: ändert das Szenario Wochenstunden, gelten Monatsstunden = Wochenstunden ×
+  Öffnungstage des Monats ÷ offene Wochentage (wie das Soll); Zuschlagsminuten im Verhältnis des
+  Plans (ohne Plan keine Zuschläge, beschriftet). Andere Änderungen rechnen auf dem Plan des Monats.
 - Kern: `scenario({ base, changes })` - Änderungen am Vertragsstand (Wochenstunden, Grundlohn,
   Stufe, Zuschlagsprofil, Sachbezug, Steuerklasse) auf einen Monat anwenden und mit dem Plan
   vergleichen: Δ Brutto, Δ Netto, Δ AG-Kosten je Monat und × 12, Wechsel Minijob/Midijob,

@@ -12,7 +12,8 @@ tags:
   - dienstplan
   - personalsteuerung
 sprint: ''
-depends_on: []
+depends_on:
+  - TASK-055
 due_date: ''
 created: 2026-12-03
 updated: 2026-12-03

@@ -30,7 +30,11 @@ geschuldeten Arbeitslohn“ (§ 8 Abs. 4 EStG); Gutschein nach den Kriterien des
 
 ## Umfang
 
-- Vertragsstand: `benefit_cents`, `benefit_kind` (`gutschein`, `sonstiges`).
+- Vertragsstand: `benefit_cents`, `benefit_kind` (`gutschein`, `sonstiges`), `benefit_confirmed`
+  (Bedingungen - Gutschein-Kriterien, „zusätzlich“ - vom Steuerberater bestätigt). Ohne
+  Bestätigung ist die Steuerfreiheit „offen“: der Kern rechnet Netto mit und ohne Steuerfreiheit.
+- Gewährt im Monat: Betrag des Stands am Monatsende; abweichend gewährter Betrag je Monat von Hand
+  (Box-DB).
 - Kern: `benefitCheck(month, benefits, params)` → steuer-/beitragsfrei bis zur Freigrenze; ab
   50,01 € Hinweis „Freigrenze überschritten - ganzer Betrag steuerpflichtig“ und der Betrag zählt
   ins steuerpflichtige Brutto. Bei Ein-/Austritt im Monat voller Betrag (Gutschein ist monatlich).
@@ -41,6 +45,8 @@ geschuldeten Arbeitslohn“ (§ 8 Abs. 4 EStG); Gutschein nach den Kriterien des
 
 ## Abnahme
 
+- [ ] Test: ein bestätigter 50-€-Gutschein erhöht Netto und Arbeitgeberkosten um 50 €, die
+      **Auszahlung bleibt gleich** (`payoutCents` = Netto − Sachbezug − Abzüge).
 - [ ] Tests: 50,00 € frei; 50,01 € ganz steuerpflichtig; zwei Sachbezüge zusammen über 50 € →
       Hinweis; Stand mit Lohnsenkung + Gutschein → Hinweis Gehaltsumwandlung.
 - [ ] Audit ohne Betrag; nur erfundene Werte.

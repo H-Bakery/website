@@ -191,10 +191,10 @@ trägst du in der App ein.
 9. **P9 Gehaltszettel als Datei auf der Box aufheben?** Vorgabe: nein, nur die Zahlen.
 10. **P10 Zahlungsfenster:** Abschlag Mitte des Monats, Rest am Monatsende - stimmt das für alle?
     Vorgabe: Überweisungen vom 6. M bis 5. M+1 gehören zum Lohn für M; der Monat im
-    Verwendungszweck ist nur ein Hinweis (er war schon einmal falsch). Werden Minijobs und
-    Aushilfen **bar** bezahlt? Vorgabe: ja, Eingabe „bar ausgezahlt“ je Person und Monat.
-11. **P11 Lohnsteuer-Anmeldung** vierteljährlich (so sehen die Abbuchungen aus) - bleibt das 2027
-    so? Vorgabe: vierteljährlich.
+    Verwendungszweck ist nur ein Hinweis (er wird von Hand getippt). Wer wird **bar** bezahlt
+    (z. B. Minijobs, Aushilfen)? Vorgabe: Eingabe „bar ausgezahlt“ je Person und Monat.
+11. **P11 Lohnsteuer-Anmeldung:** monatlich, vierteljährlich oder jährlich (hängt von der
+    Lohnsteuer des Vorjahres ab)? Vorgabe: vierteljährlich, als Einstellung je Jahr änderbar.
 12. **P12 Einmalzahlungen und Abzüge:** Weihnachts-/Urlaubsgeld, VWL, Vorschüsse,
     Betriebsrente? Vorgabe: Stufe 1 nur laufender Monatslohn; Abweichungen zeigt der Abgleich.
 13. **P13 Umlagen U1/U2 und BG:** Kennst du die Umlagesätze eurer Krankenkassen und den

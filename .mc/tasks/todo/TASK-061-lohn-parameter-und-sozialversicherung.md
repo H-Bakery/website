@@ -39,8 +39,13 @@ Parameter je Jahr mit Quellenkommentar; ein Jahr ohne Parameter rechnet nicht (`
   Hinweis „geplante Änderungen 2027 noch nicht berücksichtigt“.
 - `lohn.core.js`: `socialInsurance({ year, svGrossCents, profile })` → AN- und AG-Anteile je
   Zweig, gedeckelt an der BBG; Minijob (Pauschalen AG, RV-Eigenanteil AN, Befreiung); Midijob nach
-  § 20a SGB IV (beitragspflichtige Einnahme mit F, AN-Anteil auf die reduzierte Einnahme, AG =
-  Gesamtbeitrag − AN); Umlagen; `employerCost(...)`.
+  § 20 Abs. 2a SGB IV (beitragspflichtige Einnahme mit F, AN-Anteil auf die reduzierte Einnahme,
+  AG = Gesamtbeitrag − AN; Kinderlosenzuschlag auf BE, Kinderabschlag auf die AN-Bemessung -
+  vorher im Gemeinsamen Rundschreiben bestätigen; Rundungsfolge nach § 2 BVV); Minijob-KV-Pauschale
+  nur für gesetzlich Versicherte, RV-Mindestbemessung 175 € bei RV-Pflicht (§ 163 Abs. 8 SGB VI);
+  Teilmonat mit anteiliger BBG nach SV-Tagen (§ 1 BVV); Umlagen; `employerCost(...)`.
+- BBG PV 2027: nach geltendem Recht 6.075 €/Monat; 6.375 € erst, wenn das
+  Pflegeneuordnungsgesetz beschlossen ist (KV 6.375 € ist beschlossen) - am Tag des PR prüfen.
 - Rundung je Anteil auf den Cent (kaufmännisch), Beträge in Cent.
 
 **Nicht-Ziel:** Lohnsteuer (TASK-062), API, Oberfläche.

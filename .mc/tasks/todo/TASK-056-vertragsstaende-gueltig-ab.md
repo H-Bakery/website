@@ -32,11 +32,22 @@ Personalsteuerung baut darauf.
 ## Umfang
 
 - Migration `employee_contracts` (`employee_id`, `valid_from`, `employment_type`, `weekly_hours`,
-  `wage_mode` = `individuell` vorerst, `hourly_wage_cents`; Felder für Zulage, Zuschläge, Sachbezug
+  `wage_mode` = `individuell` vorerst, `hourly_wage_cents`, `employment_confirmed` - Art vom
+  Steuerberater bestätigt ja/nein; Felder für Zulage, Zuschläge, Sachbezug
   kommen mit TASK-058/059/060). Eindeutig je Person und Datum, `valid_from` in der Beschäftigung.
 - Datenübernahme: je Person ein Stand aus den heutigen Spalten, gültig ab Eintritt, sonst ab der
-  ersten Schicht, sonst ab dem Migrationstag. Die alten Spalten bleiben als Spiegel des heute
-  gültigen Standes (werden beim Schreiben eines Standes nachgezogen).
+  ersten Schicht, sonst ab dem Migrationstag.
+- **Kompatibilität:** Lesepfade (`GET /employees`, Profil, Kalender) liefern `weeklyHours`,
+  `employmentType`, `hourlyWageCents` **aus dem am Tag gültigen Stand** (Box-Datum), nicht aus den
+  alten Spalten - sonst wäre ein künftiger Stand, der inzwischen gilt, nie sichtbar. Die alten
+  Spalten werden nicht mehr gelesen (Entfernen in einem späteren PR).
+- **Anlegen:** `POST /employees` legt Person und ersten Stand in **einer** Transaktion an (gültig ab
+  Eintritt, sonst heute).
+- **Lücken:** Schichten vor dem ersten Stand bekommen für Soll/Lohn „offen“ (nie den Wert eines
+  späteren Standes). Einen Stand löschen oder `valid_from` verschieben, sodass Schichten vor dem
+  ersten Stand liegen, ergibt eine Warnung in der Antwort.
+- Der bestehende Bearbeiten-Dialog (`EmployeeDialog.tsx`) schickt bei jeder Änderung die
+  Vertragsfelder mit: unveränderte Werte lösen keinen neuen Stand und keinen 400 aus.
 - `vacation.core.js`: `contractAt(contracts, date)`; `plannedHours`, `monthHours`,
   `hoursOverview`, `wageCost`, `overtimePay`, `minijobCheck` nehmen je Tag den gültigen Stand
   (Soll je Tag nach dessen Wochenstunden; Lohnkosten je Schicht nach dem Lohn ihres Tages;

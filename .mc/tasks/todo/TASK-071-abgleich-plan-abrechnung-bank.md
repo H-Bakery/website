@@ -13,7 +13,8 @@ tags:
   - personalsteuerung
 sprint: ''
 depends_on:
-  - TASK-065 TASK-070
+  - TASK-065
+  - TASK-070
 due_date: ''
 created: 2026-12-03
 updated: 2026-12-03
@@ -29,14 +30,15 @@ hq (`finance/transactions`, Kategorien `personal/loehne`, `personal/sozialversic
 `steuern/lohnsteuer`, `personal/berufsgenossenschaft`; Regeln in hq `config/categories.json`,
 siehe `docs/domains/finanzen.md`) plus „bar ausgezahlt“. Offene Fragen P10, P11.
 
-Muster, auf die der Abgleich zugeschnitten ist (keine echten Werte in Tests):
+Muster, mit denen der Abgleich umgehen muss (Konzept 8.3; Tests nur erfunden):
 
 - Netto je Person als eigene Überweisung, Gegenseite = Name, Zweck „Lohn MM/JJJJ“, teils
   „Abschlag“ + „Rest“, teils „Korrektur“ für einen früheren Monat; der Monat im Zweck kann falsch
   sein → Zuordnung über Person + Buchungsmonat, Zweck nur als Hinweis.
-- Minijobs/Aushilfen ohne Überweisung (bar) → Eintrag „bar ausgezahlt“.
+- Wer nicht überwiesen wird (bar, P10) → Eintrag „bar ausgezahlt“.
 - SV als Summen je Krankenkasse und Minijob-Zentrale, U1/U2-Erstattungen als Gutschriften;
-  Lohnsteuer vierteljährlich; BG jährlich als Vorschuss.
+  Lohnsteuer je Anmeldungszeitraum (Einstellung je Jahr: monatlich/vierteljährlich/jährlich,
+  § 41a EStG, fällig am 10. nach Ende des Zeitraums); BG jährlich.
 
 ## Umfang
 
@@ -45,12 +47,14 @@ Muster, auf die der Abgleich zugeschnitten ist (keine echten Werte in Tests):
   - `assignWagePayments({ transactions, payeeLinks, assignments, window })` → je Person und Monat
     die Überweisungen (Abschlag + Rest addiert, Fenster 6. M bis 5. M+1 als Vorgabe, Zweck-Monat
     nur Hinweis, manuelle Zuordnung gewinnt), Rest „nicht zugeordnet“.
-  - `reconcileMonth(...)` → je Person Plan ↔ Abrechnung ↔ Ist-Netto (Überweisungen + bar), je
-    Monat SV-Summe ↔ Σ SV-Abbuchungen minus Erstattungen, je Quartal Lohnsteuer, je Jahr BG.
-    Schwellen und Fenster als Regeln, einmal.
+  - `reconcileMonth(...)` → je Person Plan ↔ Abrechnung ↔ Ist-**Auszahlung** (Überweisungen +
+    bar; verglichen wird `payoutCents`, nie Netto - Sachbezüge fließen nicht über das Konto), je
+    Beitragsmonat SV-Summe ↔ Σ SV-Abbuchungen im Fälligkeitsfenster (U1/U2-Erstattungen als eigene
+    Zeile, nicht verrechnet), je Anmeldungszeitraum Lohnsteuer, je Jahr BG. Schwellen und Fenster
+    als Regeln, einmal.
   - Plausibilität: „Beschäftigungsart passt nicht zur Auszahlung“ (Minijob mit regelmäßig mehr
-    Netto als bei der Grenze möglich, bzw. umgekehrt), „Auszahlung fehlt“, „Zahlung ohne geplante
-    Stunden“.
+    Netto als bei der Grenze möglich, bzw. umgekehrt - nur ein Prüfhinweis, die Art wird nie
+    umgestellt), „Auszahlung fehlt“, „Zahlung ohne geplante Stunden“.
   - Fehlende Quelle = „Abrechnung fehlt“ / „keine Bankdaten“ / „noch nicht fällig“, nie eine
     Differenz.
 - Bankbuchungen über den bestehenden Finanz-Core (`finance-transactions.core.js`) lesen - keine

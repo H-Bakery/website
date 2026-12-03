@@ -36,7 +36,10 @@ Gerät, Information der Beschäftigten nach Art. 13 DSGVO).
 - Inhaber (persönliche Sitzung): Tagesliste, Nachtrag/Korrektur mit Pflichtgrund; Audit
   „Zeit nachgetragen“, ohne Zeiten.
 - Aufbewahrung zwei Jahre, danach löschen (geplanter Job; Vorgabe).
-- Rechte in `roles.ts`/API: Station darf nur eigene Buchung schreiben.
+- Rechte: eine **eigene Stations-Route** (nicht unter dem Inhaber-Router `/api/dienstplan`), die
+  nur für den angemeldeten Login und den mit ihm verknüpften Mitarbeiter bucht; ohne Verknüpfung
+  403 mit Hinweis „Bitte beim Inhaber verknüpfen lassen“, der Inhaber trägt nach. `roles.ts` und
+  `roles.spec.ts` entsprechend.
 
 ## Abnahme
 

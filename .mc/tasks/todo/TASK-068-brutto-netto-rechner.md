@@ -29,9 +29,11 @@ nötige Brutto, den Stundensatz und die Kosten für den Betrieb.
 ## Umfang
 
 - Kern: `grossFromNet({ year, targetNetCents, profile, weeklyHours, benefitCents, surcharges })` -
-  kleinstes Brutto in Cent mit Netto ≥ Ziel (Intervallhalbierung über `netFromGross`); Ergebnis
-  mit erreichtem Netto, Stundensatz (Brutto ÷ Wochenstunden × 3/13), AG-Kosten, Hinweis an
-  Sprungstellen (Minijob-Grenze, Übergangsbereich). `netFromGross` = derselbe Weg wie TASK-065.
+  **je Beschäftigungsart getrennt** (Minijob mit Pauschsteuer, Übergangsbereich, voll
+  beitragspflichtig): kleinstes Brutto in Cent innerhalb der Grenzen dieser Art mit Netto ≥ Ziel
+  (Intervallhalbierung über `netFromGross`, das je Art monoton ist); Ergebnis je Art mit erreichtem
+  Netto, Stundensatz (Brutto ÷ Wochenstunden × 3/13), AG-Kosten - oder `unreachable`.
+  `netFromGross` = derselbe Weg wie TASK-065. Auch hier `netCents` und `payoutCents` getrennt.
 - API `POST /api/dienstplan/lohn/rechner` (rechnet nur, speichert nichts, kein Audit).
 - Seite `/admin/dienstplan/stunden/rechner`: Richtung wählen, Merkmale aus Person übernehmen oder
   als **Annahme** eingeben (steht im Ergebnis), Wochenstunden, Sachbezug, typische Nachtstunden je
@@ -41,5 +43,7 @@ nötige Brutto, den Stundensatz und die Kosten für den Betrieb.
 ## Abnahme
 
 - [ ] Tests: Hin- und Rückweg (Netto → Brutto → Netto) trifft das Ziel auf den Cent oder
-      liegt höchstens 1 Cent darüber; Sprungstelle Minijob/Midijob mit Hinweis.
+      liegt höchstens 1 Cent darüber; Ziel knapp über dem Minijob-Netto → Minijob `unreachable`,
+      Übergangsbereich mit Ergebnis; Fall, in dem ein höheres Brutto im Übergangsbereich weniger
+      Netto bringt als der Minijob.
 - [ ] Jest der Seite; erfundene Annahmen; nichts wird gespeichert (Test auf DB-Schreibzugriffe).

@@ -30,7 +30,9 @@ der Sonntags-/Feiertagszuschlag für 0-4 Uhr des Folgetags. Nur bauen, wenn P4 �
 
 - Schicht mit Ende < Beginn = endet am Folgetag (`checkShiftTimes`, `shiftMinutes`, Überschneidung
   über die Tagesgrenze, Besetzung des Verkaufs nur am Starttag bis Mitternacht bzw. am Folgetag
-  ab 0 Uhr). Die Schicht gehört zum Datum ihres Beginns (Stunden, Soll, Monat).
+  ab 0 Uhr). **Anzeige** am Datum des Beginns; **Lohn, Monat, Vertragsstand, Sonn-/Feiertag** an
+  Mitternacht geteilt - jede Minute zählt an ihrem Kalendertag (auch über Monats- und
+  Jahreswechsel). Überschneidungsprüfung im Service über beide Tage (heute nur am selben Datum).
 - Woche/Monat zeigen „22:00-06:00 (+1)“.
 - Zeitfenster/Zuschläge aus TASK-059 über beide Tage.
 
@@ -38,4 +40,6 @@ der Sonntags-/Feiertagszuschlag für 0-4 Uhr des Folgetags. Nur bauen, wenn P4 �
 
 - [ ] Tests: 22:00-06:00 = 8 h am Starttag; Überschneidung mit einer Schicht am Folgetag 05:00
       erkannt; Sa 22:00-So 06:00 → Nacht 25 %/40 % und Sonntag ab 0 Uhr.
-- [ ] Bestehende Dienstplan-Tests unverändert grün.
+- [ ] Test: 31.12. 22:00 - 01.01. 06:00 → 2 h im Dezember, 6 h im Januar (Neujahr: Feiertag).
+- [ ] Bestehende Tests, die Schichten über Mitternacht ausdrücklich ablehnen
+      (`tests/integration/dienstplan.test.ts`, `vacationCore.test.js`), werden bewusst angepasst.
