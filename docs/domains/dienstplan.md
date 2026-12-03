@@ -173,6 +173,21 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
   Stundenlohn kam mit `20270401000000-dienstplan-hourly-wage.js` (Spalte
   `employees.hourly_wage_cents`, additiv, bestehende Personen „offen“).
 
+### Vertragsstände mit „gültig ab“
+
+Seit TASK-056 nutzt das Backend den jeweils gültigen Vertragsstand. Das Soll folgt den
+Wochenstunden des Tages und die Lohnkosten dem Stundenlohn am Schichtdatum. Fehlt für einen
+Soll-Tag der Stand oder die Wochenstundenzahl, ist das Soll offen. Fehlt für eine geplante
+Schicht der Lohn, sind die Lohnkosten der Person für den Zeitraum offen. Bei Lohnwechseln
+bewertet die API die Monatsüberstunden mit dem Lohn am Monatsletzten und kennzeichnet das
+Ergebnis mit `pay.wageChangedInMonth`. Für den Minijob zählt die Beschäftigungsart am letzten
+beschäftigten Tag des Monats.
+
+Die Stammdaten in der API zeigen den heute auf der Box gültigen Stand. Vertragsänderungen
+brauchen ein Gültigkeitsdatum oder eine ausdrücklich als Korrektur gesendete Änderung.
+TASK-057 ergänzt die Pflege im Profil. Die Endpunkte und die Migration sind in
+[Dienstplan-API](../api/dienstplan.md#vertragsstände-task-056) beschrieben.
+
 ## Oberfläche
 
 - **`/admin/dienstplan` - Kalender**, Ansicht, Zeitraum und Bereich stehen in der URL

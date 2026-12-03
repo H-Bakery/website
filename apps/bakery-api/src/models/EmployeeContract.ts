@@ -1,0 +1,65 @@
+import {
+  CreationOptional,
+  DataTypes,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  Sequelize,
+} from 'sequelize'
+
+export class EmployeeContract extends Model<
+  InferAttributes<EmployeeContract>,
+  InferCreationAttributes<EmployeeContract>
+> {
+  declare id: CreationOptional<number>
+  declare employeeId: number
+  declare validFrom: string
+  declare employmentType: CreationOptional<string | null>
+  declare weeklyHours: CreationOptional<number | null>
+  declare wageMode: CreationOptional<string>
+  declare hourlyWageCents: CreationOptional<number | null>
+  declare employmentConfirmed: CreationOptional<boolean>
+  declare createdAt: CreationOptional<Date>
+  declare updatedAt: CreationOptional<Date>
+
+  static initModel(sequelize: Sequelize): typeof EmployeeContract {
+    return EmployeeContract.init(
+      {
+        id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+        employeeId: { type: DataTypes.INTEGER, allowNull: false },
+        validFrom: { type: DataTypes.DATEONLY, allowNull: false },
+        employmentType: { type: DataTypes.STRING(16), allowNull: true },
+        weeklyHours: { type: DataTypes.DECIMAL(5, 2), allowNull: true },
+        wageMode: {
+          type: DataTypes.STRING(16),
+          allowNull: false,
+          defaultValue: 'individuell',
+        },
+        hourlyWageCents: { type: DataTypes.INTEGER, allowNull: true },
+        employmentConfirmed: {
+          type: DataTypes.BOOLEAN,
+          allowNull: false,
+          defaultValue: false,
+        },
+        createdAt: DataTypes.DATE,
+        updatedAt: DataTypes.DATE,
+      },
+      {
+        sequelize,
+        modelName: 'EmployeeContract',
+        tableName: 'employee_contracts',
+        underscored: true,
+        timestamps: true,
+        indexes: [
+          {
+            name: 'employee_contracts_employee_valid_from',
+            unique: true,
+            fields: ['employee_id', 'valid_from'],
+          },
+        ],
+      }
+    )
+  }
+}
+
+export default EmployeeContract

@@ -63,6 +63,7 @@ describe('createTestApp', () => {
       '20270402000000-preorders-external-payment.js',
       '20270403000000-receipts.js',
       '20270410000000-voice-usage.js',
+      '20270420000000-employee-contracts.js',
     ])
   })
 })

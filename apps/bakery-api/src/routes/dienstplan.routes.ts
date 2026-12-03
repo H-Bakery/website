@@ -2,16 +2,20 @@
  * `/api/dienstplan` - Dienstplan und Urlaubsplanung (TASK-042; in the pilot
  * for the owner since 2026-11-08). Mounted below the global session guard; **`inhaber` only, from a
  * personal session** (not at a PIN station - staff data). Answers
- * `{ success, data }`, writes that hit an absence/shift overlap add
+ * `{ success, data }`, writes that hit an absence/shift overlap or leave shifts
+ * before the first contract can add
  * `warnings: [{ code, message }]` (a warning, never an error). Errors
  * `{ success: false, error, message }` (German). Rules and formulas:
  * `services/vacation.core.js`; reads and writes: `dienstplan.service.ts`.
  *
  *   GET    /?from&to                       calendar: employees, shifts, absences, days[]
  *   GET    /employees                      all employees (incl. deactivated)
- *   POST   /employees                      create
+ *   POST   /employees                      create including the first contract
  *   GET    /employees/:id?year             profile: entitlements, balance, absences, upcoming shifts
  *   PATCH  /employees/:id                  change, `active: false` deactivates (no DELETE)
+ *                                          contract changes take `validFrom` or `correction: true`
+ *   GET/POST /employees/:id/contracts      Vertragsstände listed by date or created
+ *   PATCH/DELETE /employees/:id/contracts/:contractId  change or delete a contract
  *   GET    /employees/:id/entitlements     entitlement rows, newest year first
  *   PUT    /employees/:id/entitlements/:year  { entitlementDays, carryoverDays } (null = offen)
  *   GET    /shift-templates                POST /shift-templates, PATCH/DELETE /shift-templates/:id
@@ -85,6 +89,22 @@ export function createDienstplanRouter(
   router.patch(
     '/employees/:id',
     handle((req) => service.updateEmployee(req))
+  )
+  router.get(
+    '/employees/:id/contracts',
+    handle((req) => service.listContracts(req))
+  )
+  router.post(
+    '/employees/:id/contracts',
+    handle((req) => service.createContract(req))
+  )
+  router.patch(
+    '/employees/:id/contracts/:contractId',
+    handle((req) => service.updateContract(req))
+  )
+  router.delete(
+    '/employees/:id/contracts/:contractId',
+    handle((req) => service.deleteContract(req))
   )
   router.get(
     '/employees/:id/entitlements',

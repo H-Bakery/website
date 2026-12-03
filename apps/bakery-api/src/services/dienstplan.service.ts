@@ -26,6 +26,7 @@ import { audit } from '../auth/audit'
 import {
   Absence,
   Employee,
+  EmployeeContract,
   getSequelize,
   Shift,
   ShiftTemplate,
@@ -104,15 +105,35 @@ function has(body: Record<string, unknown>, key: string): boolean {
 
 type Plain = Record<string, unknown>
 
-export function plainEmployee(e: Employee): Plain {
+type ContractFields = Pick<
+  EmployeeContract,
+  'employmentType' | 'weeklyHours' | 'hourlyWageCents'
+>
+type ContractInput = Partial<
+  ContractFields & Pick<EmployeeContract, 'employmentConfirmed' | 'wageMode'>
+>
+
+function contractValues(contract: EmployeeContract | null): ContractFields {
+  return {
+    employmentType: contract?.employmentType ?? null,
+    weeklyHours: num(contract?.weeklyHours),
+    hourlyWageCents: contract?.hourlyWageCents ?? null,
+  }
+}
+
+function plainEmployee(
+  e: Employee,
+  today: string,
+  contracts = e.contracts ?? []
+): Plain {
+  const contract: EmployeeContract | null = core.contractAt(contracts, today)
   return {
     id: e.id,
     displayName: e.displayName,
     area: e.area,
     color: e.color ?? null,
-    employmentType: e.employmentType ?? null,
-    weeklyHours: num(e.weeklyHours),
-    hourlyWageCents: e.hourlyWageCents ?? null,
+    ...contractValues(contract),
+    contractValidFrom: contract?.validFrom ?? null,
     entryDate: e.entryDate ?? null,
     exitDate: e.exitDate ?? null,
     active: Boolean(e.active),
@@ -121,6 +142,21 @@ export function plainEmployee(e: Employee): Plain {
     createdAt: e.createdAt,
     updatedAt: e.updatedAt,
   }
+}
+
+function plainContract(contract: EmployeeContract) {
+  return {
+    id: contract.id,
+    employeeId: contract.employeeId,
+    validFrom: contract.validFrom,
+    ...contractValues(contract),
+    wageMode: contract.wageMode,
+    employmentConfirmed: Boolean(contract.employmentConfirmed),
+  }
+}
+
+function employeeForHours(employee: Employee, plain: Plain) {
+  return { ...plain, contracts: (employee.contracts ?? []).map(plainContract) }
 }
 
 function plainShift(s: Shift): Plain {
@@ -285,11 +321,48 @@ function bodyOf(req: Request): Record<string, unknown> {
   return b as Record<string, unknown>
 }
 
+function contractInput(
+  body: Record<string, unknown>,
+  withConfirmation = false
+): ContractInput {
+  const result = core.checkContractFields({
+    employmentType: body['employmentType'],
+    weeklyHours: body['weeklyHours'],
+    hourlyWageCents: body['hourlyWageCents'],
+    employmentConfirmed: withConfirmation
+      ? body['employmentConfirmed']
+      : undefined,
+  })
+  if (result.message) invalid(result.message)
+  return result.fields
+}
+
+function assertContractWithinEmployment(
+  validFrom: string,
+  entry: string | null,
+  exit: string | null
+): void {
+  if (!core.validFromWithinEmployment(validFrom, entry, exit)) {
+    invalid(
+      '„Gültig ab“ muss innerhalb der Beschäftigungszeit liegen.',
+      'valid_from_outside_employment'
+    )
+  }
+}
+
 function employeeNotFound(): never {
   throw new DienstplanError(
     404,
     'employee_not_found',
     'Mitarbeiter nicht gefunden.'
+  )
+}
+
+function contractNotFound(): never {
+  throw new DienstplanError(
+    404,
+    'contract_not_found',
+    'Vertragsstand nicht gefunden.'
   )
 }
 
@@ -465,8 +538,11 @@ export class DienstplanService {
   // ------------------------------------------------------------ employees
 
   async listEmployees(): Promise<ServiceResult> {
-    const rows = await Employee.findAll()
-    return { data: rows.sort(byAreaAndName).map(plainEmployee) }
+    const today = this.today()
+    const rows = await Employee.findAll({ include: ['contracts'] })
+    return {
+      data: rows.sort(byAreaAndName).map((e) => plainEmployee(e, today)),
+    }
   }
 
   private async loadEmployee(
@@ -504,33 +580,6 @@ export class DienstplanService {
         invalid('Farbe bitte als #RRGGBB angeben.')
       }
       out['color'] = c === '' ? null : c
-    }
-    const type = oneOf(
-      body,
-      'employmentType',
-      'Beschäftigungsart',
-      core.EMPLOYMENT_TYPES,
-      { nullable: true }
-    )
-    if (type !== undefined) out['employmentType'] = type
-    const hours = numberField(body, 'weeklyHours', 'Wochenstunden', 0, 60)
-    if (hours !== undefined) out['weeklyHours'] = hours
-    if (has(body, 'hourlyWageCents') && body['hourlyWageCents'] !== undefined) {
-      const wage = body['hourlyWageCents']
-      if (wage === null || wage === '') {
-        out['hourlyWageCents'] = null
-      } else if (
-        typeof wage !== 'number' ||
-        !Number.isInteger(wage) ||
-        wage < 1 ||
-        wage > core.MAX_HOURLY_WAGE_CENTS
-      ) {
-        invalid(
-          'Stundenlohn bitte in Cent als ganze Zahl von 1 bis 99999 angeben (0,01 € bis 999,99 €).'
-        )
-      } else {
-        out['hourlyWageCents'] = wage
-      }
     }
     const entry = dateField(body, 'entryDate', 'Eintrittsdatum', {
       nullable: true,
@@ -594,11 +643,6 @@ export class DienstplanService {
         data['nameChanged'] = true
         continue
       }
-      // Personal data: the audit log says that the wage changed, not to what.
-      if (key === 'hourlyWageCents') {
-        data['hourlyWageChanged'] = true
-        continue
-      }
       data[key] = before ? { from: before[key] ?? null, to: value } : value
     }
     return data
@@ -606,13 +650,17 @@ export class DienstplanService {
 
   async createEmployee(req: Request): Promise<ServiceResult> {
     const body = bodyOf(req)
-    const row = await getSequelize().transaction(async (transaction) => {
+    const today = this.today()
+    const fields = contractInput(body)
+    const data = await getSequelize().transaction(async (transaction) => {
       const input = await this.employeeInput(body, true, transaction)
       const entry = (input['entryDate'] as string | null) ?? null
       const exit = (input['exitDate'] as string | null) ?? null
       if (entry && exit && exit < entry) {
         invalid('Das Austrittsdatum liegt vor dem Eintrittsdatum.')
       }
+      const validFrom = entry ?? today
+      assertContractWithinEmployment(validFrom, entry, exit)
       const created = await Employee.create(
         input as unknown as Parameters<typeof Employee.create>[0],
         { transaction }
@@ -625,36 +673,80 @@ export class DienstplanService {
         this.employeeAuditData(null, input),
         { transaction }
       )
-      return created
+      const contract = await this.saveContract(
+        req,
+        created.id,
+        validFrom,
+        fields,
+        transaction
+      )
+      await this.mirrorContract(created, today, transaction, [contract])
+      return plainEmployee(created, today, [contract])
     })
-    return { status: 201, data: plainEmployee(row) }
+    return { status: 201, data }
   }
 
   async updateEmployee(req: Request): Promise<ServiceResult> {
     const id = pathId(req.params['id'], employeeNotFound)
     const body = bodyOf(req)
-    const row = await getSequelize().transaction(async (transaction) => {
-      const current = await this.loadEmployee(id, transaction)
-      const before = plainEmployee(current)
+    const fields = contractInput(body)
+    const today = this.today()
+    const data = await getSequelize().transaction(async (transaction) => {
+      const employee = await this.loadEmployee(id, transaction)
+      const contracts = await this.contractRows(id, transaction)
+      const before = plainEmployee(employee, today, contracts)
+      const current: EmployeeContract | null = core.contractAt(contracts, today)
       const input = await this.employeeInput(body, false, transaction, id)
-      const entry = has(input, 'entryDate')
-        ? (input['entryDate'] as string | null)
-        : current.entryDate ?? null
-      const exit = has(input, 'exitDate')
-        ? (input['exitDate'] as string | null)
-        : current.exitDate ?? null
+      const changes: Record<string, unknown> = {}
+      for (const [key, value] of Object.entries(input)) {
+        if (before[key] !== value) changes[key] = value
+      }
+      const entry = (
+        has(changes, 'entryDate') ? changes['entryDate'] : employee.entryDate
+      ) as string | null
+      const exit = (
+        has(changes, 'exitDate') ? changes['exitDate'] : employee.exitDate
+      ) as string | null
+      const [first, next] = contracts
+      // The first state follows the entry date: later (it may not start
+      // before the employment) and earlier when it started on the old entry
+      // date - otherwise the new days would have no state ("offen").
+      const moveFirst =
+        first &&
+        entry &&
+        has(changes, 'entryDate') &&
+        (first.validFrom < entry ||
+          (entry < first.validFrom &&
+            first.validFrom === (employee.entryDate ?? null)))
       if (entry && exit && exit < entry) {
         invalid('Das Austrittsdatum liegt vor dem Eintrittsdatum.')
       }
-      if (has(input, 'entryDate') || has(input, 'exitDate')) {
+      if (moveFirst && next && entry >= next.validFrom) {
+        throw new DienstplanError(
+          409,
+          'contract_conflict',
+          'Das neue Eintrittsdatum erreicht oder überschreitet den nächsten Vertragsstand.'
+        )
+      }
+      if (
+        has(changes, 'exitDate') &&
+        exit &&
+        contracts.some((c) => c.validFrom > exit)
+      ) {
+        throw new DienstplanError(
+          409,
+          'contracts_after_exit',
+          'Nach dem neuen Austrittsdatum liegen noch Vertragsstände.'
+        )
+      }
+      if (has(changes, 'entryDate') || has(changes, 'exitDate')) {
         await this.assertEntriesInside(id, entry, exit, transaction)
       }
       // Ein Bereichswechsel lässt die Schichten stehen (Schichten gibt es in
       // allen Bereichen); sie zählen danach nur nicht mehr zum Verkauf.
-      const deactivates = input['active'] === false && Boolean(current.active)
-      if (deactivates) {
+      if (changes['active'] === false) {
         const upcoming = await Shift.count({
-          where: { employeeId: id, date: { [Op.gte]: this.today() } },
+          where: { employeeId: id, date: { [Op.gte]: today } },
           transaction,
         })
         if (upcoming > 0) {
@@ -665,29 +757,96 @@ export class DienstplanService {
           )
         }
       }
-      const changes: Record<string, unknown> = {}
-      for (const [key, value] of Object.entries(input)) {
-        if (before[key] !== value) changes[key] = value
+
+      const edits = core.changedContractFields(current, fields) as ContractInput
+      let validFrom: string | undefined
+      if (Object.keys(edits).length > 0) {
+        if (
+          has(body, 'correction') &&
+          typeof body['correction'] !== 'boolean'
+        ) {
+          invalid('„correction“ muss true oder false sein.')
+        }
+        if (body['correction'] === true) {
+          if (!current) {
+            throw new DienstplanError(
+              409,
+              'no_current_contract',
+              'Heute gilt kein Vertragsstand, der korrigiert werden kann.'
+            )
+          }
+        } else {
+          validFrom =
+            dateField(body, 'validFrom', '„Gültig ab“', { nullable: true }) ??
+            undefined
+          if (!validFrom) {
+            invalid(
+              'Ab wann gilt die Änderung? Bitte „gültig ab“ angeben.',
+              'valid_from_required'
+            )
+          }
+          assertContractWithinEmployment(validFrom, entry, exit)
+        }
       }
-      if (Object.keys(changes).length === 0) return current
-      await current.update(changes, { transaction })
-      const action =
-        changes['active'] === false
-          ? 'deactivate'
-          : changes['active'] === true
-          ? 'reactivate'
-          : 'update'
-      await audit(
-        req,
-        action,
-        'employee',
-        id,
-        this.employeeAuditData(before, changes),
-        { transaction }
-      )
-      return current
+
+      if (Object.keys(changes).length > 0) {
+        await employee.update(changes, { transaction })
+        const action =
+          changes['active'] === false
+            ? 'deactivate'
+            : changes['active'] === true
+            ? 'reactivate'
+            : 'update'
+        await audit(
+          req,
+          action,
+          'employee',
+          id,
+          this.employeeAuditData(before, changes),
+          { transaction }
+        )
+      }
+      if (moveFirst) {
+        await this.saveContract(req, id, entry, {}, transaction, first)
+      }
+      if (validFrom) {
+        const existing = contracts.find(
+          (contract) => contract.validFrom === validFrom
+        )
+        const base: EmployeeContract | null =
+          core.contractAt(contracts, validFrom) ?? current
+        const saved = await this.saveContract(
+          req,
+          id,
+          validFrom,
+          existing
+            ? edits
+            : {
+                ...contractValues(base),
+                wageMode: base?.wageMode,
+                employmentConfirmed: base?.employmentConfirmed,
+                ...edits,
+              },
+          transaction,
+          existing
+        )
+        if (!existing) contracts.push(saved)
+      } else if (current && Object.keys(edits).length > 0) {
+        await this.saveContract(
+          req,
+          id,
+          current.validFrom,
+          edits,
+          transaction,
+          current
+        )
+      }
+      if (moveFirst || Object.keys(edits).length > 0) {
+        await this.mirrorContract(employee, today, transaction, contracts)
+      }
+      return plainEmployee(employee, today, contracts)
     })
-    return { data: plainEmployee(row) }
+    return { data }
   }
 
   /** 409 if a shift or absence would fall outside the new employment period. */
@@ -721,9 +880,263 @@ export class DienstplanService {
     }
   }
 
+  // ------------------------------------------------------------ contracts
+
+  private contractRows(
+    employeeId: number,
+    transaction?: Transaction
+  ): Promise<EmployeeContract[]> {
+    return EmployeeContract.findAll({
+      where: { employeeId },
+      order: [['validFrom', 'ASC']],
+      transaction,
+    })
+  }
+
+  private contractList(contracts: EmployeeContract[], today: string) {
+    const current: EmployeeContract | null = core.contractAt(contracts, today)
+    return contracts.map((contract, index) => {
+      const next = contracts[index + 1]
+      return {
+        ...plainContract(contract),
+        validTo: next ? core.addDays(next.validFrom, -1) : null,
+        current: contract.id === current?.id,
+      }
+    })
+  }
+
+  private async saveContract(
+    req: Request,
+    employeeId: number,
+    validFrom: string,
+    fields: ContractInput,
+    transaction: Transaction,
+    existing?: EmployeeContract
+  ): Promise<EmployeeContract> {
+    const options = { transaction, logging: false }
+    if (
+      existing &&
+      validFrom === existing.validFrom &&
+      core.contractsEqual(existing, fields)
+    ) {
+      return existing
+    }
+    const contract = existing
+      ? await existing.update({ ...fields, validFrom }, options)
+      : await EmployeeContract.create(
+          { ...fields, employeeId, validFrom },
+          options
+        )
+    await audit(
+      req,
+      existing ? 'update' : 'create',
+      'employee_contract',
+      employeeId,
+      { validFrom },
+      { transaction }
+    )
+    return contract
+  }
+
+  /** Spiegel für ältere App-Versionen, nur beim Schreiben aktualisiert. */
+  private async mirrorContract(
+    employee: Employee,
+    today: string,
+    transaction: Transaction,
+    contracts: EmployeeContract[]
+  ): Promise<void> {
+    await employee.update(contractValues(core.contractAt(contracts, today)), {
+      transaction,
+      logging: false,
+    })
+  }
+
+  private assertContractDateFree(
+    contracts: EmployeeContract[],
+    validFrom: string,
+    except?: number
+  ): void {
+    if (
+      contracts.some(
+        (contract) => contract.validFrom === validFrom && contract.id !== except
+      )
+    ) {
+      throw new DienstplanError(
+        409,
+        'contract_exists',
+        'Für dieses Datum gibt es bereits einen Vertragsstand.'
+      )
+    }
+  }
+
+  private async contractWarnings(
+    employeeId: number,
+    previousFirst: string,
+    first: string,
+    transaction: Transaction
+  ): Promise<Warning[] | undefined> {
+    if (first <= previousFirst) return undefined
+    const shifts = await Shift.count({
+      where: { employeeId, date: { [Op.lt]: first } },
+      transaction,
+    })
+    if (!shifts) return undefined
+    return [
+      {
+        code: 'shifts_before_first_contract',
+        message:
+          'Vor dem ersten Vertragsstand liegen Schichten. Für diese Schichten ist der Stundenlohn offen.',
+      },
+    ]
+  }
+
+  async listContracts(req: Request): Promise<ServiceResult> {
+    const id = pathId(req.params['id'], employeeNotFound)
+    const today = this.today()
+    const employee = await Employee.findByPk(id, {
+      include: [
+        {
+          association: 'contracts',
+          separate: true,
+          order: [['validFrom', 'ASC']],
+        },
+      ],
+    })
+    if (!employee) employeeNotFound()
+    return { data: this.contractList(employee.contracts ?? [], today) }
+  }
+
+  async createContract(req: Request): Promise<ServiceResult> {
+    const id = pathId(req.params['id'], employeeNotFound)
+    const body = bodyOf(req)
+    const today = this.today()
+    return getSequelize().transaction(async (transaction) => {
+      const employee = await this.loadEmployee(id, transaction)
+      const validFrom = dateField(body, 'validFrom', '„Gültig ab“', {
+        required: true,
+      }) as string
+      const fields = contractInput(body, true)
+      assertContractWithinEmployment(
+        validFrom,
+        employee.entryDate,
+        employee.exitDate
+      )
+      const contracts = await this.contractRows(id, transaction)
+      this.assertContractDateFree(contracts, validFrom)
+      const contract = await this.saveContract(
+        req,
+        id,
+        validFrom,
+        fields,
+        transaction
+      )
+      contracts.push(contract)
+      contracts.sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+      await this.mirrorContract(employee, today, transaction, contracts)
+      return {
+        status: 201,
+        data: this.contractList(contracts, today).find(
+          (c) => c.id === contract.id
+        ),
+      }
+    })
+  }
+
+  async updateContract(req: Request): Promise<ServiceResult> {
+    const id = pathId(req.params['id'], employeeNotFound)
+    const contractId = pathId(req.params['contractId'], contractNotFound)
+    const body = bodyOf(req)
+    const today = this.today()
+    return getSequelize().transaction(async (transaction) => {
+      const employee = await this.loadEmployee(id, transaction)
+      const contracts = await this.contractRows(id, transaction)
+      const contract = contracts.find((c) => c.id === contractId)
+      if (!contract) contractNotFound()
+      const fields = contractInput(body, true)
+      const validFrom =
+        dateField(body, 'validFrom', '„Gültig ab“') ?? contract.validFrom
+      const moved = validFrom !== contract.validFrom
+      if (moved) {
+        assertContractWithinEmployment(
+          validFrom,
+          employee.entryDate,
+          employee.exitDate
+        )
+        this.assertContractDateFree(contracts, validFrom, contractId)
+      }
+      const previousFirst = contracts[0].validFrom
+      if (moved || !core.contractsEqual(contract, fields)) {
+        await this.saveContract(
+          req,
+          id,
+          validFrom,
+          fields,
+          transaction,
+          contract
+        )
+        contracts.sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+        await this.mirrorContract(employee, today, transaction, contracts)
+      }
+      return {
+        data: this.contractList(contracts, today).find(
+          (c) => c.id === contractId
+        ),
+        warnings: moved
+          ? await this.contractWarnings(
+              id,
+              previousFirst,
+              contracts[0].validFrom,
+              transaction
+            )
+          : undefined,
+      }
+    })
+  }
+
+  async deleteContract(req: Request): Promise<ServiceResult> {
+    const id = pathId(req.params['id'], employeeNotFound)
+    const contractId = pathId(req.params['contractId'], contractNotFound)
+    const today = this.today()
+    return getSequelize().transaction(async (transaction) => {
+      const employee = await this.loadEmployee(id, transaction)
+      const contracts = await this.contractRows(id, transaction)
+      const index = contracts.findIndex((c) => c.id === contractId)
+      if (index === -1) contractNotFound()
+      if (contracts.length === 1) {
+        throw new DienstplanError(
+          409,
+          'last_contract',
+          'Der einzige Vertragsstand kann nicht gelöscht werden.'
+        )
+      }
+      const previousFirst = contracts[0].validFrom
+      const [contract] = contracts.splice(index, 1)
+      await contract.destroy({ transaction })
+      await audit(
+        req,
+        'delete',
+        'employee_contract',
+        id,
+        { validFrom: contract.validFrom },
+        { transaction }
+      )
+      await this.mirrorContract(employee, today, transaction, contracts)
+      return {
+        data: { id: contractId, deleted: true },
+        warnings: await this.contractWarnings(
+          id,
+          previousFirst,
+          contracts[0].validFrom,
+          transaction
+        ),
+      }
+    })
+  }
+
   async employeeProfile(req: Request): Promise<ServiceResult> {
     const id = pathId(req.params['id'], employeeNotFound)
-    const employee = await this.loadEmployee(id)
+    const employee = await Employee.findByPk(id, { include: ['contracts'] })
+    if (!employee) employeeNotFound()
     const today = this.today()
     const year = parseYear(req.query['year'], Number(today.slice(0, 4)))
     const entitlements = await VacationEntitlement.findAll({
@@ -751,7 +1164,7 @@ export class DienstplanService {
     const hours = await this.currentHours(employee, today, closed.weekdays)
     return {
       data: {
-        employee: plainEmployee(employee),
+        employee: plainEmployee(employee, today),
         year,
         entitlements: entitlements.map(plainEntitlement),
         balance,
@@ -806,7 +1219,7 @@ export class DienstplanService {
         month: { from: monthFrom, to: monthTo },
       },
       today,
-      employees: [plainEmployee(employee)],
+      employees: [employeeForHours(employee, plainEmployee(employee, today))],
       shifts: shifts.map(plainShift),
       absences: absences.map(absenceShape),
       closedWeekdays,
@@ -1527,7 +1940,7 @@ export class DienstplanService {
     const { from, to } = parseRange(req.query as Record<string, unknown>)
     const closed = this.closedWeekdays()
     const [employees, shifts, absences] = await Promise.all([
-      Employee.findAll(),
+      Employee.findAll({ include: ['contracts'] }),
       Shift.findAll({
         where: { date: { [Op.between]: [from, to] } },
         order: [
@@ -1548,12 +1961,13 @@ export class DienstplanService {
     const plainAbsences = absences.map((a) =>
       this.plainAbsence(a, closed.weekdays)
     )
-    const plainEmployees = shown.map(plainEmployee)
+    const today = this.today()
+    const plainEmployees = shown.map((e) => plainEmployee(e, today))
     return {
       data: {
         from,
         to,
-        today: this.today(),
+        today,
         closedWeekdays: closed,
         employees: plainEmployees,
         shifts: plainShifts,
@@ -1572,7 +1986,7 @@ export class DienstplanService {
         hours: core.hoursByEmployee(
           from,
           to,
-          plainEmployees,
+          shown.map((e, i) => employeeForHours(e, plainEmployees[i])),
           plainShifts,
           plainAbsences,
           closed.weekdays
@@ -1617,7 +2031,7 @@ export class DienstplanService {
       .reverse()[0]
     const closed = this.closedWeekdays()
     const [employees, shifts, absences] = await Promise.all([
-      Employee.findAll(),
+      Employee.findAll({ include: ['contracts'] }),
       Shift.findAll({ where: { date: { [Op.between]: [from, to] } } }),
       Absence.findAll({
         where: { startDate: { [Op.lte]: to }, endDate: { [Op.gte]: from } },
@@ -1626,12 +2040,12 @@ export class DienstplanService {
     const shown = shownEmployees(employees, shifts, absences).filter(
       (e) => !area || area === 'alle' || e.area === area
     )
-    const plainEmployees = shown.map(plainEmployee)
     const today = this.today()
+    const plainEmployees = shown.map((e) => plainEmployee(e, today))
     const overview = core.hoursOverview({
       periods,
       today,
-      employees: plainEmployees,
+      employees: shown.map((e, i) => employeeForHours(e, plainEmployees[i])),
       shifts: shifts.map(plainShift),
       absences: absences.map(absenceShape),
       closedWeekdays: closed.weekdays,

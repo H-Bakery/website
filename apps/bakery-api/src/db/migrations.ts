@@ -118,4 +118,8 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270410000000-voice-usage.js',
     module: require('../../migrations/20270410000000-voice-usage.js'),
   },
+  {
+    name: '20270420000000-employee-contracts.js',
+    module: require('../../migrations/20270420000000-employee-contracts.js'),
+  },
 ]

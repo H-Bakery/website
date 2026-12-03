@@ -23,22 +23,26 @@ Other roles 403 `forbidden`, a PIN session 403 `personal_session_required`, no s
 or health data (there is no "krank"); this repo, its tests and the setup-dev seed use invented
 people only.
 
-| Endpoint                                                         | Answer (`{ success, data }`, writes may add `warnings`)                                                                             |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/dienstplan?from=&to=`                                  | calendar: `{ from, to, today, closedWeekdays, employees[], shifts[], absences[], days[], hours[] }`                                 |
-| `GET /api/dienstplan/employees`                                  | all employees (incl. deactivated), Verkauf first, then Backstube, Fahrer, Büro; by name                                             |
-| `POST /api/dienstplan/employees`                                 | `{ displayName, area, color?, employmentType?, weeklyHours?, entryDate?, exitDate?, userId?, note? }` → 201                         |
-| `GET /api/dienstplan/employees/:id?year=`                        | profile: `{ employee, year, entitlements[], balance, absences[] (of the year), upcomingShifts[] (≤ 20), hours, closedWeekdays }`    |
-| `PATCH /api/dienstplan/employees/:id`                            | any of the fields above + `active`; `active: false` deactivates. **No DELETE** (404)                                                |
-| `GET /api/dienstplan/employees/:id/entitlements`                 | `[{ employeeId, year, entitlementDays, carryoverDays }]`, newest year first                                                         |
-| `PUT /api/dienstplan/employees/:id/entitlements/:year`           | `{ entitlementDays?, carryoverDays? }` (number 0-365 or `null` = offen); upsert of that year's row                                  |
-| `GET/POST /api/dienstplan/shift-templates`, `PATCH/DELETE …/:id` | `{ id, name, startTime, endTime, breakMinutes }`                                                                                    |
-| `GET /api/dienstplan/shifts?from=&to=[&employeeId=]`             | `[{ id, employeeId, date, startTime, endTime, breakMinutes, minutes, note }]`                                                       |
-| `POST /api/dienstplan/shifts`, `PATCH/DELETE …/:id`              | `{ employeeId, date, startTime?, endTime?, breakMinutes?, templateId?, note? }` - times from the template unless given              |
-| `GET /api/dienstplan/absences?from=&to=[&employeeId=]`           | overlapping the range: `[{ id, employeeId, type, status, startDate, endDate, halfDay, days, note }]`                                |
-| `POST /api/dienstplan/absences`, `PATCH/DELETE …/:id`            | `{ employeeId, type, status?, startDate, endDate?, halfDay?, note? }` - `status` default `geplant`, `endDate` default `startDate`   |
-| `GET /api/dienstplan/balance?year=[&employeeId=]`                | one balance, or a list of all employees employed in that year (`+ displayName, area, active`)                                       |
-| `GET /api/dienstplan/hours?week=\|month=[&area=]`                | `{ today, area, periods: { week \| null, month }, closedWeekdays, employees[], rows[], totals }` - hours and estimated overtime pay |
+| Endpoint                                                         | Answer (`{ success, data }`, writes may add `warnings`)                                                                                                |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/dienstplan?from=&to=`                                  | calendar: `{ from, to, today, closedWeekdays, employees[], shifts[], absences[], days[], hours[] }`                                                    |
+| `GET /api/dienstplan/employees`                                  | all employees (incl. deactivated), Verkauf first, then Backstube, Fahrer, Büro; by name                                                                |
+| `POST /api/dienstplan/employees`                                 | `{ displayName, area, color?, employmentType?, weeklyHours?, hourlyWageCents?, entryDate?, exitDate?, userId?, note? }` → 201 mit erstem Vertragsstand |
+| `GET /api/dienstplan/employees/:id?year=`                        | profile: `{ employee, year, entitlements[], balance, absences[] (of the year), upcomingShifts[] (≤ 20), hours, closedWeekdays }`                       |
+| `PATCH /api/dienstplan/employees/:id`                            | Felder wie beim Anlegen sowie `active`, `validFrom` und `correction`. `active: false` deaktiviert die Person.                                          |
+| `GET /api/dienstplan/employees/:id/contracts`                    | Vertragsstände aufsteigend nach `validFrom`                                                                                                            |
+| `POST /api/dienstplan/employees/:id/contracts`                   | Vertragsstand anlegen → 201                                                                                                                            |
+| `PATCH /api/dienstplan/employees/:id/contracts/:contractId`      | Vertragsstand ändern → 200                                                                                                                             |
+| `DELETE /api/dienstplan/employees/:id/contracts/:contractId`     | Vertragsstand löschen → 200 mit `{ id, deleted: true }`                                                                                                |
+| `GET /api/dienstplan/employees/:id/entitlements`                 | `[{ employeeId, year, entitlementDays, carryoverDays }]`, newest year first                                                                            |
+| `PUT /api/dienstplan/employees/:id/entitlements/:year`           | `{ entitlementDays?, carryoverDays? }` (number 0-365 or `null` = offen); upsert of that year's row                                                     |
+| `GET/POST /api/dienstplan/shift-templates`, `PATCH/DELETE …/:id` | `{ id, name, startTime, endTime, breakMinutes }`                                                                                                       |
+| `GET /api/dienstplan/shifts?from=&to=[&employeeId=]`             | `[{ id, employeeId, date, startTime, endTime, breakMinutes, minutes, note }]`                                                                          |
+| `POST /api/dienstplan/shifts`, `PATCH/DELETE …/:id`              | `{ employeeId, date, startTime?, endTime?, breakMinutes?, templateId?, note? }` - times from the template unless given                                 |
+| `GET /api/dienstplan/absences?from=&to=[&employeeId=]`           | overlapping the range: `[{ id, employeeId, type, status, startDate, endDate, halfDay, days, note }]`                                                   |
+| `POST /api/dienstplan/absences`, `PATCH/DELETE …/:id`            | `{ employeeId, type, status?, startDate, endDate?, halfDay?, note? }` - `status` default `geplant`, `endDate` default `startDate`                      |
+| `GET /api/dienstplan/balance?year=[&employeeId=]`                | one balance, or a list of all employees employed in that year (`+ displayName, area, active`)                                                          |
+| `GET /api/dienstplan/hours?week=\|month=[&area=]`                | `{ today, area, periods: { week \| null, month }, closedWeekdays, employees[], rows[], totals }` - hours and estimated overtime pay                    |
 
 The profile's `hours` is `{ week, month }`: the current week (Mon-Sun) as `plannedHours` (below)
 plus `pay` (`overtimePay`), and the current month (Berlin today) as `monthHours` (through today,
@@ -59,19 +63,89 @@ across New Year.
 Ranges (`from`/`to`) are required, `from ≤ to`, at most 366 days (400 `invalid_range`). `year`
 defaults to the current year (Berlin), 2000-2100 (400 `invalid_year`).
 
+## Vertragsstände (TASK-056)
+
+Mitarbeiterliste, Profil, Kalender und Stundenübersicht liefern `weeklyHours`,
+`employmentType`, `hourlyWageCents` und `contractValidFrom` aus dem heute gültigen Stand
+(Box-Datum in Europa/Berlin). Ohne gültigen Stand sind die vier Felder `null`. Das Urlaubskonto
+verwendet Ein- und Austrittsdaten.
+
+Ein Stand enthält `id`, `employeeId`, `validFrom`, `validTo`, `current`, `employmentType`,
+`weeklyHours`, `hourlyWageCents`, `wageMode` und `employmentConfirmed`. `validTo` ist der
+Tag vor dem nächsten Stand oder `null`, `current` kennzeichnet den am Box-Datum gültigen Stand.
+Die Vertragsrouten brauchen eine persönliche Inhabersitzung und liefern
+`Cache-Control: no-store`.
+
+- **Person anlegen.** Person und erster Stand entstehen in einer Transaktion. Der erste Stand
+  gilt ab Eintritt oder, ohne Eintrittsdatum, ab heute.
+- **Person bearbeiten.** Vertragswerte, die mit dem heute gültigen Stand übereinstimmen, lösen
+  keinen neuen Stand aus. Geänderte Werte brauchen `validFrom` oder `correction: true`.
+  Bei einem Datum werden nur die geänderten Felder auf den dort gültigen Stand angewendet.
+  Fehlt dieser, dient der heutige Stand als Vorlage. Ein vorhandener Stand genau an diesem
+  Datum wird aktualisiert. Spätere Stände behalten ihre Werte. `correction: true` bearbeitet
+  den heute gültigen Stand direkt.
+- **Ein- und Austritt ändern.** Ein späterer Eintritt verschiebt den ersten Stand bei Bedarf
+  auf das Eintrittsdatum; ein früherer Eintritt nimmt den ersten Stand mit, wenn er am alten
+  Eintritt begann. Der nächste Stand muss danach liegen. Ein neuer Austritt muss
+  mindestens bis zum Datum des letzten Standes reichen. Bestehende Schichten und
+  Abwesenheiten müssen weiterhin vollständig in der Beschäftigungszeit liegen.
+- **Vertragsstand anlegen oder bearbeiten.** `validFrom` (JJJJ-MM-TT) ist beim Anlegen
+  erforderlich. `employmentType` ist `vollzeit`, `teilzeit`, `minijob`, `aushilfe` oder
+  `null`. `weeklyHours` liegt zwischen 0 und 60, mit zwei Dezimalstellen gespeichert.
+  `hourlyWageCents` ist eine ganze Zahl zwischen 1 und 99999. Die beiden Zahlenfelder
+  akzeptieren auch Zahlen als Text mit Dezimalpunkt. `null` bedeutet jeweils „offen“.
+  `employmentConfirmed` ist ein Boolean und beim Anlegen standardmäßig `false`.
+  `wageMode` ist `individuell`. Beim Bearbeiten sind alle Eingabefelder optional.
+- **Warnungen.** Rückt beim Verschieben oder Löschen eines Standes der erste Stand nach hinten
+  und liegen davor Schichten, gelingt die Änderung mit
+  `warnings: [{ code: 'shifts_before_first_contract', message }]`.
+
+| HTTP | Fehlercode                      | Bedeutung                                                    |
+| ---- | ------------------------------- | ------------------------------------------------------------ |
+| 400  | `validation_failed`             | Ungültige Eingabefelder                                      |
+| 400  | `valid_from_required`           | Vertragsänderung im Personen-PATCH braucht ein Datum         |
+| 400  | `valid_from_outside_employment` | Gültigkeitsdatum liegt außerhalb der Beschäftigungszeit      |
+| 404  | `employee_not_found`            | Person fehlt                                                 |
+| 404  | `contract_not_found`            | Vertragsstand fehlt oder gehört einer anderen Person         |
+| 409  | `contract_exists`               | Für Person und Datum gibt es schon einen Stand               |
+| 409  | `last_contract`                 | Der einzige Stand kann nicht gelöscht werden                 |
+| 409  | `contract_conflict`             | Späterer Eintritt erreicht oder überschreitet den Folgestand |
+| 409  | `contracts_after_exit`          | Ein Stand beginnt nach dem neuen Austritt                    |
+| 409  | `no_current_contract`           | Für eine Korrektur fehlt ein heute gültiger Stand            |
+
+Der Rechenkern erhält `employee.contracts` als Liste. Eine leere Liste ist eine offene
+Historie. Ohne diese Eingabe gelten die bisherigen Einzelfelder für Aufrufer des Kerns.
+Das Soll nimmt je gewichtetem Tag mit verbleibendem Soll die Wochenstunden des Tages.
+Fehlen dafür Stand oder Wochenstunden, gilt `targetMinutes: null` mit `status: 'no-target'`.
+Lohnkosten verwenden je Schicht den Lohn des Schichtdatums und runden die Summe auf Cent.
+Fehlt ein Satz, bleibt der Betrag für die Person offen (`no-wage`). Bei gemischten Sätzen
+steht bei den Lohnkosten `hourlyWageCents: null` neben dem berechneten Gesamtbetrag.
+Die geschätzte Überstundenbezahlung verwendet den Lohn am Monatsletzten (als Wochenrichtwert
+den Lohn am Sonntag). `pay.wageChangedInMonth: true` kennzeichnet einen Wechsel im Monat.
+Für die Minijob-Prüfung des ganzen Monats zählt die Beschäftigungsart am letzten beschäftigten
+Tag des Monats.
+
+Die additive Migration `20270420000000-employee-contracts.js` legt `employee_contracts`
+mit eindeutigem Index je Person und `valid_from` an. Sie übernimmt die drei bisherigen
+Vertragswerte einschließlich `NULL` für Personen ohne Stand. Mit Eintritt zählt das früheste
+Datum aus Eintritt, erster Schicht und erster Abwesenheit. Ohne Eintritt zählt das früheste
+Datum aus erster Schicht, erster Abwesenheit und Erstellungsdatum. Fehlen alle Anker, gilt der
+Migrationstag. Beim Schreiben eines Vertragsstands oder beim Anlegen einer Person werden die
+alten Spalten als Spiegel des heutigen Stands aktualisiert. Beim Datumswechsel kann der
+Spiegel bis zum nächsten Schreibvorgang veraltet sein. Beim Rückbau werden die alten Spalten
+aus dem heute gültigen oder, falls dieser fehlt, dem frühesten Stand wiederhergestellt.
+
 ## Model
 
 Migration `20270301000000-dienstplan.js` (additive, idempotent), models `Employee`,
 `VacationEntitlement`, `ShiftTemplate`, `Shift`, `Absence`:
 
 - `employees` - `display_name` (authoritative), `area` `verkauf|backstube|fahrer|buero`, `color`
-  `#RRGGBB`, `employment_type` `vollzeit|teilzeit|minijob|aushilfe`, `weekly_hours`,
-  `hourly_wage_cents` (gross hourly wage in cents, `NULL` = offen; migration
-  `20270401000000-dienstplan-hourly-wage.js`: plain `ADD COLUMN`, no backfill, no table rebuild,
-  idempotent, `down()` drops the column in place),
+  `#RRGGBB`, `employment_type`, `weekly_hours`, `hourly_wage_cents` (Spiegel für den Rückbau),
   `entry_date`/`exit_date` (each optional), `active`, `user_id` → users (optional, `SET NULL`;
   one login links to at most one employee, 409 `user_linked`), `note`. Employees are deactivated,
   never deleted.
+- `employee_contracts` (`EmployeeContract`) verwaltet den Vertragsverlauf je Person.
 - `vacation_entitlements` - one row per employee and `year` (unique): `entitlement_days` (the
   full annual entitlement) and `carryover_days`, both nullable. Per year, so changing next year's
   entitlement never rewrites an old year.
@@ -144,13 +218,13 @@ Migration `20270301000000-dienstplan.js` (additive, idempotent), models `Employe
 - **Hours** (`hours[]`, `plannedHours` / `hoursByEmployee`), one per shown employee for
   `from`…`to`: `{ employeeId, from, to, weeklyHours, plannedMinutes, shiftCount, targetMinutes,
 diffMinutes, targetDays, creditedDays, status }`. Plan = Σ (end − start − break) of the person's
-  shifts in the range (any area, also on an absence or closed day). Target = weeklyHours × 60 ÷
-  open weekdays (6 with Ruhetag Monday) per opening day in the range inside the employment (day
-  weight: 24./31.12. 0.5, Ruhetag/holiday 0), minus days with `urlaub` or `abwesend` (planned or
-  approved; a half day counts half; `frei` does not reduce the target) - `creditedDays`. A full
-  week without holidays is exactly weeklyHours, a month averages weeklyHours × 13/3. Without
-  `weeklyHours`: `status: 'no-target'`, `targetMinutes`/`diffMinutes` `null` ("offen"), never 0.
-  `diffMinutes` = plan − target. Actual hours (time clock) are a later stage.
+  shifts in the range (any area, also on an absence or closed day). Das Soll je Öffnungstag
+  der Beschäftigung ist Wochenstunden des Tages × 60 ÷ offene Wochentage (6 bei Ruhetag Montag).
+  24./31.12. zählen halb, Ruhetage und Feiertage zählen 0. Urlaub und Abwesenheit verringern
+  das Tagesgewicht um einen ganzen oder halben Tag (`creditedDays`). Bei „frei“ bleibt das
+  Gewicht gleich. Die API summiert die Tagessolle und rundet auf ganze Minuten.
+  Fehlen für einen Tag mit verbleibendem Soll die Wochenstunden, sind `targetMinutes` und
+  `diffMinutes` offen (`null`, `status: 'no-target'`). `diffMinutes` = Plan − Soll.
 - **Overtime pay** (`overtimePay(hours, hourlyWageCents)`): overtime = `max(0, diffMinutes)`;
   `status` `ok` (`amountCents = round(overtime × cents ÷ 60)`) | `no-overtime` (0) | `no-wage`
   (overtime but no wage: `amountCents: null`, never 0) | `no-target` (no weekly hours). No
@@ -162,14 +236,13 @@ diffMinutes, targetDays, creditedDays, status }`. Plan = Σ (end − start − b
   (inclusive), else the whole month; `asOf` = `today` when current; `full` = `plannedHours` of the
   whole month. `pay` = `overtimePay` of the counted range - net within the month (minus hours of
   one week offset overtime of another); `future` → `{ status: 'future', overtimeMinutes: null,
-  amountCents: null }`. `wageCost: { toDate (null when future), full }` from `wageCost(minutes,
-  wage)` = round(plan × wage ÷ 60), `status` `ok` | `no-wage` (planned hours without a wage:
-  `amountCents: null`, never 0; nothing planned = 0). `minijob` only for `employmentType:
-  'minijob'`: `minijobCheck(wageCost.full, year)` → `{ status: ok | over | no-wage | no-limit,
-  limitCents, plannedCostCents, overCents }`; over = strictly above the limit.
-  `MINIJOB_LIMIT_CENTS` = `{ 2026: 60300 }` (603 €; a year without a value → `no-limit`). `hourlyWageCents` is an
-  integer 1-99999 (0,01-999,99 €, `MAX_HOURLY_WAGE_CENTS`; else 400 `validation_failed`), `null`
-  clears it. `hoursOverview({ periods: { week?, month? }, today, employees, shifts, absences,
+  amountCents: null }`. `wageCost: { toDate, full }` enthält die geschätzten Lohnkosten bis
+  heute (`null` bei künftigem Monat) und für den ganzen Monat. Die Kosten folgen den
+  Vertragsständen der Schichttage. Ohne geplante Schichten beträgt der Betrag 0.
+  Für Minijobs enthält `minijob` die Prüfung des geplanten Monatsbetrags
+  `{ status: ok | over | no-wage | no-limit, limitCents, plannedCostCents, overCents }`.
+  `over` bedeutet über der Grenze. Die Grenze kommt aus `MINIJOB_LIMIT_CENTS` für das jeweilige
+  Jahr. `hoursOverview({ periods: { week?, month? }, today, employees, shifts, absences,
 closedWeekdays })` runs `plannedHours` + `overtimePay` for the week and `monthHours` for the
   month and sums `{ plannedMinutes, targetMinutes, overtimeMinutes, amountCents, estimatedCount,
 missingWageCount, noTargetCount }` (the month over its counted range): target and overtime only
@@ -196,11 +269,14 @@ openingHours, kind, kindLabel, kindDetail, calendar, verkaufBesetzt, besetzung }
 
 ## Audit
 
-Every write is one `audit_log` row in the same transaction: `create` / `update` / `delete` on
-`shift`, `absence`, `shift_template`, `vacation_entitlement` (entity id `employeeId/year`);
-`create` / `update` / `deactivate` / `reactivate` on `employee`. `data` holds the changed fields
-(`{ from, to }`), **never a note, a display name or an hourly wage** - only `noteChanged` /
-`nameChanged` / `hourlyWageChanged: true`.
+Änderungen werden in derselben Transaktion in `audit_log` festgehalten. Für
+`shift`, `absence`, `shift_template` und `vacation_entitlement` (ID `employeeId/year`) gelten
+die Aktionen `create`, `update` und `delete`. Für `employee` gelten `create`, `update`,
+`deactivate` und `reactivate`. `data` enthält bei
+Stammdatenänderungen die geänderten Felder (`{ from, to }`). Für Notiz und Anzeigename stehen
+dort nur `noteChanged` bzw. `nameChanged`. Für `employee_contract` (Vertragsstand angelegt/geändert/gelöscht)
+gelten `create`, `update` und `delete`, mit der Mitarbeiter-ID als `entityId` und ausschließlich
+`{ validFrom }` als `data` - nie Wochenstunden, Beschäftigungsart oder Lohn.
 A write that changes nothing (a PATCH/PUT with the current values) returns the row unchanged,
 without an update and without an audit row. A shift PATCH that only changes the note re-checks
 nothing and returns no warnings.
@@ -220,3 +296,7 @@ and the Minijob limit), `tests/migrations/pilotBaseline.test.ts`
 pins the clock and the finance dir. The setup-dev seed (`seedDienstplan` in
 `.claude/skills/setup-dev/scripts/lib/seed-next.mjs`) creates eight invented people with invented
 hourly wages (two left open) through the API.
+
+`tests/unit/contracts.core.test.js` prüft die tageweise Berechnung. Die Vertragsrouten und der
+Datumswechsel sind in `tests/integration/dienstplan.test.ts` abgedeckt.
+`tests/migrations/employeeContracts.test.ts` prüft Übernahme und Rückbau mit synthetischen Daten.

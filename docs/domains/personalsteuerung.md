@@ -163,11 +163,19 @@ Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derse
 - **Regeln:** Soll, Lohn und Prüfungen eines Tages lesen den Stand, der an diesem Tag gilt. Ein
   Monat mit Wechsel wird tageweise geteilt (Soll je Tag nach dem dann gültigen Stand, Stunden nach
   dem Datum der Schicht). Ein neuer Stand ändert nichts vor seinem Datum.
-- **Migration:** je Person ein erster Stand aus den heutigen Spalten `employment_type`,
-  `weekly_hours`, `hourly_wage_cents`, gültig ab dem Eintritt, ohne Eintritt ab dem Tag der
-  ersten Schicht, sonst ab dem Tag der Migration. Die alten Spalten bleiben zunächst als Spiegel
-  des heute gültigen Standes stehen (Lesepfad für alte Clients), geschrieben wird nur noch der
-  Vertragsstand.
+- **Umgesetzt mit TASK-056.** Das Backend verwaltet die Vertragsstände mit den bisherigen
+  Beschäftigungsarten, Wochenstunden, individuellem Stundenlohn und Bestätigung der
+  Beschäftigungsart. Die API liefert für Stammdaten den am Box-Datum gültigen Stand.
+  Sie rechnet Soll und Schichtlohn tageweise. Bei einem Lohnwechsel zählt für die geschätzte
+  Überstundenbezahlung der Lohn am Monatsletzten. Die Minijob-Prüfung folgt der Beschäftigungsart
+  am letzten beschäftigten Tag des Monats.
+- **Migration.** Je Person entsteht ein erster Stand aus `employment_type`, `weekly_hours`
+  und `hourly_wage_cents`. Mit Eintritt zählt das früheste Datum aus Eintritt, erster Schicht
+  und erster Abwesenheit. Ohne Eintritt zählt das früheste Datum aus erster Schicht, erster
+  Abwesenheit und Erstellungsdatum der Person. Fehlen alle Daten, gilt der Migrationstag
+  (Europa/Berlin). Damit bleibt der Lohnsatz jeder vorhandenen Schicht erhalten. Für Soll-Tage
+  vor dem ersten Stand bleibt das Soll offen. Die alten Spalten dienen als Spiegel für einen
+  Rückbau und werden beim Schreiben eines Vertragsstands bestmöglich aktualisiert.
 - **Bearbeiten:** „Bearbeiten“ im Profil fragt bei Wochenstunden, Beschäftigung, Lohn, Zulage,
   Zuschlägen oder Sachbezug **„gültig ab“** (Vorgabe: Erster des nächsten Monats). Ein Tippfehler
   im laufenden Stand wird korrigiert, ohne einen neuen Stand anzulegen („Korrektur“, auch

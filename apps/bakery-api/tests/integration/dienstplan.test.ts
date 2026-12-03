@@ -5,7 +5,9 @@
  * the employment, warnings on shift overlap), the balance and the calendar
  * aggregate. Invented people only.
  */
+import { once } from 'events'
 import * as fs from 'fs'
+import { createServer } from 'http'
 import * as os from 'os'
 import * as path from 'path'
 import request from 'supertest'
@@ -17,9 +19,11 @@ import { createTestApp, TestApp } from '../helpers/createTestApp'
 jest.setTimeout(30000)
 
 const TODAY = '2026-11-08' // a Sunday
+let today = TODAY
 
 let root: string
 let api: TestApp
+let server: ReturnType<typeof createServer>
 let owner: Record<string, string>
 let ownerStation: Record<string, string>
 const tokens: Record<string, Record<string, string>> = {}
@@ -37,23 +41,23 @@ function writeTargets(content: unknown): void {
 }
 
 const as = () => ({
-  get: (url: string) => request(api.app).get(url).set(owner),
+  get: (url: string) => request(server).get(url).set(owner),
   post: (url: string, body: unknown) =>
-    request(api.app)
+    request(server)
       .post(url)
       .set(owner)
       .send(body as object),
   patch: (url: string, body: unknown) =>
-    request(api.app)
+    request(server)
       .patch(url)
       .set(owner)
       .send(body as object),
   put: (url: string, body: unknown) =>
-    request(api.app)
+    request(server)
       .put(url)
       .set(owner)
       .send(body as object),
-  delete: (url: string) => request(api.app).delete(url).set(owner),
+  delete: (url: string) => request(server).delete(url).set(owner),
 })
 
 async function employee(body: Record<string, unknown>): Promise<number> {
@@ -68,7 +72,7 @@ beforeAll(async () => {
   api = await createTestApp({
     app: {
       dienstplan: {
-        today: TODAY,
+        today: () => today,
         financeDir: root,
         log: () => undefined,
         calendar: () => {
@@ -78,6 +82,9 @@ beforeAll(async () => {
       },
     },
   })
+  // Keep the loopback server open for the suite so requests reuse one port.
+  server = createServer(api.app)
+  await once(server.listen(0, '127.0.0.1'), 'listening')
   const ownerUser = await createUser({
     username: 'test.inhaber',
     role: 'inhaber',
@@ -87,12 +94,12 @@ beforeAll(async () => {
   for (const role of ['verkauf', 'backstube', 'fahrer'] as const) {
     tokens[role] = bearer(await sessionFor(api.app, `test.${role}`, role))
   }
-  const station = await request(api.app)
+  const station = await request(server)
     .post('/api/auth/stations')
     .set(owner)
     .send({ name: 'Laden-Tablet' })
   expect(station.status).toBe(201)
-  const pin = await request(api.app)
+  const pin = await request(server)
     .post('/api/auth/pin')
     .set('X-Station-Token', station.body.data.token)
     .send({ userId: ownerUser.id, pin: '4242' })
@@ -101,6 +108,7 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+  if (server?.listening) await once(server.close(), 'close')
   await api.close()
   fs.rmSync(root, { recursive: true, force: true })
 })
@@ -117,7 +125,7 @@ const PATHS = [
 
 describe('access: inhaber with a personal session only', () => {
   it.each(PATHS)('%s without a session: 401', async (p) => {
-    const res = await request(api.app).get(p)
+    const res = await request(server).get(p)
     expect(res.status).toBe(401)
     expect(res.body).toMatchObject({ error: 'unauthorized' })
   })
@@ -127,7 +135,7 @@ describe('access: inhaber with a personal session only', () => {
       ['verkauf', 'backstube', 'fahrer'].map((role) => [p, role])
     )
   )('%s as %s: 403', async (p, role) => {
-    const res = await request(api.app).get(p).set(tokens[role])
+    const res = await request(server).get(p).set(tokens[role])
     expect(res.status).toBe(403)
     expect(res.body).toMatchObject({
       success: false,
@@ -137,7 +145,7 @@ describe('access: inhaber with a personal session only', () => {
   })
 
   it('writes as verkauf: 403', async () => {
-    const res = await request(api.app)
+    const res = await request(server)
       .post('/api/dienstplan/employees')
       .set(tokens['verkauf'])
       .send({ displayName: 'Max Muster', area: 'verkauf' })
@@ -147,7 +155,7 @@ describe('access: inhaber with a personal session only', () => {
   it.each(PATHS)(
     '%s as inhaber at a PIN station: 403 personal_session_required',
     async (p) => {
-      const res = await request(api.app).get(p).set(ownerStation)
+      const res = await request(server).get(p).set(ownerStation)
       expect(res.status).toBe(403)
       expect(res.body).toMatchObject({
         error: 'personal_session_required',
@@ -157,7 +165,7 @@ describe('access: inhaber with a personal session only', () => {
   )
 
   it.each(PATHS)('%s as inhaber: 200', async (p) => {
-    const res = await request(api.app).get(p).set(owner)
+    const res = await request(server).get(p).set(owner)
     expect(res.status).toBe(200)
     expect(res.body.success).toBe(true)
   })
@@ -831,6 +839,7 @@ describe('calendar aggregate', () => {
   it('delivers opening hours, the Verkauf Besetzung and planned vs. target hours', async () => {
     const lena = await employee({
       displayName: 'Lena Laden',
+      entryDate: '2026-11-01',
       area: 'verkauf',
       weeklyHours: 30,
     })
@@ -1109,6 +1118,7 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
       })
     }
     const set = await as().patch(`/api/dienstplan/employees/${id}`, {
+      correction: true,
       hourlyWageCents: 1390,
     })
     expect(set.status).toBe(200)
@@ -1118,16 +1128,17 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
       hourlyWageCents: 1390,
     })
     const cleared = await as().patch(`/api/dienstplan/employees/${id}`, {
+      correction: true,
       hourlyWageCents: null,
     })
     expect(cleared.body.data.hourlyWageCents).toBeNull()
 
     const rows = await AuditLog.findAll({
-      where: { entity: 'employee', entityId: String(id) },
+      where: { entity: 'employee_contract', entityId: String(id) },
       order: [['id', 'ASC']],
     })
     expect(rows.map((r) => r.action)).toEqual(['create', 'update', 'update'])
-    expect(rows[1].data).toEqual({ hourlyWageChanged: true })
+    expect(rows.map((r) => r.data)).toEqual(Array(3).fill({ validFrom: TODAY }))
     expect(JSON.stringify(rows.map((r) => r.data))).not.toContain('1390')
   })
 
@@ -1258,6 +1269,7 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
   it('the profile carries the estimate for the current week and month', async () => {
     const id = await employee({
       displayName: 'Pia Profil',
+      entryDate: '2026-11-01',
       area: 'buero',
       weeklyHours: 6,
       hourlyWageCents: 2000,
@@ -1295,6 +1307,7 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
   it('GET /hours: current month through today, net overtime, wage costs and the Minijob limit', async () => {
     const mona = await employee({
       displayName: 'Mona Mini',
+      entryDate: '2026-11-01',
       area: 'fahrer',
       employmentType: 'minijob',
       weeklyHours: 6,
@@ -1302,6 +1315,7 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
     })
     const max = await employee({
       displayName: 'Max Minus',
+      entryDate: '2026-11-01',
       area: 'fahrer',
       employmentType: 'teilzeit',
       weeklyHours: 6,
@@ -1392,5 +1406,408 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
       to: '2026-10-31',
     })
     expect(monaOct.month.full).toMatchObject({ to: '2026-10-31' })
+  })
+})
+
+describe('Vertragsstände', () => {
+  const employees = '/api/dienstplan/employees'
+  const contractPath = (id: number) => `${employees}/${id}/contracts`
+  const error = (code: string) => ({
+    success: false,
+    error: code,
+    message: expect.any(String),
+  })
+
+  afterEach(() => {
+    today = TODAY
+  })
+
+  it('schützt alle Vertragsrouten vor Verkauf und PIN-Sitzungen', async () => {
+    for (const [headers, code] of [
+      [tokens['verkauf'], 'forbidden'],
+      [ownerStation, 'personal_session_required'],
+    ] as const) {
+      const client = request(server)
+      const url = contractPath(1)
+      for (const call of [
+        client.get(url),
+        client.post(url),
+        client.patch(`${url}/1`),
+        client.delete(`${url}/1`),
+      ]) {
+        const response = await call
+          .set(headers)
+          .expect(403)
+          .expect('Cache-Control', 'no-store')
+        expect(response.body).toMatchObject(error(code))
+      }
+    }
+  })
+
+  it('legt den ersten Stand zum Eintritt oder zum Box-Datum an und liest ihn erst ab Gültigkeit', async () => {
+    const terms = {
+      employmentType: 'teilzeit',
+      weeklyHours: 20,
+      hourlyWageCents: 1825,
+    }
+    const vera = await employee({
+      displayName: 'Vera',
+      area: 'buero',
+      ...terms,
+    })
+    const first = await as()
+      .get(contractPath(vera))
+      .expect(200)
+      .expect('Cache-Control', 'no-store')
+    expect(first.body.data).toEqual([
+      {
+        id: expect.any(Number),
+        employeeId: vera,
+        ...terms,
+        validFrom: TODAY,
+        validTo: null,
+        current: true,
+        wageMode: 'individuell',
+        employmentConfirmed: false,
+      },
+    ])
+    const updated = {
+      employmentType: 'minijob',
+      weeklyHours: 12,
+      hourlyWageCents: 2025,
+    }
+    const validFrom = '2026-11-15'
+    const future = await as()
+      .post(contractPath(vera), {
+        validFrom,
+        ...updated,
+        employmentConfirmed: true,
+      })
+      .expect(201)
+      .expect('Cache-Control', 'no-store')
+    expect(future.body.data).toMatchObject({
+      validFrom,
+      current: false,
+      ...updated,
+    })
+    const mirror = async () => {
+      const [rows] = await api.sequelize.query(
+        'SELECT weekly_hours AS weeklyHours, employment_type AS employmentType, hourly_wage_cents AS hourlyWageCents FROM employees WHERE id = ?',
+        { replacements: [vera] }
+      )
+      return rows
+    }
+    const readPaths = async (expected: Record<string, unknown>) => {
+      const list = await as().get(employees).expect(200)
+      expect(
+        list.body.data.find((e: { id: number }) => e.id === vera)
+      ).toMatchObject(expected)
+      const profile = await as().get(`${employees}/${vera}`).expect(200)
+      expect(profile.body.data.employee).toMatchObject(expected)
+      const calendar = await as()
+        .get('/api/dienstplan?from=2026-11-15&to=2026-11-16')
+        .expect(200)
+      expect(
+        calendar.body.data.employees.find((e: { id: number }) => e.id === vera)
+      ).toMatchObject(expected)
+      const hours = await as()
+        .get('/api/dienstplan/hours?month=2026-11')
+        .expect(200)
+      expect(
+        hours.body.data.employees.find((e: { id: number }) => e.id === vera)
+      ).toMatchObject(expected)
+      expect(
+        hours.body.data.rows.find(
+          (row: { employeeId: number }) => row.employeeId === vera
+        ).hourlyWageCents
+      ).toBe(expected['hourlyWageCents'])
+    }
+    await readPaths({ ...terms, contractValidFrom: TODAY })
+    expect(await mirror()).toEqual([terms])
+    today = validFrom
+    await readPaths({ ...updated, contractValidFrom: validFrom })
+    expect(await mirror()).toEqual([terms])
+    const timeline = await as().get(contractPath(vera)).expect(200)
+    expect(timeline.body.data).toMatchObject([
+      { validFrom: TODAY, validTo: '2026-11-14', current: false },
+      { validFrom, validTo: null, current: true, employmentConfirmed: true },
+    ])
+    await as()
+      .patch(`${contractPath(vera)}/${future.body.data.id}`, {
+        weeklyHours: 14,
+      })
+      .expect(200)
+    expect(await mirror()).toEqual([{ ...updated, weeklyHours: 14 }])
+
+    const theo = await as()
+      .post(employees, {
+        displayName: 'Theo',
+        area: 'buero',
+        entryDate: '2026-11-16',
+        ...terms,
+      })
+      .expect(201)
+    expect(theo.body.data).toMatchObject({
+      contractValidFrom: null,
+      employmentType: null,
+      weeklyHours: null,
+      hourlyWageCents: null,
+    })
+    expect(
+      (await as().get(contractPath(theo.body.data.id)).expect(200)).body.data
+    ).toMatchObject([{ ...terms, validFrom: '2026-11-16', current: false }])
+  })
+
+  it('bearbeitet und löscht Stände, meldet Lücken und protokolliert nur Person und Datum', async () => {
+    const bernd = await employee({
+      displayName: 'Bernd',
+      area: 'buero',
+      entryDate: '2026-11-01',
+      exitDate: '2026-12-01',
+      employmentType: 'teilzeit',
+      weeklyHours: 20,
+      hourlyWageCents: 1743,
+    })
+    const url = contractPath(bernd)
+    const {
+      body: {
+        data: [first],
+      },
+    } = await as().get(url).expect(200)
+    expect(
+      (await as().delete(`${url}/${first.id}`).expect(409)).body
+    ).toMatchObject(error('last_contract'))
+    await as()
+      .post('/api/dienstplan/shifts', {
+        employeeId: bernd,
+        date: '2026-11-04',
+        startTime: '06:00',
+        endTime: '09:00',
+      })
+      .expect(201)
+    const next = await as()
+      .post(url, {
+        validFrom: '2026-11-20',
+        employmentType: 'minijob',
+        weeklyHours: 8,
+        hourlyWageCents: 1867,
+      })
+      .expect(201)
+    const second = `${url}/${next.body.data.id}`
+
+    for (const fields of [
+      { validFrom: '2026-02-30' },
+      { employmentType: 'ungültig' },
+      { weeklyHours: 61 },
+      { hourlyWageCents: 0 },
+      { employmentConfirmed: 'ja' },
+    ]) {
+      const response = await as()
+        .post(url, { validFrom: '2026-11-21', ...fields })
+        .expect(400)
+      expect(response.body).toMatchObject(error('validation_failed'))
+    }
+    expect(
+      (await as().post(url, { validFrom: '2026-12-02' }).expect(400)).body
+    ).toMatchObject(error('valid_from_outside_employment'))
+    expect(
+      (await as().patch(second, { validFrom: '2026-10-31' }).expect(400)).body
+    ).toMatchObject(error('valid_from_outside_employment'))
+    expect(
+      (await as().post(url, { validFrom: '2026-11-20' }).expect(409)).body
+    ).toMatchObject(error('contract_exists'))
+    expect(
+      (await as().patch(second, { validFrom: first.validFrom }).expect(409))
+        .body
+    ).toMatchObject(error('contract_exists'))
+
+    const missingEmployee = contractPath(999999)
+    expect((await as().get(missingEmployee).expect(404)).body).toMatchObject(
+      error('employee_not_found')
+    )
+    expect(
+      (await as().post(missingEmployee, { validFrom: TODAY }).expect(404)).body
+    ).toMatchObject(error('employee_not_found'))
+    const mia = await employee({ displayName: 'Mia', area: 'buero' })
+    const wrongEmployee = `${contractPath(mia)}/${first.id}`
+    expect(
+      (await as().patch(wrongEmployee, { weeklyHours: 9 }).expect(404)).body
+    ).toMatchObject(error('contract_not_found'))
+    expect((await as().delete(wrongEmployee).expect(404)).body).toMatchObject(
+      error('contract_not_found')
+    )
+
+    const warning = {
+      code: 'shifts_before_first_contract',
+      message: expect.any(String),
+    }
+    const moved = await as()
+      .patch(`${url}/${first.id}`, {
+        validFrom: '2026-11-06',
+        hourlyWageCents: 1757,
+      })
+      .expect(200)
+    expect(moved.body.warnings).toEqual([warning])
+    expect(moved.body.data).toMatchObject({
+      validFrom: '2026-11-06',
+      validTo: '2026-11-19',
+      current: true,
+    })
+    const month = (
+      await as().get('/api/dienstplan/hours?month=2026-11').expect(200)
+    ).body.data.rows.find(
+      (row: { employeeId: number }) => row.employeeId === bernd
+    ).month
+    expect(month).toMatchObject({
+      status: 'no-target',
+      targetMinutes: null,
+      wageCost: { full: { status: 'no-wage', amountCents: null } },
+    })
+    const deleted = await as()
+      .delete(`${url}/${first.id}`)
+      .expect(200)
+      .expect('Cache-Control', 'no-store')
+    expect(deleted.body).toMatchObject({
+      data: { id: first.id, deleted: true },
+      warnings: [warning],
+    })
+    expect(
+      (await as().get(`${employees}/${bernd}`).expect(200)).body.data.employee
+    ).toMatchObject({
+      contractValidFrom: null,
+      weeklyHours: null,
+      hourlyWageCents: null,
+    })
+
+    const auditRows = await AuditLog.findAll({
+      where: { entityId: String(bernd), entity: 'employee_contract' },
+      order: [['id', 'ASC']],
+    })
+    expect(auditRows.map((row) => [row.action, row.data])).toEqual([
+      ['create', { validFrom: '2026-11-01' }],
+      ['create', { validFrom: '2026-11-20' }],
+      ['update', { validFrom: '2026-11-06' }],
+      ['delete', { validFrom: '2026-11-06' }],
+    ])
+    const creation = await AuditLog.findOne({
+      where: { entityId: String(bernd), entity: 'employee' },
+    })
+    expect(creation?.data).toEqual({
+      nameChanged: true,
+      area: 'buero',
+      entryDate: '2026-11-01',
+      exitDate: '2026-12-01',
+    })
+  })
+
+  it('behält alte Stunden bei datierter Änderung und korrigiert den gültigen Stand direkt', async () => {
+    const mia = await employee({
+      displayName: 'Mia',
+      area: 'buero',
+      entryDate: '2026-10-01',
+      employmentType: 'teilzeit',
+      weeklyHours: 20,
+      hourlyWageCents: 1752,
+    })
+    const url = `${employees}/${mia}`
+    const contractUrl = contractPath(mia)
+    const month = async () =>
+      (
+        await as().get('/api/dienstplan/hours?month=2026-10').expect(200)
+      ).body.data.rows.find(
+        (row: { employeeId: number }) => row.employeeId === mia
+      ).month
+    const october = await month()
+    await as()
+      .patch(url, {
+        hourlyWageCents: 1752,
+        employmentType: 'teilzeit',
+        weeklyHours: '20.00',
+        note: 'Test',
+      })
+      .expect(200)
+    expect((await as().get(contractUrl).expect(200)).body.data).toHaveLength(1)
+    expect(
+      (await as().patch(url, { weeklyHours: 25 }).expect(400)).body
+    ).toMatchObject(error('valid_from_required'))
+    const validFrom = '2026-11-01'
+    expect(
+      (await as().patch(url, { weeklyHours: 25, validFrom }).expect(200)).body
+        .data
+    ).toMatchObject({ weeklyHours: 25, contractValidFrom: validFrom })
+    expect((await month()).targetMinutes).toBe(october.targetMinutes)
+    expect((await month()).wageCost).toEqual(october.wageCost)
+
+    await as()
+      .post(contractUrl, {
+        validFrom: '2026-12-01',
+        weeklyHours: 31,
+        hourlyWageCents: 2055,
+      })
+      .expect(201)
+    await as().patch(url, { weeklyHours: 26, validFrom }).expect(200)
+    await as().patch(url, { weeklyHours: 27, correction: true }).expect(200)
+    await as()
+      .patch(url, {
+        hourlyWageCents: 1893,
+        validFrom: '2026-10-15',
+        weeklyHours: 27,
+      })
+      .expect(200)
+    expect((await as().get(contractUrl).expect(200)).body.data).toMatchObject([
+      {
+        validFrom: '2026-10-01',
+        weeklyHours: 20,
+        hourlyWageCents: 1752,
+        current: false,
+      },
+      {
+        validFrom: '2026-10-15',
+        weeklyHours: 20,
+        hourlyWageCents: 1893,
+        current: false,
+      },
+      { validFrom, weeklyHours: 27, hourlyWageCents: 1752, current: true },
+      {
+        validFrom: '2026-12-01',
+        weeklyHours: 31,
+        hourlyWageCents: 2055,
+        current: false,
+      },
+    ])
+  })
+
+  it('verschiebt beim späteren Eintritt den ersten Stand und lehnt widersprüchliche Daten ab', async () => {
+    const theo = await employee({
+      displayName: 'Theo',
+      area: 'buero',
+      entryDate: '2026-11-01',
+      weeklyHours: 18,
+    })
+    const url = `${employees}/${theo}`
+    const contracts = contractPath(theo)
+    await as()
+      .post(contracts, { validFrom: '2026-11-20', weeklyHours: 19 })
+      .expect(201)
+    await as().patch(url, { entryDate: '2026-11-05' }).expect(200)
+    for (const entryDate of ['2026-11-20', '2026-11-21']) {
+      expect(
+        (await as().patch(url, { entryDate }).expect(409)).body
+      ).toMatchObject(error('contract_conflict'))
+    }
+    expect(
+      (await as().patch(url, { exitDate: '2026-11-19' }).expect(409)).body
+    ).toMatchObject(error('contracts_after_exit'))
+    expect((await as().get(contracts).expect(200)).body.data).toMatchObject([
+      { validFrom: '2026-11-05', weeklyHours: 18, current: true },
+      { validFrom: '2026-11-20', weeklyHours: 19, current: false },
+    ])
+    // Ein früherer Eintritt nimmt den ersten Stand mit, der am alten
+    // Eintritt begann - sonst wären die neuen Tage ohne Stand („offen“).
+    await as().patch(url, { entryDate: '2026-10-20' }).expect(200)
+    expect((await as().get(contracts).expect(200)).body.data).toMatchObject([
+      { validFrom: '2026-10-20', weeklyHours: 18 },
+      { validFrom: '2026-11-20', weeklyHours: 19 },
+    ])
   })
 })
