@@ -16,6 +16,7 @@ import {
   startPathForRole,
   type PilotRole,
 } from './roles'
+import { isPilotPathAllowed } from './pilotMode'
 
 // Die Rollen-Tabelle der API - `ROLE_INCLUDES` muss hier dasselbe sagen.
 // eslint-disable-next-line @typescript-eslint/no-var-requires, @nx/enforce-module-boundaries
@@ -456,12 +457,18 @@ describe('Station (PIN-Sitzung)', () => {
   it('Dienstplan und Mitarbeiterprofile wie die API nur mit persönlicher Sitzung (TASK-042)', () => {
     for (const path of [
       '/admin/dienstplan',
+      '/admin/dienstplan/stunden',
       '/admin/dienstplan/mitarbeiter',
       '/admin/dienstplan/mitarbeiter/3',
     ]) {
+      expect(isPilotPathAllowed(path, true)).toBe(true)
       expect(isPersonalOnlyPath(path)).toBe(true)
       expect(isPathAllowedForRole(path, 'inhaber', 'station')).toBe(false)
       expect(isPathAllowedForRole(path, 'inhaber', 'personal')).toBe(true)
+      for (const role of PILOT_ROLES.filter((role) => role !== 'inhaber')) {
+        expect(isPathAllowedForRole(path, role, 'personal')).toBe(false)
+        expect(isPathAllowedForRole(path, role, 'station')).toBe(false)
+      }
     }
     expect(isPersonalOnlyPath('/admin/dienstplanx')).toBe(false)
     expect(hrefs(getNavigationForRole('inhaber', false, 'personal'))).toContain(

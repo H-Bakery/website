@@ -13,6 +13,7 @@ nicht Teil des Pilots; jetzt im Pilot für den Inhaber freigegeben (Entscheidung
 Audit `dienstplan.service.ts` · Routen `src/routes/dienstplan.routes.ts` (`/api/dienstplan`) ·
 Management-App `src/lib/dienstplanApi.ts`, `src/lib/dienstplanCalendar.ts`,
 `src/app/admin/dienstplan/` (Kalender: `DienstplanClient.tsx`, `MonthView.tsx`, `YearView.tsx`;
+Reiter: `DienstplanPageLayout.tsx`; Stunden und Lohn: `stunden/` und `HoursOverview.tsx`;
 Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). API-Details (Endpunkte, Fehlercodes, Tabellen):
 [`docs/api/dienstplan.md`](../api/dienstplan.md). Task und Entscheidungen des Inhabers:
 `.mc/tasks/done/TASK-042-dienstplan-urlaub-mitarbeiterprofile.md`.
@@ -23,8 +24,8 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
   (`PERSONAL_ONLY_ROUTES` in `src/lib/roles.ts`; die API prüft `requireRole('inhaber')` und
   `requirePersonalSession`). Andere Rollen bekommen 403.
 - **Im Pilot für den Inhaber freigegeben (Entscheidung 2026-11-08):** `/admin/dienstplan` steht in
-  `PILOT_ALLOWED_ROUTES` (`src/lib/pilotMode.ts`) und deckt die drei Seiten ab (Kalender,
-  Mitarbeiterliste, Profil). Auf der Box (`NEXT_PUBLIC_PILOT_MODE=1`) sieht nur der Inhaber mit
+  `PILOT_ALLOWED_ROUTES` (`src/lib/pilotMode.ts`) und deckt Kalender, Stunden und Lohn,
+  Mitarbeiterliste und Profil ab. Auf der Box (`NEXT_PUBLIC_PILOT_MODE=1`) sieht nur der Inhaber mit
   persönlicher Sitzung den Menüpunkt „Dienstplan“; Verkauf, Backstube und Fahrer nicht (Rolle),
   der Inhaber an der PIN-Station auch nicht (`PERSONAL_ONLY_ROUTES`).
 - **Personendaten bleiben in der SQLite der Box** (D13), nie in `hq`. Keine Telefonnummer, Adresse,
@@ -175,24 +176,29 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
 
 ## Oberfläche
 
-- **`/admin/dienstplan` - Kalender**, Ansicht, Zeitraum und Bereich stehen in der URL
+Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mitarbeiter**.
+
+- **Plan** (`/admin/dienstplan`): Ansicht, Zeitraum und Bereich stehen in der URL
   (`?woche=JJJJ-MM-TT`, `?ansicht=monat&monat=JJJJ-MM`, `?ansicht=jahr&jahr=JJJJ`, `&bereich=`).
   Beim Ansichtswechsel bleibt man im Zeitraum (mit heute, sonst nach dem Donnerstag der Woche wie
   bei der Kalenderwoche). Die Woche wechselt per Pfeil oder Datumsfeld, Monat und Jahr per Pfeil
-  und „Heute“ (zwischen den Pfeilen steht der Zeitraum, kein Datum).
+  und „Heute“ (zwischen den Pfeilen steht der Zeitraum, kein Datum). Unter den Reitern folgen
+  Zeitraum, Schichtvorlagen sowie die Auswahl von Ansicht und Bereich. Am Handy stehen
+  „Stunden & Lohn →“ und „Schichtvorlagen“ nebeneinander.
   - **Woche (Standard):** Zeilen = Mitarbeitende nach Bereich (Verkauf zuerst), Spalten Mo-So.
     Schichten mit Uhrzeit, Abwesenheiten als Balken (genehmigt gefüllt, geplant gestrichelt).
     Ruhetag, Feiertag und Schließtage des Kalenders sind hinterlegt und benannt, eine
     Sonderöffnung steht mit Namen im Kopf; offene Tage zeigen im Kopf ihre
     **Öffnungszeit** („05:30–13:30“). Darunter steht die Zeile **„Besetzung Verkauf“** (nur bei
-    „Alle“ oder „Verkauf“): je Tag ein schmaler Zeitstrahl (besetzt gefüllt, Lücke schraffiert -
-    nur Beiwerk) und als Text, wer welchen Teil abdeckt („06:00–12:00 Vera“, Kurzname, bei
-    gleichem Vornamen der volle Name) und wo niemand da ist („unbesetzt 05:30–06:00“, bis
-    Ladenschluss „ab 12:00 unbesetzt“, fett mit Warnzeichen); ohne Lücke „durchgehend besetzt“.
-    Eine Woche ganz ohne Schichten im Verkauf zeigt „nichts geplant“ statt an jedem Tag einer
-    Lücke. Ganz rechts die Spalte **„Stunden“**: Plan, Soll („offen“ ohne Wochenstunden), was
-    Urlaub/abwesend vom Soll abzieht, und die Differenz mit Vorzeichen; am Handy stehen Plan und
-    Differenz zusätzlich unter dem Namen. Leere Zelle antippen → Schicht oder Abwesenheit
+    „Alle“ oder „Verkauf“): je Tag ein schmaler Zeitstrahl (besetzt gefüllt, Lücke schraffiert),
+    dazu „durchgehend besetzt“ mit Häkchen oder die Zeiten ohne Besetzung fett mit Warnzeichen
+    („unbesetzt 05:30–06:00“, bis Ladenschluss „ab 12:00 unbesetzt“). „Details“
+    blendet die Namen und ihre Zeiten ein (Kurzname, bei gleichem Vornamen der volle Name).
+    Die Lücken bleiben sichtbar. Im Druck stehen die Namen und Zeiten auch bei eingeklappten
+    Details. Eine Woche ganz ohne Schichten im Verkauf zeigt „nichts geplant“.
+    Ganz rechts stehen **Plan, Soll** („offen“ ohne Wochenstunden) und die **Differenz mit
+    Vorzeichen**. Am Handy stehen Plan und Differenz auch unter dem Namen. Leere Zelle
+    antippen → Schicht oder Abwesenheit
     anlegen (alle Bereiche); Eintrag antippen → bearbeiten oder löschen. Das „+“ in einer Zelle mit
     Einträgen bietet dasselbe an wie der Monat (an einem Abwesenheitstag keine zweite Abwesenheit;
     bleibt nichts anzulegen, fehlt das „+“).
@@ -216,41 +222,46 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
     eigene Meldung über der Seite. Am Handy steht der Rest zusätzlich unter dem Namen, weil die
     Kontospalte ganz rechts liegt. Das Jahr reicht von 2000 bis 2100 (so weit rechnet die API das
     Konto); ein anderes `?jahr=` zeigt das laufende Jahr.
-  - **Stunden und Überstunden** (unter Woche und Monat, `HoursOverview.tsx`): oben die Kennzahlen
-    des **Monats** („November 2026 · bis heute (14.11.) · wird bezahlt“: Plan bis heute mit Soll,
-    Überstunden netto, Lohnkosten bis heute, ganzer Monat geplant mit Lohnkosten), darunter in der
-    Woche die Kennzahlen der **KW als Richtwert**; ein Hinweis nennt Minijobs über der Grenze.
-    Die Tabelle je Person: Stundenlohn, Monat (Differenz, Plan / Soll bis heute, „≈ … €“ oder
-    „Stundenlohn offen“, „ganzer Monat …“), in der Woche die KW (Richtwert), Lohnkosten (bis heute,
-    ganzer Monat, Minijob-Grenze). Folgt dem Bereichsfilter (Summen von der API). Person antippen -
-    oder ihre Zelle in der Stundenspalte des Rasters - öffnet eine Schublade mit Monat (bis heute,
-    ganzer Monat, Lohnkosten mit Rechenweg, Minijob) und Woche (Richtwert) und dem Weg ins Profil
-    („Stundenlohn im Profil eintragen“). Die Stundenspalte des Rasters zeigt zusätzlich
-    „Überstd. ≈ … €“ (im laufenden Monat „Überstd. bis heute ≈ … €“) oder „Stundenlohn offen“.
-    Scheitert nur die Übersicht, steht der Kalender trotzdem. Liest nur
-    `GET /api/dienstplan/hours`, rechnet nichts.
-  - **Regeln erklärt:** ein kleiner (i)-Knopf neben Kennzahlen und Bezeichnungen (Übersicht,
-    Schublade, Profil) öffnet per Tippen eine kurze Erklärung (bis heute / ganzer Monat,
-    Verrechnung im Monat, Woche als Richtwert, geschätzte Bezahlung ohne Zuschläge, Lohnkosten,
-    Minijob-Grenze); „So rechnet die App“ unter den Kennzahlen klappt alle auf einmal auf. Die
-    Texte stehen einmal in `src/lib/dienstplanInfo.ts` (du-Form); Werte wie die Minijob-Grenze
-    kommen aus der API-Antwort (`limitCents`, dieselbe Konstante wie die Rechnung), nie
-    abgetippt.
+  - **Wochenrichtwert:** Unter dem Wochenraster lädt „KW … in Zahlen (Richtwert)“ beim
+    Aufklappen Plan, Soll, Differenz und geschätzte Überstundenbezahlung für die Woche. Die
+    Kennzahlen und die Liste folgen dem Bereichsfilter der API. Die Liste enthält auch Personen,
+    die nur wegen Einträgen in einer anderen Woche desselben Monats in der Antwort stehen.
+  - **Stundendetails:** Der Reiter „Stunden & Lohn“ und der Link „Stunden & Lohn für …“ übernehmen
+    den Monat und den ausgewählten Bereich. Für die Woche zählt der Monat ihres Donnerstags.
+    Ein Tipp auf die Stundenzelle lädt die Details der Person in einer Schublade. Sie zeigt den
+    Monat mit Abzügen vom Soll, Lohnkosten und Minijob-Grenze, in der Woche zusätzlich den
+    Wochenrichtwert für die Person und die Summe im Bereich. Der Kalender bleibt bei einem
+    Ladefehler nutzbar.
   - **Meldungen** („Schicht angelegt.“, Fehler beim Löschen) gehören zum Zeitraum und verschwinden
     beim Blättern oder Ansichtswechsel. Höchstens zwei stehen über dem Kalender: ein Fehler ersetzt
     die Erfolgsmeldung, und ein Ladefehler beim Nachladen zeigt sich nur, solange kein Fehler einer
     Aktion dasteht.
   - Farbe ist nie der einzige Träger: Kürzel, Text und eine Legende stehen dabei.
-- **`/admin/dienstplan/mitarbeiter` - Liste** (aktiv / ausgeschieden / alle), Mitarbeiter anlegen.
+- **Stunden & Lohn** (`/admin/dienstplan/stunden?monat=JJJJ-MM&bereich=…`): Monatswechsel mit
+  Pfeilen und „Heute“, Bereich wie im Plan. Bei fehlendem oder ungültigem Monat gilt das Datum
+  der Box. Der Reiter „Plan“ führt mit demselben Monat und Bereich in die Monatsansicht.
+  Oben stehen bis zu vier Kennzahlen für den Monat („bis heute (…) · wird bezahlt“,
+  Überstunden netto, geschätzte Lohnkosten, ganzer Monat geplant) und Hinweise zur Minijob-Grenze.
+  Je Person stehen Stundenlohn, Plan, Soll, Differenz, geschätzte Überstundenbezahlung und
+  Lohnkosten in eigenen Spalten. Die Spaltenköpfe nennen den Zeitraum („bis heute (…)“,
+  „ganzer Monat“ oder „geplant“). Im laufenden Monat stehen Plan, Soll und Lohnkosten des
+  ganzen Monats zusätzlich beschriftet in der letzten Spalte neben Hinweisen für Minijobs.
+  Bei schmalem Inhalt stehen die Werte beschriftet auf Karten. Fehlende Werte stehen als „offen“.
+  Der Name öffnet die Schublade mit Rechenwegen und dem Link zum Profil.
+  Werte und Summen kommen aus `GET /api/dienstplan/hours`. (i)-Knöpfe und „So rechnet die App“
+  erklären die Regeln aus `src/lib/dienstplanInfo.ts`. Die Minijob-Grenze kommt aus der Antwort.
+- **Mitarbeiter** (`/admin/dienstplan/mitarbeiter`): Liste (aktiv / ausgeschieden / alle),
+  Mitarbeiter anlegen.
 - **`/admin/dienstplan/mitarbeiter/[id]` - Profil:** Stammdaten (mit **Beschäftigung** und
   **Stundenlohn**, ohne: „offen“), Urlaubskonto des Jahres (Anspruch, Übertrag, genehmigt, geplant,
   verfallen, Rest), Anspruch je Jahr, Abwesenheiten des Jahres, **Stunden** des laufenden Monats
   (bis heute und ganzer Monat: Plan, Soll, Differenz; Überstunden-Bezahlung netto im Monat;
   Lohnkosten; bei Minijob die Grenze) und der laufenden Woche (Richtwert), kommende Schichten.
-  Beschäftigung und Stundenlohn ändert „Bearbeiten“ (Euro mit Komma, leer = offen).
-- **Handy und Tablet:** die Raster scrollen waagrecht, die Namensspalte bleibt stehen. Alle eigenen
-  klickbaren Flächen (Name als Link aufs Profil, Einträge der Woche, Tageszellen im Monat,
-  Monatsköpfe und Monate im Jahr, Farbfelder, Vorlagen-Chips im Schichtdialog) sind auf
+  Beschäftigung und Stundenlohn ändert „Bearbeiten“ (Euro mit Komma, leer = offen). Der Reiter
+  „Mitarbeiter“ bleibt markiert. „Alle Mitarbeiter“ führt zurück zur Liste.
+- **Handy und Tablet:** die Raster scrollen waagrecht, die Namensspalte bleibt stehen.
+  Namen dürfen in Woche und Monat umbrechen. Alle eigenen klickbaren Flächen (Name als Link aufs
+  Profil, Einträge und Stunden im Raster, Tageszellen im Monat, Monatsköpfe und Monate im Jahr, Farbfelder, Vorlagen-Chips im Schichtdialog) sind auf
   Touch-Geräten mindestens 44 px groß (`TOUCH_MEDIA`).
   Leere Zellen der Woche und leere Monate im Jahr zeigen dort das „+“ immer (gedämpft) - Touch
   kennt kein Hover.

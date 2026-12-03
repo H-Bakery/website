@@ -110,12 +110,15 @@ Reiterleiste. Die Reiter sind für Inhaber (persönlich und an der PIN-Station),
 sichtbar. Fahrer können die Bestellungen und die Backliste der Sammelstelle ansehen.
 Backstube und Backstubenleitung haben keinen Zugriff auf die Vorbestellungen.
 
+Unter **Büro › Dienstplan** stehen für den persönlich angemeldeten Inhaber die Reiter **Plan**,
+**Stunden & Lohn** und **Mitarbeiter**. Der Menüeintrag „Dienstplan“ bleibt auf allen drei Reitern
+markiert. Zur Mitarbeiterliste und zum Profil gehört derselbe Reiter.
+
 Im Pilotbetrieb sieht der Inhaber persönlich 18 Menüeinträge, an der PIN-Station 14,
 der Verkauf 9 und der Fahrer 4.
 
 **Backzettel** führt über die Schaltfläche **Grundmengen** zur Pflege der Grundmengen. Das Ziel
-dürfen Inhaber, Backstube und Backstubenleitung öffnen. **Dienstplan** führt den persönlich
-angemeldeten Inhaber über **Mitarbeiter** zur Mitarbeiterliste. **Backstube-Tablet** öffnet
+dürfen Inhaber, Backstube und Backstubenleitung öffnen. **Backstube-Tablet** öffnet
 `/backstube` in einer eigenen Vollbildansicht. **Zur Verwaltung** erscheint dort nur bei
 persönlicher Anmeldung einer Rolle, die `/admin` öffnen darf - an der PIN-Station nicht.
 

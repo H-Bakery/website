@@ -53,6 +53,7 @@ import {
 } from './navigation'
 import {
   ABGLEICH_TABS,
+  DIENSTPLAN_TABS,
   FINANCE_TABS,
   KASSE_TABS,
   PREORDER_TABS,
@@ -203,7 +204,6 @@ const DYNAMIC_BREADCRUMB_LABELS: Record<string, string | null> = {
   '/admin/nicht-verfuegbar': 'Nicht verfügbar',
   '/admin/sitzung-pruefen': 'Anmeldung prüfen',
   // Dienstplan (TASK-042): der Name steht auf der Profilseite selbst.
-  '/admin/dienstplan/mitarbeiter': 'Mitarbeiter',
   '/admin/dienstplan/mitarbeiter/[id]': null,
   // Rezepte: der Name steht als h1 auf der Seite; Kategorie und Kennung
   // (`breads/musterkruste`) sagen im Pfad niemandem etwas - siehe
@@ -246,6 +246,7 @@ function getBreadcrumb(pathname: string, includeRoot = true): string[] {
     ...PREORDER_TABS,
     ...KASSE_TABS,
     ...ABGLEICH_TABS,
+    ...DIENSTPLAN_TABS,
   ]
   const labels = segments
     .map((segment, index) => {

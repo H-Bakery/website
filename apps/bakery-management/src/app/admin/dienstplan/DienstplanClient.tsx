@@ -24,20 +24,18 @@ import {
 } from '@mui/material'
 import {
   Add as AddIcon,
-  Badge as StaffIcon,
+  Check as CoveredIcon,
+  ExpandMore as ExpandMoreIcon,
   Schedule as TemplatesIcon,
   WarningAmber as GapIcon,
 } from '@mui/icons-material'
 import {
   ABSENCE_STATUS_LABELS,
   ABSENCE_TYPE_LABELS,
-  AREAS,
-  AREA_LABELS,
   deleteAbsence,
   deleteShift,
   fetchBalances,
   fetchCalendar,
-  fetchHoursOverview,
   fetchShiftTemplates,
   formatAbsenceRange,
   formatDateWithWeekday,
@@ -49,7 +47,6 @@ import {
   type CalendarDay,
   type DienstplanWarning,
   type Employee,
-  type OvertimePay,
   type Shift,
   type ShiftTemplate,
 } from '../../../lib/dienstplanApi'
@@ -76,6 +73,7 @@ import {
   periodStart,
   shortNames,
   staffingText,
+  stundenHref,
   stepPeriod,
   switchPeriod,
   weekDates,
@@ -91,7 +89,6 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
-  PageLayout,
   PageSection,
 } from '../../../components/layout'
 import { messageOf } from './mitarbeiter/EmployeeDialog'
@@ -100,11 +97,10 @@ import ShiftDialog from './ShiftDialog'
 import ShiftTemplatesDialog from './ShiftTemplatesDialog'
 import MonthView from './MonthView'
 import YearView, { type YearBalances } from './YearView'
-import {
-  HoursDrawer,
-  HoursOverviewSection,
-  type OverviewState,
-} from './HoursOverview'
+import { HoursDrawer, WeekHoursSection } from './HoursOverview'
+import { useHoursOverview } from './useHoursOverview'
+import { AreaFilterButtons } from './AreaFilterButtons'
+import { DienstplanPageLayout } from './DienstplanPageLayout'
 import {
   ABSENCE_COLORS,
   AreaGroupRow,
@@ -112,7 +108,7 @@ import {
   HOURS_COLUMN_WIDTH,
   HoursCell,
   HoursHeaderCell,
-  NAME_COLUMN_WIDTH,
+  PLAN_NAME_COLUMN_WIDTH,
   PhoneHours,
   stickyName,
 } from './calendarParts'
@@ -214,18 +210,13 @@ function cellActions(
   ]
 }
 
-const AREA_FILTERS: AreaFilter[] = ['alle', ...AREAS]
-
-/** Schlüssel der Stundenübersicht: Ansicht, Zeitraum und Bereich. */
-function overviewKey(view: CalendarView, start: string, area: AreaFilter) {
-  return `${view}:${start}:${area}`
-}
-
 /**
- * Breite einer Tagesspalte der Woche (px): Handy schmaler, damit neben der
- * stehenbleibenden Namensspalte noch ein Tag sichtbar ist.
+ * Mindestbreiten für die Wochentabelle. Die Tageszellen bleiben auch
+ * neben der Seitenleiste breit genug für die Uhrzeiten.
  */
-const DAY_COLUMN_MIN_WIDTH = { xs: 112, sm: 116 } as const
+const DAY_COLUMN_MIN_WIDTH = 96
+const WEEK_NAME_WIDTH = { ...PLAN_NAME_COLUMN_WIDTH, sm: 148 } as const
+const WEEK_DAY_HOURS_WIDTH = 7 * DAY_COLUMN_MIN_WIDTH + HOURS_COLUMN_WIDTH
 
 /** Beschriftung der Navigation je Ansicht. */
 const PERIOD_NAV: Record<
@@ -285,7 +276,7 @@ const SECTION_HINT: Record<CalendarView, string> = {
  * stehen in der URL.
  *
  * Layout-Kit: Wechsel des Zeitraums als `DayNavigator` (Woche, Monat oder
- * Jahr) vorne im Kopf, Ansicht und Bereich als Aktionen des
+ * Jahr) nach den Reitern, Ansicht und Bereich als Aktionen des
  * Kalender-Abschnitts; das Raster selbst ist eine eigene Tabelle, die am
  * Handy waagrecht scrollt (die Namensspalte bleibt stehen).
  */
@@ -332,13 +323,9 @@ export default function DienstplanClient({
   )
   const [templatesOpen, setTemplatesOpen] = React.useState(false)
   const [cellMenu, setCellMenu] = React.useState<CellMenu | null>(null)
-  // Stundenübersicht (Woche und Monat) zum Schlüssel der Ansicht; lädt
-  // neben dem Kalender und blockiert ihn nie.
-  const [overview, setOverview] = React.useState<{
-    key: string
-    value: OverviewState
-  } | null>(null)
   const [hoursFor, setHoursFor] = React.useState<number | null>(null)
+  const [openHoursWeek, setOpenHoursWeek] = React.useState<string | null>(null)
+  const [hoursRevision, setHoursRevision] = React.useState(0)
   const [dialog, setDialog] = React.useState<DialogState>(null)
   const requestRef = React.useRef(0)
 
@@ -355,6 +342,7 @@ export default function DienstplanClient({
       )
     )
     setArea(parseAreaFilter(areaParam))
+    setHoursFor(null)
   }, [weekParam, monthParam, yearParam, viewParam, areaParam])
 
   const end = periodEnd(view, start)
@@ -398,34 +386,6 @@ export default function DienstplanClient({
         }
       )
     }
-    if (view !== 'jahr') {
-      const key = overviewKey(view, start, area)
-      setOverview((current) =>
-        current?.key === key ? current : { key, value: { status: 'loading' } }
-      )
-      fetchHoursOverview(
-        view === 'woche' ? { week: start } : { month: start.slice(0, 7) },
-        area === 'alle' ? undefined : area
-      ).then(
-        (value) => {
-          if (request !== requestRef.current) return
-          setOverview({ key, value: { status: 'ok', value } })
-        },
-        (err) => {
-          if (request !== requestRef.current) return
-          setOverview({
-            key,
-            value: {
-              status: 'error',
-              message: messageOf(
-                err,
-                'Die Stunden konnten nicht geladen werden.'
-              ),
-            },
-          })
-        }
-      )
-    }
     try {
       const next = await fetchCalendar({ from: start, to: end })
       if (request !== requestRef.current) return
@@ -439,7 +399,7 @@ export default function DienstplanClient({
     } finally {
       if (request === requestRef.current) setLoading(false)
     }
-  }, [start, end, view, year, area])
+  }, [start, end, view, year])
 
   React.useEffect(() => {
     void reload()
@@ -489,6 +449,7 @@ export default function DienstplanClient({
     setView(state.view)
     setStart(state.start)
     setArea(state.area)
+    setHoursFor(null)
     // Meldungen gehören zum alten Zeitraum - nicht über dem neuen stapeln.
     setNotice(null)
     setError(null)
@@ -499,6 +460,7 @@ export default function DienstplanClient({
     setDialog(null)
     setError(null)
     setNotice({ message, warnings })
+    setHoursRevision((revision) => revision + 1)
     void reload()
   }
 
@@ -559,28 +521,24 @@ export default function DienstplanClient({
     entries: CellEntries | undefined
   ) => offer(anchor, addActions(employee, date, entries))
 
-  const shownOverview: OverviewState =
-    view !== 'jahr' && overview?.key === overviewKey(view, start, area)
-      ? overview.value
-      : { status: 'loading' }
-  const overviewValue =
-    shownOverview.status === 'ok' ? shownOverview.value : null
-  // Geschätzte Bezahlung je Person für die Stundenspalte des Rasters: die
-  // Woche in der Woche, der Monat im Monat.
-  const gridPays = React.useMemo(() => {
-    if (!overviewValue) return undefined
-    return new Map<number, OvertimePay>(
-      overviewValue.rows.flatMap((row) => {
-        const h = view === 'woche' ? row.week : row.month
-        return h ? [[row.employeeId, h.pay] as [number, OvertimePay]] : []
-      })
-    )
-  }, [overviewValue, view])
-  // Im laufenden Monat zählen die Überstunden bis heute - das steht dabei.
-  const gridPayPrefix =
-    view === 'monat' && overviewValue?.totals.month.phase === 'current'
-      ? 'Überstd. bis heute'
-      : undefined
+  // Für die Lohnübersicht zählt immer der Donnerstag der Woche.
+  const hoursMonth = switchPeriod(
+    view,
+    start,
+    'monat',
+    view === 'jahr' ? today : undefined
+  )
+  const hoursHref = stundenHref(hoursMonth, area)
+  const hoursLinkLabel = `Stunden & Lohn für ${formatMonthTitle(hoursMonth)} →`
+  const hoursEmployee = shownCalendar?.employees.find((e) => e.id === hoursFor)
+  const weekHoursOpen = view === 'woche' && openHoursWeek === start
+  const { state: hoursState, retry: retryHours } = useHoursOverview({
+    week: view === 'woche' ? start : undefined,
+    month: view === 'monat' ? start.slice(0, 7) : undefined,
+    area,
+    enabled: view !== 'jahr' && (weekHoursOpen || hoursEmployee !== undefined),
+    revision: hoursRevision,
+  })
 
   const nav = PERIOD_NAV[view]
   const sectionHint =
@@ -603,27 +561,19 @@ export default function DienstplanClient({
         aria-label="Ansicht"
       >
         {CALENDAR_VIEWS.map((v) => (
-          <ToggleButton key={v} value={v}>
+          <ToggleButton
+            key={v}
+            value={v}
+            sx={{ [TOUCH_MEDIA]: { minWidth: 44 } }}
+          >
             {CALENDAR_VIEW_LABELS[v]}
           </ToggleButton>
         ))}
       </ToggleButtonGroup>
-      <ToggleButtonGroup
-        exclusive
-        size="small"
-        value={area}
-        onChange={(_, value: AreaFilter | null) =>
-          value && navigate({ area: value })
-        }
-        aria-label="Bereich"
-        sx={{ flexWrap: 'wrap' }}
-      >
-        {AREA_FILTERS.map((a) => (
-          <ToggleButton key={a} value={a}>
-            {a === 'alle' ? 'Alle' : AREA_LABELS[a]}
-          </ToggleButton>
-        ))}
-      </ToggleButtonGroup>
+      <AreaFilterButtons
+        area={area}
+        onChange={(value) => navigate({ area: value })}
+      />
     </>
   )
 
@@ -633,53 +583,82 @@ export default function DienstplanClient({
   const blockingError = shownCalendar === null && loadError && !loading
 
   return (
-    <PageLayout
+    <DienstplanPageLayout
       width="wide"
       title="Dienstplan"
       subtitle="Schichten, Urlaub und Abwesenheiten"
-      actions={
-        <>
-          <DayNavigator
-            key={view}
-            value={start}
-            onChange={(date) => navigate({ start: periodStart(view, date) })}
-            label={nav.label}
-            step={(date, direction) => stepPeriod(view, date, direction)}
-            // Das Urlaubskonto kennt nur die Jahre 2000-2100.
-            min={view === 'jahr' ? `${YEAR_MIN}-01-01` : undefined}
-            max={view === 'jahr' ? `${YEAR_MAX}-01-01` : undefined}
-            prevLabel={nav.prev}
-            nextLabel={nav.next}
-            today={periodStart(view, today)}
-            // Monat und Jahr sind kein einzelner Tag: statt des Datumsfelds
-            // steht der Zeitraum zwischen den Pfeilen.
-            display={
-              view === 'monat'
-                ? formatMonthTitle(start)
-                : view === 'jahr'
-                ? start.slice(0, 4)
-                : undefined
-            }
-            data-testid={nav.testId}
-          />
+      tabSearch={{ '/admin/dienstplan/stunden': hoursHref.split('?')[1] }}
+    >
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 1,
+          '@media print': { display: 'none' },
+        }}
+      >
+        <DayNavigator
+          key={view}
+          value={start}
+          onChange={(date) => navigate({ start: periodStart(view, date) })}
+          label={nav.label}
+          step={(date, direction) => stepPeriod(view, date, direction)}
+          min={view === 'jahr' ? `${YEAR_MIN}-01-01` : undefined}
+          max={view === 'jahr' ? `${YEAR_MAX}-01-01` : undefined}
+          prevLabel={nav.prev}
+          nextLabel={nav.next}
+          today={periodStart(view, today)}
+          display={
+            view === 'monat'
+              ? formatMonthTitle(start)
+              : view === 'jahr'
+              ? start.slice(0, 4)
+              : undefined
+          }
+          data-testid={nav.testId}
+        />
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            flex: { xs: '1 1 100%', sm: '1 1 auto' },
+            gap: 1,
+          }}
+        >
+          {view !== 'jahr' && (
+            <Button
+              component={Link}
+              href={hoursHref}
+              aria-label={hoursLinkLabel}
+              size="small"
+              sx={{ textTransform: 'none' }}
+            >
+              <Box
+                component="span"
+                sx={{ display: { xs: 'inline', sm: 'none' } }}
+              >
+                Stunden &amp; Lohn →
+              </Box>
+              <Box
+                component="span"
+                sx={{ display: { xs: 'none', sm: 'inline' } }}
+              >
+                {hoursLinkLabel}
+              </Box>
+            </Button>
+          )}
           <Button
-            component={Link}
-            href="/admin/dienstplan/mitarbeiter"
-            variant="outlined"
-            startIcon={<StaffIcon />}
-          >
-            Mitarbeiter
-          </Button>
-          <Button
-            variant="outlined"
+            size="small"
             startIcon={<TemplatesIcon />}
             onClick={() => setTemplatesOpen(true)}
+            sx={{ ml: { sm: 'auto' }, textTransform: 'none' }}
           >
             Schichtvorlagen
           </Button>
-        </>
-      }
-    >
+        </Box>
+      </Box>
       {/* Ein Platz für Fehler (höchstens zwei Hinweise mit der Meldung):
           erst der Fehler einer Aktion, sonst der des Nachladens - der nur
           über einem geladenen Raster, beim erneuten Versuch nach einem
@@ -750,7 +729,6 @@ export default function DienstplanClient({
             onAbsence={(employee, absence, date) =>
               setDialog({ kind: 'absence', employee, date, absence })
             }
-            pays={gridPays}
             onOpenHours={setHoursFor}
           />
         ) : shownCalendar !== null && view === 'monat' ? (
@@ -765,8 +743,6 @@ export default function DienstplanClient({
             onOpenWeek={(date) =>
               navigate({ view: 'woche', start: mondayOf(date) })
             }
-            pays={gridPays}
-            payPrefix={gridPayPrefix}
             onOpenHours={setHoursFor}
           />
         ) : shownCalendar !== null ? (
@@ -805,18 +781,23 @@ export default function DienstplanClient({
         )}
       </PageSection>
 
-      {view !== 'jahr' && gridShown && (
-        <HoursOverviewSection
-          state={shownOverview}
-          onRetry={() => void reload()}
-          onOpen={setHoursFor}
+      {view === 'woche' && shownCalendar && (
+        <WeekHoursSection
+          week={start}
+          open={weekHoursOpen}
+          onToggle={() => setOpenHoursWeek(weekHoursOpen ? null : start)}
+          state={hoursState}
+          onRetry={retryHours}
         />
       )}
-      <HoursDrawer
-        overview={overviewValue}
-        employeeId={hoursFor}
-        onClose={() => setHoursFor(null)}
-      />
+      {view !== 'jahr' && hoursEmployee && (
+        <HoursDrawer
+          employee={hoursEmployee}
+          state={hoursState}
+          onRetry={retryHours}
+          onClose={() => setHoursFor(null)}
+        />
+      )}
 
       <Menu
         anchorEl={cellMenu?.anchor ?? null}
@@ -889,7 +870,7 @@ export default function DienstplanClient({
           }
         />
       )}
-    </PageLayout>
+    </DienstplanPageLayout>
   )
 }
 
@@ -906,16 +887,13 @@ function WeekView({
   onAdd,
   onShift,
   onAbsence,
-  pays,
   onOpenHours,
 }: {
   calendar: Calendar
   dates: readonly string[]
   area: AreaFilter
   loading: boolean
-  /** Geschätzte Überstundenbezahlung der Woche je Person. */
-  pays?: ReadonlyMap<number, OvertimePay>
-  onOpenHours?: (employeeId: number) => void
+  onOpenHours: (employeeId: number) => void
   onAdd: (
     anchor: HTMLElement,
     employee: Employee,
@@ -925,6 +903,8 @@ function WeekView({
   onShift: (employee: Employee, shift: Shift) => void
   onAbsence: (employee: Employee, absence: Absence, date: string) => void
 }) {
+  const [staffingExpanded, setStaffingExpanded] = React.useState(false)
+  const staffingId = React.useId()
   const days = new Map(calendar.days.map((d) => [d.date, d]))
   const cells = entriesByCell(calendar, dates)
   const anyVerkaufShifts = hasVerkaufShifts(calendar)
@@ -961,14 +941,10 @@ function WeekView({
           sx={{
             tableLayout: 'fixed',
             minWidth: {
-              xs:
-                NAME_COLUMN_WIDTH.xs +
-                7 * DAY_COLUMN_MIN_WIDTH.xs +
-                HOURS_COLUMN_WIDTH,
-              sm:
-                NAME_COLUMN_WIDTH.sm +
-                7 * DAY_COLUMN_MIN_WIDTH.sm +
-                HOURS_COLUMN_WIDTH,
+              xs: WEEK_NAME_WIDTH.xs + WEEK_DAY_HOURS_WIDTH,
+              sm: WEEK_NAME_WIDTH.sm + WEEK_DAY_HOURS_WIDTH,
+              md: WEEK_NAME_WIDTH.md + WEEK_DAY_HOURS_WIDTH,
+              lg: WEEK_NAME_WIDTH.lg + WEEK_DAY_HOURS_WIDTH,
             },
             '& td, & th': { borderRight: 1, borderColor: 'divider' },
             '& td:last-of-type, & th:last-of-type': { borderRight: 0 },
@@ -980,7 +956,7 @@ function WeekView({
                 sx={(theme) => ({
                   ...stickyName(theme),
                   zIndex: 3,
-                  width: NAME_COLUMN_WIDTH,
+                  width: WEEK_NAME_WIDTH,
                 })}
               >
                 Mitarbeiter
@@ -1002,18 +978,45 @@ function WeekView({
                 <TableCell
                   component="th"
                   scope="row"
-                  sx={(theme) => ({ ...stickyName(theme), py: 0.5 })}
+                  sx={(theme) => ({ ...stickyName(theme), px: 1, py: 0.5 })}
                 >
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     Besetzung Verkauf
                   </Typography>
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    display="block"
-                  >
-                    über die Öffnungszeit
-                  </Typography>
+                  {anyVerkaufShifts && (
+                    <Button
+                      size="small"
+                      endIcon={
+                        <ExpandMoreIcon
+                          sx={{
+                            transform: staffingExpanded
+                              ? 'rotate(180deg)'
+                              : undefined,
+                          }}
+                        />
+                      }
+                      aria-label="Besetzung im Detail"
+                      aria-expanded={staffingExpanded}
+                      aria-controls={dates
+                        .map((date) => `${staffingId}-${date}`)
+                        .join(' ')}
+                      onClick={() =>
+                        setStaffingExpanded((expanded) => !expanded)
+                      }
+                      sx={{
+                        mt: 0.25,
+                        px: 0.25,
+                        lineHeight: 1.2,
+                        textTransform: 'none',
+                        whiteSpace: 'nowrap',
+                        textAlign: 'left',
+                        justifyContent: 'flex-start',
+                        '@media print': { display: 'none' },
+                      }}
+                    >
+                      Details
+                    </Button>
+                  )}
                 </TableCell>
                 {dates.map((date) => (
                   <BesetzungCell
@@ -1022,6 +1025,8 @@ function WeekView({
                     day={days.get(date)}
                     anyVerkaufShifts={anyVerkaufShifts}
                     names={names}
+                    detailsId={`${staffingId}-${date}`}
+                    expanded={staffingExpanded}
                   />
                 ))}
                 <TableCell />
@@ -1054,6 +1059,7 @@ function WeekView({
                     >
                       <EmployeeNameCell
                         employee={employee}
+                        wrapName
                         extra={
                           <PhoneHours
                             employeeId={employee.id}
@@ -1076,12 +1082,7 @@ function WeekView({
                       <HoursCell
                         employeeId={employee.id}
                         hours={hours.get(employee.id)}
-                        pay={pays?.get(employee.id)}
-                        onOpen={
-                          onOpenHours
-                            ? () => onOpenHours(employee.id)
-                            : undefined
-                        }
+                        onOpen={() => onOpenHours(employee.id)}
                         openLabel={`Stunden von ${employee.displayName}: Details`}
                       />
                     </TableRow>
@@ -1113,6 +1114,7 @@ function DayHeader({
       data-testid={`day-${date}`}
       sx={{
         verticalAlign: 'top',
+        px: 0.75,
         bgcolor: day?.closed ? 'action.selected' : undefined,
         borderBottom: today ? 3 : 1,
         borderBottomColor: today ? 'primary.main' : 'divider',
@@ -1185,11 +1187,15 @@ function BesetzungCell({
   day,
   anyVerkaufShifts,
   names,
+  detailsId,
+  expanded,
 }: {
   date: string
   day: CalendarDay | undefined
   anyVerkaufShifts: boolean
   names: ReadonlyMap<number, string>
+  detailsId: string
+  expanded: boolean
 }) {
   const headline = day ? staffingText(day, anyVerkaufShifts) : null
   const besetzung =
@@ -1214,32 +1220,62 @@ function BesetzungCell({
           sx={{ display: 'block' }}
           data-testid={`staffing-${date}`}
         >
+          {besetzung?.covered && (
+            <CoveredIcon
+              aria-hidden
+              sx={{
+                fontSize: 14,
+                mr: 0.25,
+                verticalAlign: '-2px',
+                color: 'success.main',
+              }}
+            />
+          )}
           {headline}
         </Typography>
       )}
-      {lines.map((line) => (
-        <Typography
-          key={`${line.from}-${line.to}`}
-          variant="caption"
-          data-kind={line.kind}
-          sx={{
-            display: 'block',
-            lineHeight: 1.3,
-            fontVariantNumeric: 'tabular-nums',
-            ...(line.kind === 'gap'
-              ? { fontWeight: 700, color: 'error.main' }
-              : { color: 'text.secondary' }),
-          }}
-        >
-          {line.kind === 'gap' && (
+      {lines
+        .filter((line) => line.kind === 'gap')
+        .map((line) => (
+          <Typography
+            key={line.from}
+            variant="caption"
+            data-kind="gap"
+            sx={{
+              display: 'block',
+              lineHeight: 1.3,
+              fontWeight: 700,
+              color: 'error.main',
+            }}
+          >
             <GapIcon
               aria-hidden
               sx={{ fontSize: 12, mr: 0.25, verticalAlign: '-2px' }}
             />
-          )}
-          {line.text}
-        </Typography>
-      ))}
+            {line.text}
+          </Typography>
+        ))}
+      <Box
+        id={detailsId}
+        sx={{
+          display: expanded ? 'block' : 'none',
+          '@media print': { display: 'block' },
+        }}
+      >
+        {lines
+          .filter((line) => line.kind === 'segment')
+          .map((line) => (
+            <Typography
+              key={line.from}
+              variant="caption"
+              color="text.secondary"
+              data-kind="segment"
+              sx={{ display: 'block', lineHeight: 1.3, mt: 0.5 }}
+            >
+              {line.text}
+            </Typography>
+          ))}
+      </Box>
     </TableCell>
   )
 }
@@ -1455,7 +1491,7 @@ function ShiftBlock({
       sx={{
         width: '100%',
         justifyContent: 'flex-start',
-        px: 0.75,
+        px: 0.5,
         py: 0.25,
         [TOUCH_MEDIA]: ENTRY_TOUCH,
         borderRadius: 1,
