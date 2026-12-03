@@ -41,20 +41,23 @@ Später (TASK-073/074) kommen die Stunden aus den Ist-Zeiten der Stechuhr statt 
 - Kern (`lohn.core.js`, mit den Zeitfenstern aus TASK-059 - keine zweite Rechnung):
   `monthHoursReport({ month, employee, contracts, shifts, absences, days, rules })` → je Person:
   - **Grundstunden** (alle gearbeiteten Stunden nach Pause),
-  - **Nachtstunden 22-5 Uhr** (Nachtzeit Bäckerei nach § 2 Abs. 3 ArbZG, Zuschlag 25 %),
+  - **Nachtstunden 25 %** im Fenster der Zuschlagsregel - Parameter, **Vorgabe 20-6 Uhr** (§ 3b
+    EStG; so rechnet der Steuerberater laut Abgleich eines echten Gehaltszettels, 04.12.2026; die
+    ArbZG-Nachtzeit 22-5 Uhr bestimmt nur, wer Nachtarbeitnehmer ist),
   - **Stunden 0-4 Uhr bei Beginn vor Mitternacht** (40 %; nur mit Schichten über Mitternacht,
     TASK-075 - bis dahin „Beginn vor 0 Uhr nicht erfasst“ statt 0),
-  - **Sonntagsstunden** (50 %) - **kumulativ zu den Nachtstunden**: eine Sonntagsstunde zwischen
-    22 und 5 Uhr zählt in beiden Spalten (§ 3b EStG erlaubt beide Zuschläge für dieselbe Stunde;
-    Anlass: ein Bäcker mit Sonntagsschicht 2-8 Uhr bekommt laut Gehaltszettel nur Nachtzuschlag),
+  - **Sonntagsstunden** (50 %) - **kumulativ zu den Nachtstunden**: eine Sonntagsstunde im
+    Nachtfenster zählt in beiden Spalten (§ 3b EStG erlaubt beide Zuschläge für dieselbe Stunde),
   - **Feiertagsstunden** getrennt nach 125 % und 150 % (25./26.12., 1.5., 24.12. ab 14 Uhr; 31.12.
     ab 14 Uhr 125 %),
   - **Sachbezug Frühstück** ja/nein (aus dem Vertragsstand, TASK-060; ohne TASK-060 „offen“),
   - **Urlaubstage** und **„abwesend“-Tage** (aus den Abwesenheiten; keine Krankheitsdaten).
     Stunden als Dezimalstunden mit zwei Nachkommastellen; Pause wie in TASK-059 verortet
     (Vorgabe Mitte der Schicht), die Meldung sagt das („Pause in der Schichtmitte angenommen“).
-- **Prüfhinweis** in der Meldung bei Personen mit regelmäßiger Nachtarbeit (mehr als 2 h zwischen
-  22 und 5 Uhr): „Nachtarbeitnehmer haben nach § 6 Abs. 5 ArbZG Anspruch auf einen Zuschlag oder
+- Nur Beschäftigte: Sonntags backt zum Teil ein Gesellschafter der GbR - Arbeit von
+  Nicht-Beschäftigten gehört nicht in die Meldung.
+- **Prüfhinweis** in der Meldung bei Personen mit regelmäßiger Nachtarbeit nach dem ArbZG (mehr als
+  2 h zwischen 22 und 5 Uhr): „Nachtarbeitnehmer haben nach § 6 Abs. 5 ArbZG Anspruch auf einen Zuschlag oder
   bezahlte freie Tage.“ - auch, wenn die Person kein Zuschlagsprofil hat (die Stunden stehen
   trotzdem in der Meldung).
 - **„Inhaber bestätigt“:** Der Inhaber prüft die Meldung des Monats und bestätigt sie (Datum,
@@ -82,7 +85,8 @@ Später (TASK-073/074) kommen die Stunden aus den Ist-Zeiten der Stechuhr statt 
 ## Abnahme
 
 - [ ] Core-Tests mit erfundenen Personen: Bernd Sa 02:00-10:00 (30 min Pause) → 7,50 h, davon
-      3,00 h Nacht 22-5; Sonntag 02:00-08:00 ohne Pause → 6,00 h Sonntag **und** 3,00 h Nacht
+      3,75 h Nacht (Vorgabe 20-6; mit Fenster 22-5: 3,00 h); Sonntag 02:00-08:00 ohne Pause →
+      6,00 h Sonntag **und** 4,00 h Nacht
       (dieselben Stunden in beiden Spalten); Feiertag 26.12. →
       150 %-Stunden; 24.12. 12:00-16:00 → 2 h 150 %; Person ohne Schichten → „keine Schichten
       geplant“, nie 0; Urlaub und „abwesend“ als Tage.

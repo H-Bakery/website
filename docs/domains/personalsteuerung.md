@@ -200,20 +200,29 @@ Ein Profil („Backstube Nacht“) hat Regeln mit `valid_from`:
 | Feld                   | Beispiel (erfunden)                                                                  |
 | ---------------------- | ------------------------------------------------------------------------------------ |
 | `kind`                 | `nacht`, `sonntag`, `feiertag`, `feiertag_hoch` (25./26.12., 1.5., 24.12. ab 14 Uhr) |
-| `from_time`, `to_time` | 22:00-05:00 (für `nacht`; über Mitternacht erlaubt), leer = ganzer Tag               |
+| `from_time`, `to_time` | 20:00-06:00 (für `nacht`; über Mitternacht erlaubt), leer = ganzer Tag               |
 | `percent`              | 25                                                                                   |
 
-**Nachtzuschlag (P3, Antwort 03.12.2026: „ja, nach Arbeitszeitgesetz“):** Das vertragliche
-Fenster ist die Nachtzeit für Bäckereien nach § 2 Abs. 3 ArbZG, **22:00-05:00**. Der Satz ist
-nicht genannt; **Vorschlag 25 %** (bestätigt der Inhaber beim Anlegen des Profils) - ein echter
-Gehaltszettel zeigt einen Nachtzuschlag von 25 % als eigene Zeile, daneben einen
-**Nachtzuschlag 40 %** für die Stunden 0-4 Uhr der Freitagsschichten (4.5, P4). Ein Profil braucht
-deshalb auch eine Regel „40 % von 0-4 Uhr, nur bei Beginn vor 0 Uhr“ (`kind` `nacht_0_4`, Bedingung
-`requires_start_before_midnight`); fehlt der Beginn vor Mitternacht, ist der 40-%-Teil über dem
-steuerfreien Satz steuer- und beitragspflichtig (5.3).
+**Nachtzuschlag (P3):** Der Inhaber sagte am 03.12.2026 „ja, nach Arbeitszeitgesetz“. Der
+Abgleich eines echten Gehaltszettels mit den Schichtzeiten (04.12.2026) zeigt aber: die
+25-%-Nachtstunden des Steuerberaters passen nur zum **steuerfreien Fenster nach § 3b EStG,
+20-6 Uhr**, nicht zur ArbZG-Nachtzeit 22-5 Uhr; dazu kommt ein **Nachtzuschlag 40 %** für 0-4 Uhr
+der Freitagsschichten (4.5, P4). **Vorgabe: Fenster 20:00-06:00 mit 25 %**, als Parameter der
+Regel änderbar - mit Inhaber/Steuerberater bestätigen. Zwei Fenster, zwei Zwecke:
+
+- **§ 3b EStG 20-6 Uhr** (0-4 Uhr bei Beginn vor 0 Uhr): bis zu welchem Satz der Zuschlag steuer-
+  und beitragsfrei ist - das Fenster, das die Abrechnung tatsächlich nutzt;
+- **§ 2 Abs. 3 ArbZG 22-5 Uhr**: wer **Nachtarbeitnehmer** ist (mehr als 2 h davon, regelmäßig) und
+  damit Anspruch auf Zuschlag oder freie Tage hat (§ 6 Abs. 5 ArbZG, Prüfhinweis in 5.5). Ein Profil braucht
+  deshalb auch eine Regel „40 % von 0-4 Uhr, nur bei Beginn vor 0 Uhr“ (`kind` `nacht_0_4`, Bedingung
+  `requires_start_before_midnight`); fehlt der Beginn vor Mitternacht, ist der 40-%-Teil über dem
+  steuerfreien Satz steuer- und beitragspflichtig (5.3).
 
 **Sonntagszuschlag:** Ein zweiter echter Gehaltszettel zeigt „So-Zuschlag 50 % frei“ als eigene
 Zeile - Sonntag **50 %** wird gezahlt (steuer- und beitragsfrei nach § 3b EStG / § 1 SvEV).
+Sonntags backt zum Teil ein Gesellschafter der GbR - er ist kein Beschäftigter; Arbeit von
+Nicht-Beschäftigten (Gesellschafter, Partner) gehört nicht in die Lohnschätzung, die
+Stundenmeldung oder den Abgleich.
 **Feiertag** ist noch offen; Vorschlag beim Anlegen sind die steuerfreien Sätze nach § 3b (125 %,
 150 % am 25./26.12., 1.5. und 24.12. ab 14 Uhr). Für wen die Zuschläge gelten, ist offen - bis
 dahin bekommt niemand automatisch ein Profil.
@@ -349,7 +358,7 @@ Für jede Schicht rechnet der Kern die Minuten je Zeitfenster aus Beginn und End
 1. **Pause verorten:** Die Pause hat keine Uhrzeit. **Vorgabe:** Sie liegt in der Mitte der
    Schicht (Schicht 02:00-10:00 mit 30 min → 05:45-06:15). Später darf eine Schichtvorlage eine
    feste Pausenzeit tragen (P5).
-2. **Fenster schneiden:** gearbeitete Minuten je vertraglicher Regel (z. B. Nacht 22-5) und je
+2. **Fenster schneiden:** gearbeitete Minuten je vertraglicher Regel (z. B. Nacht 20-6) und je
    steuerlichem Fenster (20-6, 0-4, Sonntag 0-24, Feiertag 0-24, 24.12./31.12. ab 14 Uhr).
 3. **Tag bestimmen:** Sonntag aus dem Datum; Feiertag aus `vacation.core.js` (Saarland), die Art
    des Tages aus dem Kalender der Bäckerei (`kalender.core.js`). Eine Sonderöffnung am Feiertag
@@ -366,15 +375,17 @@ Für jede Schicht rechnet der Kern die Minuten je Zeitfenster aus Beginn und End
    Feiertagszuschläge auch für 0-4 Uhr des Folgetags gelten.
 
 **Beispiel (erfunden):** Bernd, Samstag 02:00-10:00, 30 min Pause (05:45-06:15), Grundlohn 15,00 €,
-Profil „Backstube Nacht“ 25 % von 22-5 Uhr.
+Profil „Backstube Nacht“ 25 % von 20-6 Uhr (Vorgabe, 4.3).
 
-| Fenster                          | Minuten | vertraglich      | steuerfrei (§ 3b)                                       |
-| -------------------------------- | ------- | ---------------- | ------------------------------------------------------- |
-| 02:00-05:00 (Nacht laut Vertrag) | 180     | 25 % → 11,25 €   | 25 % (liegt in 20-6) → 11,25 € steuer- und beitragsfrei |
-| 05:00-05:45, 06:15-10:00         | 270     | -                | -                                                       |
-| Summe gearbeitet                 | 450     | Zuschlag 11,25 € | steuerpflichtiger Rest 0,00 €                           |
+| Fenster                             | Minuten | vertraglich      | steuerfrei (§ 3b)                                       |
+| ----------------------------------- | ------- | ---------------- | ------------------------------------------------------- |
+| 02:00-05:45 (Nacht, Pause ab 05:45) | 225     | 25 % → 14,06 €   | 25 % (liegt in 20-6) → 14,06 € steuer- und beitragsfrei |
+| 06:15-10:00                         | 225     | -                | -                                                       |
+| Summe gearbeitet                    | 450     | Zuschlag 14,06 € | steuerpflichtiger Rest 0,00 €                           |
 
-Zahlte der Inhaber 30 % statt 25 %, wären 5 Prozentpunkte (2,25 €) steuer- und beitragspflichtig.
+Zahlte der Inhaber 30 % statt 25 %, wären 5 Prozentpunkte (2,81 €) steuer- und beitragspflichtig.
+Mit dem ArbZG-Fenster 22-5 wären es nur 180 Minuten - darum zählt für die Abrechnung das Fenster
+der Regel, nicht die ArbZG-Nachtzeit.
 
 ### 5.3 Steuerfreier und beitragsfreier Teil (§ 3b EStG, § 1 SvEV)
 
@@ -738,13 +749,13 @@ Steuerberater kann sie nicht abrechnen (ein Bäcker bekommt Nachtzuschlag 25 %/4
 offenbar keinen). Die App macht deshalb aus den Schichten (später den Ist-Zeiten) je Person und
 Monat eine **Stundenmeldung** - Druck/PDF und CSV:
 
-- Grundstunden; Nachtstunden 22-5 Uhr (25 %); Stunden 0-4 Uhr bei Beginn vor Mitternacht (40 %);
+- Grundstunden; Nachtstunden im Fenster der Regel (Vorgabe 20-6 Uhr wie in der Abrechnung, 25 %);
+  Stunden 0-4 Uhr bei Beginn vor Mitternacht (40 %);
   Sonntagsstunden (50 %); Feiertagsstunden (125 % / 150 %); Sachbezug Frühstück ja/nein;
   Urlaubs- und „abwesend“-Tage.
-- **Nacht und Sonntag kumulativ:** Eine Stunde am Sonntag zwischen 22 und 5 Uhr steht in beiden
-  Spalten - § 3b EStG erlaubt Nacht- und Sonntagszuschlag für dieselbe Stunde. Anlass: Ein Bäcker
-  arbeitet sechs Morgen einschließlich Sonntag (2-8 Uhr), sein Gehaltszettel zeigt aber nur
-  Nachtzuschläge, keinen Sonntagszuschlag.
+- **Nacht und Sonntag kumulativ:** Eine Sonntagsstunde im Nachtfenster steht in beiden Spalten -
+  § 3b EStG erlaubt Nacht- und Sonntagszuschlag für dieselbe Stunde.
+- Nur Beschäftigte: Sonntagsarbeit eines Gesellschafters/Partners steht nicht in der Meldung.
 - Schritt **„Inhaber bestätigt“** vor dem Versand; Änderungen danach setzen die Bestätigung zurück.
 - Hinweis bei regelmäßiger Nachtarbeit: „Nachtarbeitnehmer haben nach § 6 Abs. 5 ArbZG Anspruch auf
   einen Zuschlag oder bezahlte freie Tage.“

@@ -201,10 +201,12 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
    (Nachtzeit Bäckerei, ArbZG) oder 20-6 Uhr (steuerfreies Fenster)? Für wen (alle in der
    Backstube oder einzelne)? Sonntags- und Feiertagszuschläge? Vorgabe: keine Regel, bis du sie
    anlegst; Hinweis bei Nachtarbeit ohne Zuschlag (§ 6 Abs. 5 ArbZG).
-   **Teilweise beantwortet (03.12.2026):** „ja, nach Arbeitszeitgesetz“ - das Zeitfenster ist die
-   Nachtzeit für Bäckereien nach dem ArbZG, **22-5 Uhr**. Ein Satz wurde nicht genannt: als
-   **Vorschlag 25 %** (Beispielwert des Konzepts), bitte bestätigen - echte Gehaltszettel zeigen
-   „Nachtzuschlag 25 %“ und „Nachtzuschlag 40 %“ (0-4 Uhr, siehe P4). **Sonntag: durch die
+   **Teilweise beantwortet (03./04.12.2026):** Du hast „nach Arbeitszeitgesetz“ gesagt (Nachtzeit
+   Bäckerei 22-5 Uhr). Der Abgleich eines echten Gehaltszettels mit den Schichtzeiten zeigt aber:
+   der Steuerberater rechnet die 25-%-Nachtstunden im **steuerfreien Fenster nach § 3b EStG,
+   20-6 Uhr**, und 40 % für **0-4 Uhr** (siehe P4). **Vorgabe daher 20-6 Uhr (25 %) und 0-4 Uhr
+   (40 %)** - bitte mit dir/dem Steuerberater bestätigen. Das ArbZG-Fenster 22-5 Uhr bestimmt nur,
+   wer **Nachtarbeitnehmer** ist (Anspruch auf Zuschlag oder freie Tage, § 6 Abs. 5 ArbZG). **Sonntag: durch die
    Gehaltszettel beantwortet** - ein Zettel zeigt „So-Zuschlag 50 % frei“ als eigene Zeile, also
    **Sonntagszuschlag 50 %** (steuer- und beitragsfrei nach § 3b EStG). Noch offen: Feiertag
    (Vorgabe die steuerfreien Sätze nach § 3b: 125 %, 150 % am 25./26.12., 1.5. und 24.12. ab

@@ -33,8 +33,12 @@ Grundlohn höchstens 50 €/h (Steuer), 25 €/h (SV, § 1 Abs. 1 Nr. 1 SvEV). O
 (TASK-076) die Zeitfenster braucht. Bis TASK-058 kommt der Stundensatz für `baseRate` aus dem
 Vertragsstand (TASK-056, individueller Lohn); TASK-058 stellt ihn auf Grundlohn + Zulage um.
 
-**Antworten 03.12.2026:** P3 „ja, nach Arbeitszeitgesetz“ → vertragliches Nachtfenster 22-5 Uhr
-(ArbZG), Satz nicht genannt → **Vorschlag 25 %** (vom Inhaber zu bestätigen). Echte
+**Antworten 03./04.12.2026:** P3 „ja, nach Arbeitszeitgesetz“, Satz nicht genannt. Der Abgleich
+eines echten Gehaltszettels mit den Schichtzeiten zeigt: der Steuerberater rechnet 25 % im
+**§ 3b-Fenster 20-6 Uhr** (nicht ArbZG 22-5) und 40 % für 0-4 Uhr → **Vorgabe 20-6 Uhr, 25 %**,
+das Fenster ist ein Parameter der Regel (mit Inhaber/Steuerberater bestätigen). ArbZG 22-5 Uhr
+bestimmt nur, wer Nachtarbeitnehmer ist (§ 2 Abs. 5, § 6 Abs. 5 ArbZG) - der Prüfhinweis nutzt
+dieses Fenster, die Zuschlagsrechnung das Fenster der Regel. Echte
 Gehaltszettel zeigen „Nachtzuschlag 25 %“, „Nachtzuschlag 40 %“ (etwa 0-4 Uhr der
 Freitagsschichten) und „So-Zuschlag 50 % frei“ → **Sonntag 50 %** wird gezahlt. Feiertag noch
 offen (Vorschlag beim Anlegen: § 3b-Sätze 125 %/150 %); für wen, ist offen. P4: Freitag→
@@ -45,7 +49,7 @@ Samstag Beginn um bzw. kurz vor 0 Uhr - Beginn vor Mitternacht wahrscheinlich, n
 
 - Migrationen `surcharge_profiles`, `surcharge_rules` (`kind`, `from_time`, `to_time` - über
   Mitternacht erlaubt -, `percent`, `valid_from`, `requires_start_before_midnight`); Vertragsstand
-  bekommt `surcharge_profile_id`. Neues Profil: Vorschlag „Nacht 22:00-05:00, 25 %“ vorausgefüllt
+  bekommt `surcharge_profile_id`. Neues Profil: Vorschlag „Nacht 20:00-06:00, 25 %“ vorausgefüllt
   und „Sonntag 50 %“ (wie auf den Gehaltszetteln), Feiertag mit den § 3b-Sätzen als Vorschlag
   (als Vorschlag beschriftet, der Inhaber bestätigt beim Speichern); keine automatische Zuordnung
   zu Personen.
@@ -73,9 +77,11 @@ rules, baseRate, params)` → **drei Beträge getrennt**: vertraglich, steuerfre
 
 ## Abnahme
 
-- [ ] Test (Beispiel aus dem Konzept): Bernd Sa 02:00-10:00, 30 min Pause, 15,00 €/h, 25 % 22-5 →
-      180 Nachtminuten, 11,25 € Zuschlag, ganz steuer- und beitragsfrei; bei 30 % 2,25 €
-      steuerpflichtig.
+- [ ] Test (Beispiel aus dem Konzept): Bernd Sa 02:00-10:00, 30 min Pause, 15,00 €/h, 25 % →
+      mit Regel 20-6: 225 Nachtminuten, 14,06 € Zuschlag, ganz steuer- und beitragsfrei; bei 30 %
+      2,81 € steuerpflichtig; mit Regel 22-5 (Parameter geändert): 180 Minuten, 11,25 €.
+- [ ] Test: Arbeit eines Nicht-Beschäftigten (kein `employees`-Eintrag) kommt nicht vor; Hinweis
+      Nachtarbeitnehmer nach ArbZG 22-5 unabhängig vom Fenster der Regel.
 - [ ] Tests: Sonntag 03:00-09:00 mit Nacht 25 % + Sonntag 50 % → beides steuerfrei; Feiertag am
       Sonntag → nur Feiertagssatz; 24.12. 12:00-16:00 → 150 % nur ab 14 Uhr; Grundlohn 60 €/h →
       Steuerbasis 50 €, SV-Basis 25 €.
