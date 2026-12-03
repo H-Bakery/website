@@ -20,7 +20,6 @@ import {
   type Calendar,
   type CalendarDay,
   type Employee,
-  type OvertimePay,
 } from '../../../lib/dienstplanApi'
 import {
   WEEKDAY_LETTERS,
@@ -102,20 +101,14 @@ export default function MonthView({
   loading,
   onCell,
   onOpenWeek,
-  pays,
-  payPrefix,
   onOpenHours,
 }: {
   calendar: Calendar
   monthStart: string
   area: AreaFilter
   loading: boolean
-  /** Geschätzte Überstundenbezahlung des Monats je Person (Stundenübersicht). */
-  pays?: ReadonlyMap<number, OvertimePay>
-  /** Vor dem Betrag („Überstd. bis heute“ im laufenden Monat). */
-  payPrefix?: string
   /** Stunden einer Person: Details öffnen. */
-  onOpenHours?: (employeeId: number) => void
+  onOpenHours: (employeeId: number) => void
   onCell: (
     anchor: HTMLElement,
     employee: Employee,
@@ -244,13 +237,7 @@ export default function MonthView({
                       <HoursCell
                         employeeId={employee.id}
                         hours={hours.get(employee.id)}
-                        pay={pays?.get(employee.id)}
-                        payPrefix={payPrefix}
-                        onOpen={
-                          onOpenHours
-                            ? () => onOpenHours(employee.id)
-                            : undefined
-                        }
+                        onOpen={() => onOpenHours(employee.id)}
                         openLabel={`Stunden von ${employee.displayName}: Details`}
                       />
                     </TableRow>

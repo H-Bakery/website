@@ -265,6 +265,20 @@ export function dienstplanHref(state: {
   return `/admin/dienstplan?${params.toString()}`
 }
 
+/** URL der Stundenübersicht für den Monat und den ausgewählten Bereich. */
+export function stundenHref(
+  monthStart: string | undefined,
+  area: AreaFilter
+): string {
+  const params = new URLSearchParams()
+  if (monthStart) params.set('monat', monthStart.slice(0, 7))
+  if (area !== 'alle') params.set('bereich', area)
+  const query = params.toString()
+  return query
+    ? `/admin/dienstplan/stunden?${query}`
+    : '/admin/dienstplan/stunden'
+}
+
 /**
  * Teil einer Abwesenheit in einem Monat, als Anteil der Monatsbreite
  * (Jahresansicht): `left` und `width` zwischen 0 und 1. Berührt die

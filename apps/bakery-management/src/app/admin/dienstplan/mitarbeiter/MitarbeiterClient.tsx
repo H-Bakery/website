@@ -29,9 +29,9 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
-  PageLayout,
   PageSection,
 } from '../../../../components/layout'
+import { DienstplanPageLayout } from '../DienstplanPageLayout'
 import EmployeeDialog, { ColorDot, messageOf } from './EmployeeDialog'
 
 const FILTER_LABELS: Record<EmployeeFilter, string> = {
@@ -93,10 +93,9 @@ export default function MitarbeiterClient() {
   const groups = groupByArea(shown)
 
   return (
-    <PageLayout
+    <DienstplanPageLayout
       title="Mitarbeiter"
       subtitle="Profile, Urlaubsanspruch und Abwesenheiten"
-      back={{ href: '/admin/dienstplan', label: 'Dienstplan' }}
       actions={
         <Button
           variant="contained"
@@ -224,6 +223,6 @@ export default function MitarbeiterClient() {
           }}
         />
       )}
-    </PageLayout>
+    </DienstplanPageLayout>
   )
 }

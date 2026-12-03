@@ -64,12 +64,12 @@ import {
   ErrorState,
   KeyFigures,
   LoadingState,
-  PageLayout,
   PageSection,
   ResponsiveList,
   SECTION_GAP,
   type ResponsiveColumn,
 } from '../../../../../components/layout'
+import { DienstplanPageLayout } from '../../DienstplanPageLayout'
 import EmployeeDialog, { ColorDot, messageOf } from '../EmployeeDialog'
 import { InfoButton } from '../../HoursInfo'
 import AbsenceDialog, {
@@ -142,13 +142,13 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
 
   if (!profile) {
     return (
-      <PageLayout title="Mitarbeiter" back={BACK}>
+      <DienstplanPageLayout title="Mitarbeiter" back={BACK}>
         {loadError ? (
           <ErrorState message={loadError} onRetry={() => void reload()} />
         ) : (
           <LoadingState label="Profil wird geladen …" />
         )}
-      </PageLayout>
+      </DienstplanPageLayout>
     )
   }
 
@@ -199,7 +199,7 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
   }
 
   return (
-    <PageLayout
+    <DienstplanPageLayout
       title={employee.displayName}
       subtitle={subtitleOf(employee)}
       back={BACK}
@@ -453,7 +453,7 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
           }
         />
       )}
-    </PageLayout>
+    </DienstplanPageLayout>
   )
 }
 
