@@ -25,6 +25,7 @@ Die PR-Schritte und Prüfergebnisse stehen in der [Abnahme von TASK-050](../.mc/
 [Backzettel](./domains/backzettel.md) ·
 [Dienstplan & Urlaub](./domains/dienstplan.md) ·
 [Finanzen & Tagesziel](./domains/finanzen.md) ·
+[Personalsteuerung (Konzept)](./domains/personalsteuerung.md) ·
 [Kassenberichte](./domains/kassenberichte.md) ·
 [Liefertouren](./domains/liefertouren.md) ·
 [Produkte](./domains/produkte.md) ·

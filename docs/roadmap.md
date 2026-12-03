@@ -793,6 +793,7 @@ Exit criterion: the Christmas preorders were handed over from the app and no dat
 | Recipes from `hq/data/recipes` → dough and ingredient quantities | Ziel 2 (no Fertigmischungen)            | recipes verified at bakery scale                                         |
 | Einkauf / Bestellliste                                           | duplicate orders, overstock             | real ingredient data                                                     |
 | Dienstplan                                                       | Ziel 3                                  | TASK-042, im Pilot für den Inhaber freigegeben (Entscheidung 2026-11-08) |
+| Personalsteuerung (Lohn schätzen, prüfen, abgleichen)            | Ziel 3, faire Bezahlung                 | Konzept `docs/domains/personalsteuerung.md`, TASK-056–075, Fragen P1–P21 |
 | Rechnungen (ZUGFeRD)                                             | invoice for a preorder, e-invoice duty  | built 2026-11-13, see below; open: R1–R4 in §7                           |
 | Automat view                                                     | vending-retrofit                        | hardware proven                                                          |
 
