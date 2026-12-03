@@ -3,18 +3,33 @@
 import { useEffect, useState } from 'react'
 import { todayIso } from '../../../lib/backzettelFormat'
 import { fetchHoursOverview } from '../../../lib/dienstplanApi'
-import type { AreaFilter } from '../../../lib/dienstplanCalendar'
+import {
+  YEAR_MIN,
+  YEAR_MAX,
+  type AreaFilter,
+} from '../../../lib/dienstplanCalendar'
 import type { OverviewState } from './HoursOverview'
 import { messageOf } from './mitarbeiter/EmployeeDialog'
+
+/** Gültiger erster Abruf, um den Monat der Box zu erfahren. */
+function initialMonth(): string {
+  const [year, month] = todayIso().split('-')
+  const clampedYear = Math.min(YEAR_MAX, Math.max(YEAR_MIN, Number(year)))
+  return `${clampedYear}-${month}`
+}
 
 export function useHoursOverview({
   week,
   month,
   area,
+  enabled = true,
+  revision = 0,
 }: {
   week?: string
   month?: string
   area: AreaFilter
+  enabled?: boolean
+  revision?: number
 }) {
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<{
@@ -22,9 +37,10 @@ export function useHoursOverview({
     state: OverviewState
   } | null>(null)
   const [today, setToday] = useState<string>()
-  const key = JSON.stringify([week, month, area, attempt])
+  const key = JSON.stringify([week, month, area, revision, attempt])
 
   useEffect(() => {
+    if (!enabled) return
     let cancelled = false
     const load = async () => {
       const areaParam = area === 'alle' ? undefined : area
@@ -32,15 +48,22 @@ export function useHoursOverview({
         // Die API verlangt einen Zeitraum. Ohne gültigen Monat dient der
         // erste Abruf nur dazu, das Datum der Box zu ermitteln.
         let overview = await fetchHoursOverview(
-          week ? { week } : { month: month ?? todayIso().slice(0, 7) },
+          week ? { week } : { month: month ?? initialMonth() },
           areaParam
         )
         if (cancelled) return
-        setToday(overview.today)
         if (!week && !month) {
           const boxMonth = overview.today.slice(0, 7)
           if (overview.periods.month.from.slice(0, 7) !== boxMonth) {
             overview = await fetchHoursOverview({ month: boxMonth }, areaParam)
+          }
+          if (
+            overview.periods.month.from.slice(0, 7) !==
+            overview.today.slice(0, 7)
+          ) {
+            throw new Error(
+              'Das Datum der Box hat sich geändert. Versuch es erneut.'
+            )
           }
         }
         if (cancelled) return
@@ -64,9 +87,9 @@ export function useHoursOverview({
     return () => {
       cancelled = true
     }
-  }, [week, month, area, key])
+  }, [enabled, week, month, area, key])
 
   const state: OverviewState =
-    result?.key === key ? result.state : { status: 'loading' }
+    enabled && result?.key === key ? result.state : { status: 'loading' }
   return { state, today, retry: () => setAttempt((n) => n + 1) }
 }

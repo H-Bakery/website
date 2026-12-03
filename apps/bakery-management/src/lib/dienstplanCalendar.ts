@@ -167,18 +167,21 @@ export function stepPeriod(
 /**
  * Zeitraum nach einem Ansichtswechsel. Liegt heute im bisherigen Zeitraum,
  * zeigt die neue Ansicht den Zeitraum mit heute; sonst den mit dem vierten
- * Tag des bisherigen (der Donnerstag einer Woche - wie bei der
- * Kalenderwoche entscheidet er, zu welchem Monat und Jahr sie gehört; aus
- * einem Monat wird so die erste Woche mit Donnerstag in diesem Monat).
+ * Tag des bisherigen. Ohne Stichtag gilt ebenfalls der vierte Tag. Bei
+ * einer Woche entscheidet so ihr Donnerstag über Monat und Jahr.
  */
 export function switchPeriod(
   from: CalendarView,
   start: string,
   to: CalendarView,
-  today: string
+  today?: string
 ): string {
-  const inside = today >= start && today <= periodEnd(from, start)
-  return periodStart(to, inside ? today : addDays(start, 3))
+  return periodStart(
+    to,
+    today && today >= start && today <= periodEnd(from, start)
+      ? today
+      : addDays(start, 3)
+  )
 }
 
 /** `?monat=JJJJ-MM` lesen → Erster des Monats; sonst `null`. */

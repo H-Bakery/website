@@ -22,6 +22,7 @@ import {
   Close as CloseIcon,
   ChevronRight as OpenIcon,
   WarningAmber as WarningIcon,
+  ExpandMore as ExpandMoreIcon,
 } from '@mui/icons-material'
 import {
   AREA_LABELS,
@@ -254,6 +255,116 @@ function weekFigures(overview: HoursOverview): KeyFigure[] {
       'data-testid': 'total-pay-week',
     },
   ]
+}
+
+/** Wochenwerte aus derselben Antwort wie die Stunden-Details im Plan. */
+export function WeekHoursSection({
+  week,
+  open,
+  onToggle,
+  state,
+  onRetry,
+}: {
+  week: string
+  open: boolean
+  onToggle: () => void
+  state: OverviewState
+  onRetry: () => void
+}) {
+  const detailsId = React.useId()
+  return (
+    <PageSection variant="plain" printHidden data-testid="week-hours">
+      <Button
+        size="small"
+        aria-expanded={open}
+        aria-controls={detailsId}
+        onClick={onToggle}
+        endIcon={
+          <ExpandMoreIcon
+            sx={{ transform: open ? 'rotate(180deg)' : undefined }}
+          />
+        }
+        sx={{ textTransform: 'none' }}
+      >
+        KW {isoWeekNumber(week)} in Zahlen (Richtwert)
+      </Button>
+      <Box id={detailsId} hidden={!open} sx={{ mt: 1 }}>
+        {open &&
+          (state.status === 'loading' ? (
+            <LoadingState dense label="Wochenstunden werden geladen …" />
+          ) : state.status === 'error' ? (
+            <ErrorState message={state.message} onRetry={onRetry} />
+          ) : (
+            <WeekHoursSummary overview={state.value} />
+          ))}
+      </Box>
+    </PageSection>
+  )
+}
+
+function WeekHoursSummary({ overview }: { overview: HoursOverview }) {
+  const employees = new Map(
+    overview.employees.map((employee) => [employee.id, employee])
+  )
+  return (
+    <>
+      <KeyFigures
+        variant="plain"
+        dense
+        items={weekFigures(overview)}
+        aria-label="Summen der Woche (Richtwert)"
+      />
+      {overview.rows.length === 0 ? (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Keine Mitarbeiter in diesem Bereich.
+        </Typography>
+      ) : (
+        <Box component="ul" sx={{ p: 0, m: 0, mt: 1, listStyle: 'none' }}>
+          {overview.rows.map((row) => {
+            const employee = employees.get(row.employeeId)
+            const hours = row.week
+            const values = hours ? hoursTexts(hours) : null
+            return (
+              <Box
+                component="li"
+                key={row.employeeId}
+                sx={{ py: 0.75, borderTop: 1, borderColor: 'divider' }}
+              >
+                <Typography
+                  variant="body2"
+                  sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}
+                >
+                  {employee?.displayName ?? `Mitarbeiter ${row.employeeId}`}
+                  {employee && !employee.active && ' · ausgeschieden'}
+                </Typography>
+                {hours && values ? (
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      columnGap: 2,
+                      typography: 'caption',
+                      color: 'text.secondary',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    <span>Plan {values.plan}</span>
+                    <span>Soll {values.target}</span>
+                    <span>Differenz {values.diff ?? 'offen'}</span>
+                    <span>Überstunden (geschätzt) {payText(hours.pay)}</span>
+                  </Box>
+                ) : (
+                  <Typography variant="caption" color="text.secondary">
+                    Keine Wochenwerte verfügbar.
+                  </Typography>
+                )}
+              </Box>
+            )
+          })}
+        </Box>
+      )}
+    </>
+  )
 }
 
 /** Minijobs über der Grenze bzw. offen - als Hinweis über der Tabelle. */

@@ -132,7 +132,30 @@ test('Dienstplan-Reiter, alte Adressen und Rasterbreite', async ({
       })
     ).toBe(true)
   }
-  await december.click()
+  const coverage = page
+    .getByTestId('besetzung-2026-12-01')
+    .getByText(/06:00–12:00 .*Test/)
+    .first()
+  await expect(coverage).toBeHidden()
+  await page.emulateMedia({ media: 'print' })
+  await expect(coverage).toBeVisible()
+  await page.emulateMedia({ media: 'screen' })
+
+  const weekHours = page.getByRole('button', {
+    name: 'KW 49 in Zahlen (Richtwert)',
+  })
+  await expect(weekHours).toHaveAttribute('aria-expanded', 'false')
+  await weekHours.click()
+  await expect(
+    page.getByTestId('week-hours').getByTestId('total-plan-week')
+  ).toBeVisible()
+  await checkNoOverflow()
+
+  await expect(december).toHaveAttribute(
+    'href',
+    `${PLAN}/stunden?monat=2026-12&bereich=verkauf`
+  )
+  await tabs.getByRole('link', { name: 'Stunden & Lohn', exact: true }).click()
   await expect(page).toHaveURL(
     new RegExp(`${PLAN}/stunden\\?monat=2026-12&bereich=verkauf$`)
   )
@@ -150,6 +173,14 @@ test('Dienstplan-Reiter, alte Adressen und Rasterbreite', async ({
   }
   await checkActive('Stunden & Lohn')
   await checkTabletWidths(true)
+
+  await tabs.getByRole('link', { name: 'Plan', exact: true }).click()
+  await expect(page).toHaveURL(
+    new RegExp(`${PLAN}\\?ansicht=monat&monat=2026-12&bereich=verkauf$`)
+  )
+  await expect(page.getByTestId('month-navigator-value')).toHaveText(
+    'Dezember 2026'
+  )
 
   await page.goto(`${PLAN}/mitarbeiter/${employee.id}`)
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()

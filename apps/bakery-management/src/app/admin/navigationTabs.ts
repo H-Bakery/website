@@ -31,4 +31,4 @@ export const DIENSTPLAN_TABS = [
   { label: 'Plan', href: '/admin/dienstplan', match: 'exact' },
   { label: 'Stunden & Lohn', href: '/admin/dienstplan/stunden' },
   { label: 'Mitarbeiter', href: '/admin/dienstplan/mitarbeiter' },
-] satisfies readonly SectionTab[]
+] as const satisfies readonly SectionTab[]

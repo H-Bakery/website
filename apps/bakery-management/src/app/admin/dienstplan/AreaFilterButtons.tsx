@@ -3,6 +3,7 @@
 import { ToggleButton, ToggleButtonGroup } from '@mui/material'
 import { AREAS, AREA_LABELS } from '../../../lib/dienstplanApi'
 import type { AreaFilter } from '../../../lib/dienstplanCalendar'
+import { TOUCH_MEDIA } from '../../../lib/muiTheme'
 
 const FILTERS: AreaFilter[] = ['alle', ...AREAS]
 
@@ -32,7 +33,11 @@ export function AreaFilterButtons({
       }}
     >
       {FILTERS.map((filter) => (
-        <ToggleButton key={filter} value={filter}>
+        <ToggleButton
+          key={filter}
+          value={filter}
+          sx={{ [TOUCH_MEDIA]: { minWidth: 44 } }}
+        >
           {filter === 'alle' ? 'Alle' : AREA_LABELS[filter]}
         </ToggleButton>
       ))}

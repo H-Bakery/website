@@ -192,7 +192,8 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
     dazu „durchgehend besetzt“ mit Häkchen oder die Zeiten ohne Besetzung fett mit Warnzeichen
     („unbesetzt 05:30–06:00“, bis Ladenschluss „ab 12:00 unbesetzt“). „Details“
     blendet die Namen und ihre Zeiten ein (Kurzname, bei gleichem Vornamen der volle Name).
-    Die Lücken bleiben sichtbar. Eine Woche ganz ohne Schichten im Verkauf zeigt „nichts geplant“.
+    Die Lücken bleiben sichtbar. Im Druck stehen die Namen und Zeiten auch bei eingeklappten
+    Details. Eine Woche ganz ohne Schichten im Verkauf zeigt „nichts geplant“.
     Ganz rechts stehen **Plan, Soll** („offen“ ohne Wochenstunden) und die **Differenz mit
     Vorzeichen**. Am Handy stehen Plan und Differenz auch unter dem Namen. Leere Zelle
     antippen → Schicht oder Abwesenheit
@@ -219,8 +220,12 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
     eigene Meldung über der Seite. Am Handy steht der Rest zusätzlich unter dem Namen, weil die
     Kontospalte ganz rechts liegt. Das Jahr reicht von 2000 bis 2100 (so weit rechnet die API das
     Konto); ein anderes `?jahr=` zeigt das laufende Jahr.
-  - **Stundendetails:** In Woche und Monat führt „Stunden & Lohn für …“ zur passenden
-    Monatsübersicht mit demselben Bereich. Für die Woche zählt der Monat ihres Donnerstags.
+  - **Wochenrichtwert:** Unter dem Wochenraster lädt „KW … in Zahlen (Richtwert)“ beim
+    Aufklappen Plan, Soll, Differenz und geschätzte Überstundenbezahlung für die Woche. Die
+    Kennzahlen und die Liste folgen dem Bereichsfilter der API. Die Liste enthält auch Personen,
+    die nur wegen Einträgen in einer anderen Woche desselben Monats in der Antwort stehen.
+  - **Stundendetails:** Der Reiter „Stunden & Lohn“ und der Link „Stunden & Lohn für …“ übernehmen
+    den Monat und den ausgewählten Bereich. Für die Woche zählt der Monat ihres Donnerstags.
     Ein Tipp auf die Stundenzelle lädt die Details der Person in einer Schublade. Sie zeigt den
     Monat mit Abzügen vom Soll, Lohnkosten und Minijob-Grenze, in der Woche zusätzlich den
     Wochenrichtwert für die Person und die Summe im Bereich. Der Kalender bleibt bei einem
@@ -232,7 +237,8 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
   - Farbe ist nie der einzige Träger: Kürzel, Text und eine Legende stehen dabei.
 - **Stunden & Lohn** (`/admin/dienstplan/stunden?monat=JJJJ-MM&bereich=…`): Monatswechsel mit
   Pfeilen und „Heute“, Bereich wie im Plan. Bei fehlendem oder ungültigem Monat gilt das Datum
-  der Box. Oben stehen bis zu vier Kennzahlen für den Monat („bis heute (…) · wird bezahlt“,
+  der Box. Der Reiter „Plan“ führt mit demselben Monat und Bereich in die Monatsansicht.
+  Oben stehen bis zu vier Kennzahlen für den Monat („bis heute (…) · wird bezahlt“,
   Überstunden netto, geschätzte Lohnkosten, ganzer Monat geplant) und Hinweise zur Minijob-Grenze.
   Je Person stehen Stundenlohn, Plan, Soll, Differenz, geschätzte Überstundenbezahlung und
   Lohnkosten in eigenen Spalten. Die Spaltenköpfe nennen den Zeitraum („bis heute (…)“,

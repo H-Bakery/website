@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Box } from '@mui/material'
 import { DayNavigator } from '../../../../components/layout'
 import {
+  dienstplanHref,
   formatMonthTitle,
   parseAreaFilter,
   parseMonth,
@@ -48,7 +49,10 @@ export default function StundenClient({
   })
   const overview = state.status === 'ok' ? state.value : null
   const todayMonth = today ? periodStart('monat', today) : undefined
-  const start = search.month ?? todayMonth
+  const start = search.month ?? overview?.periods.month.from
+  const planSearch = start
+    ? dienstplanHref({ view: 'monat', start, area: search.area }).split('?')[1]
+    : undefined
   const navigate = (nextMonth: string | undefined, nextArea: AreaFilter) => {
     setSearch({ month: nextMonth ?? null, area: nextArea })
     setEmployeeId(null)
@@ -56,7 +60,10 @@ export default function StundenClient({
   }
 
   return (
-    <DienstplanPageLayout title="Stunden & Lohn">
+    <DienstplanPageLayout
+      title="Stunden & Lohn"
+      tabSearch={{ '/admin/dienstplan': planSearch }}
+    >
       <Box
         sx={{
           display: 'flex',

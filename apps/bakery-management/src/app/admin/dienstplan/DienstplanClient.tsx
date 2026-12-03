@@ -50,11 +50,7 @@ import {
   type Shift,
   type ShiftTemplate,
 } from '../../../lib/dienstplanApi'
-import {
-  addDays,
-  formatDateShort,
-  todayIso,
-} from '../../../lib/backzettelFormat'
+import { formatDateShort, todayIso } from '../../../lib/backzettelFormat'
 import {
   CALENDAR_VIEWS,
   CALENDAR_VIEW_LABELS,
@@ -101,7 +97,7 @@ import ShiftDialog from './ShiftDialog'
 import ShiftTemplatesDialog from './ShiftTemplatesDialog'
 import MonthView from './MonthView'
 import YearView, { type YearBalances } from './YearView'
-import { HoursDrawer } from './HoursOverview'
+import { HoursDrawer, WeekHoursSection } from './HoursOverview'
 import { useHoursOverview } from './useHoursOverview'
 import { AreaFilterButtons } from './AreaFilterButtons'
 import { DienstplanPageLayout } from './DienstplanPageLayout'
@@ -328,6 +324,8 @@ export default function DienstplanClient({
   const [templatesOpen, setTemplatesOpen] = React.useState(false)
   const [cellMenu, setCellMenu] = React.useState<CellMenu | null>(null)
   const [hoursFor, setHoursFor] = React.useState<number | null>(null)
+  const [openHoursWeek, setOpenHoursWeek] = React.useState<string | null>(null)
+  const [hoursRevision, setHoursRevision] = React.useState(0)
   const [dialog, setDialog] = React.useState<DialogState>(null)
   const requestRef = React.useRef(0)
 
@@ -462,6 +460,7 @@ export default function DienstplanClient({
     setDialog(null)
     setError(null)
     setNotice({ message, warnings })
+    setHoursRevision((revision) => revision + 1)
     void reload()
   }
 
@@ -523,9 +522,23 @@ export default function DienstplanClient({
   ) => offer(anchor, addActions(employee, date, entries))
 
   // Für die Lohnübersicht zählt immer der Donnerstag der Woche.
-  const hoursMonth = view === 'woche' ? addDays(start, 3) : start
+  const hoursMonth = switchPeriod(
+    view,
+    start,
+    'monat',
+    view === 'jahr' ? today : undefined
+  )
+  const hoursHref = stundenHref(hoursMonth, area)
   const hoursLinkLabel = `Stunden & Lohn für ${formatMonthTitle(hoursMonth)} →`
   const hoursEmployee = shownCalendar?.employees.find((e) => e.id === hoursFor)
+  const weekHoursOpen = view === 'woche' && openHoursWeek === start
+  const { state: hoursState, retry: retryHours } = useHoursOverview({
+    week: view === 'woche' ? start : undefined,
+    month: view === 'monat' ? start.slice(0, 7) : undefined,
+    area,
+    enabled: view !== 'jahr' && (weekHoursOpen || hoursEmployee !== undefined),
+    revision: hoursRevision,
+  })
 
   const nav = PERIOD_NAV[view]
   const sectionHint =
@@ -548,7 +561,11 @@ export default function DienstplanClient({
         aria-label="Ansicht"
       >
         {CALENDAR_VIEWS.map((v) => (
-          <ToggleButton key={v} value={v}>
+          <ToggleButton
+            key={v}
+            value={v}
+            sx={{ [TOUCH_MEDIA]: { minWidth: 44 } }}
+          >
             {CALENDAR_VIEW_LABELS[v]}
           </ToggleButton>
         ))}
@@ -570,6 +587,7 @@ export default function DienstplanClient({
       width="wide"
       title="Dienstplan"
       subtitle="Schichten, Urlaub und Abwesenheiten"
+      tabSearch={{ '/admin/dienstplan/stunden': hoursHref.split('?')[1] }}
     >
       <Box
         sx={{
@@ -612,7 +630,7 @@ export default function DienstplanClient({
           {view !== 'jahr' && (
             <Button
               component={Link}
-              href={stundenHref(hoursMonth, area)}
+              href={hoursHref}
               aria-label={hoursLinkLabel}
               size="small"
               sx={{ textTransform: 'none' }}
@@ -763,12 +781,20 @@ export default function DienstplanClient({
         )}
       </PageSection>
 
+      {view === 'woche' && shownCalendar && (
+        <WeekHoursSection
+          week={start}
+          open={weekHoursOpen}
+          onToggle={() => setOpenHoursWeek(weekHoursOpen ? null : start)}
+          state={hoursState}
+          onRetry={retryHours}
+        />
+      )}
       {view !== 'jahr' && hoursEmployee && (
-        <PlanHoursDrawer
+        <HoursDrawer
           employee={hoursEmployee}
-          week={view === 'woche' ? start : undefined}
-          month={view === 'monat' ? start.slice(0, 7) : undefined}
-          area={area}
+          state={hoursState}
+          onRetry={retryHours}
           onClose={() => setHoursFor(null)}
         />
       )}
@@ -845,30 +871,6 @@ export default function DienstplanClient({
         />
       )}
     </DienstplanPageLayout>
-  )
-}
-
-function PlanHoursDrawer({
-  employee,
-  week,
-  month,
-  area,
-  onClose,
-}: {
-  employee: Employee
-  week?: string
-  month?: string
-  area: AreaFilter
-  onClose: () => void
-}) {
-  const { state, retry } = useHoursOverview({ week, month, area })
-  return (
-    <HoursDrawer
-      employee={employee}
-      state={state}
-      onRetry={retry}
-      onClose={onClose}
-    />
   )
 }
 
@@ -1253,7 +1255,13 @@ function BesetzungCell({
             {line.text}
           </Typography>
         ))}
-      <Box id={detailsId} hidden={!expanded}>
+      <Box
+        id={detailsId}
+        sx={{
+          display: expanded ? 'block' : 'none',
+          '@media print': { display: 'block' },
+        }}
+      >
         {lines
           .filter((line) => line.kind === 'segment')
           .map((line) => (

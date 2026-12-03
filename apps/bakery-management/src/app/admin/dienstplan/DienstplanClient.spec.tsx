@@ -397,6 +397,17 @@ describe('Dienstplan - Kalender (Woche)', () => {
     expect(screen.getByText('05:30–13:30 Erika, Lena')).toBeVisible()
   })
 
+  it('gibt allen Ansichts- und Bereichsfiltern eine Touch-Breite von 44 px', async () => {
+    renderCalendar()
+    await ready()
+    for (const label of ['Ansicht', 'Bereich']) {
+      const group = within(screen.getByRole('group', { name: label }))
+      for (const button of group.getAllByRole('button')) {
+        expect(touchStyle(button)).toMatchObject({ 'min-width': '44px' })
+      }
+    }
+  })
+
   it('die Besetzung zählt nur den Verkauf - bei anderem Bereich fehlt die Zeile', async () => {
     renderCalendar({ week: '2026-11-12', area: 'backstube' })
     await screen.findByTestId('row-4')
@@ -1237,6 +1248,50 @@ describe('Dienstplan - Stundendetails aus dem Plan', () => {
     ).toHaveAttribute('href', '/admin/dienstplan/mitarbeiter/4')
   })
 
+  it('lädt den Wochenrichtwert beim Aufklappen mit Summen und Personen außerhalb des Rasters', async () => {
+    const user = userEvent.setup()
+    const base = overview()
+    const formerEmployee = { ...LENA, displayName: 'Nora Probe', active: false }
+    api.fetchCalendar.mockResolvedValue(calendar({ employees: [ERIKA] }))
+    api.fetchHoursOverview.mockResolvedValue({
+      ...base,
+      area: 'verkauf',
+      employees: [ERIKA, formerEmployee],
+      rows: base.rows.filter((row) => row.employeeId !== MAX.id),
+    })
+    renderCalendar({ week: WEEK[0], area: 'verkauf' })
+    await ready()
+    const section = within(screen.getByTestId('week-hours'))
+    const toggle = section.getByRole('button', {
+      name: 'KW 46 in Zahlen (Richtwert)',
+    })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(api.fetchHoursOverview).not.toHaveBeenCalled()
+    expect(section.queryByTestId('total-plan-week')).not.toBeInTheDocument()
+
+    act(() => toggle.focus())
+    await user.keyboard('{Enter}')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(api.fetchHoursOverview).toHaveBeenCalledWith(
+      { week: WEEK[0] },
+      'verkauf'
+    )
+    expect(await section.findByTestId('total-plan-week')).toHaveTextContent(
+      '6:00 h'
+    )
+    expect(section.getByTestId('total-pay-week')).toHaveTextContent('Richtwert')
+    expect(section.getByTestId('total-pay-week')).toHaveTextContent('0,00 €')
+    const rows = section.getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('Differenz −24:00 h')
+    expect(rows[1]).toHaveTextContent('Nora Probe · ausgeschieden')
+    expect(rows[1]).toHaveTextContent('Plan 0:00 h')
+    expect(rows[1]).toHaveTextContent('Soll offen')
+    expect(
+      screen.queryByTestId(`row-${formerEmployee.id}`)
+    ).not.toBeInTheDocument()
+  })
+
   it('verlinkt KW 49/2026 mit dem Monat ihres Donnerstags, auch wenn heute noch November ist', async () => {
     api.fetchCalendar.mockImplementation(async (range) => ({
       ...calendarFor(range),
@@ -1255,6 +1310,13 @@ describe('Dienstplan - Stundendetails aus dem Plan', () => {
     expect(
       screen.getByRole('link', { name: 'Stunden & Lohn für Dezember 2026 →' })
     ).toHaveAttribute(
+      'href',
+      '/admin/dienstplan/stunden?monat=2026-12&bereich=verkauf'
+    )
+    const tabs = within(
+      screen.getByRole('navigation', { name: 'Dienstplan-Reiter' })
+    )
+    expect(tabs.getByRole('link', { name: 'Stunden & Lohn' })).toHaveAttribute(
       'href',
       '/admin/dienstplan/stunden?monat=2026-12&bereich=verkauf'
     )
@@ -1380,6 +1442,12 @@ describe('Dienstplan - Kalender (Monat und Jahr)', () => {
     expect(screen.getByTestId('hours-5')).toHaveTextContent('Soll offen')
     expect(
       screen.getByRole('link', { name: 'Stunden & Lohn für November 2026 →' })
+    ).toHaveAttribute('href', '/admin/dienstplan/stunden?monat=2026-11')
+    expect(screen.queryByTestId('week-hours')).not.toBeInTheDocument()
+    expect(
+      within(
+        screen.getByRole('navigation', { name: 'Dienstplan-Reiter' })
+      ).getByRole('link', { name: 'Stunden & Lohn' })
     ).toHaveAttribute('href', '/admin/dienstplan/stunden?monat=2026-11')
     expect(api.fetchHoursOverview).not.toHaveBeenCalled()
     fireEvent.click(

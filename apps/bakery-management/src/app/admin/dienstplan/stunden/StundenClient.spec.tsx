@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
+import { todayIso } from '../../../../lib/backzettelFormat'
 import * as dienstplanApi from '../../../../lib/dienstplanApi'
 import { fakeSession, WithSession } from '../../../../lib/testing/fakeSession'
 import { MONTH_RANGE, overview } from '../dienstplanTestFixtures'
@@ -16,6 +17,10 @@ const mockReplace = jest.fn()
 jest.mock('next/navigation', () => ({
   usePathname: () => '/admin/dienstplan/stunden',
   useRouter: () => ({ replace: mockReplace }),
+}))
+jest.mock('../../../../lib/backzettelFormat', () => ({
+  ...jest.requireActual('../../../../lib/backzettelFormat'),
+  todayIso: jest.fn(),
 }))
 jest.mock('../../../../lib/dienstplanApi', () => ({
   ...jest.requireActual('../../../../lib/dienstplanApi'),
@@ -45,6 +50,7 @@ function renderHours(
 
 beforeEach(() => {
   mockReplace.mockReset()
+  jest.mocked(todayIso).mockReturnValue('2026-11-10')
   api.fetchHoursOverview
     .mockReset()
     .mockImplementation(async (period) => overview(period))
@@ -65,6 +71,10 @@ it('liest Monat und Bereich aus der URL, markiert den Reiter und wechselt den Fi
   expect(
     nav.getByRole('link', { name: 'Stunden & Lohn', current: 'page' })
   ).toBeVisible()
+  expect(nav.getByRole('link', { name: 'Plan' })).toHaveAttribute(
+    'href',
+    '/admin/dienstplan?ansicht=monat&monat=2026-11&bereich=verkauf'
+  )
   expect(await screen.findByTestId('overview-3')).toBeVisible()
   expect(api.fetchHoursOverview).toHaveBeenCalledWith(
     { month: '2026-11' },
@@ -98,10 +108,6 @@ it('liest Monat und Bereich aus der URL, markiert den Reiter und wechselt den Fi
 it.each(['2026-13', '1500-11', 'falsch', undefined])(
   'zeigt bei Monat %s den aktuellen Monat der Box',
   async (month) => {
-    api.fetchHoursOverview.mockResolvedValueOnce({
-      ...overview({ month: '2026-12' }),
-      periods: { week: null, month: { from: '2026-12-01', to: '2026-12-31' } },
-    })
     renderHours({ month })
     expect(await screen.findByTestId('total-plan-month')).toHaveTextContent(
       'November'
@@ -116,6 +122,78 @@ it.each(['2026-13', '1500-11', 'falsch', undefined])(
     )
   }
 )
+
+it.each([
+  ['2026-12-03', '2026-12'],
+  ['2101-12-03', '2100-12'],
+])(
+  'zeigt bei Geräte-Datum %s den Monat der Box erst mit dessen Stunden',
+  async (deviceDate, probeMonth) => {
+    jest.mocked(todayIso).mockReturnValue(deviceDate)
+    const boxOverview = overview({ month: '2026-11' })
+    let resolve!: (value: dienstplanApi.HoursOverview) => void
+    const promise = new Promise<dienstplanApi.HoursOverview>((done) => {
+      resolve = done
+    })
+    api.fetchHoursOverview
+      .mockResolvedValueOnce({
+        ...boxOverview,
+        periods: {
+          week: null,
+          month: { from: `${probeMonth}-01`, to: `${probeMonth}-31` },
+        },
+      })
+      .mockReturnValueOnce(promise)
+    renderHours({ area: 'verkauf' })
+    expect(api.fetchHoursOverview).toHaveBeenNthCalledWith(
+      1,
+      { month: probeMonth },
+      'verkauf'
+    )
+    await waitFor(() => {
+      expect(api.fetchHoursOverview).toHaveBeenNthCalledWith(
+        2,
+        { month: '2026-11' },
+        'verkauf'
+      )
+    })
+    expect(
+      screen.queryByTestId('month-navigator-value')
+    ).not.toBeInTheDocument()
+    expect(screen.queryByTestId('total-plan-month')).not.toBeInTheDocument()
+
+    resolve(boxOverview)
+    expect(
+      await screen.findByTestId('month-navigator-value')
+    ).toHaveTextContent('November 2026')
+    expect(screen.getByTestId('total-plan-month')).toHaveTextContent(
+      'Plan November bis heute'
+    )
+    expect(screen.getByRole('link', { name: 'Plan' })).toHaveAttribute(
+      'href',
+      '/admin/dienstplan?ansicht=monat&monat=2026-11&bereich=verkauf'
+    )
+  }
+)
+
+it('zeigt keine Stunden, wenn zwischen den Antworten ein neuer Box-Monat beginnt', async () => {
+  jest.mocked(todayIso).mockReturnValue('2026-10-28')
+  const november = overview({ month: '2026-11' })
+  api.fetchHoursOverview
+    .mockResolvedValueOnce({
+      ...november,
+      periods: { week: null, month: { from: '2026-10-01', to: '2026-10-31' } },
+    })
+    .mockResolvedValueOnce({ ...november, today: '2026-12-01' })
+  renderHours({})
+  expect(
+    await screen.findByText(
+      'Das Datum der Box hat sich geändert. Versuch es erneut.'
+    )
+  ).toBeVisible()
+  expect(screen.queryByTestId('month-navigator-value')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('total-plan-month')).not.toBeInTheDocument()
+})
 
 it('blättert monatsweise und springt mit Heute zurück, der Bereich bleibt in der URL', async () => {
   renderHours({ month: '2026-11', area: 'verkauf' })
