@@ -1763,7 +1763,7 @@ describe('Vertragsstände', () => {
       },
       {
         validFrom: '2026-10-15',
-        weeklyHours: 20,
+        weeklyHours: 27,
         hourlyWageCents: 1893,
         current: false,
       },
@@ -1775,6 +1775,154 @@ describe('Vertragsstände', () => {
         current: false,
       },
     ])
+  })
+
+  it('vergleicht eine datierte Änderung mit dem künftigen Stand am angegebenen Datum', async () => {
+    const id = await employee({
+      displayName: 'Ada',
+      area: 'buero',
+      weeklyHours: 20,
+    })
+    const future = '2026-12-01'
+    await as()
+      .post(contractPath(id), { validFrom: future, weeklyHours: 25 })
+      .expect(201)
+    await as()
+      .patch(`${employees}/${id}`, { validFrom: future, weeklyHours: 20 })
+      .expect(200)
+    expect(
+      (await as().get(contractPath(id)).expect(200)).body.data
+    ).toMatchObject([
+      { validFrom: TODAY, weeklyHours: 20, current: true },
+      { validFrom: future, weeklyHours: 20, current: false },
+    ])
+  })
+
+  it('legt einen früheren Stand mit offenen Werten ohne Vorlage an', async () => {
+    const id = await employee({
+      displayName: 'Enno',
+      area: 'buero',
+      employmentType: 'teilzeit',
+      hourlyWageCents: 1825,
+    })
+    const validFrom = '2026-11-01'
+    await as()
+      .patch(`${employees}/${id}`, { validFrom, weeklyHours: null })
+      .expect(200)
+    expect(
+      (await as().get(contractPath(id)).expect(200)).body.data
+    ).toMatchObject([
+      {
+        validFrom,
+        employmentType: null,
+        hourlyWageCents: null,
+        weeklyHours: null,
+        employmentConfirmed: false,
+        wageMode: 'individuell',
+      },
+      { validFrom: TODAY, employmentType: 'teilzeit', hourlyWageCents: 1825 },
+    ])
+  })
+
+  it.each([
+    ['datierte Änderung', { validFrom: '2026-12-01' }, '2026-12-01'],
+    ['Korrektur', { correction: true }, TODAY],
+  ] as const)(
+    'prüft die Bestätigung beim Personen-PATCH (%s)',
+    async (_label, edit, date) => {
+      const id = await employee({
+        displayName: 'Ida',
+        area: 'buero',
+        employmentType: 'teilzeit',
+      })
+      const url = `${employees}/${id}`
+      const contracts = contractPath(id)
+      await as()
+        .patch(url, { correction: true, employmentConfirmed: true })
+        .expect(200)
+      const readEdited = async () =>
+        (await as().get(contracts).expect(200)).body.data.find(
+          (contract: { validFrom: string }) => contract.validFrom === date
+        )
+      expect(
+        (
+          await as()
+            .patch(url, {
+              ...edit,
+              employmentType: null,
+              employmentConfirmed: true,
+            })
+            .expect(400)
+        ).body
+      ).toMatchObject({
+        error: 'validation_failed',
+        message: 'Eine offene Beschäftigungsart kann nicht bestätigt werden.',
+      })
+      await as()
+        .patch(url, { ...edit, employmentType: 'minijob' })
+        .expect(200)
+      expect(await readEdited()).toMatchObject({
+        employmentType: 'minijob',
+        employmentConfirmed: false,
+      })
+      await as()
+        .patch(url, {
+          ...edit,
+          employmentType: 'teilzeit',
+          employmentConfirmed: true,
+        })
+        .expect(200)
+      expect(await readEdited()).toMatchObject({
+        employmentType: 'teilzeit',
+        employmentConfirmed: true,
+      })
+    }
+  )
+
+  it('prüft die Bestätigung beim Anlegen und Bearbeiten von Vertragsständen', async () => {
+    const id = await employee({ displayName: 'Ole', area: 'buero' })
+    const url = contractPath(id)
+    const validFrom = '2026-12-01'
+    const invalidConfirmation = {
+      error: 'validation_failed',
+      message: 'Eine offene Beschäftigungsart kann nicht bestätigt werden.',
+    }
+    expect(
+      (
+        await as()
+          .post(url, { validFrom, employmentConfirmed: true })
+          .expect(400)
+      ).body
+    ).toMatchObject(invalidConfirmation)
+    const created = (
+      await as()
+        .post(url, {
+          validFrom,
+          employmentType: 'minijob',
+          employmentConfirmed: true,
+        })
+        .expect(201)
+    ).body.data
+    expect(created.employmentConfirmed).toBe(true)
+    const contract = `${url}/${created.id}`
+    expect(
+      (
+        await as()
+          .patch(contract, { employmentType: null, employmentConfirmed: true })
+          .expect(400)
+      ).body
+    ).toMatchObject(invalidConfirmation)
+    expect(
+      (await as().patch(contract, { employmentType: 'teilzeit' }).expect(200))
+        .body.data
+    ).toMatchObject({ employmentType: 'teilzeit', employmentConfirmed: false })
+    expect(
+      (
+        await as()
+          .post(url, { validFrom: '2026-12-02', employmentType: 'minijob' })
+          .expect(201)
+      ).body.data
+    ).toMatchObject({ employmentType: 'minijob', employmentConfirmed: false })
   })
 
   it('verschiebt beim späteren Eintritt den ersten Stand und lehnt widersprüchliche Daten ab', async () => {
@@ -1809,5 +1957,21 @@ describe('Vertragsstände', () => {
       { validFrom: '2026-10-20', weeklyHours: 18 },
       { validFrom: '2026-11-20', weeklyHours: 19 },
     ])
+  })
+
+  it('prüft den neuen Austritt nach dem Vorziehen des ersten Vertragsstands', async () => {
+    const id = await employee({
+      displayName: 'Nele',
+      area: 'buero',
+      entryDate: '2026-11-10',
+      weeklyHours: 18,
+    })
+    const dates = { entryDate: '2026-11-01', exitDate: '2026-11-07' }
+    expect(
+      (await as().patch(`${employees}/${id}`, dates).expect(200)).body.data
+    ).toMatchObject(dates)
+    expect(
+      (await as().get(contractPath(id)).expect(200)).body.data
+    ).toMatchObject([{ validFrom: dates.entryDate, weeklyHours: 18 }])
   })
 })

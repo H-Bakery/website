@@ -888,6 +888,7 @@ function dailyTargetMinutes(weeklyHours, closedWeekdays) {
  * (das ist beim Anlegen ein Hinweis, kein Fehler).
  *
  * Mit `employee.contracts` (auch []) gilt der jeweilige Stand pro Tag.
+ * Bei einer Schicht ohne gültigen Stand bleibt das Soll offen.
  * Soll = Σ Tagessoll (`dailyTargetMinutes`) × Gewicht je Öffnungstag im
  * Zeitraum, an denen die Person beschäftigt ist. Ein Tag mit Urlaub oder
  * „abwesend“ (geplant oder genehmigt) zählt nicht, ein halber Tag zur
@@ -943,14 +944,16 @@ function plannedHours(input) {
   if (employee.contracts) {
     // Gleiche Tagessolle gemeinsam rechnen, damit die Rundung bei einem
     // unveränderten Stand exakt der bisherigen Rechnung entspricht.
-    targetMinutes = daysByTarget.has(null)
-      ? null
-      : Math.round(
-          [...daysByTarget].reduce(
-            (sum, [minutes, days]) => sum + minutes * days,
-            0
+    targetMinutes =
+      daysByTarget.has(null) ||
+      shifts.some((shift) => !termsAt(employee, shift.date))
+        ? null
+        : Math.round(
+            [...daysByTarget].reduce(
+              (sum, [minutes, days]) => sum + minutes * days,
+              0
+            )
           )
-        )
   }
   return {
     employeeId: employee.id,
@@ -1188,25 +1191,41 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
  *      plannedCostCents, overCents }`
  *   'no-wage'  Stunden geplant, Stundenlohn offen - Prüfung offen
  *   'no-limit' Grenze für das Jahr nicht hinterlegt - Prüfung offen
- *   Mit `input: { employee, month }` zählt die Beschäftigungsart am letzten
- *   beschäftigten Tag des Monats. Ohne Minijob liefert der Aufruf dann null.
+ *   Mit `input: { employee, month, shifts }` und Vertragshistorie reicht
+ *   ein beschäftigter Tag mit Minijob. Es zählen nur Schichten unter
+ *   einem Minijob-Vertrag. Ohne Minijob liefert der Aufruf dann null.
  */
 function minijobCheck(cost, year, input) {
   if (input) {
-    const { employee, month } = input
-    let terms = employee
+    const { employee, month, shifts } = input
     if (employee.contracts) {
-      const last = employee.exitDate
-        ? minDate(month.to, employee.exitDate)
-        : month.to
       if (
-        last < month.from ||
-        !withinEmployment(last, employee.entryDate, employee.exitDate)
-      )
+        !listDates(month.from, month.to).some(
+          (date) =>
+            withinEmployment(date, employee.entryDate, employee.exitDate) &&
+            termsAt(employee, date)?.employmentType === 'minijob'
+        )
+      ) {
         return null
-      terms = contractAt(employee.contracts, last)
-    }
-    if (terms?.employmentType !== 'minijob') return null
+      }
+      const minijobShifts = shiftsInPeriod(
+        employee.id,
+        shifts,
+        month.from,
+        month.to
+      ).filter(
+        (shift) => termsAt(employee, shift.date)?.employmentType === 'minijob'
+      )
+      const minutes = minijobShifts.reduce(
+        (sum, shift) => sum + shiftMinutes(shift),
+        0
+      )
+      cost = wageCost(minutes, null, {
+        employee,
+        shifts: minijobShifts,
+        ...month,
+      })
+    } else if (employee.employmentType !== 'minijob') return null
   }
   const limitCents = minijobLimitCents(year)
   const plannedCostCents = cost.amountCents
@@ -1244,8 +1263,8 @@ function minijobCheck(cost, year, input) {
  *   pay       `overtimePay` des gewerteten Zeitraums; künftig
  *             `{ status: 'future', overtimeMinutes: null, amountCents: null }`
  *   wageCost  `{ toDate: wageCost | null (künftig), full: wageCost }`
- *   minijob   `minijobCheck` der Lohnkosten des ganzen Monats, nur bei
- *             `employmentType: 'minijob'`, sonst `null`
+ *   minijob   `minijobCheck` der Minijob-Schichten des ganzen Monats,
+ *             ohne Minijob `null`
  */
 function monthHours(input) {
   const { month, today, employee } = input
@@ -1292,6 +1311,7 @@ function monthHours(input) {
     minijob: minijobCheck(fullCost, month.from.slice(0, 4), {
       employee,
       month,
+      shifts: input.shifts,
     }),
   }
 }

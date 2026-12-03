@@ -17,7 +17,7 @@ depends_on:
   - TASK-055
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Personalsteuerung A2 - Vertragsstände im Mitarbeiter-Profil
@@ -36,6 +36,14 @@ nach TASK-055 unter dem Reiter „Mitarbeiter“ (`/admin/dienstplan/mitarbeiter
   Hinweis, welche Monate sich ändern („ändert Soll und Lohnkosten ab Januar 2027“).
 - Der bisherige „Bearbeiten“-Dialog der Stammdaten fragt bei Wochenstunden, Beschäftigung oder
   Lohn nach „gültig ab“ oder „Korrektur“.
+- **Seit TASK-056 nötig:** Bis diese Aufgabe gebaut ist, lehnt die API Änderungen an
+  Wochenstunden, Beschäftigung oder Lohn aus dem bisherigen Dialog mit `400 valid_from_required`
+  ab (der Dialog schickt kein `validFrom`). Der Dialog schickt künftig `validFrom` oder
+  `correction: true`; unveränderte Werte darf er weiter mitschicken.
+- Überstunden-Schätzung: liefert die API `wageChangedInMonth: true` (Lohnwechsel im Monat), zeigt
+  die Stunden-Ansicht „Stundenlohn am Monatsletzten“ neben dem Betrag.
+- Die Bestätigung der Beschäftigungsart (`employmentConfirmed`, „vom Steuerberater bestätigt“)
+  ist im Stand-Dialog ein Schalter; ein Wechsel der Art setzt sie zurück (API-Regel).
 - Texte deutsch, du-Form wie `dienstplanInfo.ts`; Erklärung (i) „Warum gültig ab?“.
 
 **Nicht-Ziel:** Grundlohn-Tabelle, Merkmale, Zuschläge.
@@ -44,5 +52,7 @@ nach TASK-055 unter dem Reiter „Mitarbeiter“ (`/admin/dienstplan/mitarbeiter
 
 - [ ] Stand anlegen, ändern, löschen (nicht den letzten) im Profil; Fehler der API stehen am Feld.
 - [ ] Neuer Stand ab nächstem Monat ändert die Stunden des laufenden Monats nicht (sichtbar).
+- [ ] Stammdaten-Dialog: Änderung der Wochenstunden fragt „gültig ab“ / „Korrektur“, kein 400.
+- [ ] Lohnwechsel im Monat → Hinweis „Stundenlohn am Monatsletzten“ bei der Überstunden-Schätzung.
 - [ ] Handy: Dialog bedienbar, Flächen ≥ 44 px; Dark Mode nach CLAUDE.md.
 - [ ] Jest-Specs für Liste und Dialog; Bildschirmfotos nur mit erfundenen Personen.

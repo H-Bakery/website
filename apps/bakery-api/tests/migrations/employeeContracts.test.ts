@@ -35,7 +35,7 @@ describe('Migration der Vertragsstände', () => {
         `INSERT INTO employees (id, display_name, area, entry_date, employment_type, weekly_hours, hourly_wage_cents, created_at, updated_at)
          VALUES (1, 'Vera', 'buero', '2027-01-03', 'teilzeit', 20.25, 1737, '2026-12-10 10:00:00', CURRENT_TIMESTAMP),
                 (2, 'Bernd', 'buero', NULL, 'minijob', 15, 1893, '2027-02-01 11:00:00', CURRENT_TIMESTAMP),
-                (3, 'Mia', 'buero', NULL, NULL, NULL, NULL, '2026-12-28 12:00:00', CURRENT_TIMESTAMP),
+                (3, 'Mia', 'buero', NULL, NULL, NULL, NULL, '2026-12-27 23:30:00.000 +00:00', CURRENT_TIMESTAMP),
                 (4, 'Theo', 'buero', NULL, NULL, NULL, NULL, '', CURRENT_TIMESTAMP)`
       )
       await sequelize.query(
@@ -64,8 +64,11 @@ describe('Migration der Vertragsstände', () => {
       const employeeSchema = await qi.describeTable('employees')
       const employeeIndexes = await qi.showIndex('employees')
       const oldEmployees = await employees()
-      const overview = (people: object[]) =>
-        ['2027-01-01', '2027-02-01'].map((date) =>
+      const overview = (
+        people: object[],
+        dates = ['2027-01-01', '2027-02-01']
+      ) =>
+        dates.map((date) =>
           core.hoursOverview({
             periods: { month: core.monthOf(date) },
             today: '2027-02-14',
@@ -127,14 +130,32 @@ describe('Migration der Vertragsstände', () => {
       expect([beforeMigrationDay, berlinToday()]).toContain(rows[3].validFrom)
       // Die Migration startet Veras Stand vor dem Eintritt, damit der
       // Bestandslohn auch auf der früheren Schicht erhalten bleibt.
-      expect(
-        overview(
-          oldEmployees.map((employee) => ({
-            ...employee,
-            contracts: rows.filter((row) => row.employeeId === employee.id),
-          }))
-        )
-      ).toEqual(before)
+      const migrated = oldEmployees.map((employee) => ({
+        ...employee,
+        contracts: rows.filter((row) => row.employeeId === employee.id),
+      }))
+      expect(overview(migrated)).toEqual(before)
+      // Bernds Vertragsstand beginnt im Januar. Im Dezember bleiben die
+      // Vertragswerte offen und die Kosten ohne geplante Schichten bei 0.
+      const [oldDecember] = overview([oldEmployees[1]], ['2026-12-01'])
+      const [newDecember] = overview([migrated[1]], ['2026-12-01'])
+      const oldMonth = oldDecember.rows[0].month
+      const newMonth = newDecember.rows[0].month
+      expect(oldMonth.targetMinutes).toBeGreaterThan(0)
+      expect(newMonth).toMatchObject({
+        status: 'no-target',
+        targetMinutes: null,
+        diffMinutes: null,
+        full: { targetMinutes: null },
+        pay: { status: 'no-target', overtimeMinutes: null },
+        wageCost: {
+          toDate: { ...oldMonth.wageCost.toDate, hourlyWageCents: null },
+          full: { ...oldMonth.wageCost.full, hourlyWageCents: null },
+        },
+      })
+      expect(newDecember.totals.month.wageCost).toEqual(
+        oldDecember.totals.month.wageCost
+      )
       const allRows = () =>
         select('SELECT * FROM employee_contracts ORDER BY id')
       const after = await allRows()
@@ -149,7 +170,10 @@ describe('Migration der Vertragsstände', () => {
                 (4, '2999-02-01', 'teilzeit', 17, 1985, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
       )
       await sequelize.query(
-        "UPDATE employee_contracts SET valid_from = '2999-01-01', employment_type = 'minijob', weekly_hours = 9 WHERE employee_id = 4 AND valid_from <> '2999-02-01'"
+        "UPDATE employee_contracts SET valid_from = '2999-01-01', employment_type = 'minijob', weekly_hours = 9, hourly_wage_cents = 1647 WHERE employee_id = 4 AND valid_from <> '2999-02-01'"
+      )
+      await sequelize.query(
+        "UPDATE employees SET employment_type = 'teilzeit', weekly_hours = 23, hourly_wage_cents = 1873 WHERE id = 4"
       )
       // In Berlin ist schon der 14., in UTC noch der 13.
       jest.useFakeTimers({
@@ -174,14 +198,43 @@ describe('Migration der Vertragsstände', () => {
         },
         oldEmployees[1],
         oldEmployees[2],
-        {
-          ...oldEmployees[3],
-          employmentType: 'minijob',
-          weeklyHours: 9,
-          hourlyWageCents: null,
-        },
+        oldEmployees[3],
       ])
       await migration.down(qi, Sequelize)
+    } finally {
+      await sequelize.close()
+    }
+  })
+
+  it('ignoriert ungeeignete Datumsanker und begrenzt den Beginn auf den Austritt', async () => {
+    const { sequelize } = await openDatabase({ storage: ':memory:' })
+    try {
+      await runMigrations(sequelize, {
+        ...quiet,
+        migrations: MIGRATIONS.filter((m) => m.name < name),
+      })
+      await sequelize.query(
+        `INSERT INTO employees (id, display_name, area, entry_date, exit_date, created_at, updated_at)
+         VALUES (1, 'Ida', 'buero', NULL, '2027-02-01', '2027-02-01 23:30:00', CURRENT_TIMESTAMP),
+                (2, 'Nele', 'buero', '2027-2-1', NULL, 'ungueltig', CURRENT_TIMESTAMP)`
+      )
+      await sequelize.query(
+        `INSERT INTO shifts (employee_id, date, start_time, end_time, created_at, updated_at)
+         VALUES (2, '2027-01-01-alt', '06:00', '08:00', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                (2, '2027-02-10', '06:00', '08:00', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+      )
+      await sequelize.query(
+        `INSERT INTO absences (employee_id, type, start_date, end_date, created_at, updated_at)
+         VALUES (2, 'urlaub', '2027-01-02-alt', '2027-01-02', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                (2, 'urlaub', '2027-02-09', '2027-02-09', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+      )
+      await migration.up(sequelize.getQueryInterface(), Sequelize)
+      expect(
+        await sequelize.query(
+          'SELECT valid_from AS validFrom FROM employee_contracts ORDER BY employee_id',
+          { type: QueryTypes.SELECT }
+        )
+      ).toEqual([{ validFrom: '2027-02-01' }, { validFrom: '2027-02-09' }])
     } finally {
       await sequelize.close()
     }

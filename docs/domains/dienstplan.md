@@ -177,14 +177,26 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
 
 Seit TASK-056 nutzt das Backend den jeweils gültigen Vertragsstand. Das Soll folgt den
 Wochenstunden des Tages und die Lohnkosten dem Stundenlohn am Schichtdatum. Fehlt für einen
-Soll-Tag der Stand oder die Wochenstundenzahl, ist das Soll offen. Fehlt für eine geplante
-Schicht der Lohn, sind die Lohnkosten der Person für den Zeitraum offen. Bei Lohnwechseln
+Soll-Tag der Stand oder die Wochenstundenzahl, ist das Soll offen. Eine Schicht ohne
+gültigen Stand lässt Soll, Differenz und Überstunden auch an Ruhetagen oder vollständig
+angerechneten Abwesenheitstagen offen. Fehlt für eine geplante Schicht der Lohn, sind
+die Lohnkosten der Person für den Zeitraum offen. Bei Lohnwechseln
 bewertet die API die Monatsüberstunden mit dem Lohn am Monatsletzten und kennzeichnet das
-Ergebnis mit `pay.wageChangedInMonth`. Für den Minijob zählt die Beschäftigungsart am letzten
-beschäftigten Tag des Monats.
+Ergebnis mit `pay.wageChangedInMonth`. Ein beschäftigter Tag mit Minijob-Stand löst die
+Minijob-Prüfung für den Monat aus. Dafür zählen die Lohnkosten der Schichten mit
+Minijob-Stand am jeweiligen Schichtdatum.
 
 Die Stammdaten in der API zeigen den heute auf der Box gültigen Stand. Vertragsänderungen
 brauchen ein Gültigkeitsdatum oder eine ausdrücklich als Korrektur gesendete Änderung.
+Bei einer geänderten Beschäftigungsart ohne mitgesendete Bestätigung wird die Bestätigung
+zurückgesetzt. Eine offene Beschäftigungsart kann nicht bestätigt werden.
+
+Die Migration wählt das früheste gültige Datum aus Eintritt, erster Schicht und erster
+Abwesenheit. Ohne Eintritt tritt der Berliner Kalendertag der Erstellung an seine Stelle.
+Ohne Datumsanker gilt der Berliner Migrationstag. Der Stand beginnt spätestens am Austritt,
+damit Bestandschichten ihren Lohnsatz behalten. Beim Rückbau bleibt nur der heute in Berlin
+gültige Stand erhalten. Fehlt er, bleiben die alten Vertragswerte offen.
+
 TASK-057 ergänzt die Pflege im Profil. Die Endpunkte und die Migration sind in
 [Dienstplan-API](../api/dienstplan.md#vertragsstände-task-056) beschrieben.
 

@@ -78,16 +78,16 @@ Die Vertragsrouten brauchen eine persönliche Inhabersitzung und liefern
 
 - **Person anlegen.** Person und erster Stand entstehen in einer Transaktion. Der erste Stand
   gilt ab Eintritt oder, ohne Eintrittsdatum, ab heute.
-- **Person bearbeiten.** Vertragswerte, die mit dem heute gültigen Stand übereinstimmen, lösen
-  keinen neuen Stand aus. Geänderte Werte brauchen `validFrom` oder `correction: true`.
-  Bei einem Datum werden nur die geänderten Felder auf den dort gültigen Stand angewendet.
-  Fehlt dieser, dient der heutige Stand als Vorlage. Ein vorhandener Stand genau an diesem
-  Datum wird aktualisiert. Spätere Stände behalten ihre Werte. `correction: true` bearbeitet
-  den heute gültigen Stand direkt.
+- **Person bearbeiten.** Geänderte Vertragswerte brauchen `validFrom` oder `correction: true`.
+  Ohne Datum und bei einer Korrektur werden die Felder mit dem heute gültigen Stand
+  verglichen. `correction: true` bearbeitet diesen Stand direkt. Bei einer datierten Änderung
+  gilt der Stand am angegebenen Datum als Vergleich und Vorlage. Fehlt er, zählen alle
+  mitgesendeten Felder als Änderungen. Ausgelassene Felder bleiben offen oder erhalten den
+  Standardwert. Ein vorhandener Stand genau an diesem Datum wird aktualisiert.
 - **Ein- und Austritt ändern.** Ein späterer Eintritt verschiebt den ersten Stand bei Bedarf
   auf das Eintrittsdatum; ein früherer Eintritt nimmt den ersten Stand mit, wenn er am alten
   Eintritt begann. Der nächste Stand muss danach liegen. Ein neuer Austritt muss
-  mindestens bis zum Datum des letzten Standes reichen. Bestehende Schichten und
+  mindestens bis zum Datum des letzten Standes nach der Verschiebung reichen. Bestehende Schichten und
   Abwesenheiten müssen weiterhin vollständig in der Beschäftigungszeit liegen.
 - **Vertragsstand anlegen oder bearbeiten.** `validFrom` (JJJJ-MM-TT) ist beim Anlegen
   erforderlich. `employmentType` ist `vollzeit`, `teilzeit`, `minijob`, `aushilfe` oder
@@ -95,6 +95,9 @@ Die Vertragsrouten brauchen eine persönliche Inhabersitzung und liefern
   `hourlyWageCents` ist eine ganze Zahl zwischen 1 und 99999. Die beiden Zahlenfelder
   akzeptieren auch Zahlen als Text mit Dezimalpunkt. `null` bedeutet jeweils „offen“.
   `employmentConfirmed` ist ein Boolean und beim Anlegen standardmäßig `false`.
+  Ändert sich die Beschäftigungsart ohne mitgesendete Bestätigung, wird sie auf `false`
+  gesetzt. `true` bei offener Beschäftigungsart ergibt HTTP 400 (`validation_failed`). Das gilt
+  auch für datierte Änderungen und Korrekturen im Personen-PATCH.
   `wageMode` ist `individuell`. Beim Bearbeiten sind alle Eingabefelder optional.
 - **Warnungen.** Rückt beim Verschieben oder Löschen eines Standes der erste Stand nach hinten
   und liegen davor Schichten, gelingt die Änderung mit
@@ -117,23 +120,28 @@ Der Rechenkern erhält `employee.contracts` als Liste. Eine leere Liste ist eine
 Historie. Ohne diese Eingabe gelten die bisherigen Einzelfelder für Aufrufer des Kerns.
 Das Soll nimmt je gewichtetem Tag mit verbleibendem Soll die Wochenstunden des Tages.
 Fehlen dafür Stand oder Wochenstunden, gilt `targetMinutes: null` mit `status: 'no-target'`.
+Eine Schicht ohne Vertrag am Schichtdatum lässt Soll, Differenz und Überstunden ebenfalls
+offen, auch an einem Ruhetag oder vollständig angerechneten Abwesenheitstag.
 Lohnkosten verwenden je Schicht den Lohn des Schichtdatums und runden die Summe auf Cent.
 Fehlt ein Satz, bleibt der Betrag für die Person offen (`no-wage`). Bei gemischten Sätzen
 steht bei den Lohnkosten `hourlyWageCents: null` neben dem berechneten Gesamtbetrag.
 Die geschätzte Überstundenbezahlung verwendet den Lohn am Monatsletzten (als Wochenrichtwert
 den Lohn am Sonntag). `pay.wageChangedInMonth: true` kennzeichnet einen Wechsel im Monat.
-Für die Minijob-Prüfung des ganzen Monats zählt die Beschäftigungsart am letzten beschäftigten
-Tag des Monats.
+Die Minijob-Prüfung läuft, sobald an einem beschäftigten Tag des Monats ein Minijob-Stand
+gilt. Für die Monatsgrenze zählen die Lohnkosten der Schichten mit Minijob-Stand am
+jeweiligen Schichtdatum.
 
 Die additive Migration `20270420000000-employee-contracts.js` legt `employee_contracts`
 mit eindeutigem Index je Person und `valid_from` an. Sie übernimmt die drei bisherigen
 Vertragswerte einschließlich `NULL` für Personen ohne Stand. Mit Eintritt zählt das früheste
 Datum aus Eintritt, erster Schicht und erster Abwesenheit. Ohne Eintritt zählt das früheste
-Datum aus erster Schicht, erster Abwesenheit und Erstellungsdatum. Fehlen alle Anker, gilt der
-Migrationstag. Beim Schreiben eines Vertragsstands oder beim Anlegen einer Person werden die
+Datum aus erster Schicht, erster Abwesenheit und dem Berliner Kalendertag der Erstellung.
+Datumsanker müssen dem Format JJJJ-MM-TT entsprechen. Fehlen alle, gilt der Berliner
+Migrationstag. Der Beginn liegt spätestens am Austritt. So behält jede vorhandene Schicht
+ihren Lohnsatz. Beim Schreiben eines Vertragsstands oder beim Anlegen einer Person werden die
 alten Spalten als Spiegel des heutigen Stands aktualisiert. Beim Datumswechsel kann der
-Spiegel bis zum nächsten Schreibvorgang veraltet sein. Beim Rückbau werden die alten Spalten
-aus dem heute gültigen oder, falls dieser fehlt, dem frühesten Stand wiederhergestellt.
+Spiegel bis zum nächsten Schreibvorgang veraltet sein. Beim Rückbau bleibt nur der heute
+in Berlin gültige Stand erhalten. Fehlt er, werden die alten Vertragswerte auf `NULL` gesetzt.
 
 ## Model
 

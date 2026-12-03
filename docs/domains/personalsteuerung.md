@@ -167,15 +167,21 @@ Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derse
   Beschäftigungsarten, Wochenstunden, individuellem Stundenlohn und Bestätigung der
   Beschäftigungsart. Die API liefert für Stammdaten den am Box-Datum gültigen Stand.
   Sie rechnet Soll und Schichtlohn tageweise. Bei einem Lohnwechsel zählt für die geschätzte
-  Überstundenbezahlung der Lohn am Monatsletzten. Die Minijob-Prüfung folgt der Beschäftigungsart
-  am letzten beschäftigten Tag des Monats.
+  Überstundenbezahlung der Lohn am Monatsletzten. Die Minijob-Prüfung läuft, wenn an mindestens
+  einem beschäftigten Tag des Monats ein Minijob-Stand gilt. Dafür zählen die Lohnkosten der
+  Schichten mit Minijob-Stand am jeweiligen Schichtdatum. Bei einer Änderung der Beschäftigungsart
+  ohne mitgesendete Bestätigung wird die Bestätigung zurückgesetzt. Eine offene Beschäftigungsart
+  kann nicht bestätigt werden.
 - **Migration.** Je Person entsteht ein erster Stand aus `employment_type`, `weekly_hours`
   und `hourly_wage_cents`. Mit Eintritt zählt das früheste Datum aus Eintritt, erster Schicht
   und erster Abwesenheit. Ohne Eintritt zählt das früheste Datum aus erster Schicht, erster
-  Abwesenheit und Erstellungsdatum der Person. Fehlen alle Daten, gilt der Migrationstag
-  (Europa/Berlin). Damit bleibt der Lohnsatz jeder vorhandenen Schicht erhalten. Für Soll-Tage
-  vor dem ersten Stand bleibt das Soll offen. Die alten Spalten dienen als Spiegel für einen
-  Rückbau und werden beim Schreiben eines Vertragsstands bestmöglich aktualisiert.
+  Abwesenheit und dem Berliner Kalendertag der Erstellung. Datumsanker müssen dem Format
+  JJJJ-MM-TT entsprechen. Fehlen alle, gilt der Berliner Migrationstag. Der Stand beginnt
+  spätestens am Austritt. Damit bleibt der Lohnsatz jeder vorhandenen Schicht erhalten.
+  Für Soll-Tage oder Schichten vor dem ersten Stand bleibt das Soll offen. Die alten Spalten
+  dienen als Spiegel und werden beim Schreiben eines Vertragsstands bestmöglich aktualisiert.
+  Beim Rückbau bleibt nur der heute in Berlin gültige Stand erhalten. Fehlt er,
+  setzt der Rückbau die alten Vertragswerte auf `NULL` (offen).
 - **Bearbeiten:** „Bearbeiten“ im Profil fragt bei Wochenstunden, Beschäftigung, Lohn, Zulage,
   Zuschlägen oder Sachbezug **„gültig ab“** (Vorgabe: Erster des nächsten Monats). Ein Tippfehler
   im laufenden Stand wird korrigiert, ohne einen neuen Stand anzulegen („Korrektur“, auch

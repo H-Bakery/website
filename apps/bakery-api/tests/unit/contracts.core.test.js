@@ -107,9 +107,9 @@ describe('Vertragsstände', () => {
     })
     expect(hours.minijob).toMatchObject({
       status: 'ok',
-      plannedCostCents: 4150,
+      plannedCostCents: 2274,
     })
-    // Lohnwechsel allein ändert die Beschäftigungsart des letzten beschäftigten Tages nicht.
+    // Der Minijob-Stand beginnt erst nach dem Austritt.
     expect(
       core.monthHours({
         month: february,
@@ -119,6 +119,55 @@ describe('Vertragsstände', () => {
       }).minijob
     ).toBeNull()
   })
+
+  it.each([
+    ['teilzeit', 'minijob', 7200],
+    ['minijob', 'teilzeit', 3000],
+  ])(
+    'wertet beim Wechsel von %s zu %s nur Schichten im Minijob',
+    (before, after, plannedCostCents) => {
+      const employee = {
+        ...base,
+        contracts: [
+          { ...first, employmentType: before, hourlyWageCents: 1500 },
+          {
+            ...second,
+            validFrom: '2027-02-15',
+            employmentType: after,
+            hourlyWageCents: 1800,
+          },
+        ],
+      }
+      const shifts = [
+        {
+          employeeId: 1,
+          date: '2027-02-14',
+          startTime: '06:00',
+          endTime: '08:00',
+        },
+        {
+          employeeId: 1,
+          date: '2027-02-15',
+          startTime: '06:00',
+          endTime: '07:00',
+        },
+        {
+          employeeId: 1,
+          date: '2027-02-16',
+          startTime: '06:00',
+          endTime: '09:00',
+        },
+      ]
+      const hours = core.monthHours({
+        month: february,
+        today: '2027-03-01',
+        employee,
+        shifts,
+      })
+      expect(hours.wageCost.full.amountCents).toBe(10200)
+      expect(hours.minijob).toMatchObject({ status: 'ok', plannedCostCents })
+    }
+  )
 
   it('hält Lohn und Soll bei einer Lücke vor dem ersten Stand offen', () => {
     const employee = {
@@ -186,6 +235,58 @@ describe('Vertragsstände', () => {
       }
     )
   })
+
+  it.each([
+    ['Ruhetag', [1], []],
+    [
+      'vollständig angerechneten Urlaubstag',
+      [],
+      [
+        {
+          employeeId: 1,
+          type: 'urlaub',
+          startDate: '2027-02-01',
+          endDate: '2027-02-01',
+        },
+      ],
+    ],
+  ])(
+    'hält das Soll mit einer Schicht ohne Vertrag am %s offen',
+    (_day, closedWeekdays, absences) => {
+      const employee = {
+        ...base,
+        contracts: [{ ...first, validFrom: '2027-02-02' }],
+      }
+      const input = {
+        month: february,
+        today: '2027-03-01',
+        employee,
+        closedWeekdays,
+        absences,
+      }
+      expect(core.monthHours(input).targetMinutes).toBeGreaterThan(0)
+      expect(
+        core.monthHours({
+          ...input,
+          shifts: [
+            {
+              employeeId: 1,
+              date: '2027-02-01',
+              startTime: '06:00',
+              endTime: '08:00',
+            },
+          ],
+        })
+      ).toMatchObject({
+        status: 'no-target',
+        plannedMinutes: 120,
+        targetMinutes: null,
+        diffMinutes: null,
+        pay: { status: 'no-target', overtimeMinutes: null, amountCents: null },
+        wageCost: { full: { status: 'no-wage', amountCents: null } },
+      })
+    }
+  )
 
   it('vergleicht Dezimalwerte numerisch und unterscheidet fehlende von 0 Stunden', () => {
     expect(

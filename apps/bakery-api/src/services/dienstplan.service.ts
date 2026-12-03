@@ -337,6 +337,22 @@ function contractInput(
   return result.fields
 }
 
+function contractConfirmation(
+  base: EmployeeContract | null,
+  fields: ContractInput
+): ContractInput {
+  const previousType = base?.employmentType ?? null
+  const type =
+    fields.employmentType === undefined ? previousType : fields.employmentType
+  if (fields.employmentConfirmed === true && type === null) {
+    invalid('Eine offene Beschäftigungsart kann nicht bestätigt werden.')
+  }
+  if (fields.employmentConfirmed === undefined && type !== previousType) {
+    return { ...fields, employmentConfirmed: false }
+  }
+  return fields
+}
+
 function assertContractWithinEmployment(
   validFrom: string,
   entry: string | null,
@@ -689,7 +705,7 @@ export class DienstplanService {
   async updateEmployee(req: Request): Promise<ServiceResult> {
     const id = pathId(req.params['id'], employeeNotFound)
     const body = bodyOf(req)
-    const fields = contractInput(body)
+    const fields = contractInput(body, true)
     const today = this.today()
     const data = await getSequelize().transaction(async (transaction) => {
       const employee = await this.loadEmployee(id, transaction)
@@ -731,7 +747,9 @@ export class DienstplanService {
       if (
         has(changes, 'exitDate') &&
         exit &&
-        contracts.some((c) => c.validFrom > exit)
+        contracts.some(
+          (c) => (moveFirst && c === first ? entry : c.validFrom) > exit
+        )
       ) {
         throw new DienstplanError(
           409,
@@ -758,37 +776,6 @@ export class DienstplanService {
         }
       }
 
-      const edits = core.changedContractFields(current, fields) as ContractInput
-      let validFrom: string | undefined
-      if (Object.keys(edits).length > 0) {
-        if (
-          has(body, 'correction') &&
-          typeof body['correction'] !== 'boolean'
-        ) {
-          invalid('„correction“ muss true oder false sein.')
-        }
-        if (body['correction'] === true) {
-          if (!current) {
-            throw new DienstplanError(
-              409,
-              'no_current_contract',
-              'Heute gilt kein Vertragsstand, der korrigiert werden kann.'
-            )
-          }
-        } else {
-          validFrom =
-            dateField(body, 'validFrom', '„Gültig ab“', { nullable: true }) ??
-            undefined
-          if (!validFrom) {
-            invalid(
-              'Ab wann gilt die Änderung? Bitte „gültig ab“ angeben.',
-              'valid_from_required'
-            )
-          }
-          assertContractWithinEmployment(validFrom, entry, exit)
-        }
-      }
-
       if (Object.keys(changes).length > 0) {
         await employee.update(changes, { transaction })
         const action =
@@ -809,39 +796,69 @@ export class DienstplanService {
       if (moveFirst) {
         await this.saveContract(req, id, entry, {}, transaction, first)
       }
-      if (validFrom) {
-        const existing = contracts.find(
-          (contract) => contract.validFrom === validFrom
-        )
-        const base: EmployeeContract | null =
-          core.contractAt(contracts, validFrom) ?? current
-        const saved = await this.saveContract(
-          req,
-          id,
-          validFrom,
-          existing
-            ? edits
-            : {
-                ...contractValues(base),
-                wageMode: base?.wageMode,
-                employmentConfirmed: base?.employmentConfirmed,
-                ...edits,
-              },
-          transaction,
-          existing
-        )
-        if (!existing) contracts.push(saved)
-      } else if (current && Object.keys(edits).length > 0) {
-        await this.saveContract(
-          req,
-          id,
-          current.validFrom,
-          edits,
-          transaction,
-          current
-        )
+      const correction = body['correction'] === true
+      const validFrom =
+        !correction && Object.keys(fields).length > 0
+          ? dateField(body, 'validFrom', '„Gültig ab“', { nullable: true })
+          : null
+      const base: EmployeeContract | null = validFrom
+        ? core.contractAt(contracts, validFrom)
+        : current
+      const checked = contractConfirmation(base, fields)
+      const edits: ContractInput =
+        validFrom && !base ? checked : core.changedContractFields(base, checked)
+      const hasEdits = Object.keys(edits).length > 0
+      if (hasEdits) {
+        if (
+          has(body, 'correction') &&
+          typeof body['correction'] !== 'boolean'
+        ) {
+          invalid('„correction“ muss true oder false sein.')
+        }
+        if (correction) {
+          if (!current) {
+            throw new DienstplanError(
+              409,
+              'no_current_contract',
+              'Heute gilt kein Vertragsstand, der korrigiert werden kann.'
+            )
+          }
+          await this.saveContract(
+            req,
+            id,
+            current.validFrom,
+            edits,
+            transaction,
+            current
+          )
+        } else {
+          if (!validFrom) {
+            invalid(
+              'Ab wann gilt die Änderung? Bitte „gültig ab“ angeben.',
+              'valid_from_required'
+            )
+          }
+          assertContractWithinEmployment(validFrom, entry, exit)
+          const existing = base?.validFrom === validFrom ? base : undefined
+          const saved = await this.saveContract(
+            req,
+            id,
+            validFrom,
+            existing
+              ? edits
+              : {
+                  ...contractValues(base),
+                  wageMode: base?.wageMode,
+                  employmentConfirmed: base?.employmentConfirmed,
+                  ...edits,
+                },
+            transaction,
+            existing
+          )
+          if (!existing) contracts.push(saved)
+        }
       }
-      if (moveFirst || Object.keys(edits).length > 0) {
+      if (moveFirst || hasEdits) {
         await this.mirrorContract(employee, today, transaction, contracts)
       }
       return plainEmployee(employee, today, contracts)
@@ -1015,7 +1032,7 @@ export class DienstplanService {
       const validFrom = dateField(body, 'validFrom', '„Gültig ab“', {
         required: true,
       }) as string
-      const fields = contractInput(body, true)
+      const fields = contractConfirmation(null, contractInput(body, true))
       assertContractWithinEmployment(
         validFrom,
         employee.entryDate,
@@ -1052,7 +1069,7 @@ export class DienstplanService {
       const contracts = await this.contractRows(id, transaction)
       const contract = contracts.find((c) => c.id === contractId)
       if (!contract) contractNotFound()
-      const fields = contractInput(body, true)
+      const fields = contractConfirmation(contract, contractInput(body, true))
       const validFrom =
         dateField(body, 'validFrom', '„Gültig ab“') ?? contract.validFrom
       const moved = validFrom !== contract.validFrom
