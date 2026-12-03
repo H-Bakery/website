@@ -52,7 +52,29 @@ test('Dienstplan-Reiter, alte Adressen und Rasterbreite', async ({
     ]) {
       await page.setViewportSize(viewport)
       await checkNoOverflow()
-      if (onHoursPage) await expect(hoursTable).toHaveCount(0)
+      // Tabelle oder Karten richten sich nach der Breite von <main>, nicht
+      // nach dem Fenster (useContentWide, 1024 px). Headless Chromium legt
+      // nach dem Umschalten der Größe gelegentlich die Seite ohne feste
+      // Seitenleiste an - dann ist <main> breit und die Tabelle richtig.
+      if (onHoursPage) {
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const main = document.querySelector('main')
+              if (!main) return false
+              const style = window.getComputedStyle(main)
+              const width =
+                main.clientWidth -
+                parseFloat(style.paddingLeft) -
+                parseFloat(style.paddingRight)
+              const table = document.querySelector(
+                'table[aria-label="Stunden und Lohn je Person"]'
+              )
+              return width >= 1024 === (table !== null)
+            })
+          )
+          .toBe(true)
+      }
     }
     await page.setViewportSize(initial)
   }
