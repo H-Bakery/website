@@ -1,0 +1,46 @@
+---
+id: TASK-070
+title: Personalsteuerung E1 - Abrechnung des Steuerberaters von Hand erfassen
+slug: abrechnung-steuerberater-erfassen
+status: backlog
+priority: 3
+owner: ''
+projects: []
+customers: []
+tags:
+  - verwaltung
+  - dienstplan
+  - personalsteuerung
+sprint: ''
+depends_on: []
+due_date: ''
+created: 2026-12-03
+updated: 2026-12-03
+---
+
+# Personalsteuerung E1 - Abrechnung des Steuerberaters von Hand erfassen
+
+## Kontext
+
+Konzept Abschnitte 4.5 und 8.2. Die offizielle Abrechnung macht der Steuerberater; der Inhaber hat
+Gehaltszettel einiger Beschäftigter. Erst von Hand erfassen - das prüft früh, ob der Rechenkern
+stimmt, und braucht kein Importformat. Offene Fragen P8, P9.
+
+## Umfang
+
+- Migration `payroll_statements` (Felder wie Konzept 4.5, alle optional außer Person, Monat,
+  `source`), eindeutig je Person und Monat.
+- Kern: `checkStatement(s)` → Hinweise (Netto ≠ Brutto − Steuern − SV-AN ± 1 €, Auszahlung ≠
+  Netto − Abzüge, AG-Summe ≠ Summe der AG-Posten). Leer heißt „nicht ausgewiesen“, nie 0.
+- API `GET /api/dienstplan/abrechnung?monat=`, `PUT …/:employeeId/:month`, `DELETE`; `no-store`,
+  Bodies nicht loggen; Audit „Abrechnung 01/2027 erfasst/geändert/gelöscht“ ohne Zahlen.
+- Oberfläche im Reiter „Stunden & Lohn“: „Abrechnung erfassen“ für den Monat - je Person ein
+  Formular in der Reihenfolge eines Gehaltszettels (Pflicht: Brutto, Netto, Auszahlung), am Handy
+  Schritt für Schritt; erfasste Monate erkennbar.
+- **Kein Upload des Gehaltszettels** in dieser Stufe (Vorgabe P9).
+
+## Abnahme
+
+- [ ] Integrationstests: erfassen, ändern, löschen, Prüfhinweise, 403 an der Station.
+- [ ] Audit ohne Beträge (Test liest `audit_log.data`).
+- [ ] Jest des Formulars; nur erfundene Gehaltszettel.

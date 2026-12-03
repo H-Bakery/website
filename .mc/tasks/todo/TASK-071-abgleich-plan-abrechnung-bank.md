@@ -1,0 +1,74 @@
+---
+id: TASK-071
+title: Personalsteuerung E2 - Abgleich Plan ↔ Abrechnung ↔ Ist (Bank und bar)
+slug: abgleich-plan-abrechnung-bank
+status: backlog
+priority: 3
+owner: ''
+projects: []
+customers: []
+tags:
+  - verwaltung
+  - dienstplan
+  - personalsteuerung
+sprint: ''
+depends_on:
+  - TASK-065 TASK-070
+due_date: ''
+created: 2026-12-03
+updated: 2026-12-03
+---
+
+# Personalsteuerung E2 - Abgleich Plan ↔ Abrechnung ↔ Ist (Bank und bar)
+
+## Kontext
+
+Konzept Abschnitt 8 (8.3 beschreibt die Muster der echten Lohnbuchungen, 8.4 die Regeln). Drei
+Quellen: Schätzung (TASK-065), Abrechnung des Steuerberaters (TASK-070), Ist = Bankbuchungen aus
+hq (`finance/transactions`, Kategorien `personal/loehne`, `personal/sozialversicherung`,
+`steuern/lohnsteuer`, `personal/berufsgenossenschaft`; Regeln in hq `config/categories.json`,
+siehe `docs/domains/finanzen.md`) plus „bar ausgezahlt“. Offene Fragen P10, P11.
+
+Muster, auf die der Abgleich zugeschnitten ist (keine echten Werte in Tests):
+
+- Netto je Person als eigene Überweisung, Gegenseite = Name, Zweck „Lohn MM/JJJJ“, teils
+  „Abschlag“ + „Rest“, teils „Korrektur“ für einen früheren Monat; der Monat im Zweck kann falsch
+  sein → Zuordnung über Person + Buchungsmonat, Zweck nur als Hinweis.
+- Minijobs/Aushilfen ohne Überweisung (bar) → Eintrag „bar ausgezahlt“.
+- SV als Summen je Krankenkasse und Minijob-Zentrale, U1/U2-Erstattungen als Gutschriften;
+  Lohnsteuer vierteljährlich; BG jährlich als Vorschuss.
+
+## Umfang
+
+- Migrationen `cash_payouts`, `payee_links`, `payment_assignments` (Konzept 4.6), Box-DB.
+- Kern `lohn.core.js`:
+  - `assignWagePayments({ transactions, payeeLinks, assignments, window })` → je Person und Monat
+    die Überweisungen (Abschlag + Rest addiert, Fenster 6. M bis 5. M+1 als Vorgabe, Zweck-Monat
+    nur Hinweis, manuelle Zuordnung gewinnt), Rest „nicht zugeordnet“.
+  - `reconcileMonth(...)` → je Person Plan ↔ Abrechnung ↔ Ist-Netto (Überweisungen + bar), je
+    Monat SV-Summe ↔ Σ SV-Abbuchungen minus Erstattungen, je Quartal Lohnsteuer, je Jahr BG.
+    Schwellen und Fenster als Regeln, einmal.
+  - Plausibilität: „Beschäftigungsart passt nicht zur Auszahlung“ (Minijob mit regelmäßig mehr
+    Netto als bei der Grenze möglich, bzw. umgekehrt), „Auszahlung fehlt“, „Zahlung ohne geplante
+    Stunden“.
+  - Fehlende Quelle = „Abrechnung fehlt“ / „keine Bankdaten“ / „noch nicht fällig“, nie eine
+    Differenz.
+- Bankbuchungen über den bestehenden Finanz-Core (`finance-transactions.core.js`) lesen - keine
+  zweite Kategorisierung; Rechte wie Finanzen (persönliche Inhaber-Sitzung).
+- API `GET /api/dienstplan/lohn/abgleich?monat=` und `?jahr=`; `PUT …/payee-links`,
+  `PUT …/payment-assignments/:transactionId`, `PUT/DELETE …/bar/:employeeId/:month`; Markierung
+  „geklärt“ mit Vermerk (Vermerk nicht im Audit).
+- Oberfläche: Sicht **Abgleich** im Reiter „Stunden & Lohn“: Tabelle je Person (Plan, Abrechnung,
+  überwiesen, bar, Differenz, Hinweise), „nicht zugeordnete“ Lohnbuchungen mit „Person zuordnen“,
+  Block SV (Monat) und Lohnsteuer (Quartal), Jahresbalken geschätzt / abgerechnet / Ist.
+
+## Abnahme
+
+- [ ] Core-Tests mit erfundenen Buchungen: Abschlag + Rest; Rest am 3. des Folgemonats; Zweck mit
+      falschem Monat; Korrektur für einen früheren Monat (manuell zugeordnet); Minijob bar; Person
+      ohne Auszahlung; SV über drei Kassen + Minijob-Zentrale mit U1-Erstattung; Lohnsteuer im
+      Quartal; Monat ohne Bankdaten.
+- [ ] Test „Beschäftigungsart passt nicht“: als Minijob geführte, erfundene Person mit
+      gleichbleibend höherem Netto als bei der Grenze möglich → Hinweis.
+- [ ] Jest der Abgleich-Sicht; synthetische Fixtures (`finance-transactions.synthetic.js`
+      erweitern), nie ein echter Auszug.
