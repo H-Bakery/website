@@ -1,7 +1,8 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern (Konzept, nicht gebaut)
 
-**Stand 03.12.2026 - Konzept, nichts davon ist gebaut.** Aufgaben: TASK-056 bis TASK-075 in
-`.mc/tasks/todo/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung).
+**Stand 03.12.2026 - Konzept, nichts davon ist gebaut.** Aufgaben: TASK-056 bis TASK-076 in
+`.mc/tasks/todo/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
+(Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
 Überstunden und Lohnkosten, Minijob-Grenze) und auf seinen Reitern **Plan · Stunden & Lohn ·
 Mitarbeiter** (TASK-055, Branch `feat/dienstplan-reiter`, Seite `/admin/dienstplan/stunden`).
@@ -121,16 +122,16 @@ bei RV-Pflicht gilt eine Mindestbemessung von 175 € (§ 163 Abs. 8 SGB VI).
 
 ### 3.4 Zuschläge, Sachbezug, Mindestlohn, Arbeitszeit
 
-| Regel                                       | Inhalt                                                                                                                                                                                                                                                                                                                                                   | Quelle                                                                                                                                                    |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Steuerfreie Zuschläge                       | Nacht 20-6 Uhr 25 %, 0-4 Uhr 40 % bei Arbeitsbeginn vor 0 Uhr; Sonntag 50 %; Feiertag und 31.12. ab 14 Uhr 125 %; 24.12. ab 14 Uhr, 25./26.12., 1.5. 150 %; 0-4 Uhr des Folgetags zählt bei Beginn vor 0 Uhr zum Sonn-/Feiertag                                                                                                                          | [§ 3b EStG](https://www.gesetze-im-internet.de/estg/__3b.html)                                                                                            |
-| Grundlohn-Grenze                            | Steuer: höchstens 50 €/h (Entwurf 2027: 75 €/h nur für Sonn-/Feiertag); SV: beitragsfrei nur, soweit steuerfrei und Grundlohn ≤ 25 €/h                                                                                                                                                                                                                   | § 3b Abs. 2 EStG; [§ 1 Abs. 1 Nr. 1 SvEV](https://www.gesetze-im-internet.de/svev/__1.html)                                                               |
-| Sachbezug                                   | Freigrenze 50 €/Monat; Gutscheine nur „zusätzlich zum ohnehin geschuldeten Arbeitslohn“ (vier Bedingungen: keine Anrechnung, keine Lohnsenkung, kein Ersatz einer vereinbarten Erhöhung, keine Erhöhung bei Wegfall); Tankgutscheine erfüllen die Gutschein-Kriterien (begrenztes Waren-/Dienstleistungsspektrum, BMF 15.03.2022); in der SV ebenso frei | [§ 8 Abs. 2 S. 11 und Abs. 4 EStG](https://www.gesetze-im-internet.de/estg/__8.html), § 1 SvEV                                                            |
-| Sachbezugswerte Mahlzeiten (falls je nötig) | Frühstück 71 €, Mittag-/Abendessen je 137 € im Monat (2027: 73 € / 141 €)                                                                                                                                                                                                                                                                                | [§ 2 SvEV](https://www.gesetze-im-internet.de/svev/__2.html)                                                                                              |
-| Mindestlohn                                 | 13,90 € (2026), 14,60 € (2027)                                                                                                                                                                                                                                                                                                                           | [MiLoV5](https://www.gesetze-im-internet.de/milov5/BJNR10C0A0025.html)                                                                                    |
-| Nachtzeit Bäckerei                          | 22-5 Uhr; Nachtarbeit = mehr als 2 h davon                                                                                                                                                                                                                                                                                                               | [§ 2 Abs. 3, 4 ArbZG](https://www.gesetze-im-internet.de/arbzg/__2.html)                                                                                  |
-| Ausgleich für Nachtarbeitnehmer             | bezahlte freie Tage oder angemessener Zuschlag, wenn kein Tarifvertrag gilt                                                                                                                                                                                                                                                                              | [§ 6 Abs. 5 ArbZG](https://www.gesetze-im-internet.de/arbzg/__6.html)                                                                                     |
-| Arbeitszeiterfassung                        | Pflicht aus § 3 ArbSchG (BAG 13.09.2022, 1 ABR 22/21), Form frei; eine Pflicht zur elektronischen Erfassung ist weder beschlossen noch im Bundestag (Arbeitsrechtspaket des Kabinetts vom 18.11.2026 ohne sie)                                                                                                                                           | BAG; [IHK zum Arbeitsrechtspaket](https://www.ihk.de/osnabrueck/recht-und-fair-play/aktuelles/arbeitsrechtspaket-von-bundesregierung-beschlossen-7246084) |
+| Regel                           | Inhalt                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Quelle                                                                                                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Steuerfreie Zuschläge           | Nacht 20-6 Uhr 25 %, 0-4 Uhr 40 % bei Arbeitsbeginn vor 0 Uhr; Sonntag 50 %; Feiertag und 31.12. ab 14 Uhr 125 %; 24.12. ab 14 Uhr, 25./26.12., 1.5. 150 %; 0-4 Uhr des Folgetags zählt bei Beginn vor 0 Uhr zum Sonn-/Feiertag                                                                                                                                                                                                                                                | [§ 3b EStG](https://www.gesetze-im-internet.de/estg/__3b.html)                                                                                            |
+| Grundlohn-Grenze                | Steuer: höchstens 50 €/h (Entwurf 2027: 75 €/h nur für Sonn-/Feiertag); SV: beitragsfrei nur, soweit steuerfrei und Grundlohn ≤ 25 €/h                                                                                                                                                                                                                                                                                                                                         | § 3b Abs. 2 EStG; [§ 1 Abs. 1 Nr. 1 SvEV](https://www.gesetze-im-internet.de/svev/__1.html)                                                               |
+| Sachbezug                       | Freigrenze 50 €/Monat; Gutscheine nur „zusätzlich zum ohnehin geschuldeten Arbeitslohn“ (vier Bedingungen: keine Anrechnung, keine Lohnsenkung, kein Ersatz einer vereinbarten Erhöhung, keine Erhöhung bei Wegfall); Tankgutscheine erfüllen die Gutschein-Kriterien (begrenztes Waren-/Dienstleistungsspektrum, BMF 15.03.2022); in der SV ebenso frei                                                                                                                       | [§ 8 Abs. 2 S. 11 und Abs. 4 EStG](https://www.gesetze-im-internet.de/estg/__8.html), § 1 SvEV                                                            |
+| Sachbezugswerte Verpflegung     | amtlicher Wert, kein Freibetrag: 2026 Frühstück 71 €/Monat (2,37 €/Tag), Mittag-/Abendessen je 137 €/Monat (4,57 €/Tag); 2027: 73 € / 141 € (vor TASK-061 prüfen). Individuell versteuert steuer- und beitragspflichtig; zählt **nicht** zur 50-€-Freigrenze (die gilt nur für Sachbezüge nach § 8 Abs. 2 Satz 1 EStG). Pauschalversteuerung mit 25 % (§ 40 Abs. 2 Satz 1 Nr. 1 EStG, dann beitragsfrei nach § 1 Abs. 1 Nr. 3 SvEV) ist möglich - in Stufe 1 nicht unterstützt | [§ 2 Abs. 1 SvEV](https://www.gesetze-im-internet.de/svev/__2.html), [§ 8 Abs. 2 Satz 6, 11 EStG](https://www.gesetze-im-internet.de/estg/__8.html)       |
+| Mindestlohn                     | 13,90 € (2026), 14,60 € (2027)                                                                                                                                                                                                                                                                                                                                                                                                                                                 | [MiLoV5](https://www.gesetze-im-internet.de/milov5/BJNR10C0A0025.html)                                                                                    |
+| Nachtzeit Bäckerei              | 22-5 Uhr; Nachtarbeit = mehr als 2 h davon                                                                                                                                                                                                                                                                                                                                                                                                                                     | [§ 2 Abs. 3, 4 ArbZG](https://www.gesetze-im-internet.de/arbzg/__2.html)                                                                                  |
+| Ausgleich für Nachtarbeitnehmer | bezahlte freie Tage oder angemessener Zuschlag, wenn kein Tarifvertrag gilt                                                                                                                                                                                                                                                                                                                                                                                                    | [§ 6 Abs. 5 ArbZG](https://www.gesetze-im-internet.de/arbzg/__6.html)                                                                                     |
+| Arbeitszeiterfassung            | Pflicht aus § 3 ArbSchG (BAG 13.09.2022, 1 ABR 22/21), Form frei; eine Pflicht zur elektronischen Erfassung ist weder beschlossen noch im Bundestag (Arbeitsrechtspaket des Kabinetts vom 18.11.2026 ohne sie)                                                                                                                                                                                                                                                                 | BAG; [IHK zum Arbeitsrechtspaket](https://www.ihk.de/osnabrueck/recht-und-fair-play/aktuelles/arbeitsrechtspaket-von-bundesregierung-beschlossen-7246084) |
 
 Quellen ohne Link (Gesetzestext) stehen auf gesetze-im-internet.de. Einige 2027-Werte stammen aus
 Arbeitgeber-Informationen der Krankenkassen (TK „Jahreswechsel 2026/2027“) und sind dort als
@@ -148,17 +149,18 @@ Prozentsätze als Zahl mit zwei Nachkommastellen, Datumsfelder `DATEONLY`.
 
 Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derselben Person.
 
-| Feld                                                 | Inhalt                                                                                                                                                          |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `employee_id`, `valid_from`                          | Person, gültig ab (eindeutig je Person und Datum; liegt in der Beschäftigung)                                                                                   |
-| `employment_type`                                    | vollzeit, teilzeit, minijob, midijob (neu), aushilfe (= kurzfristige Beschäftigung); leer = offen; vom Steuerberater bestätigt (`employment_confirmed` ja/nein) |
-| `weekly_hours`                                       | vereinbarte Wochenstunden (0-60) oder leer = offen                                                                                                              |
-| `wage_mode`                                          | `grundlohn` (folgt der Grundlohn-Tabelle, 4.2) oder `individuell`                                                                                               |
-| `hourly_wage_cents`                                  | nur bei `individuell`: eigener Stundenlohn                                                                                                                      |
-| `responsibility_level_id`                            | Verantwortungsstufe (4.2) oder leer                                                                                                                             |
-| `surcharge_profile_id`                               | welche Zuschlagsregeln gelten (4.3), leer = keine                                                                                                               |
-| `benefit_cents`, `benefit_kind`, `benefit_confirmed` | Sachbezug je Monat (z. B. 5000 = 50 € Tankgutschein), Art (`gutschein`, `sonstiges`), Bedingungen vom Steuerberater bestätigt ja/nein; leer = keiner            |
-| `fixed_monthly_cents`                                | optional: festes Monatsgehalt statt Stundenlohn × Stunden (für später; zunächst leer)                                                                           |
+| Feld                                                 | Inhalt                                                                                                                                                                                              |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `employee_id`, `valid_from`                          | Person, gültig ab (eindeutig je Person und Datum; liegt in der Beschäftigung)                                                                                                                       |
+| `employment_type`                                    | vollzeit, teilzeit, minijob, midijob (neu), aushilfe (= kurzfristige Beschäftigung); leer = offen; vom Steuerberater bestätigt (`employment_confirmed` ja/nein)                                     |
+| `weekly_hours`                                       | vereinbarte Wochenstunden (0-60) oder leer = offen                                                                                                                                                  |
+| `wage_mode`                                          | `grundlohn` (folgt der Grundlohn-Tabelle, 4.2) oder `individuell`                                                                                                                                   |
+| `hourly_wage_cents`                                  | nur bei `individuell`: eigener Stundenlohn                                                                                                                                                          |
+| `responsibility_level_id`                            | Verantwortungsstufe (4.2) oder leer                                                                                                                                                                 |
+| `surcharge_profile_id`                               | welche Zuschlagsregeln gelten (4.3), leer = keine                                                                                                                                                   |
+| `benefit_cents`, `benefit_kind`, `benefit_confirmed` | Sachbezug mit **50-€-Freigrenze** je Monat (z. B. 5000 = 50 € Tankgutschein), Art (`gutschein`, `sonstiges`), Bedingungen vom Steuerberater bestätigt ja/nein; leer = keiner (5.4 b)                |
+| `meals`                                              | Sachbezug **Verpflegung mit amtlichem Wert**: Frühstück, Mittag-, Abendessen je ja/nein (z. B. tägliches Frühstück); Wert aus den Parametern des Jahres, nie im Vertragsstand; leer = keine (5.4 a) |
+| `fixed_monthly_cents`                                | optional: festes Monatsgehalt statt Stundenlohn × Stunden (für später; zunächst leer)                                                                                                               |
 
 - **Regeln:** Soll, Lohn und Prüfungen eines Tages lesen den Stand, der an diesem Tag gilt. Ein
   Monat mit Wechsel wird tageweise geteilt (Soll je Tag nach dem dann gültigen Stand, Stunden nach
@@ -201,6 +203,21 @@ Ein Profil („Backstube Nacht“) hat Regeln mit `valid_from`:
 | `from_time`, `to_time` | 22:00-05:00 (für `nacht`; über Mitternacht erlaubt), leer = ganzer Tag               |
 | `percent`              | 25                                                                                   |
 
+**Nachtzuschlag (P3, Antwort 03.12.2026: „ja, nach Arbeitszeitgesetz“):** Das vertragliche
+Fenster ist die Nachtzeit für Bäckereien nach § 2 Abs. 3 ArbZG, **22:00-05:00**. Der Satz ist
+nicht genannt; **Vorschlag 25 %** (bestätigt der Inhaber beim Anlegen des Profils) - ein echter
+Gehaltszettel zeigt einen Nachtzuschlag von 25 % als eigene Zeile, daneben einen
+**Nachtzuschlag 40 %** für die Stunden 0-4 Uhr der Freitagsschichten (4.5, P4). Ein Profil braucht
+deshalb auch eine Regel „40 % von 0-4 Uhr, nur bei Beginn vor 0 Uhr“ (`kind` `nacht_0_4`, Bedingung
+`requires_start_before_midnight`); fehlt der Beginn vor Mitternacht, ist der 40-%-Teil über dem
+steuerfreien Satz steuer- und beitragspflichtig (5.3).
+
+**Sonntagszuschlag:** Ein zweiter echter Gehaltszettel zeigt „So-Zuschlag 50 % frei“ als eigene
+Zeile - Sonntag **50 %** wird gezahlt (steuer- und beitragsfrei nach § 3b EStG / § 1 SvEV).
+**Feiertag** ist noch offen; Vorschlag beim Anlegen sind die steuerfreien Sätze nach § 3b (125 %,
+150 % am 25./26.12., 1.5. und 24.12. ab 14 Uhr). Für wen die Zuschläge gelten, ist offen - bis
+dahin bekommt niemand automatisch ein Profil.
+
 Der **vertragliche** Zuschlag ist, was der Inhaber zahlt. Davon trennt der Rechenkern den
 **steuerfreien** und **beitragsfreien** Teil nach § 3b EStG / § 1 SvEV (Abschnitt 5.3). Ein
 Zuschlag über dem steuerfreien Satz ist erlaubt; der Rest ist steuer- und beitragspflichtig.
@@ -228,7 +245,8 @@ stattdessen rechnet (Abschnitt 6.5).
 Je Person und Abrechnungsmonat die Zahlen vom Gehaltszettel bzw. Lohnjournal:
 
 `employee_id`, `month`, `hours` (falls ausgewiesen), `gross_cents` (Gesamtbrutto),
-`tax_gross_cents`, `sv_gross_cents`, `tax_free_surcharges_cents`, `benefit_cents`,
+`tax_gross_cents`, `sv_gross_cents`, `tax_free_surcharges_cents`, `meal_benefit_cents`
+(Sachbezug Verpflegung, steuer-/beitragspflichtig), `benefit_cents` (Sachbezug mit Freigrenze),
 `lohnsteuer_cents`, `soli_cents`, `kirchensteuer_cents`, `kv_an_cents`, `rv_an_cents`,
 `av_an_cents`, `pv_an_cents`, `net_cents`, `deductions_cents` (z. B. VWL, Vorschuss),
 `payout_cents` (Auszahlung), Arbeitgeber: `kv_ag_cents`, `rv_ag_cents`, `av_ag_cents`,
@@ -237,9 +255,32 @@ Je Person und Abrechnungsmonat die Zahlen vom Gehaltszettel bzw. Lohnjournal:
 leer sein (= nicht ausgewiesen, nie 0). **Das Original (PDF) wird zunächst nicht gespeichert**,
 nur die Zahlen (offene Frage P9).
 
+**Aufbau eines echten Gehaltszettels (Muster, 03.12.2026 an einem echten Zettel gesehen; Zahlen
+hier erfunden):**
+
+| Zeile                                          | Beispiel (erfunden) | steuer-/SV-pflichtig                  |
+| ---------------------------------------------- | ------------------- | ------------------------------------- |
+| Lohn/Gehalt (Grundlohn, Stunden × Satz)        | 1.800,00 €          | ja                                    |
+| Nachtzuschlag 25 % (eigene Zeile)              | 90,00 €             | nein, soweit § 3b EStG / § 1 SvEV     |
+| Nachtzuschlag 40 % (0-4 Uhr, eigene Zeile)     | 48,00 €             | nein, nur bei Arbeitsbeginn vor 0 Uhr |
+| So-Zuschlag 50 % frei (nur bei Sonntagsarbeit) | -                   | nein, soweit § 3b EStG / § 1 SvEV     |
+| Sachbezug Frühstück (amtlicher Monatswert)     | 71,00 €             | ja                                    |
+| **Gesamtbrutto**                               | 2.009,00 €          |                                       |
+| − Lohnsteuer, Soli, KiSt, SV-Anteile AN        | …                   |                                       |
+| **= Netto**                                    | …                   |                                       |
+| − Sachbezug (schon als Sache gewährt)          | − 71,00 €           |                                       |
+| **= Auszahlungsbetrag** (geht auf das Konto)   | …                   |                                       |
+
+Der Sachbezug steht also im Gesamtbrutto, wird versteuert/verbeitragt und vor der Auszahlung
+wieder abgezogen. Die Schätzung (5.1, 6.3) rechnet in genau dieser Reihenfolge.
+
 ### 4.6 Ist-Auszahlungen - `cash_payouts`, `payee_links`, `payment_assignments`
 
-- `cash_payouts`: `employee_id`, `month`, `amount_cents`, `paid_on` - „bar ausgezahlt“.
+- `cash_payouts`: `employee_id`, `month`, `amount_cents`, `paid_on` - „bar ausgezahlt“ bzw.
+  anders als per Überweisung vom Geschäftskonto gezahlt. Laut Inhaber (03.12.2026, P10) wird
+  „eigentlich keiner mehr bar bezahlt, vielleicht“; einige Minijobber erscheinen aber nicht als
+  Überweisung auf dem Geschäftskonto. Die Eingabe bleibt deshalb; offen ist: **Wie werden die
+  Minijobber ausgezahlt (anderes Konto?)**
 - `payee_links`: Gegenseite der Lohnüberweisung (wie in den Bankbuchungen) → `employee_id`, vom
   Inhaber bestätigt. Liegt in der Box, weil sie Namen mit Mitarbeitern verknüpft.
 - `payment_assignments`: Buchungs-ID (16-stellige ID aus hq) → `employee_id`, `month` - nur, wo
@@ -259,6 +300,18 @@ Steuer-ID, Sozialversicherungsnummer, IBAN, Geburtsdatum, Adresse, Telefonnummer
 Arbeitsunfähigkeit und andere Gesundheitsdaten, Schwerbehinderung, Pfändungen, Gehaltszettel als
 Datei (Stufe 1), ELStAM-Abrufe. Die App fragt nichts davon ab; die Felder gibt es nicht.
 
+### 4.9 Überstunden: Auszahlung oder Freizeitausgleich - `overtime_choices`
+
+Antwort des Inhabers (03.12.2026, P6): Die Beschäftigten dürfen wählen, ob Überstunden
+ausgezahlt oder abgefeiert werden; meist werden sie ausgezahlt.
+
+- **Vorgabe: Auszahlung.** Ohne Eintrag gilt für jede Person und jeden Monat „ausgezahlt“.
+- `overtime_choices`: `employee_id`, `month`, `mode` (`auszahlung` | `freizeit`) - nur, wo ein
+  Monat vom Vorgabewert abweicht. Bei `freizeit` kosten die Überstunden im Monat nichts und stehen
+  als Zeitguthaben da.
+- Noch offen: Mehrarbeitszuschlag und Übertrag von Plus-/Minusstunden in den nächsten Monat (bis
+  dahin ohne Zuschlag, kein Übertrag).
+
 ## 5. Lohnmodell
 
 ### 5.1 Brutto eines Monats (geschätzt)
@@ -266,15 +319,15 @@ Datei (Stufe 1), ELStAM-Abrufe. Die App fragt nichts davon ab; die Felder gibt e
 Je Person und Monat, aus Plan-Stunden (später Ist, Abschnitt 9) und dem je Tag gültigen
 Vertragsstand:
 
-| Posten                    | Rechnung                                                                                                                                                                                                                         |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Grundlohn                 | bezahlte Normalstunden × Grundlohn (bzw. individueller Lohn) des Tages: mit Soll höchstens bis zum Soll des Monats, ohne Soll (Aushilfe) alle Schichtstunden; dazu bezahlte Abwesenheit (unten)                                  |
-| Verantwortungszulage      | Σ Stunden × Zulage je Stunde, oder Zulage je Monat (anteilig bei Eintritt/Austritt im Monat)                                                                                                                                     |
-| Überstunden               | max(0, Plan − Soll des Monats) × Stundensatz (+ Mehrarbeitszuschlag, falls vereinbart, P6) - **nur, wenn Überstunden bezahlt werden**; sonst Zeitguthaben ohne Kosten im Monat. Nie doppelt: die Grundlohn-Zeile endet beim Soll |
-| Zuschläge steuerfrei      | Abschnitt 5.3                                                                                                                                                                                                                    |
-| Zuschläge steuerpflichtig | vertraglicher Zuschlag über dem steuerfreien Satz                                                                                                                                                                                |
-| Sachbezug                 | Wert des Gutscheins (Abschnitt 5.4)                                                                                                                                                                                              |
-| **Gesamtbrutto**          | Summe; daraus **steuerpflichtiges Brutto** und **SV-Brutto** (ohne steuer-/beitragsfreie Teile)                                                                                                                                  |
+| Posten                    | Rechnung                                                                                                                                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Grundlohn                 | bezahlte Normalstunden × Grundlohn (bzw. individueller Lohn) des Tages: mit Soll höchstens bis zum Soll des Monats, ohne Soll (Aushilfe) alle Schichtstunden; dazu bezahlte Abwesenheit (unten)                                                                    |
+| Verantwortungszulage      | Σ Stunden × Zulage je Stunde, oder Zulage je Monat (anteilig bei Eintritt/Austritt im Monat)                                                                                                                                                                       |
+| Überstunden               | max(0, Plan − Soll des Monats) × Stundensatz (+ Mehrarbeitszuschlag, falls vereinbart, P6) - **nur bei Auszahlung** (Vorgabe, 4.9); bei Freizeitausgleich für Person und Monat Zeitguthaben ohne Kosten im Monat. Nie doppelt: die Grundlohn-Zeile endet beim Soll |
+| Zuschläge steuerfrei      | Abschnitt 5.3                                                                                                                                                                                                                                                      |
+| Zuschläge steuerpflichtig | vertraglicher Zuschlag über dem steuerfreien Satz                                                                                                                                                                                                                  |
+| Sachbezug                 | (a) Verpflegung mit amtlichem Wert - steuer- und beitragspflichtig; (b) Gutschein bis 50-€-Freigrenze - frei (Abschnitt 5.4). Beide im Gesamtbrutto, beide nicht in der Auszahlung                                                                                 |
+| **Gesamtbrutto**          | Summe; daraus **steuerpflichtiges Brutto** und **SV-Brutto** (ohne steuer-/beitragsfreie Teile)                                                                                                                                                                    |
 
 **Bezahlte Abwesenheit** (Urlaub, Feiertag) - eine beschriftete **Näherung**:
 
@@ -300,8 +353,12 @@ Für jede Schicht rechnet der Kern die Minuten je Zeitfenster aus Beginn und End
 3. **Tag bestimmen:** Sonntag aus dem Datum; Feiertag aus `vacation.core.js` (Saarland), die Art
    des Tages aus dem Kalender der Bäckerei (`kalender.core.js`). Eine Sonderöffnung am Feiertag
    ist trotzdem Feiertagsarbeit.
-4. **Über Mitternacht:** Heute gibt es keine Schicht über Mitternacht. Beginnt die Backstube vor
-   0 Uhr (P4), braucht es TASK-075 (Ende < Beginn = Folgetag; angezeigt am Starttag, für Lohn,
+4. **Über Mitternacht:** Heute gibt es keine Schicht über Mitternacht. P4 (Antwort 03.12.2026):
+   Die Backstube beginnt meist um 2:00, von Freitag auf Samstag um bzw. kurz vor 0 Uhr. Ein echter
+   Gehaltszettel enthält einen **Nachtzuschlag 40 %** (etwa die Stunden 0-4 Uhr der
+   Freitagsschichten); steuerfrei ist er nur bei Arbeitsbeginn vor 0 Uhr - ein Beginn vor
+   Mitternacht ist also wahrscheinlich (beim Inhaber/Steuerberater bestätigen). Damit ist TASK-075
+   **voraussichtlich nötig** (Ende < Beginn = Folgetag; angezeigt am Starttag, für Lohn,
    Monat, Vertragsstand und Sonn-/Feiertag aber an Mitternacht geteilt - jede Minute zählt an
    ihrem Kalendertag). Erst dann greift der 40-%-Satz für
    0-4 Uhr („wenn die Arbeit vor 0 Uhr aufgenommen wurde“) und die Regel, dass Sonntags- und
@@ -338,7 +395,25 @@ Zahlte der Inhaber 30 % statt 25 %, wären 5 Prozentpunkte (2,25 €) steuer- un
   belastbar wird sie erst mit Ist-Zeiten (Abschnitt 9). Zuschläge für Urlaub/Feiertag ohne Arbeit
   sind steuerpflichtig - in der Schätzung gibt es sie nicht (vereinfacht, beschriftet).
 
-### 5.4 Sachbezug (Tankgutschein)
+### 5.4 Sachbezug: Verpflegung (amtlicher Wert) und Gutschein (50-€-Freigrenze)
+
+Zwei Arten, die der Kern getrennt führt:
+
+**(a) Verpflegung mit amtlichem Sachbezugswert** (z. B. „Sachbezug Frühstück“ für ein tägliches
+Frühstück, so auf einem echten Gehaltszettel gesehen):
+
+- Wert nach § 2 Abs. 1 SvEV je Jahr in den Parametern (2026: Frühstück 71 €/Monat bzw. 2,37 €/Tag,
+  Mittag-/Abendessen je 137 €/Monat bzw. 4,57 €/Tag); die Vertragsstand-Felder sagen nur, welche
+  Mahlzeiten es gibt.
+- **Steuer- und beitragspflichtig**, Teil von Gesamtbrutto, steuerpflichtigem Brutto und SV-Brutto
+  (auch beim Minijob-Verdienst). Zählt **nicht** zur 50-€-Freigrenze von (b).
+- **Nicht in der Auszahlung:** wird nach Steuern und SV wieder abgezogen (Muster in 4.5).
+- Vorgabe: Monatswert für einen vollen Monat; bei Ein-/Austritt im Monat Tageswert × Kalendertage
+  der Beschäftigung. Ein abweichender Wert lässt sich je Monat von Hand eintragen. Zahlt die
+  Person etwas für das Essen zu, mindert das den Wert - in Stufe 1 nicht unterstützt (Abgleich
+  zeigt es). Pauschalversteuerung mit 25 % (§ 40 Abs. 2 EStG) ebenfalls nicht unterstützt.
+
+**(b) Sachbezug mit 50-€-Freigrenze (Tankgutschein):**
 
 - Bis zur **Freigrenze von 50 € im Monat** (§ 8 Abs. 2 Satz 11 EStG) steuer- und beitragsfrei -
   zusammen mit allen anderen Sachbezügen dieses Monats, die unter die Freigrenze fallen. Eine
@@ -354,8 +429,11 @@ Zahlte der Inhaber 30 % statt 25 %, wären 5 Prozentpunkte (2,25 €) steuer- un
 - Maßgeblich ist der im Monat **tatsächlich gewährte** Betrag: Vorgabe der Betrag des Vertragsstands
   am Monatsende; ein abweichend gewährter Betrag lässt sich je Monat von Hand eintragen.
 - In der Schätzung steht der Sachbezug im Brutto und im **Netto** (steuerfreier Posten), aber
-  **nicht in der Auszahlung**: Auszahlung = Netto − Sachbezug − Abzüge. Die Arbeitgeberkosten
-  steigen um seinen Wert. Der Abgleich mit der Bank vergleicht deshalb Auszahlung, nie Netto.
+  **nicht in der Auszahlung**.
+
+**Für beide Arten:** Auszahlung = Netto − Sachbezüge (a + b) − Abzüge. Die Arbeitgeberkosten
+steigen um ihren Wert (bei (a) zusätzlich um die AG-Anteile der SV darauf). Der Abgleich mit der
+Bank vergleicht deshalb Auszahlung, nie Netto.
 
 ### 5.5 Minijob, Midijob, Mindestlohn
 
@@ -384,7 +462,9 @@ Zahlte der Inhaber 30 % statt 25 %, wären 5 Prozentpunkte (2,25 €) steuer- un
   zwei Stunden davon. **Nachtarbeitnehmer** im Sinn von § 2 Abs. 5 ArbZG (normalerweise
   Nachtarbeit in Wechselschicht oder an mindestens 48 Tagen im Jahr) haben Anspruch auf bezahlte
   freie Tage **oder** einen angemessenen Zuschlag (§ 6 Abs. 5 ArbZG), falls kein Tarifvertrag
-  etwas regelt (P3, P18). Die App zeigt bei Personen mit regelmäßiger Nachtarbeit ohne
+  etwas regelt. Annahme (P18, 03.12.2026): **keine Tarifbindung** (der Inhaber meint nein, ist
+  sich aber nicht sicher - mit dem Steuerberater bestätigen); es gilt also § 6 Abs. 5 ArbZG. Der
+  Inhaber zahlt einen Nachtzuschlag nach ArbZG (P3, Abschnitt 4.3). Die App zeigt bei Personen mit regelmäßiger Nachtarbeit ohne
   Zuschlagsprofil einen Prüfhinweis („Ausgleich für Nachtarbeit geregelt? Zuschlag oder freie
   Tage“) - kein Urteil.
 
@@ -395,12 +475,12 @@ Zahlte der Inhaber 30 % statt 25 %, wären 5 Prozentpunkte (2,25 €) steuer- un
 Wie bei allen Formeln (CLAUDE.md): **genau einmal**, dependency-freies CommonJS in
 `apps/bakery-api/src/services/`, genutzt von API und Tests; die Verwaltung rechnet nichts.
 
-| Modul                                                | Inhalt                                                                                                                                                                                                                                                                                          |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vacation.core.js` (besteht)                         | Soll/Plan je Tag, künftig mit dem gültigen Vertragsstand (`contractAt`). `MINIJOB_LIMIT_CENTS` zieht nach `lohn-parameter.core.js` um und wird hier nur noch re-exportiert.                                                                                                                     |
-| `lohn-parameter.core.js`                             | Parameter je Jahr (Abschnitt 3): BBG, Beitragssätze, Zusatzbeitrag Ø, PV-Zuschläge/-Abschläge, Minijob-Grenze und -Pauschalen, Midijob-Grenzen und Faktor F, Mindestlohn, Insolvenzgeldumlage, U1/U2 (Vorgabe), § 3b-Sätze und -Grenzen, Sachbezugs-Freigrenze. Jede Zahl mit Quellenkommentar. |
-| `lohnsteuer-2026.core.js`, `lohnsteuer-2027.core.js` | Lohnsteuer, Solidaritätszuschlag und Bemessungsgrundlage der Kirchensteuer nach dem **Programmablaufplan (PAP)** des BMF für das Jahr - aus dem XML-Pseudocode des BMF erzeugt, Ganzzahl-/Dezimalrechnung ohne Fremdpaket.                                                                      |
-| `lohn.core.js`                                       | Zeitfenster und Zuschläge (5.2/5.3), Brutto-Aufbau (5.1), SV mit BBG/Minijob/Midijob, Arbeitgeberkosten, Netto (ruft den PAP des Jahres), Brutto aus Netto (6.4), Szenario-Vergleich, Abgleich (Abschnitt 8).                                                                                   |
+| Modul                                                | Inhalt                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `vacation.core.js` (besteht)                         | Soll/Plan je Tag, künftig mit dem gültigen Vertragsstand (`contractAt`). `MINIJOB_LIMIT_CENTS` zieht nach `lohn-parameter.core.js` um und wird hier nur noch re-exportiert.                                                                                                                                                                      |
+| `lohn-parameter.core.js`                             | Parameter je Jahr (Abschnitt 3): BBG, Beitragssätze, Zusatzbeitrag Ø, PV-Zuschläge/-Abschläge, Minijob-Grenze und -Pauschalen, Midijob-Grenzen und Faktor F, Mindestlohn, Insolvenzgeldumlage, U1/U2 (Vorgabe), § 3b-Sätze und -Grenzen, Sachbezugs-Freigrenze, amtliche Sachbezugswerte Verpflegung (§ 2 SvEV). Jede Zahl mit Quellenkommentar. |
+| `lohnsteuer-2026.core.js`, `lohnsteuer-2027.core.js` | Lohnsteuer, Solidaritätszuschlag und Bemessungsgrundlage der Kirchensteuer nach dem **Programmablaufplan (PAP)** des BMF für das Jahr - aus dem XML-Pseudocode des BMF erzeugt, Ganzzahl-/Dezimalrechnung ohne Fremdpaket.                                                                                                                       |
+| `lohn.core.js`                                       | Zeitfenster und Zuschläge (5.2/5.3), Brutto-Aufbau (5.1), SV mit BBG/Minijob/Midijob, Arbeitgeberkosten, Netto (ruft den PAP des Jahres), Brutto aus Netto (6.4), Szenario-Vergleich, Abgleich (Abschnitt 8).                                                                                                                                    |
 
 ### 6.2 Lohnsteuer nach dem PAP
 
@@ -451,7 +531,7 @@ Wie bei allen Formeln (CLAUDE.md): **genau einmal**, dependency-freies CommonJS 
 - **Gesamtkosten Arbeitgeber** = Gesamtbrutto + AG-Anteile SV + Umlagen + (Minijob-Pauschalen
   und -Pauschsteuer) + BG-Schätzung. Sachbezug ist im Brutto enthalten.
 - Der Kern liefert immer **Netto** und **Auszahlung** getrennt (`netCents`, `payoutCents`):
-  Auszahlung = Netto − Sachbezug − Abzüge.
+  Auszahlung = Netto − Sachbezüge (Verpflegung und Gutschein) − Abzüge.
 - Rundung: je Beitragsanteil auf den Cent (kaufmännisch); der PAP rundet nach seinen eigenen
   Regeln.
 
@@ -577,8 +657,12 @@ sind erfunden):
   Person, Verwendungszweck etwa „Lohn MM/JJJJ“ - teils in **„Abschlag“** (Monatsmitte) und
   **„Rest“** (Monatsende) geteilt, teils eine eigene **„Korrektur“** für einen früheren Monat. Der
   Monat im Verwendungszweck ist von Hand getippt und **kann falsch sein** - also über **Person +
-  Buchungsdatum mit Toleranz** zuordnen, der Verwendungszweck ist nur ein Hinweis.
-- **Wer nicht überwiesen wird** (z. B. bar bezahlte Minijobs oder Aushilfen - ob und wer, klärt
+  Buchungsdatum mit Toleranz** zuordnen, der Verwendungszweck ist nur ein Hinweis. Gesehen
+  (03.12.2026): eine spätere „Korrektur“-Überweisung in Höhe eines vergessenen
+  Sonntagszuschlags - der Abgleich muss solche Nachzahlungen dem **früheren** Monat zuordnen
+  können (manuelle Zuordnung, 4.6), statt sie im Buchungsmonat als Abweichung zu zeigen.
+- **Wer nicht überwiesen wird** (laut Inhaber wird kaum noch bar bezahlt, aber einige Minijobber
+  erscheinen nicht als Überweisung auf dem Geschäftskonto - wie sie bezahlt werden, ist offen,
   P10), braucht je Person und Monat einen Eintrag **„bar ausgezahlt“** (Betrag, Datum) - sonst
   gibt es für ihn keine Ist-Seite.
 - **Sozialversicherung** wird monatlich **je Krankenkasse** und von der **Minijob-Zentrale**
@@ -636,6 +720,23 @@ sind erfunden):
 - **Fehlende Daten:** Monat ohne Abrechnung = „Abrechnung fehlt“, Monat ohne Bankdaten = „keine
   Bankdaten“, Quartal noch nicht fällig = „noch nicht fällig“ - nie 0, nie eine Differenz.
 
+### 8.5 Monatliche Stundenmeldung an den Steuerberater (TASK-076)
+
+Anlass (Inhaber, 04.12.2026): Bei einigen Beschäftigten fehlen Zuschläge, weil die
+handschriftlichen Stundenzettel an den Steuerberater keine Nacht- und Sonntagsstunden nennen - der
+Steuerberater kann sie nicht abrechnen (ein Bäcker bekommt Nachtzuschlag 25 %/40 %, andere
+offenbar keinen). Die App macht deshalb aus den Schichten (später den Ist-Zeiten) je Person und
+Monat eine **Stundenmeldung** - Druck/PDF und CSV:
+
+- Grundstunden; Nachtstunden 22-5 Uhr (25 %); Stunden 0-4 Uhr bei Beginn vor Mitternacht (40 %);
+  Sonntagsstunden (50 %); Feiertagsstunden (125 % / 150 %); Sachbezug Frühstück ja/nein;
+  Urlaubs- und „abwesend“-Tage.
+- Schritt **„Inhaber bestätigt“** vor dem Versand; Änderungen danach setzen die Bestätigung zurück.
+- Hinweis bei regelmäßiger Nachtarbeit: „Nachtarbeitnehmer haben nach § 6 Abs. 5 ArbZG Anspruch auf
+  einen Zuschlag oder bezahlte freie Tage.“
+- Nur Stunden, keine Beträge - die rechnet der Steuerberater. Ohne Schichten „keine Schichten
+  geplant“, nie 0 h; die Backstube muss dafür im Dienstplan geplant werden.
+
 ## 9. Ist-Stunden (Stechuhr) - spätere Stufe
 
 - **Pflicht zur Arbeitszeiterfassung:** Nach dem BAG (13.09.2022, 1 ABR 22/21) müssen Arbeitgeber
@@ -680,7 +781,8 @@ sind erfunden):
   sobald Lohnzahlen in der DB liegen.
 - **Pi:** Die App läuft auf dem Pi der Agenten. Wer dort als `robot` arbeitet (auch die Agenten
   mit sudo), könnte die Datenbank technisch lesen - dieselbe Lage wie beim Bank-PIN, die der
-  Inhaber am 29.11.2026 akzeptiert hat. Ob das für Lohndaten auch gilt, ist P15.
+  Inhaber am 29.11.2026 akzeptiert hat. **Für Lohndaten akzeptiert** (P15, 03.12.2026); die
+  Agenten fassen die Daten trotzdem nicht an (Skill-Regel).
 - **Ausgeschiedene:** bleiben deaktiviert; Löschung der Lohndaten auf Wunsch nach Ablauf einer
   Frist (P16). Die offizielle Aufbewahrung (Lohnkonto) liegt beim Steuerberater.
 - **Transparenz:** Die Beschäftigten werden informiert, dass ihre Lohn- und Arbeitszeitdaten zur
@@ -690,34 +792,44 @@ sind erfunden):
 
 Jede Aufgabe ist klein (S = bis ein Tag, M = zwei bis drei Tage), einzeln testbar und ein PR.
 
-| Stufe             | Aufgabe                                                  | Größe | hängt ab von |
-| ----------------- | -------------------------------------------------------- | ----- | ------------ |
-| **A Fundament**   | TASK-056 Vertragsstände mit „gültig ab“ (DB, Kern, API)  | M     | -            |
-|                   | TASK-057 Vertragsstände im Profil                        | S     | 056, 055     |
-| **B Lohnmodell**  | TASK-058 Grundlohn-Tabelle und Verantwortungsstufen      | M     | 056          |
-|                   | TASK-059 Zuschlagsregeln und Zeitfenster aus Schichten   | M     | 058          |
-|                   | TASK-060 Sachbezug je Vertragsstand                      | S     | 056          |
-| **C Rechenkern**  | TASK-061 Lohn-Parameter 2026/2027 und Sozialversicherung | M     | -            |
-|                   | TASK-062 Lohnsteuer nach PAP 2026 (Generator + Tests)    | M     | -            |
-|                   | TASK-063 Lohnsteuer nach PAP 2027                        | S     | 062          |
-|                   | TASK-064 Steuer- und SV-Merkmale je Person               | M     | 056          |
-|                   | TASK-065 Lohnschätzung je Person und Monat (API)         | M     | 058-062, 064 |
-| **D Ansichten**   | TASK-066 Lohnübersicht im Reiter „Stunden & Lohn“        | M     | 065, 055     |
-|                   | TASK-067 Lohn-Detail je Person und Lohnvorschau (Druck)  | M     | 066          |
-|                   | TASK-068 Brutto↔Netto-Rechner                            | M     | 065          |
-|                   | TASK-069 Szenarien                                       | M     | 068, 057     |
-| **E Abgleich**    | TASK-070 Abrechnung des Steuerberaters von Hand erfassen | M     | 055          |
-|                   | TASK-071 Abgleich Plan ↔ Abrechnung ↔ Bank               | M     | 065, 070     |
-|                   | TASK-072 Import Lohnjournal (CSV, dann PDF)              | M     | 070, P8      |
-| **F Ist-Stunden** | TASK-073 Stechuhr an der PIN-Station                     | M     | 056, P17     |
-|                   | TASK-074 Ist statt Plan im Monat, Plan ↔ Ist             | M     | 073, 065     |
-| **Optional**      | TASK-075 Schichten über Mitternacht                      | M     | P4           |
+| Stufe             | Aufgabe                                                     | Größe | hängt ab von |
+| ----------------- | ----------------------------------------------------------- | ----- | ------------ |
+| **A Fundament**   | TASK-056 Vertragsstände mit „gültig ab“ (DB, Kern, API)     | M     | -            |
+|                   | TASK-057 Vertragsstände im Profil                           | S     | 056, 055     |
+| **B Lohnmodell**  | TASK-058 Grundlohn-Tabelle und Verantwortungsstufen         | M     | 056          |
+|                   | TASK-059 Zuschlagsregeln und Zeitfenster aus Schichten      | M     | 056          |
+|                   | TASK-060 Sachbezug je Vertragsstand                         | S     | 056          |
+| **C Rechenkern**  | TASK-061 Lohn-Parameter 2026/2027 und Sozialversicherung    | M     | -            |
+|                   | TASK-062 Lohnsteuer nach PAP 2026 (Generator + Tests)       | M     | -            |
+|                   | TASK-063 Lohnsteuer nach PAP 2027                           | S     | 062          |
+|                   | TASK-064 Steuer- und SV-Merkmale je Person                  | M     | 056          |
+|                   | TASK-065 Lohnschätzung je Person und Monat (API)            | M     | 058-062, 064 |
+| **D Ansichten**   | TASK-066 Lohnübersicht im Reiter „Stunden & Lohn“           | M     | 065, 055     |
+|                   | TASK-067 Lohn-Detail je Person und Lohnvorschau (Druck)     | M     | 066          |
+|                   | TASK-068 Brutto↔Netto-Rechner                               | M     | 065          |
+|                   | TASK-069 Szenarien                                          | M     | 068, 057     |
+| **E Abgleich**    | TASK-070 Abrechnung des Steuerberaters von Hand erfassen    | M     | 055          |
+|                   | TASK-071 Abgleich Plan ↔ Abrechnung ↔ Bank                  | M     | 065, 070     |
+|                   | TASK-072 Import Lohnjournal (CSV, dann PDF)                 | M     | 070, P8      |
+| **F Ist-Stunden** | TASK-073 Stechuhr an der PIN-Station                        | M     | 056, P17     |
+|                   | TASK-074 Ist statt Plan im Monat, Plan ↔ Ist                | M     | 073, 065     |
+|                   | TASK-076 Monatliche Stundenmeldung an den Steuerberater     | M     | 059          |
+| **Mitternacht**   | TASK-075 Schichten über Mitternacht (voraussichtlich nötig) | M     | 059, P4      |
 
-**Reihenfolge (Vorgabe):** A → C (061, 062 parallel zu A möglich) → TASK-070 früh (die echten
+**Reihenfolge (entschieden 03.12.2026, P19):** A → C (061, 062 parallel zu A möglich) → TASK-070 früh (die echten
 Abrechnungen prüfen den Rechenkern, bevor Ansichten gebaut werden) → B → 065 → D → 071 → 072 → F.
 TASK-063 erst, wenn der **endgültige** PAP 2027 samt XML veröffentlicht ist (Stand 03.12.2026:
 nur Entwurf, XML fehlt) - bis dahin rechnet 2027 „Lohnsteuer offen“, Brutto, SV und
 Arbeitgeberkosten stehen trotzdem da.
+TASK-075 (voraussichtlich nötig, P4) kommt in Stufe B direkt nach TASK-059, sobald bestätigt ist,
+dass die Freitagsschichten vor Mitternacht beginnen.
+
+**Ergänzung 04.12.2026 - Stundenmeldung zuerst:** TASK-076 bringt sofort etwas (fehlende
+Zuschläge, Abschnitt 8.5) und kommt deshalb direkt nach TASK-059, **vor** dem großen Rechenkern:
+A → TASK-059 → TASK-076 → C → TASK-070 → übriges B (058, 060, ggf. 075) → 065 → D → 071 → 072 → F.
+TASK-059 zieht dafür vor TASK-058; den Stundensatz für die Zuschlagsbeträge nimmt es bis dahin aus
+dem Vertragsstand (TASK-056). Voraussetzung für die Meldung: die Backstube wird im Dienstplan
+geplant (heute hat sie keine Schichten).
 
 ## 12. Nicht-Ziele
 

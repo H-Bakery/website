@@ -13,10 +13,10 @@ tags:
   - personalsteuerung
 sprint: ''
 depends_on:
-  - TASK-058
+  - TASK-056
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Personalsteuerung B2 - Zuschlagsregeln und Zeitfenster aus Schichten
@@ -29,10 +29,33 @@ steuerfrei nach § 3b EStG 25 % für 20-6 Uhr, 40 % für 0-4 Uhr bei Arbeitsbegi
 Sonntag 50 %, Feiertag 125 %, 25./26.12., 1.5. und 24.12. ab 14 Uhr 150 %, 31.12. ab 14 Uhr 125 %;
 Grundlohn höchstens 50 €/h (Steuer), 25 €/h (SV, § 1 Abs. 1 Nr. 1 SvEV). Offene Fragen P3, P5.
 
+**Reihenfolge (04.12.2026):** kommt direkt nach A, vor TASK-058, weil die Stundenmeldung
+(TASK-076) die Zeitfenster braucht. Bis TASK-058 kommt der Stundensatz für `baseRate` aus dem
+Vertragsstand (TASK-056, individueller Lohn); TASK-058 stellt ihn auf Grundlohn + Zulage um.
+
+**Antworten 03.12.2026:** P3 „ja, nach Arbeitszeitgesetz“ → vertragliches Nachtfenster 22-5 Uhr
+(ArbZG), Satz nicht genannt → **Vorschlag 25 %** (vom Inhaber zu bestätigen). Echte
+Gehaltszettel zeigen „Nachtzuschlag 25 %“, „Nachtzuschlag 40 %“ (etwa 0-4 Uhr der
+Freitagsschichten) und „So-Zuschlag 50 % frei“ → **Sonntag 50 %** wird gezahlt. Feiertag noch
+offen (Vorschlag beim Anlegen: § 3b-Sätze 125 %/150 %); für wen, ist offen. P4: Freitag→
+Samstag Beginn um bzw. kurz vor 0 Uhr - Beginn vor Mitternacht wahrscheinlich, noch zu bestätigen
+(TASK-075 voraussichtlich nötig). Tarifbindung: Annahme keine (P18), also § 6 Abs. 5 ArbZG.
+
 ## Umfang
 
 - Migrationen `surcharge_profiles`, `surcharge_rules` (`kind`, `from_time`, `to_time` - über
-  Mitternacht erlaubt -, `percent`, `valid_from`); Vertragsstand bekommt `surcharge_profile_id`.
+  Mitternacht erlaubt -, `percent`, `valid_from`, `requires_start_before_midnight`); Vertragsstand
+  bekommt `surcharge_profile_id`. Neues Profil: Vorschlag „Nacht 22:00-05:00, 25 %“ vorausgefüllt
+  und „Sonntag 50 %“ (wie auf den Gehaltszetteln), Feiertag mit den § 3b-Sätzen als Vorschlag
+  (als Vorschlag beschriftet, der Inhaber bestätigt beim Speichern); keine automatische Zuordnung
+  zu Personen.
+- **40-%-Fenster 0-4 Uhr mit Bedingung:** Regel `kind` `nacht_0_4` (vertraglich, z. B. 40 %) und
+  im steuerlichen Teil § 3b Abs. 3 Nr. 1 EStG: 40 % steuerfrei **nur, wenn die Arbeit vor 0 Uhr
+  begonnen hat**; sonst ist für 0-4 Uhr nur der 25-%-Satz steuerfrei und der Rest des vertraglichen
+  Satzes steuer- und beitragspflichtig. Solange es keine Schicht über Mitternacht gibt (TASK-075),
+  ist die Bedingung nie erfüllt - der Kern rechnet das ehrlich so und die Ansicht sagt „Beginn vor
+  0 Uhr nicht erfasst - 40 % nur teilweise steuerfrei“. Der Kern nimmt den Schichtbeginn als
+  Zeitpunkt (Datum + Uhrzeit), damit TASK-075 ohne Umbau anschließt.
 - Kern (`lohn.core.js`): `shiftSegments(shift, dayInfo)` - Pause in die Mitte der Schicht legen
   (Vorgabe), Minuten je vertraglicher Regel und je steuerlichem Fenster; `surchargeSplit(segments,
 rules, baseRate, params)` → **drei Beträge getrennt**: vertraglich, steuerfrei, beitragsfrei
@@ -57,4 +80,8 @@ rules, baseRate, params)` → **drei Beträge getrennt**: vertraglich, steuerfre
       Sonntag → nur Feiertagssatz; 24.12. 12:00-16:00 → 150 % nur ab 14 Uhr; Grundlohn 60 €/h →
       Steuerbasis 50 €, SV-Basis 25 €.
 - [ ] Test: Pause, die in ein Nachtfenster fällt, mindert die Nachtminuten.
+- [ ] Tests 40 %: Schicht Sa 00:00-06:00 mit Regel 40 % 0-4 Uhr → 240 min vertraglich 40 %,
+      steuerfrei nur 25 %, 15 Punkte steuer- und beitragspflichtig; derselbe Fall mit Beginn
+      Fr 23:30 (über den Kern-Eingang „Beginn vor 0 Uhr“, ab TASK-075 aus der Schicht) → 40 %
+      steuerfrei für 0-4 Uhr, 25 % für 23:30-24:00.
 - [ ] Profil ändern wirkt ab seinem Datum; Audit ohne Prozentsätze.
