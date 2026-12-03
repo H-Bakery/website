@@ -49,6 +49,11 @@ export const ABSENCE_LETTERS: Record<AbsenceType, string> = {
  * vom Raster sichtbar ist.
  */
 export const NAME_COLUMN_WIDTH = { xs: 116, sm: 170 } as const
+export const PLAN_NAME_COLUMN_WIDTH = {
+  ...NAME_COLUMN_WIDTH,
+  md: 180,
+  lg: 190,
+} as const
 
 /** MUI-Schleier für Elevation 1 im Dunkelmodus (`getOverlayAlpha(1)`). */
 const PAPER_OVERLAY = 'rgba(255, 255, 255, 0.051)'
@@ -80,12 +85,21 @@ export function stickyName(theme: Theme) {
 export function EmployeeNameCell({
   employee,
   extra,
+  wrapName = false,
 }: {
   employee: Employee
   extra?: React.ReactNode
+  wrapName?: boolean
 }) {
   return (
-    <TableCell component="th" scope="row" sx={stickyName}>
+    <TableCell
+      component="th"
+      scope="row"
+      sx={(theme) => ({
+        ...stickyName(theme),
+        px: wrapName ? 1 : undefined,
+      })}
+    >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
         <ColorDot color={employee.color} />
         <Box
@@ -95,12 +109,21 @@ export function EmployeeNameCell({
             typography: 'body2',
             color: 'text.primary',
             fontWeight: 600,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            // Eigenes Touch-Ziel (Weg zum Profil): 44 px hoch, eine Zeile,
-            // damit das Abschneiden mit „…“ bleibt.
-            [TOUCH_MEDIA]: { minHeight: 44, lineHeight: '44px' },
+            ...(wrapName
+              ? {
+                  display: 'flex',
+                  alignItems: 'center',
+                  minWidth: 0,
+                  lineHeight: 1.3,
+                  overflowWrap: 'anywhere',
+                  [TOUCH_MEDIA]: { minHeight: 44 },
+                }
+              : {
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  [TOUCH_MEDIA]: { minHeight: 44, lineHeight: '44px' },
+                }),
           }}
         >
           {employee.displayName}

@@ -23,16 +23,24 @@ jest.mock('../../../../lib/dienstplanApi', () => ({
 }))
 const api = jest.mocked(dienstplanApi)
 
-function renderPage(page: React.ReactElement) {
+function renderPage(page: React.ReactElement, contentWidth = 358) {
   return render(
-    <WithSession value={fakeSession({ role: 'inhaber' })}>{page}</WithSession>
+    <main
+      ref={(main) => {
+        if (main)
+          Object.defineProperty(main, 'clientWidth', { value: contentWidth })
+      }}
+    >
+      <WithSession value={fakeSession({ role: 'inhaber' })}>{page}</WithSession>
+    </main>
   )
 }
 
 function renderHours(
-  props: { month?: string; area?: string } = { month: '2026-11' }
+  props: { month?: string; area?: string } = { month: '2026-11' },
+  contentWidth?: number
 ) {
-  return renderPage(<StundenClient {...props} />)
+  return renderPage(<StundenClient {...props} />, contentWidth)
 }
 
 beforeEach(() => {
@@ -182,7 +190,9 @@ it('zeigt Monatsstunden, geschätzte Bezahlung und Lohnkosten je Person', async 
   expect(screen.getByTestId('overview-diff-month-5')).toHaveTextContent(
     'Soll offen'
   )
-  expect(screen.queryByTestId('overview-pay-month-5')).not.toBeInTheDocument()
+  expect(screen.getByTestId('overview-pay-month-5')).toHaveTextContent(
+    'Soll offen'
+  )
   // Summen: ein Lohn fehlt → „mind.“ und wie viele offen sind
   expect(screen.getByTestId('total-pay-month')).toHaveTextContent(
     'mind. 34,75 €'
@@ -212,13 +222,13 @@ it('zeigt Monatsstunden, geschätzte Bezahlung und Lohnkosten je Person', async 
   expect(full).toHaveTextContent('Soll 283:20 h (ohne 1 offen)')
   expect(full).toHaveTextContent('Lohnkosten (geschätzt) mind. 2.085,00 €')
   expect(screen.getByTestId('overview-full-3')).toHaveTextContent(
-    'ganzer Monat 150:00 h / 120:00 h'
+    'Plan 150:00 hSoll 120:00 h'
   )
   expect(screen.getByTestId('overview-cost-3')).toHaveTextContent(
     '≈ 1.702,75 €'
   )
-  expect(screen.getByTestId('overview-cost-3')).toHaveTextContent(
-    'ganzer Monat ≈ 2.085,00 €'
+  expect(screen.getByTestId('overview-full-3')).toHaveTextContent(
+    'Lohnkosten (geschätzt) ≈ 2.085,00 €'
   )
   // ohne Stundenlohn: Lohnkosten offen, nie 0 €; ohne Plan 0 €
   expect(screen.getByTestId('overview-cost-4')).toHaveTextContent(
@@ -227,6 +237,117 @@ it('zeigt Monatsstunden, geschätzte Bezahlung und Lohnkosten je Person', async 
   expect(screen.getByTestId('overview-cost-4')).not.toHaveTextContent('€')
   expect(screen.getByTestId('overview-cost-5')).toHaveTextContent('0,00 €')
   expect(screen.queryByTestId('minijob-notice')).not.toBeInTheDocument()
+})
+
+it('beschriftet die Werte in der Tabelle einzeln und nennt den gewerteten Zeitraum', async () => {
+  renderHours({ month: '2026-11' }, 1112)
+  const table = within(
+    await screen.findByRole('table', { name: 'Stunden und Lohn je Person' })
+  )
+  expect(table.getAllByRole('columnheader')).toHaveLength(8)
+  for (const label of [
+    'Plan',
+    'Soll',
+    'Differenz',
+    'Überstunden (geschätzt)',
+    'Lohnkosten (geschätzt)',
+  ]) {
+    expect(
+      table.getByRole('columnheader', { name: `${label} bis heute (10.11.)` })
+    ).toBeVisible()
+  }
+  expect(
+    table.getByRole('columnheader', { name: 'Ganzer Monat' })
+  ).toBeVisible()
+
+  const employee = within(table.getByTestId('overview-3'))
+  expect(employee.getByRole('cell', { name: '122:30 h' })).toBeVisible()
+  expect(employee.getByRole('cell', { name: '120:00 h' })).toBeVisible()
+  expect(employee.getByRole('cell', { name: '+2:30 h' })).toBeVisible()
+})
+
+it('zeigt auf Tabletbreite Karten mit beschrifteten Stunden, Schätzungen und Minijob', async () => {
+  const base = overview({ month: '2026-11' })
+  api.fetchHoursOverview.mockResolvedValue({
+    ...base,
+    rows: base.rows.map((row) =>
+      row.hourlyWageCents === null
+        ? {
+            ...row,
+            month: {
+              ...row.month,
+              minijob: {
+                status: 'no-wage',
+                limitCents: 60300,
+                plannedCostCents: null,
+                overCents: null,
+              },
+            },
+          }
+        : row
+    ),
+  })
+  renderHours({ month: '2026-11' }, 772)
+  const employee = within(await screen.findByTestId('overview-4'))
+  expect(
+    screen.queryByRole('table', { name: 'Stunden und Lohn je Person' })
+  ).not.toBeInTheDocument()
+  expect(employee.getAllByRole('term').map((term) => term.textContent)).toEqual(
+    [
+      'Stundenlohn',
+      'Plan bis heute (10.11.)',
+      'Soll bis heute (10.11.)',
+      'Differenz',
+      'Überstunden (geschätzt)',
+      'Lohnkosten (geschätzt) bis heute (10.11.)',
+      'Ganzer Monat',
+      'Minijob',
+    ]
+  )
+  expect(employee.getByTestId('overview-minijob-4')).toHaveTextContent(
+    'Minijob-Grenze offen'
+  )
+})
+
+it('zeigt im vergangenen Monat den ganzen Monat und meldet fehlende Überstunden', async () => {
+  const base = overview({ month: '2026-11' })
+  api.fetchHoursOverview.mockResolvedValue({
+    ...base,
+    today: '2026-12-03',
+    rows: base.rows.map((row) => ({
+      ...row,
+      month: {
+        ...row.month,
+        ...row.month.full,
+        phase: 'past',
+        asOf: null,
+        wageCost: { toDate: null, full: row.month.wageCost.full },
+        pay: {
+          status: 'no-overtime',
+          overtimeMinutes: 0,
+          amountCents: 0,
+          hourlyWageCents: row.hourlyWageCents,
+        },
+      },
+    })),
+    totals: {
+      ...base.totals,
+      month: { ...base.totals.month, phase: 'past', asOf: null },
+    },
+  })
+  renderHours({ month: '2026-11' }, 1112)
+  expect(
+    await screen.findByRole('columnheader', { name: 'Plan ganzer Monat' })
+  ).toBeVisible()
+  expect(
+    screen.getByRole('columnheader', {
+      name: 'Lohnkosten (geschätzt) ganzer Monat',
+    })
+  ).toBeVisible()
+  expect(screen.getByTestId('overview-pay-month-3')).toHaveTextContent(
+    'keine Überstunden'
+  )
+  expect(screen.queryByTestId('overview-full-3')).not.toBeInTheDocument()
 })
 
 it('öffnet Monatsdetails und den Weg ins Mitarbeiterprofil', async () => {
@@ -427,7 +548,10 @@ it('künftiger Monat: nur geplant gegen Soll, noch keine Überstunden', async ()
       },
     }
   })
-  renderHours()
+  renderHours({ month: '2026-11' }, 1112)
+  expect(
+    await screen.findByRole('columnheader', { name: 'Plan geplant' })
+  ).toBeVisible()
   const pay = await screen.findByTestId('total-pay-month')
   expect(pay).toHaveTextContent('noch keine')
   expect(pay).toHaveTextContent('Monat noch nicht begonnen')

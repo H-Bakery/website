@@ -308,9 +308,13 @@ describe('Dienstplan - Kalender (Woche)', () => {
     expect(frei).not.toHaveTextContent('geplant')
     expect(frei).toHaveStyle({ borderStyle: 'solid' })
 
-    expect(
-      screen.getByRole('link', { name: 'Erika Beispiel' })
-    ).toHaveAttribute('href', '/admin/dienstplan/mitarbeiter/3')
+    const profileLink = screen.getByRole('link', { name: 'Erika Beispiel' })
+    expect(profileLink).toHaveAttribute(
+      'href',
+      '/admin/dienstplan/mitarbeiter/3'
+    )
+    expect(profileLink).toHaveStyle({ overflowWrap: 'anywhere' })
+    expect(touchStyle(profileLink)).toMatchObject({ 'min-height': '44px' })
     const tabs = within(
       screen.getByRole('navigation', { name: 'Dienstplan-Reiter' })
     )
@@ -341,6 +345,7 @@ describe('Dienstplan - Kalender (Woche)', () => {
     const toggle = within(row).getByRole('button', {
       name: 'Besetzung im Detail',
     })
+    expect(toggle).toHaveTextContent(/^Details$/)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(details).not.toBeVisible()
     gaps.forEach((gap) => expect(gap).toBeVisible())
@@ -1365,7 +1370,7 @@ describe('Dienstplan - Kalender (Monat und Jahr)', () => {
         screen.getByRole('table', { name: 'Dienstplan November 2026' })
       )
     ).toMatchObject({
-      'min-width': `${170 + 30 * (44 + 2 * 2 + 1) + 96}px`,
+      'min-width': `${190 + 30 * (44 + 2 * 2 + 1) + 96}px`,
     })
     // Stunden des Monats ganz rechts, Differenz mit Vorzeichen.
     expect(screen.getByTestId('hours-header')).toHaveTextContent('Monat')

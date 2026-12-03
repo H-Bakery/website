@@ -43,7 +43,7 @@ import {
   HOURS_COLUMN_WIDTH,
   HoursCell,
   HoursHeaderCell,
-  NAME_COLUMN_WIDTH,
+  PLAN_NAME_COLUMN_WIDTH,
   PhoneHours,
   stickyName,
 } from './calendarParts'
@@ -73,15 +73,11 @@ const DAY_CELL_BORDER = 1
 const DAY_WIDTH_TOUCH = 44 + 2 * DAY_CELL_PADDING + DAY_CELL_BORDER
 /**
  * Mindestbreite der Tabelle auf Touch. Gerechnet mit der breitesten
- * Namensspalte (ab `sm`): sonst bleibt den Tagen auf dem Tablet weniger
+ * Namensspalte (ab `lg`): sonst bleibt den Tagen auf dem Tablet weniger
  * als 44 px; am Handy wird die Tabelle dadurch nur etwas breiter.
  */
 function touchTableWidth(days: number): number {
-  return (
-    Math.max(NAME_COLUMN_WIDTH.xs, NAME_COLUMN_WIDTH.sm) +
-    days * DAY_WIDTH_TOUCH +
-    HOURS_COLUMN_WIDTH
-  )
+  return PLAN_NAME_COLUMN_WIDTH.lg + days * DAY_WIDTH_TOUCH + HOURS_COLUMN_WIDTH
 }
 
 /**
@@ -118,6 +114,7 @@ export default function MonthView({
   onOpenWeek: (date: string) => void
 }) {
   const dates = monthDates(monthStart)
+  const dayHoursWidth = dates.length * DAY_WIDTH + HOURS_COLUMN_WIDTH
   const days = new Map(calendar.days.map((d) => [d.date, d]))
   const cells = entriesByCell(calendar, dates)
   const shown =
@@ -150,14 +147,10 @@ export default function MonthView({
           sx={{
             tableLayout: 'fixed',
             minWidth: {
-              xs:
-                NAME_COLUMN_WIDTH.xs +
-                dates.length * DAY_WIDTH +
-                HOURS_COLUMN_WIDTH,
-              sm:
-                NAME_COLUMN_WIDTH.sm +
-                dates.length * DAY_WIDTH +
-                HOURS_COLUMN_WIDTH,
+              xs: PLAN_NAME_COLUMN_WIDTH.xs + dayHoursWidth,
+              sm: PLAN_NAME_COLUMN_WIDTH.sm + dayHoursWidth,
+              md: PLAN_NAME_COLUMN_WIDTH.md + dayHoursWidth,
+              lg: PLAN_NAME_COLUMN_WIDTH.lg + dayHoursWidth,
             },
             [TOUCH_MEDIA]: { minWidth: touchTableWidth(dates.length) },
             '& td, & th': { borderRight: 1, borderColor: 'divider' },
@@ -170,7 +163,7 @@ export default function MonthView({
                 sx={(theme) => ({
                   ...stickyName(theme),
                   zIndex: 3,
-                  width: NAME_COLUMN_WIDTH,
+                  width: PLAN_NAME_COLUMN_WIDTH,
                 })}
               >
                 Mitarbeiter
@@ -215,6 +208,7 @@ export default function MonthView({
                     >
                       <EmployeeNameCell
                         employee={employee}
+                        wrapName
                         extra={
                           <PhoneHours
                             employeeId={employee.id}

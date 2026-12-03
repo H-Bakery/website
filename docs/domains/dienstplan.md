@@ -181,7 +181,8 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
   Beim Ansichtswechsel bleibt man im Zeitraum (mit heute, sonst nach dem Donnerstag der Woche wie
   bei der Kalenderwoche). Die Woche wechselt per Pfeil oder Datumsfeld, Monat und Jahr per Pfeil
   und „Heute“ (zwischen den Pfeilen steht der Zeitraum, kein Datum). Unter den Reitern folgen
-  Zeitraum, Schichtvorlagen sowie die Auswahl von Ansicht und Bereich.
+  Zeitraum, Schichtvorlagen sowie die Auswahl von Ansicht und Bereich. Am Handy stehen
+  „Stunden & Lohn →“ und „Schichtvorlagen“ nebeneinander.
   - **Woche (Standard):** Zeilen = Mitarbeitende nach Bereich (Verkauf zuerst), Spalten Mo-So.
     Schichten mit Uhrzeit, Abwesenheiten als Balken (genehmigt gefüllt, geplant gestrichelt).
     Ruhetag, Feiertag und Schließtage des Kalenders sind hinterlegt und benannt, eine
@@ -189,7 +190,7 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
     **Öffnungszeit** („05:30–13:30“). Darunter steht die Zeile **„Besetzung Verkauf“** (nur bei
     „Alle“ oder „Verkauf“): je Tag ein schmaler Zeitstrahl (besetzt gefüllt, Lücke schraffiert),
     dazu „durchgehend besetzt“ mit Häkchen oder die Zeiten ohne Besetzung fett mit Warnzeichen
-    („unbesetzt 05:30–06:00“, bis Ladenschluss „ab 12:00 unbesetzt“). „Besetzung im Detail“
+    („unbesetzt 05:30–06:00“, bis Ladenschluss „ab 12:00 unbesetzt“). „Details“
     blendet die Namen und ihre Zeiten ein (Kurzname, bei gleichem Vornamen der volle Name).
     Die Lücken bleiben sichtbar. Eine Woche ganz ohne Schichten im Verkauf zeigt „nichts geplant“.
     Ganz rechts stehen **Plan, Soll** („offen“ ohne Wochenstunden) und die **Differenz mit
@@ -233,9 +234,12 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
   Pfeilen und „Heute“, Bereich wie im Plan. Bei fehlendem oder ungültigem Monat gilt das Datum
   der Box. Oben stehen bis zu vier Kennzahlen für den Monat („bis heute (…) · wird bezahlt“,
   Überstunden netto, geschätzte Lohnkosten, ganzer Monat geplant) und Hinweise zur Minijob-Grenze.
-  Je Person zeigt die Tabelle (bei schmalem Inhalt Karten) Stundenlohn, Plan, Soll, Differenz,
-  geschätzte Überstundenbezahlung und Lohnkosten bis heute bzw. für den ganzen Monat. Fehlende
-  Werte stehen als „offen“. Der Name öffnet die Schublade mit Rechenwegen und dem Link zum Profil.
+  Je Person stehen Stundenlohn, Plan, Soll, Differenz, geschätzte Überstundenbezahlung und
+  Lohnkosten in eigenen Spalten. Die Spaltenköpfe nennen den Zeitraum („bis heute (…)“,
+  „ganzer Monat“ oder „geplant“). Im laufenden Monat stehen Plan, Soll und Lohnkosten des
+  ganzen Monats zusätzlich beschriftet in der letzten Spalte neben Hinweisen für Minijobs.
+  Bei schmalem Inhalt stehen die Werte beschriftet auf Karten. Fehlende Werte stehen als „offen“.
+  Der Name öffnet die Schublade mit Rechenwegen und dem Link zum Profil.
   Werte und Summen kommen aus `GET /api/dienstplan/hours`. (i)-Knöpfe und „So rechnet die App“
   erklären die Regeln aus `src/lib/dienstplanInfo.ts`. Die Minijob-Grenze kommt aus der Antwort.
 - **Mitarbeiter** (`/admin/dienstplan/mitarbeiter`): Liste (aktiv / ausgeschieden / alle),
@@ -247,9 +251,9 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
   Lohnkosten; bei Minijob die Grenze) und der laufenden Woche (Richtwert), kommende Schichten.
   Beschäftigung und Stundenlohn ändert „Bearbeiten“ (Euro mit Komma, leer = offen). Der Reiter
   „Mitarbeiter“ bleibt markiert. „Alle Mitarbeiter“ führt zurück zur Liste.
-- **Handy und Tablet:** die Raster scrollen waagrecht, die Namensspalte bleibt stehen. Alle eigenen
-  klickbaren Flächen (Name als Link aufs Profil, Einträge und Stunden im Raster, Tageszellen im Monat,
-  Monatsköpfe und Monate im Jahr, Farbfelder, Vorlagen-Chips im Schichtdialog) sind auf
+- **Handy und Tablet:** die Raster scrollen waagrecht, die Namensspalte bleibt stehen.
+  Namen dürfen in Woche und Monat umbrechen. Alle eigenen klickbaren Flächen (Name als Link aufs
+  Profil, Einträge und Stunden im Raster, Tageszellen im Monat, Monatsköpfe und Monate im Jahr, Farbfelder, Vorlagen-Chips im Schichtdialog) sind auf
   Touch-Geräten mindestens 44 px groß (`TOUCH_MEDIA`).
   Leere Zellen der Woche und leere Monate im Jahr zeigen dort das „+“ immer (gedämpft) - Touch
   kennt kein Hover.

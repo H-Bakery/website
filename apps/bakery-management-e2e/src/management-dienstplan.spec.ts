@@ -7,6 +7,9 @@ test('Dienstplan-Reiter, alte Adressen und Rasterbreite', async ({
   page,
   isMobile,
 }, testInfo) => {
+  await page.setViewportSize(
+    isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }
+  )
   const name = `Test Verkauf ${testInfo.project.name}`
   const { data: employee } = await apiSend<{ data: { id: number } }>(
     'POST',
@@ -37,15 +40,19 @@ test('Dienstplan-Reiter, alte Adressen und Rasterbreite', async ({
       )
       .toBe(true)
   }
-  const checkTabletWidths = async () => {
+  const hoursTable = page.getByRole('table', {
+    name: 'Stunden und Lohn je Person',
+  })
+  const checkTabletWidths = async (onHoursPage = false) => {
     const initial = page.viewportSize()
     if (isMobile || !initial) return
     for (const viewport of [
-      { width: 800, height: 1180 },
+      { width: 820, height: 1180 },
       { width: 1180, height: 800 },
     ]) {
       await page.setViewportSize(viewport)
       await checkNoOverflow()
+      if (onHoursPage) await expect(hoursTable).toHaveCount(0)
     }
     await page.setViewportSize(initial)
   }
@@ -104,19 +111,45 @@ test('Dienstplan-Reiter, alte Adressen und Rasterbreite', async ({
   const december = page.getByRole('link', {
     name: /Stunden & Lohn für Dezember 2026/,
   })
+  if (isMobile) {
+    await expect(
+      december.getByText('Stunden & Lohn →', { exact: true })
+    ).toBeVisible()
+    const templates = page.getByRole('button', { name: 'Schichtvorlagen' })
+    const hoursBox = await december.boundingBox()
+    const templatesBox = await templates.boundingBox()
+    expect(hoursBox?.y).toBe(templatesBox?.y)
+    expect(hoursBox?.height).toBeGreaterThanOrEqual(44)
+    expect(templatesBox?.height).toBeGreaterThanOrEqual(44)
+
+    const details = page.getByRole('button', { name: 'Besetzung im Detail' })
+    await expect(details).toHaveText('Details')
+    expect(
+      await details.evaluate((button) => {
+        const cell = button.closest('th')?.getBoundingClientRect()
+        const box = button.getBoundingClientRect()
+        return cell !== undefined && box.right <= cell.right && box.height >= 44
+      })
+    ).toBe(true)
+  }
   await december.click()
   await expect(page).toHaveURL(
     new RegExp(`${PLAN}/stunden\\?monat=2026-12&bereich=verkauf$`)
   )
   await expect(page.getByTestId(`overview-${employee.id}`)).toBeVisible()
   if (isMobile) {
-    await expect(
-      page.getByRole('table', { name: 'Stunden und Lohn je Person' })
-    ).toHaveCount(0)
+    await expect(hoursTable).toHaveCount(0)
     await expect(page.getByTestId(`overview-cost-${employee.id}`)).toBeVisible()
+  } else {
+    await expect(
+      hoursTable.getByRole('columnheader', { name: /^Plan / })
+    ).toBeVisible()
+    await expect(
+      hoursTable.getByRole('columnheader', { name: /^Soll / })
+    ).toBeVisible()
   }
   await checkActive('Stunden & Lohn')
-  await checkTabletWidths()
+  await checkTabletWidths(true)
 
   await page.goto(`${PLAN}/mitarbeiter/${employee.id}`)
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()

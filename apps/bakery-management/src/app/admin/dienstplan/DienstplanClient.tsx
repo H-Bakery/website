@@ -112,7 +112,7 @@ import {
   HOURS_COLUMN_WIDTH,
   HoursCell,
   HoursHeaderCell,
-  NAME_COLUMN_WIDTH,
+  PLAN_NAME_COLUMN_WIDTH,
   PhoneHours,
   stickyName,
 } from './calendarParts'
@@ -219,7 +219,8 @@ function cellActions(
  * neben der Seitenleiste breit genug für die Uhrzeiten.
  */
 const DAY_COLUMN_MIN_WIDTH = 96
-const WEEK_NAME_WIDTH = { xs: NAME_COLUMN_WIDTH.xs, sm: 148 } as const
+const WEEK_NAME_WIDTH = { ...PLAN_NAME_COLUMN_WIDTH, sm: 148 } as const
+const WEEK_DAY_HOURS_WIDTH = 7 * DAY_COLUMN_MIN_WIDTH + HOURS_COLUMN_WIDTH
 
 /** Beschriftung der Navigation je Ansicht. */
 const PERIOD_NAV: Record<
@@ -523,6 +524,7 @@ export default function DienstplanClient({
 
   // Für die Lohnübersicht zählt immer der Donnerstag der Woche.
   const hoursMonth = view === 'woche' ? addDays(start, 3) : start
+  const hoursLinkLabel = `Stunden & Lohn für ${formatMonthTitle(hoursMonth)} →`
   const hoursEmployee = shownCalendar?.employees.find((e) => e.id === hoursFor)
 
   const nav = PERIOD_NAV[view]
@@ -598,23 +600,46 @@ export default function DienstplanClient({
           }
           data-testid={nav.testId}
         />
-        {view !== 'jahr' && (
-          <Button
-            component={Link}
-            href={stundenHref(hoursMonth, area)}
-            size="small"
-          >
-            Stunden &amp; Lohn für {formatMonthTitle(hoursMonth)} →
-          </Button>
-        )}
-        <Button
-          size="small"
-          startIcon={<TemplatesIcon />}
-          onClick={() => setTemplatesOpen(true)}
-          sx={{ ml: { sm: 'auto' } }}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            flex: { xs: '1 1 100%', sm: '1 1 auto' },
+            gap: 1,
+          }}
         >
-          Schichtvorlagen
-        </Button>
+          {view !== 'jahr' && (
+            <Button
+              component={Link}
+              href={stundenHref(hoursMonth, area)}
+              aria-label={hoursLinkLabel}
+              size="small"
+              sx={{ textTransform: 'none' }}
+            >
+              <Box
+                component="span"
+                sx={{ display: { xs: 'inline', sm: 'none' } }}
+              >
+                Stunden &amp; Lohn →
+              </Box>
+              <Box
+                component="span"
+                sx={{ display: { xs: 'none', sm: 'inline' } }}
+              >
+                {hoursLinkLabel}
+              </Box>
+            </Button>
+          )}
+          <Button
+            size="small"
+            startIcon={<TemplatesIcon />}
+            onClick={() => setTemplatesOpen(true)}
+            sx={{ ml: { sm: 'auto' }, textTransform: 'none' }}
+          >
+            Schichtvorlagen
+          </Button>
+        </Box>
       </Box>
       {/* Ein Platz für Fehler (höchstens zwei Hinweise mit der Meldung):
           erst der Fehler einer Aktion, sonst der des Nachladens - der nur
@@ -914,14 +939,10 @@ function WeekView({
           sx={{
             tableLayout: 'fixed',
             minWidth: {
-              xs:
-                WEEK_NAME_WIDTH.xs +
-                7 * DAY_COLUMN_MIN_WIDTH +
-                HOURS_COLUMN_WIDTH,
-              sm:
-                WEEK_NAME_WIDTH.sm +
-                7 * DAY_COLUMN_MIN_WIDTH +
-                HOURS_COLUMN_WIDTH,
+              xs: WEEK_NAME_WIDTH.xs + WEEK_DAY_HOURS_WIDTH,
+              sm: WEEK_NAME_WIDTH.sm + WEEK_DAY_HOURS_WIDTH,
+              md: WEEK_NAME_WIDTH.md + WEEK_DAY_HOURS_WIDTH,
+              lg: WEEK_NAME_WIDTH.lg + WEEK_DAY_HOURS_WIDTH,
             },
             '& td, & th': { borderRight: 1, borderColor: 'divider' },
             '& td:last-of-type, & th:last-of-type': { borderRight: 0 },
@@ -972,6 +993,7 @@ function WeekView({
                           }}
                         />
                       }
+                      aria-label="Besetzung im Detail"
                       aria-expanded={staffingExpanded}
                       aria-controls={dates
                         .map((date) => `${staffingId}-${date}`)
@@ -983,12 +1005,14 @@ function WeekView({
                         mt: 0.25,
                         px: 0.25,
                         lineHeight: 1.2,
+                        textTransform: 'none',
+                        whiteSpace: 'nowrap',
                         textAlign: 'left',
                         justifyContent: 'flex-start',
                         '@media print': { display: 'none' },
                       }}
                     >
-                      Besetzung im Detail
+                      Details
                     </Button>
                   )}
                 </TableCell>
@@ -1033,6 +1057,7 @@ function WeekView({
                     >
                       <EmployeeNameCell
                         employee={employee}
+                        wrapName
                         extra={
                           <PhoneHours
                             employeeId={employee.id}
