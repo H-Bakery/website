@@ -186,8 +186,9 @@ Lohnabrechnung); Brutto↔Netto-Rechner; Abrechnungen des Steuerberaters erfasse
 **Echte Werte (Löhne, Steuerklassen) nie hier eintragen** - nur Ja/Nein und Regeln; die Zahlen
 trägst du in der App ein.
 
-**Antworten vom 03.12.2026** sind bei P1-P4, P6, P10, P15, P18 und P19 eingetragen
-(„beantwortet“ / „teilweise beantwortet“ / „noch offen“); Konzept und Aufgaben sind nachgezogen.
+**Antworten vom 03./04.12.2026** sind bei P1-P4, P6, P10, P15, P18, P19 und P20 eingetragen
+(„beantwortet“ / „teilweise beantwortet“ / „noch offen“), dazu Muster aus echten
+Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
 
 1. **P1 Grundlohn:** Gilt ein Grundlohn für wirklich alle (auch Verkauf, Fahrer, Aushilfen)? Gibt
    es Auszubildende (Ausbildungsvergütung, Stufe 1 nicht vorgesehen) oder eine Einarbeitungsstufe?
@@ -274,6 +275,10 @@ trägst du in der App ein.
     Steuerberater (TASK-076, fehlende Nacht-/Sonntagsstunden auf den Stundenzetteln) kommt direkt
     nach TASK-059 und vor dem Rechenkern; dafür zieht TASK-059 vor (A → 059 → 076 → C → …).
 20. **P20 Wer sieht es außer dir?** Vorgabe: niemand (kein Zugang für Steuerberater oder Büro).
+    **Teilweise beantwortet (04.12.2026):** evtl. eine Büro-/Personal-Rolle mit Zugriff auf
+    Lohndaten (eine Büro-Mitarbeiterin hat Personalaufgaben übernommen: Verträge, Lohnfragen mit
+    dem Steuerberater) - du entscheidest. Bis dahin nur Inhaber; technisch bräuchte es eine eigene
+    Berechtigung (Rolle `personal` oder Merkmal je Benutzer).
 21. **P21 Minijobs 2027:** Der Entwurf zur Einkommensteuerreform 2027 sieht für Minijobs eine
     höhere Pauschsteuer vor (noch nicht beschlossen). Vorgabe: die App rechnet mit dem
     beschlossenen Recht und stellt um, sobald das Gesetz steht.

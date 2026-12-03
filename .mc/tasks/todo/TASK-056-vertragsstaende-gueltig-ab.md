@@ -15,7 +15,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Personalsteuerung A1 - Vertragsstände mit „gültig ab“ (DB, Kern, API)
@@ -28,6 +28,9 @@ Abschnitte 2 und 4.1. Heute tragen `employees.weekly_hours`, `employment_type` u
 lesen für **jeden** Tag diesen heutigen Wert - wer die Wochenstunden ändert, schreibt das Soll
 vergangener Monate um. Das ist der Fehler, den diese Aufgabe behebt; alles Weitere der
 Personalsteuerung baut darauf.
+
+Anwendungsfall (04.12.2026, erfunden): saisonale Stunden wie Oktober-März 10 h/Woche und
+März-Oktober 2 h/Woche sind einfach zwei Vertragsstände je Jahr.
 
 ## Umfang
 

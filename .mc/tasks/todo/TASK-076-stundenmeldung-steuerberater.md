@@ -44,7 +44,9 @@ Später (TASK-073/074) kommen die Stunden aus den Ist-Zeiten der Stechuhr statt 
   - **Nachtstunden 22-5 Uhr** (Nachtzeit Bäckerei nach § 2 Abs. 3 ArbZG, Zuschlag 25 %),
   - **Stunden 0-4 Uhr bei Beginn vor Mitternacht** (40 %; nur mit Schichten über Mitternacht,
     TASK-075 - bis dahin „Beginn vor 0 Uhr nicht erfasst“ statt 0),
-  - **Sonntagsstunden** (50 %),
+  - **Sonntagsstunden** (50 %) - **kumulativ zu den Nachtstunden**: eine Sonntagsstunde zwischen
+    22 und 5 Uhr zählt in beiden Spalten (§ 3b EStG erlaubt beide Zuschläge für dieselbe Stunde;
+    Anlass: ein Bäcker mit Sonntagsschicht 2-8 Uhr bekommt laut Gehaltszettel nur Nachtzuschlag),
   - **Feiertagsstunden** getrennt nach 125 % und 150 % (25./26.12., 1.5., 24.12. ab 14 Uhr; 31.12.
     ab 14 Uhr 125 %),
   - **Sachbezug Frühstück** ja/nein (aus dem Vertragsstand, TASK-060; ohne TASK-060 „offen“),
@@ -80,7 +82,8 @@ Später (TASK-073/074) kommen die Stunden aus den Ist-Zeiten der Stechuhr statt 
 ## Abnahme
 
 - [ ] Core-Tests mit erfundenen Personen: Bernd Sa 02:00-10:00 (30 min Pause) → 7,50 h, davon
-      3,00 h Nacht 22-5; Sonntag 03:00-09:00 → Nacht- und Sonntagsstunden; Feiertag 26.12. →
+      3,00 h Nacht 22-5; Sonntag 02:00-08:00 ohne Pause → 6,00 h Sonntag **und** 3,00 h Nacht
+      (dieselben Stunden in beiden Spalten); Feiertag 26.12. →
       150 %-Stunden; 24.12. 12:00-16:00 → 2 h 150 %; Person ohne Schichten → „keine Schichten
       geplant“, nie 0; Urlaub und „abwesend“ als Tage.
 - [ ] Test: regelmäßige Nachtarbeit ohne Zuschlagsprofil → Hinweis § 6 Abs. 5 ArbZG.

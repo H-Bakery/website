@@ -227,18 +227,19 @@ Zuschlag über dem steuerfreien Satz ist erlaubt; der Rest ist steuer- und beitr
 Nur, was die Schätzung braucht. Alles optional; fehlt etwas, sagt die Rechnung, womit sie
 stattdessen rechnet (Abschnitt 6.5).
 
-| Feld                      | Inhalt                                                                                  |
-| ------------------------- | --------------------------------------------------------------------------------------- |
-| `tax_class`               | 1-6; `factor` bei IV mit Faktor (0,001-0,999)                                           |
-| `child_allowances`        | Kinderfreibetrags-Zähler laut ELStAM (0, 0,5, 1, 1,5 …)                                 |
-| `church_tax`              | kirchensteuerpflichtig ja/nein (**keine Konfession**); Satz aus dem Land (Saarland 9 %) |
-| `health_insurance`        | `gesetzlich` (sonst „privat - nicht unterstützt“, Ergebnis offen)                       |
-| `kv_additional_rate`      | Zusatzbeitrag der eigenen Krankenkasse in % (ohne Kassennamen); leer = Durchschnitt     |
-| `pv_childless`            | Kinderlosenzuschlag ja/nein (statt Geburtsdatum)                                        |
-| `pv_children_under_25`    | Zahl der Kinder unter 25 für den Abschlag (statt Namen/Geburtsdaten)                    |
-| `rv_exempt_minijob`       | Minijob: von der RV-Pflicht befreit ja/nein                                             |
-| `minijob_flat_tax`        | Minijob: Pauschsteuer 2 % (Vorgabe) oder individuell nach Steuerklasse                  |
-| `monthly_allowance_cents` | optional: Lohnsteuer-Freibetrag je Monat laut ELStAM                                    |
+| Feld                      | Inhalt                                                                                                                                                         |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tax_class`               | 1-6; `factor` bei IV mit Faktor (0,001-0,999)                                                                                                                  |
+| `child_allowances`        | Kinderfreibetrags-Zähler laut ELStAM (0, 0,5, 1, 1,5 …)                                                                                                        |
+| `church_tax`              | kirchensteuerpflichtig ja/nein (**keine Konfession**); Satz aus dem Land (Saarland 9 %)                                                                        |
+| `health_insurance`        | `gesetzlich` (sonst „privat - nicht unterstützt“, Ergebnis offen)                                                                                              |
+| `kv_additional_rate`      | Zusatzbeitrag der eigenen Krankenkasse in % (ohne Kassennamen); leer = Durchschnitt                                                                            |
+| `pv_childless`            | Kinderlosenzuschlag ja/nein (statt Geburtsdatum)                                                                                                               |
+| `pv_children_under_25`    | Zahl der Kinder unter 25 für den Abschlag (statt Namen/Geburtsdaten)                                                                                           |
+| `rv_exempt_minijob`       | Minijob: von der RV-Pflicht befreit ja/nein                                                                                                                    |
+| `minijob_flat_tax`        | Minijob: Pauschsteuer 2 % (Vorgabe) oder individuell nach Steuerklasse                                                                                         |
+| `monthly_allowance_cents` | optional: Lohnsteuer-Freibetrag je Monat laut ELStAM                                                                                                           |
+| `other_minijob_cents`     | optional: **weitere Beschäftigung - Minijob bei anderem Arbeitgeber**, voraussichtlicher Monatsbetrag (saisonal über „gültig ab“); leer = keine bzw. unbekannt |
 
 ### 4.5 Abrechnung des Steuerberaters - `payroll_statements`
 
@@ -444,6 +445,15 @@ Bank vergleicht deshalb Auszahlung, nie Netto.
   Prognose des Jahresverdiensts aus Vertragsstand und Plan gegen die Grenze, Monatswerte als
   **Hinweis**. Gelegentliches, nicht vorhersehbares Überschreiten (höchstens zwei Monate im
   Zeitjahr, § 8 Abs. 1b SGB IV) bewertet der Steuerberater.
+- **Minijob bei einem anderen Arbeitgeber** (gesehen 04.12.2026, Beispiel erfunden): Mehrere
+  Minijobs bei verschiedenen Arbeitgebern werden zusammengerechnet (§ 8 Abs. 2 SGB IV); liegt die
+  Summe über der Grenze, sind beide nicht mehr geringfügig. Beispiel: Mia hat einen zweiten Minijob,
+  der im Winter fast die ganze Grenze verbraucht. Die Minijob-Prüfung rechnet deshalb **unseren
+  Verdienst + `other_minijob_cents`** (4.4) gegen die Grenze und sagt, wie viel Spielraum bei uns
+  bleibt; ohne Angabe prüft sie nur unseren Teil und sagt das („weitere Beschäftigung nicht
+  angegeben“). Saisonale Beträge sind einfach zwei Stände mit „gültig ab“ im Jahr.
+- **Saisonale Stunden** (z. B. Oktober-März 10 h/Woche, März-Oktober 2 h/Woche, erfunden) sind
+  zwei Vertragsstände je Jahr (4.1, TASK-056) - kein eigenes Modell.
 - **Aushilfe** heißt in der App künftig ausdrücklich „kurzfristige Beschäftigung“ (höchstens drei
   Monate oder 70 Arbeitstage im Kalenderjahr, § 8 Abs. 1 Nr. 2 SGB IV) - in Stufe 1 **nicht
   unterstützt** (Brutto und Lohnkosten ja, Netto/SV „offen“).
@@ -731,6 +741,10 @@ Monat eine **Stundenmeldung** - Druck/PDF und CSV:
 - Grundstunden; Nachtstunden 22-5 Uhr (25 %); Stunden 0-4 Uhr bei Beginn vor Mitternacht (40 %);
   Sonntagsstunden (50 %); Feiertagsstunden (125 % / 150 %); Sachbezug Frühstück ja/nein;
   Urlaubs- und „abwesend“-Tage.
+- **Nacht und Sonntag kumulativ:** Eine Stunde am Sonntag zwischen 22 und 5 Uhr steht in beiden
+  Spalten - § 3b EStG erlaubt Nacht- und Sonntagszuschlag für dieselbe Stunde. Anlass: Ein Bäcker
+  arbeitet sechs Morgen einschließlich Sonntag (2-8 Uhr), sein Gehaltszettel zeigt aber nur
+  Nachtzuschläge, keinen Sonntagszuschlag.
 - Schritt **„Inhaber bestätigt“** vor dem Versand; Änderungen danach setzen die Bestätigung zurück.
 - Hinweis bei regelmäßiger Nachtarbeit: „Nachtarbeitnehmer haben nach § 6 Abs. 5 ArbZG Anspruch auf
   einen Zuschlag oder bezahlte freie Tage.“
@@ -765,7 +779,12 @@ Monat eine **Stundenmeldung** - Druck/PDF und CSV:
 
 - **Wer:** nur `inhaber` mit persönlicher Sitzung (`requireRole('inhaber')` +
   `requirePersonalSession`, Seiten in `PERSONAL_ONLY_ROUTES`). Keine andere Rolle, keine
-  PIN-Station, kein Steuerberater-Zugang (P20). Die Stechuhr (Stufe F) darf an der Station nur das
+  PIN-Station, kein Steuerberater-Zugang (P20). **Möglicherweise später** (P20, 04.12.2026): eine
+  Büro-Mitarbeiterin hat Personalaufgaben übernommen (Verträge, Lohnfragen mit dem Steuerberater).
+  Soll sie Lohndaten sehen, braucht es eine **eigene Berechtigung** statt „nur Inhaber“ - z. B. eine
+  Rolle `personal` oder ein Merkmal je Benutzer („darf Lohndaten sehen“), zentral in `ROLE_ACCESS`
+  und in der API geprüft, immer mit persönlicher Sitzung und mit Audit. Der Inhaber entscheidet;
+  bis dahin bleibt es bei „nur Inhaber“. Die Stechuhr (Stufe F) darf an der Station nur das
   eigene Kommen/Gehen buchen und sieht keine Beträge.
 - **Wo:** Vertragsstände, Löhne, Merkmale, Abrechnungszahlen, Barauszahlungen, die Zuordnung
   „Gegenseite → Mitarbeiter“ und Ist-Zeiten nur in der SQLite der Box. Die Bankbuchungen selbst

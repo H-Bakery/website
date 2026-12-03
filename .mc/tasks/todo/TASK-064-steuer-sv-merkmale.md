@@ -16,7 +16,7 @@ depends_on:
   - TASK-056
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Personalsteuerung C4 - Steuer- und SV-Merkmale je Person (mit „gültig ab“)
@@ -31,11 +31,17 @@ SQLite der Box (D13), nur Inhaber, nie in `hq`, nie im Audit.
 
 - Migration `employee_tax_profiles` (`employee_id`, `valid_from`, `tax_class`, `factor`,
   `child_allowances`, `church_tax`, `health_insurance`, `kv_additional_rate`, `pv_childless`,
-  `pv_children_under_25`, `rv_exempt_minijob`, `minijob_flat_tax`, `monthly_allowance_cents`).
+  `pv_children_under_25`, `rv_exempt_minijob`, `minijob_flat_tax`, `monthly_allowance_cents`,
+  `other_minijob_cents` - weitere Beschäftigung: Minijob bei anderem Arbeitgeber, voraussichtlicher
+  Monatsbetrag, optional, saisonal über „gültig ab“; Konzept 5.5).
   Alles optional; Prüfung der Wertebereiche (Steuerklasse 1-6, Faktor nur bei IV, Zähler in
   0,5-Schritten 0-10, Zusatzbeitrag 0-5 %).
 - **Nicht** anlegen: Steuer-ID, SV-Nummer, Geburtsdatum, Konfession, Kassenname (Konzept 4.8). Ein
   Test stellt sicher, dass die Tabelle keine solche Spalte hat.
+- Minijob-Prüfung (`minijobCheck` in `vacation.core.js`, später `monthPayroll`): unser Verdienst +
+  `other_minijob_cents` des Monats gegen die Grenze, Spielraum bei uns ausweisen; ohne Angabe
+  Hinweis „weitere Beschäftigung nicht angegeben“. Test: erfundene Mia, zweiter Minijob im Winter
+  fast an der Grenze → Hinweis schon bei kleinem Verdienst bei uns.
 - API `GET/PUT /api/dienstplan/employees/:id/tax-profiles[/:validFrom]`, `DELETE`; `no-store`;
   Request-Bodies nicht loggen. Audit „Steuermerkmale ab … geändert“, ohne Werte.
 - Oberfläche: Block „Steuer- und SV-Merkmale“ im Profil (nur auf der Seite der Person, mit
