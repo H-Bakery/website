@@ -136,7 +136,9 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
     Monats bis heute), Bezahlung = das × Stundenlohn. Die **Woche** zeigt ihre eigene Differenz und
     eine Bezahlung nur als **Richtwert**; die Summe, auf die man schaut, ist der Monat (so
     beschriftet). **Kein Übertrag zwischen Monaten** (offen).
-  - **Zuschläge:** keine (Nacht, Sonntag, Feiertag) - weiter offen.
+  - **Zuschläge:** keine (Nacht, Sonntag, Feiertag) - weiter offen. Konzept für Zuschläge,
+    Vertragsstände mit „gültig ab“, Netto-Schätzung und Abgleich mit Abrechnung und Bank:
+    [personalsteuerung.md](personalsteuerung.md) (nicht gebaut).
   - **Lohnkosten (geschätzt)** (vorläufig) = Plan-Stunden × Stundenlohn (brutto, ohne
     Arbeitgeberanteile) je Person für den Monat: bis heute und ganzer Monat geplant, dazu die
     Summe. Ohne Lohn bei geplanten Stunden „Stundenlohn offen“ (nie 0 €), die Summe dann

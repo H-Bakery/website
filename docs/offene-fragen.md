@@ -175,3 +175,67 @@ behoben; 432 von 434 Tagen sind per `--vat-only` korrigiert.
 4. **Alte Tage komplett neu umrechnen?** (niedrige Priorität) Ein voller Neulauf des Konverters
    würde 413 Dateien um `group_name` ergänzen und in 74 Dateien aus 2025 die Artikellisten ändern.
    Die Umsatzsteuer ist davon unabhängig schon korrigiert.
+
+## Personalsteuerung (Konzept 03.12.2026, nicht gebaut)
+
+Konzept [`docs/domains/personalsteuerung.md`](domains/personalsteuerung.md), Aufgaben TASK-056 bis
+TASK-075. Schon entschieden (03.12.2026): nur Überprüfung und Steuerung, die offizielle Abrechnung
+macht der Steuerberater; gleicher Grundlohn für alle plus Verantwortungszulage und
+Nachtzuschläge; Übersicht wie ein Lohnprogramm mit Abgleich gegen die Bank; Lohnvorschau (keine
+Lohnabrechnung); Brutto↔Netto-Rechner; Abrechnungen des Steuerberaters erfassen und vergleichen.
+**Echte Werte (Löhne, Steuerklassen) nie hier eintragen** - nur Ja/Nein und Regeln; die Zahlen
+trägst du in der App ein.
+
+1. **P1 Grundlohn:** Gilt ein Grundlohn für wirklich alle (auch Verkauf, Fahrer, Aushilfen)? Gibt
+   es Auszubildende (Ausbildungsvergütung, Stufe 1 nicht vorgesehen) oder eine Einarbeitungsstufe?
+   Vorgabe: ein Grundlohn für alle, Abweichungen als „individuell“ markiert.
+2. **P2 Verantwortungszulage:** Welche Stufen (z. B. Schichtleitung, Backstubenleitung), je
+   Stunde oder je Monat? Vorgabe: je Stunde, Stufen legst du in der App an.
+3. **P3 Zuschläge:** Nachtzuschlag mit welchem Satz und welchem Zeitfenster - 22-5 Uhr
+   (Nachtzeit Bäckerei, ArbZG) oder 20-6 Uhr (steuerfreies Fenster)? Für wen (alle in der
+   Backstube oder einzelne)? Sonntags- und Feiertagszuschläge? Vorgabe: keine Regel, bis du sie
+   anlegst; Hinweis bei Nachtarbeit ohne Zuschlag (§ 6 Abs. 5 ArbZG).
+4. **P4 Beginnt jemand vor Mitternacht?** Dann braucht es Schichten über Mitternacht (TASK-075),
+   erst dann gilt der 40-%-Satz für 0-4 Uhr. Vorgabe: nein, TASK-075 ruht.
+5. **P5 Pause:** Die Pause hat keine Uhrzeit. Vorgabe: Mitte der Schicht. Gibt es feste
+   Pausenzeiten (z. B. Frühstück 8:00)?
+6. **P6 Überstunden:** bezahlt oder abgefeiert, mit Zuschlag? Übertrag in den nächsten Monat?
+   (auch im Dienstplan offen) Vorgabe: bezahlt wie heute, ohne Zuschlag, kein Übertrag.
+7. **P7 Tankgutschein:** Für wen, ab wann, als Karte einer Tankstellenkette? Er muss
+   **zusätzlich** zum bisherigen Lohn kommen (kein Tausch gegen Lohn oder Lohnerhöhung).
+   Vorgabe: Feld je Person, Warnung über 50 € und bei gleichzeitiger Lohnsenkung.
+8. **P8 Steuerberater:** Welches Programm (DATEV LODAS / Lohn und Gehalt o. a.)? Kann er jeden
+   Monat ein Lohnjournal oder eine Zahlungsliste als CSV (sonst PDF) schicken, und auf welchem Weg?
+   Vorgabe: erst Eingabe von Hand (TASK-070), Import erst mit einem Beispiel.
+9. **P9 Gehaltszettel als Datei auf der Box aufheben?** Vorgabe: nein, nur die Zahlen.
+10. **P10 Zahlungsfenster:** Abschlag Mitte des Monats, Rest am Monatsende - stimmt das für alle?
+    Vorgabe: Überweisungen vom 6. M bis 5. M+1 gehören zum Lohn für M; der Monat im
+    Verwendungszweck ist nur ein Hinweis (er wird von Hand getippt). Wer wird **bar** bezahlt
+    (z. B. Minijobs, Aushilfen)? Vorgabe: Eingabe „bar ausgezahlt“ je Person und Monat.
+11. **P11 Lohnsteuer-Anmeldung:** monatlich, vierteljährlich oder jährlich (hängt von der
+    Lohnsteuer des Vorjahres ab)? Vorgabe: vierteljährlich, als Einstellung je Jahr änderbar.
+12. **P12 Einmalzahlungen und Abzüge:** Weihnachts-/Urlaubsgeld, VWL, Vorschüsse,
+    Betriebsrente? Vorgabe: Stufe 1 nur laufender Monatslohn; Abweichungen zeigt der Abgleich.
+13. **P13 Umlagen U1/U2 und BG:** Kennst du die Umlagesätze eurer Krankenkassen und den
+    BGN-Beitrag aus dem letzten Bescheid? Vorgabe: geschätzter Umlagesatz, „BG offen“.
+14. **P14 Kirchensteuer und Privatversicherte:** Darf „kirchensteuerpflichtig ja/nein“ gespeichert
+    werden (keine Konfession)? Gibt es privat Krankenversicherte? Vorgabe: ja, optional;
+    Privatversicherte „nicht unterstützt“ (Netto offen).
+15. **P15 Lohndaten auf dem Pi der Agenten:** Wie beim Bank-PIN könnten die Agenten (als
+    `robot` mit sudo) die Datenbank technisch lesen. Gilt die Annahme vom 29.11.2026 auch für
+    Lohndaten, oder soll die App vorher auf ein eigenes Gerät? Vorgabe: gilt, die Agenten dürfen
+    die Daten nicht anfassen (Skill-Regel).
+16. **P16 Aufbewahrung:** Wie lange bleiben Lohnzahlen Ausgeschiedener in der App? Vorgabe: keine
+    automatische Löschung, Löschen auf Wunsch; Ist-Zeiten zwei Jahre.
+17. **P17 Stechuhr:** Wann (vor oder nach der Lohnübersicht), an welchem Gerät (Laden-Tablet,
+    Backstuben-Tablet), Pause per Knopf oder Minuten? Wer informiert das Team schriftlich
+    (Art. 13 DSGVO)? Gibt es einen Betriebsrat? Vorgabe: nach Stufe E, beide Tablets, Pause in
+    Minuten beim „Gehen“.
+18. **P18 Tarifvertrag:** Ist der Betrieb an einen Tarifvertrag des Bäckerhandwerks gebunden
+    (Lohn, Nachtzuschlag)? Vorgabe: nein.
+19. **P19 Reihenfolge:** Vorgabe A (Vertragsstände) → Rechenkern → Abrechnung von Hand erfassen →
+    Lohnmodell → Übersicht → Abgleich → Import → Stechuhr. Lieber zuerst die Übersicht?
+20. **P20 Wer sieht es außer dir?** Vorgabe: niemand (kein Zugang für Steuerberater oder Büro).
+21. **P21 Minijobs 2027:** Der Entwurf zur Einkommensteuerreform 2027 sieht für Minijobs eine
+    höhere Pauschsteuer vor (noch nicht beschlossen). Vorgabe: die App rechnet mit dem
+    beschlossenen Recht und stellt um, sobald das Gesetz steht.
