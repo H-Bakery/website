@@ -16,7 +16,7 @@ depends_on:
   - TASK-056
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Personalsteuerung B1 - Grundlohn-Tabelle und Verantwortungsstufen
@@ -24,7 +24,10 @@ updated: 2026-12-03
 ## Kontext
 
 Konzept Abschnitt 4.2. Leitbild des Inhabers (03.12.2026): ungefähr derselbe Brutto-Grundlohn je
-Stunde für alle, mehr für mehr Verantwortung. Offene Fragen P1, P2.
+Stunde für alle, mehr für mehr Verantwortung. Offene Fragen P1, P2 - laut Inhaber (03.12.2026)
+noch offen, er weiß es noch nicht: die Vorgaben gelten (ein Grundlohn für alle, Abweichungen
+„individuell“; Zulage je Stunde, Stufen legt der Inhaber in der App an). Die Tabelle bleibt leer,
+bis er Werte einträgt - kein Beispielwert in der Box.
 
 ## Umfang
 

@@ -17,7 +17,7 @@ depends_on:
   - TASK-070
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Personalsteuerung E2 - Abgleich Plan ↔ Abrechnung ↔ Ist (Bank und bar)
@@ -30,12 +30,21 @@ hq (`finance/transactions`, Kategorien `personal/loehne`, `personal/sozialversic
 `steuern/lohnsteuer`, `personal/berufsgenossenschaft`; Regeln in hq `config/categories.json`,
 siehe `docs/domains/finanzen.md`) plus „bar ausgezahlt“. Offene Fragen P10, P11.
 
+**P10, Antwort 03.12.2026:** „eigentlich wird keiner mehr bar bezahlt, vielleicht“ - einige
+Minijobber erscheinen aber nicht als Überweisung auf dem Geschäftskonto. Die Eingabe „bar
+ausgezahlt“ bleibt (Beschriftung „bar oder anders ausgezahlt“, optional mit Vermerk, z. B.
+„anderes Konto“). Offen: **Wie werden die Minijobber ausgezahlt (anderes Konto?)** Bis das
+geklärt ist, steht bei ihnen ohne Eintrag „Auszahlung fehlt“, nie eine Differenz.
+
 Muster, mit denen der Abgleich umgehen muss (Konzept 8.3; Tests nur erfunden):
 
 - Netto je Person als eigene Überweisung, Gegenseite = Name, Zweck „Lohn MM/JJJJ“, teils
   „Abschlag“ + „Rest“, teils „Korrektur“ für einen früheren Monat; der Monat im Zweck kann falsch
-  sein → Zuordnung über Person + Buchungsmonat, Zweck nur als Hinweis.
-- Wer nicht überwiesen wird (bar, P10) → Eintrag „bar ausgezahlt“.
+  sein → Zuordnung über Person + Buchungsmonat, Zweck nur als Hinweis. Gesehen (03.12.2026): eine
+  spätere „Korrektur“ in Höhe eines vergessenen Sonntagszuschlags - Nachzahlungen müssen sich
+  einem früheren Monat zuordnen lassen.
+- Wer nicht vom Geschäftskonto überwiesen wird (bar oder anderes Konto, P10) → Eintrag „bar
+  ausgezahlt“.
 - SV als Summen je Krankenkasse und Minijob-Zentrale, U1/U2-Erstattungen als Gutschriften;
   Lohnsteuer je Anmeldungszeitraum (Einstellung je Jahr: monatlich/vierteljährlich/jährlich,
   § 41a EStG, fällig am 10. nach Ende des Zeitraums); BG jährlich.
