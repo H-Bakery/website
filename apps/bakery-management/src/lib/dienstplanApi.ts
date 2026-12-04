@@ -23,6 +23,25 @@
 
 import { apiClient } from '@bakery/shared/data-access'
 
+type ContractTerms = Pick<
+  EmployeeContract,
+  'employmentType' | 'weeklyHours' | 'hourlyWageCents'
+>
+
+// Dieselbe Stichtagsauswahl und derselbe Feldvergleich wie beim Personen-PATCH.
+// eslint-disable-next-line @typescript-eslint/no-var-requires, @nx/enforce-module-boundaries
+export const { contractAt, changedContractFields } =
+  require('../../../bakery-api/src/services/vacation.core') as {
+    contractAt: (
+      contracts: readonly EmployeeContract[],
+      date: string
+    ) => EmployeeContract | null
+    changedContractFields: (
+      current: ContractTerms | null,
+      fields: ContractTerms
+    ) => Partial<ContractTerms>
+  }
+
 const BASE = '/api/dienstplan'
 
 // ---------------------------------------------------------------- Typen

@@ -89,6 +89,19 @@ export function InfoButton({
   )
 }
 
+export function MonthEndWageLabel() {
+  return (
+    <Typography
+      component="span"
+      variant="caption"
+      color="text.secondary"
+      sx={{ display: 'block' }}
+    >
+      {hoursInfo('monatsletzter').title} <InfoButton info="monatsletzter" />
+    </Typography>
+  )
+}
+
 function InfoContent({
   info,
   context,

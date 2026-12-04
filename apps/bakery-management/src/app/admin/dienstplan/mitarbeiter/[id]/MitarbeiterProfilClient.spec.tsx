@@ -1,5 +1,6 @@
 import React from 'react'
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -80,6 +81,8 @@ const FUTURE: dienstplanApi.EmployeeContract = {
   weeklyHours: null,
   hourlyWageCents: null,
 }
+
+const OPEN_WAGE = { ...CURRENT, validTo: null, hourlyWageCents: null }
 
 const BALANCE_OK: dienstplanApi.VacationBalance = {
   employeeId: 3,
@@ -263,7 +266,7 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     jest.restoreAllMocks()
     api.fetchEmployeeProfile.mockReset().mockResolvedValue(profile())
     api.updateEmployee.mockReset()
-    api.listContracts.mockReset().mockResolvedValue([])
+    api.listContracts.mockReset().mockResolvedValue([OPEN_WAGE])
     api.createContract.mockReset()
     api.updateContract.mockReset()
     api.deleteContract.mockReset()
@@ -592,6 +595,77 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     })
   })
 
+  it('vergleicht eine datierte Änderung mit dem künftigen Stand und behält die Datumsauswahl bei gleichen Werten', async () => {
+    api.listContracts.mockResolvedValue([
+      { ...OPEN_WAGE, validTo: CURRENT.validTo },
+      {
+        ...OPEN_WAGE,
+        id: FUTURE.id,
+        validFrom: FUTURE.validFrom,
+        current: false,
+        weeklyHours: 25,
+      },
+    ])
+    api.updateEmployee.mockResolvedValue(EMPLOYEE)
+    renderProfile()
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    const d = dialog()
+    const hoursInput = d.getByLabelText(/Wochenstunden/)
+    const save = d.getByRole('button', { name: 'Speichern' })
+    fireEvent.change(hoursInput, { target: { value: '25' } })
+    fireEvent.click(d.getByRole('button', { name: '1. nächsten Monats' }))
+    expect(d.getByLabelText(/Gültig ab/)).toHaveValue(FUTURE.validFrom)
+    expect(save).toBeDisabled()
+    fireEvent.change(hoursInput, { target: { value: '20' } })
+    expect(d.getByRole('radio', { name: 'Gilt ab' })).toBeChecked()
+    await waitFor(() =>
+      expect(
+        d.getByRole('combobox', { name: 'Login (optional)' })
+      ).not.toHaveAttribute('aria-disabled', 'true')
+    )
+    fireEvent.click(save)
+    expect(d.getByRole('textbox', { name: /Name/ })).toBeDisabled()
+    expect(hoursInput).toBeDisabled()
+    expect(d.getByLabelText(/Gültig ab/)).toBeDisabled()
+    expect(d.getByRole('radio', { name: 'Gilt ab' })).toBeDisabled()
+    expect(d.getByRole('radio', { name: /Korrektur/ })).toBeDisabled()
+    expect(d.getByRole('button', { name: '1. nächsten Monats' })).toBeDisabled()
+    expect(
+      d.getByRole('combobox', { name: 'Login (optional)' })
+    ).toHaveAttribute('aria-disabled', 'true')
+    await waitFor(() =>
+      expect(api.updateEmployee).toHaveBeenCalledWith(3, {
+        validFrom: FUTURE.validFrom,
+        weeklyHours: 20,
+      })
+    )
+  })
+
+  it('sendet vor dem ersten Stand alle Vertragsfelder, auch einen offenen Lohn', async () => {
+    api.fetchEmployeeProfile.mockResolvedValue(
+      profile({ employee: { ...EMPLOYEE, entryDate: '2025-02-01' } })
+    )
+    api.updateEmployee.mockResolvedValue(EMPLOYEE)
+    renderProfile()
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    const d = dialog()
+    fireEvent.change(d.getByLabelText(/Wochenstunden/), {
+      target: { value: '21' },
+    })
+    fireEvent.change(d.getByLabelText(/Gültig ab/), {
+      target: { value: '2025-02-15' },
+    })
+    fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() =>
+      expect(api.updateEmployee).toHaveBeenCalledWith(3, {
+        validFrom: '2025-02-15',
+        weeklyHours: 21,
+        employmentType: 'teilzeit',
+        hourlyWageCents: null,
+      })
+    )
+  })
+
   it('zeigt Vertragsstände neueste zuerst, mit Gültigkeit und offenen Werten', async () => {
     api.listContracts.mockResolvedValue([CURRENT, FUTURE])
     api.fetchEmployeeProfile.mockResolvedValue(
@@ -617,6 +691,25 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     expect(
       screen.getByRole('dialog', { name: 'Warum gültig ab?' })
     ).toHaveTextContent('Frühere Monate behalten ihr Soll und ihre Lohnkosten.')
+  })
+
+  it('springt nach dem Laden zum verlinkten Abschnitt für Vertragsstände', async () => {
+    const url = window.location.href
+    const scroll = jest.spyOn(Element.prototype, 'scrollIntoView').mockClear()
+    window.history.replaceState(null, '', '#vertragsstaende')
+    try {
+      renderProfile()
+      const section = await screen.findByRole('region', {
+        name: /Vertragsstände/,
+      })
+      expect(section).toHaveAttribute('id', 'vertragsstaende')
+      const heading = within(section).getByRole('heading', {
+        name: /Vertragsstände/,
+      })
+      expect(scroll.mock.instances).toContain(heading)
+    } finally {
+      window.history.replaceState(null, '', url)
+    }
   })
 
   it('übernimmt beim Anlegen die Werte zum Datum und zeigt Datumskonflikte am Feld', async () => {
@@ -650,6 +743,10 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     expect(wageInput).toHaveValue('')
     expect(confirmed).toBeDisabled()
     fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
+    expect(date).toBeDisabled()
+    expect(hoursInput).toBeDisabled()
+    expect(wageInput).toBeDisabled()
+    expect(d.getByRole('button', { name: 'heute' })).toBeDisabled()
     await waitFor(() =>
       expect(date).toHaveAccessibleDescription(
         'Für dieses Datum gibt es bereits einen Vertragsstand.'
@@ -690,6 +787,110 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     ).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Neuer Stand' }))
     expect(dialog().getByLabelText(/Gültig ab/)).toHaveValue(FUTURE.validFrom)
+  })
+
+  it('belegt im Dezember den Monatsersten vor und bietet den 1. Januar als Schnellwahl an', async () => {
+    const initial = profile()
+    api.fetchEmployeeProfile.mockResolvedValue({
+      ...initial,
+      hours: {
+        ...initial.hours,
+        month: { ...initial.hours.month, asOf: '2026-12-31' },
+      },
+    })
+    renderProfile()
+    const open = await screen.findByRole('button', { name: 'Neuer Stand' })
+    await waitFor(() => expect(open).toBeEnabled())
+    fireEvent.click(open)
+    const d = dialog()
+    const date = d.getByLabelText(/Gültig ab/)
+    expect(date).toHaveValue('2026-12-01')
+    fireEvent.click(d.getByRole('button', { name: '1. nächsten Monats' }))
+    expect(date).toHaveValue('2027-01-01')
+  })
+
+  it.each([
+    [CURRENT.validTo, 'November 2026'],
+    [null, 'heute'],
+  ])(
+    'korrigiert den laufenden Stand ohne Datumsänderung (bis %s)',
+    async (validTo, end) => {
+      api.listContracts.mockResolvedValue(
+        validTo ? [CURRENT, FUTURE] : [{ ...CURRENT, validTo }]
+      )
+      api.updateContract.mockResolvedValue({
+        data: { ...CURRENT, validTo, weeklyHours: 22 },
+        warnings: [],
+      })
+      renderProfile()
+      fireEvent.click(await screen.findByRole('button', { name: 'Korrektur' }))
+      const d = dialog()
+      expect(d.getByText('Gültig ab 01.03.2025')).toBeVisible()
+      expect(d.queryByLabelText(/Gültig ab/)).not.toBeInTheDocument()
+      expect(
+        d.getByText(`Ändert Soll und Lohnkosten ab März 2025 bis ${end}`)
+      ).toBeVisible()
+      fireEvent.change(d.getByLabelText(/Wochenstunden/), {
+        target: { value: '22' },
+      })
+      fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
+      expect(d.getByRole('switch', { name: /Steuerberater/ })).toBeDisabled()
+      await waitFor(() =>
+        expect(api.updateContract).toHaveBeenCalledWith(3, CURRENT.id, {
+          weeklyHours: 22,
+          hourlyWageCents: 1500,
+          employmentType: 'teilzeit',
+          employmentConfirmed: true,
+        })
+      )
+    }
+  )
+
+  it('sperrt die Bearbeitung nach dem Speichern bis zur neuen Profilantwort', async () => {
+    let finishRefresh!: (value: dienstplanApi.EmployeeProfile) => void
+    const refresh = new Promise<dienstplanApi.EmployeeProfile>((resolve) => {
+      finishRefresh = resolve
+    })
+    api.fetchEmployeeProfile
+      .mockResolvedValueOnce(profile())
+      .mockReturnValueOnce(refresh)
+    api.listContracts
+      .mockResolvedValueOnce([
+        { ...OPEN_WAGE, validTo: CURRENT.validTo },
+        FUTURE,
+      ])
+      .mockResolvedValue([
+        { ...OPEN_WAGE, validTo: CURRENT.validTo, weeklyHours: 22 },
+        FUTURE,
+      ])
+    api.updateEmployee.mockResolvedValue({ ...EMPLOYEE, weeklyHours: 22 })
+    renderProfile()
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    const d = dialog()
+    fireEvent.change(d.getByLabelText(/Wochenstunden/), {
+      target: { value: '22' },
+    })
+    fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    )
+    expect(screen.getByRole('button', { name: 'Bearbeiten' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Neuer Stand' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Korrektur' })).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Stand ab 01.03.2025 bearbeiten' })
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Stand ab 01.12.2026 löschen' })
+    ).toBeDisabled()
+    await act(async () => {
+      finishRefresh(profile({ employee: { ...EMPLOYEE, weeklyHours: 22 } }))
+    })
+    const edit = screen.getByRole('button', { name: 'Bearbeiten' })
+    expect(edit).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Neuer Stand' })).toBeEnabled()
+    fireEvent.click(edit)
+    expect(dialog().getByLabelText(/Wochenstunden/)).toHaveValue('22')
   })
 
   it('verschiebt einen Stand und lädt das Profil nach dem Speichern mit Warnung neu', async () => {
@@ -777,6 +978,9 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     api.fetchEmployeeProfile.mockResolvedValue(
       profile({ employee: { ...EMPLOYEE, hourlyWageCents: 1390 } })
     )
+    api.listContracts.mockResolvedValue([
+      { ...OPEN_WAGE, hourlyWageCents: 1390 },
+    ])
     fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
     await waitFor(() =>
       expect(api.updateEmployee).toHaveBeenCalledWith(3, {
@@ -932,7 +1136,7 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     expect(screen.queryByTestId('pay-month')).not.toBeInTheDocument()
   })
 
-  it('mit Stundenlohn: geschätzte Bezahlung mit Rechenweg', async () => {
+  it('zeigt die geschätzte Bezahlung mit Rechenweg und Monatsendlohn', async () => {
     api.fetchEmployeeProfile.mockResolvedValue(
       profile({
         employee: { ...EMPLOYEE, hourlyWageCents: 1390 },
@@ -954,8 +1158,9 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
               pay: {
                 status: 'ok',
                 overtimeMinutes: 60,
-                hourlyWageCents: 1390,
-                amountCents: 1390,
+                hourlyWageCents: 1500,
+                amountCents: 1500,
+                wageChangedInMonth: true,
               },
             }),
             {
@@ -984,7 +1189,12 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     expect(screen.getByTestId('pay-week')).toHaveTextContent('≈ 34,75 €')
     expect(screen.getByText('2:30 h × 13,90 €/h')).toBeInTheDocument()
     // bezahlt wird der Monat (netto bis heute)
-    expect(screen.getByTestId('pay-month')).toHaveTextContent('≈ 13,90 €')
+    expect(screen.getByTestId('pay-month')).toHaveTextContent('≈ 15,00 €')
+    expect(
+      within(screen.getByTestId('pay-month')).getByText(
+        'Stundenlohn am Monatsletzten'
+      )
+    ).toBeVisible()
     expect(
       screen.getByText(
         'Überstunden Monat: Bezahlung geschätzt (netto im Monat)'

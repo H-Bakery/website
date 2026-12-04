@@ -20,7 +20,6 @@ import {
   formatDateDe,
   formatDays,
   formatWage,
-  listContracts,
   type DienstplanWarning,
   type Employee,
   type EmployeeContract,
@@ -32,65 +31,40 @@ import {
 } from '../../../../../components/layout'
 import { useSubmit } from '../../AbsenceDialog'
 import { InfoButton } from '../../HoursInfo'
-import { messageOf } from '../EmployeeDialog'
 import ContractDialog from './ContractDialog'
+
+const SECTION_ID = 'vertragsstaende'
 
 type DialogState =
   | { kind: 'new' }
-  | { kind: 'edit' | 'delete'; contract: EmployeeContract }
+  | { kind: 'edit' | 'correction' | 'delete'; contract: EmployeeContract }
 
 export default function ContractsSection({
   employee,
   today,
-  revision,
+  contracts,
+  error,
+  disabled,
+  onRetry,
   onDone,
 }: {
   employee: Employee
   today: string
-  revision: number
+  contracts?: EmployeeContract[]
+  error?: string
+  disabled: boolean
+  onRetry: () => void
   onDone: (message: string, warnings: DienstplanWarning[]) => void
 }) {
-  const [attempt, setAttempt] = React.useState(0)
-  const [result, setResult] = React.useState<{
-    key: string
-    contracts?: EmployeeContract[]
-    error?: string
-  }>()
   const [dialog, setDialog] = React.useState<DialogState | null>(null)
-  const id = employee.id
-  const key = `${id}:${revision}:${attempt}`
-  const current = result?.key === key ? result : undefined
-  const contracts = current?.contracts
 
   React.useEffect(() => {
-    let cancelled = false
-    listContracts(id).then(
-      (rows) => {
-        if (!cancelled) {
-          setResult({
-            key,
-            contracts: [...rows].sort((a, b) =>
-              b.validFrom.localeCompare(a.validFrom)
-            ),
-          })
-        }
-      },
-      (err) => {
-        if (!cancelled) {
-          setResult({
-            key,
-            error: messageOf(
-              err,
-              'Die Vertragsstände konnten nicht geladen werden.'
-            ),
-          })
-        }
-      }
-    )
-    return () => {
-      cancelled = true
+    if (window.location.hash === `#${SECTION_ID}`) {
+      document
+        .getElementById(`${SECTION_ID}-title`)
+        ?.scrollIntoView({ block: 'center' })
     }
-  }, [id, key])
+  }, [])
 
   const close = () => setDialog(null)
   const done = (message: string, warnings: DienstplanWarning[]) => {
@@ -100,7 +74,7 @@ export default function ContractsSection({
 
   return (
     <PageSection
-      id="vertragsstaende"
+      anchorId={SECTION_ID}
       title={
         <>
           Vertragsstände <InfoButton info="gueltigAb" />
@@ -111,20 +85,17 @@ export default function ContractsSection({
           size="small"
           startIcon={<AddIcon />}
           sx={{ minHeight: 44 }}
-          disabled={!contracts}
+          disabled={disabled || !contracts}
           onClick={() => setDialog({ kind: 'new' })}
         >
           Neuer Stand
         </Button>
       }
     >
-      {!current && <LoadingState label="Vertragsstände werden geladen …" />}
-      {current?.error && (
-        <ErrorState
-          message={current.error}
-          onRetry={() => setAttempt((n) => n + 1)}
-        />
+      {!contracts && !error && (
+        <LoadingState label="Vertragsstände werden geladen …" />
       )}
+      {error && <ErrorState message={error} onRetry={onRetry} />}
       {contracts?.length === 0 && (
         <Typography color="text.secondary">
           Kein Vertragsstand erfasst.
@@ -204,16 +175,30 @@ export default function ContractsSection({
                   <Button
                     size="small"
                     sx={{ minHeight: 44 }}
+                    disabled={disabled}
                     aria-label={`Stand ab ${date} bearbeiten`}
                     onClick={() => setDialog({ kind: 'edit', contract })}
                   >
                     Bearbeiten
                   </Button>
+                  {contract.current && (
+                    <Button
+                      size="small"
+                      sx={{ minHeight: 44 }}
+                      disabled={disabled}
+                      onClick={() =>
+                        setDialog({ kind: 'correction', contract })
+                      }
+                    >
+                      Korrektur
+                    </Button>
+                  )}
                   {contracts.length > 1 && (
                     <Button
                       size="small"
                       color="error"
                       sx={{ minHeight: 44 }}
+                      disabled={disabled}
                       aria-label={`Stand ab ${date} löschen`}
                       onClick={() => setDialog({ kind: 'delete', contract })}
                     >
@@ -239,7 +224,8 @@ export default function ContractsSection({
             employee={employee}
             today={today}
             contracts={contracts}
-            contract={dialog.kind === 'edit' ? dialog.contract : undefined}
+            contract={dialog.kind === 'new' ? undefined : dialog.contract}
+            correction={dialog.kind === 'correction'}
             onClose={close}
             onDone={(warnings) => done('Vertragsstand gespeichert.', warnings)}
           />

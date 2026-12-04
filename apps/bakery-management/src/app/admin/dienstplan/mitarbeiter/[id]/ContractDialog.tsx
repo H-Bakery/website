@@ -19,6 +19,7 @@ import {
 import {
   EMPLOYMENT_TYPES,
   EMPLOYMENT_TYPE_LABELS,
+  contractAt,
   createContract,
   updateContract,
   formatDateDe,
@@ -33,6 +34,7 @@ import {
   type EmployeeContract,
   type EmploymentType,
 } from '../../../../../lib/dienstplanApi'
+import { formatMonthTitle } from '../../../../../lib/dienstplanCalendar'
 import { useFullScreenDialog } from '../../AbsenceDialog'
 import { messageOf } from '../EmployeeDialog'
 import {
@@ -46,6 +48,7 @@ export default function ContractDialog({
   today,
   contracts,
   contract,
+  correction = false,
   onClose,
   onDone,
 }: {
@@ -53,6 +56,7 @@ export default function ContractDialog({
   today: string
   contracts: EmployeeContract[]
   contract?: EmployeeContract
+  correction?: boolean
   onClose: () => void
   onDone: (warnings: DienstplanWarning[]) => void
 }) {
@@ -75,15 +79,8 @@ export default function ContractDialog({
     date: boolean
   } | null>(null)
 
-  // Beim Anlegen werden unberührte Felder aus dem von der API gelieferten
-  // Gültigkeitsintervall vorbelegt. Beim Verschieben bleiben es die Werte des Stands.
-  const source =
-    contract ??
-    contracts.find(
-      (row) =>
-        row.validFrom <= validFrom &&
-        (row.validTo === null || validFrom <= row.validTo)
-    )
+  // Beim Anlegen kommen unberührte Felder aus dem Stand am gewählten Datum.
+  const source = contract ?? contractAt(contracts, validFrom)
   const employmentType = draftType ?? source?.employmentType ?? ''
   const hours = draftHours ?? numberToInput(source?.weeklyHours)
   const wage = draftWage ?? wageToInput(source?.hourlyWageCents)
@@ -103,8 +100,7 @@ export default function ContractDialog({
     if (busy || invalid) return
     setBusy(true)
     setError(null)
-    const input: ContractInput = {
-      validFrom,
+    const input: Omit<ContractInput, 'validFrom'> = {
       employmentType: employmentType || null,
       weeklyHours,
       hourlyWageCents,
@@ -112,13 +108,17 @@ export default function ContractDialog({
     }
     try {
       const result = contract
-        ? await updateContract(employee.id, contract.id, input)
-        : await createContract(employee.id, input)
+        ? await updateContract(
+            employee.id,
+            contract.id,
+            correction ? input : { ...input, validFrom }
+          )
+        : await createContract(employee.id, { ...input, validFrom })
       onDone(result.warnings)
     } catch (err) {
       setError({
         message: messageOf(err, 'Speichern fehlgeschlagen.'),
-        date: isContractDateError(err),
+        date: !correction && isContractDateError(err),
       })
     } finally {
       setBusy(false)
@@ -141,20 +141,40 @@ export default function ContractDialog({
         sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}
       >
         <DialogTitle id={titleId}>
-          {contract ? 'Vertragsstand bearbeiten' : 'Neuer Stand'}
+          {correction
+            ? 'Vertragsstand korrigieren'
+            : contract
+            ? 'Vertragsstand bearbeiten'
+            : 'Neuer Stand'}
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
-            <ContractDateField
-              today={today}
-              value={validFrom}
-              error={error?.date ? error.message : null}
-              onChange={(date) => {
-                setValidFrom(date)
-                if (error?.date) setError(null)
-              }}
-            />
-            {contract && (
+            {correction && contract ? (
+              <>
+                <Typography>
+                  Gültig ab {formatDateDe(contract.validFrom)}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Ändert Soll und Lohnkosten ab{' '}
+                  {formatMonthTitle(contract.validFrom)} bis{' '}
+                  {contract.validTo
+                    ? formatMonthTitle(contract.validTo)
+                    : 'heute'}
+                </Typography>
+              </>
+            ) : (
+              <ContractDateField
+                today={today}
+                value={validFrom}
+                error={error?.date ? error.message : null}
+                disabled={busy}
+                onChange={(date) => {
+                  setValidFrom(date)
+                  if (error?.date) setError(null)
+                }}
+              />
+            )}
+            {contract && !correction && (
               <Typography variant="body2" color="text.secondary">
                 Der Stand gilt bisher ab {formatDateDe(contract.validFrom)}.
                 Wenn du ihn änderst, können sich Soll und Lohnkosten auch in
@@ -164,6 +184,7 @@ export default function ContractDialog({
             <TextField
               select
               label="Beschäftigungsart"
+              disabled={busy}
               value={employmentType}
               onChange={(event) => {
                 const type = event.target.value as EmploymentType | ''
@@ -180,6 +201,7 @@ export default function ContractDialog({
             </TextField>
             <TextField
               label="Wochenstunden (Soll)"
+              disabled={busy}
               value={hours}
               onChange={(event) => setDraftHours(event.target.value)}
               inputProps={{ inputMode: 'decimal' }}
@@ -190,6 +212,7 @@ export default function ContractDialog({
             />
             <TextField
               label="Stundenlohn brutto (€)"
+              disabled={busy}
               value={wage}
               onChange={(event) => setDraftWage(event.target.value)}
               inputProps={{ inputMode: 'decimal' }}
@@ -202,7 +225,7 @@ export default function ContractDialog({
             />
             <Box>
               <FormControlLabel
-                disabled={!employmentType}
+                disabled={busy || !employmentType}
                 control={
                   <Switch
                     checked={employmentConfirmed}

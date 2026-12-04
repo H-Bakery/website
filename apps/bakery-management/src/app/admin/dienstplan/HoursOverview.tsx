@@ -69,7 +69,7 @@ import {
 import { ColorDot } from './mitarbeiter/EmployeeDialog'
 import { profileHref } from './mitarbeiter/MitarbeiterClient'
 import { AreaGroupRow } from './calendarParts'
-import { HowItWorks, InfoButton } from './HoursInfo'
+import { HowItWorks, InfoButton, MonthEndWageLabel } from './HoursInfo'
 import type {
   HoursInfoContext,
   HoursInfoKey,
@@ -663,13 +663,14 @@ function OverviewRow({
       <Chip
         component={Link}
         href={`${profileHref(id)}#vertragsstaende`}
+        scroll={false}
         clickable
         size="small"
         variant="outlined"
         label={`Vertrag geändert ab ${formatDateDe(
           contractChange.dates[0]
         ).slice(0, 6)}`}
-        sx={{ mb: 0.75 }}
+        sx={{ mb: 0.75, minHeight: 44 }}
       />
     </Tooltip>
   )
@@ -1143,19 +1144,6 @@ function PeriodDetails({ hours }: { hours: PeriodHours }) {
         testId="drawer-pay"
       />
     </DrawerList>
-  )
-}
-
-function MonthEndWageLabel() {
-  return (
-    <Typography
-      component="span"
-      variant="caption"
-      color="text.secondary"
-      sx={{ display: 'block' }}
-    >
-      Stundenlohn am Monatsletzten <InfoButton info="monatsletzter" />
-    </Typography>
   )
 }
 

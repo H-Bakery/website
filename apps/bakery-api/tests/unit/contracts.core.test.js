@@ -107,6 +107,32 @@ describe('Vertragsstände', () => {
     }
   )
 
+  it('meldet den ersten Stand mitten im Monat nicht als Änderung', () => {
+    expect(
+      core.monthHours({
+        month: february,
+        today: '2027-02-20',
+        employee: {
+          ...base,
+          contracts: [{ ...first, validFrom: '2027-02-15' }],
+        },
+      }).contractChange
+    ).toBeNull()
+  })
+
+  it('meldet nach dem Löschen des einzigen Wechsels im Monat keine Änderung', () => {
+    const contracts = [first, second]
+    const change = () =>
+      core.monthHours({
+        month: february,
+        today: '2027-02-20',
+        employee: { ...base, contracts },
+      }).contractChange
+    expect(change()?.dates).toEqual(['2027-02-01'])
+    contracts.pop()
+    expect(change()).toBeNull()
+  })
+
   it('bewertet Schichten mit ihrem Lohn und Überstunden mit dem Monatsendlohn', () => {
     const employee = {
       ...base,

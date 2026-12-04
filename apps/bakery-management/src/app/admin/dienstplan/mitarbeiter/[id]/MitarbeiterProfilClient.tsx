@@ -38,6 +38,7 @@ import {
   formatMinutes,
   formatOpenDays,
   formatWage,
+  listContracts,
   minijobText,
   monthBasisText,
   numberToInput,
@@ -52,6 +53,7 @@ import {
   type ProfileAbsence,
   type DienstplanWarning,
   type Employee,
+  type EmployeeContract,
   type EmployeeProfile,
   type Entitlement,
   type PlannedHours,
@@ -72,7 +74,7 @@ import {
 } from '../../../../../components/layout'
 import { DienstplanPageLayout } from '../../DienstplanPageLayout'
 import EmployeeDialog, { ColorDot, messageOf } from '../EmployeeDialog'
-import { InfoButton } from '../../HoursInfo'
+import { InfoButton, MonthEndWageLabel } from '../../HoursInfo'
 import ContractsSection from './ContractsSection'
 import AbsenceDialog, {
   useFullScreenDialog,
@@ -112,15 +114,28 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
   // Ohne Wahl liefert die API das laufende Jahr (Berlin).
   const [year, setYear] = React.useState<number | undefined>(undefined)
   const [profile, setProfile] = React.useState<EmployeeProfile | null>(null)
+  const [profileLoading, setProfileLoading] = React.useState(true)
   const [loadError, setLoadError] = React.useState<string | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [notice, setNotice] = React.useState<Notice | null>(null)
   const [dialog, setDialog] = React.useState<DialogState>(null)
   const [contractRevision, setContractRevision] = React.useState(0)
+  const [contractResult, setContractResult] = React.useState<{
+    key: string
+    contracts?: EmployeeContract[]
+    error?: string
+  }>()
   const requestRef = React.useRef(0)
+  const contractKey = `${id}:${contractRevision}`
+  const currentContracts =
+    contractResult?.key === contractKey ? contractResult : undefined
+  const contracts = currentContracts?.contracts
+  const editingDisabled = profileLoading || !!loadError
+  const refreshContracts = () => setContractRevision((revision) => revision + 1)
 
   const reload = React.useCallback(async () => {
     const request = ++requestRef.current
+    setProfileLoading(true)
     try {
       const next = await fetchEmployeeProfile(id, year)
       if (request !== requestRef.current) return
@@ -129,12 +144,44 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
     } catch (err) {
       if (request !== requestRef.current) return
       setLoadError(messageOf(err, 'Das Profil konnte nicht geladen werden.'))
+    } finally {
+      if (request === requestRef.current) setProfileLoading(false)
     }
   }, [id, year])
 
   React.useEffect(() => {
     void reload()
   }, [reload])
+
+  React.useEffect(() => {
+    let cancelled = false
+    listContracts(id).then(
+      (rows) => {
+        if (!cancelled) {
+          setContractResult({
+            key: contractKey,
+            contracts: [...rows].sort((a, b) =>
+              b.validFrom.localeCompare(a.validFrom)
+            ),
+          })
+        }
+      },
+      (err) => {
+        if (!cancelled) {
+          setContractResult({
+            key: contractKey,
+            error: messageOf(
+              err,
+              'Die Vertragsstände konnten nicht geladen werden.'
+            ),
+          })
+        }
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [id, contractKey])
 
   const done = (message: string, warnings: DienstplanWarning[] = []) => {
     setDialog(null)
@@ -144,7 +191,7 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
   }
 
   const contractDone = (message: string, warnings?: DienstplanWarning[]) => {
-    setContractRevision((revision) => revision + 1)
+    refreshContracts()
     done(message, warnings)
   }
 
@@ -283,6 +330,7 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
                 size="small"
                 startIcon={<EditIcon />}
                 sx={{ minHeight: 44 }}
+                disabled={editingDisabled || !contracts}
                 onClick={() => setDialog({ kind: 'employee' })}
               >
                 Bearbeiten
@@ -359,7 +407,10 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
         key={employee.id}
         employee={employee}
         today={today}
-        revision={contractRevision}
+        contracts={contracts}
+        error={currentContracts?.error}
+        disabled={editingDisabled}
+        onRetry={refreshContracts}
         onDone={contractDone}
       />
 
@@ -442,6 +493,7 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
       {dialog?.kind === 'employee' && (
         <EmployeeDialog
           employee={employee}
+          contracts={contracts}
           today={today}
           onClose={() => setDialog(null)}
           onDone={(saved) => contractDone(`${saved.displayName} gespeichert.`)}
@@ -795,7 +847,12 @@ function HoursView({ hours }: { hours: EmployeeProfile['hours'] }) {
             </>
           }
           hint={payHint(month)}
-          value={payText(month.pay)}
+          value={
+            <>
+              {payText(month.pay)}
+              {month.pay.wageChangedInMonth && <MonthEndWageLabel />}
+            </>
+          }
           testId="pay-month"
         />
       )}

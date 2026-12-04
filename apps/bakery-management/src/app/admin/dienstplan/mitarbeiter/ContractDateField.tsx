@@ -2,16 +2,13 @@
 
 import { useEffect, useRef } from 'react'
 import { Button, Stack, TextField } from '@mui/material'
-
-function firstOfMonth(today: string): string {
-  return `${today.slice(0, 7)}-01`
-}
+import { periodStart, stepPeriod } from '../../../../lib/dienstplanCalendar'
 
 export function defaultContractDate(
   today: string,
   entryDate: string | null
 ): string {
-  const first = firstOfMonth(today)
+  const first = periodStart('monat', today)
   return entryDate && entryDate > first ? entryDate : first
 }
 
@@ -28,11 +25,13 @@ export function ContractDateField({
   value,
   onChange,
   error,
+  disabled,
 }: {
   today: string
   value: string
   onChange: (value: string) => void
   error?: string | null
+  disabled?: boolean
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -45,6 +44,7 @@ export function ContractDateField({
         label="Gültig ab"
         inputRef={inputRef}
         type="date"
+        disabled={disabled}
         required
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -56,17 +56,27 @@ export function ContractDateField({
       <Stack direction="row" useFlexGap flexWrap="wrap" spacing={0.5}>
         <Button
           size="small"
+          disabled={disabled}
           sx={{ minHeight: 44 }}
-          onClick={() => onChange(firstOfMonth(today))}
+          onClick={() => onChange(periodStart('monat', today))}
         >
           1. dieses Monats
         </Button>
         <Button
           size="small"
+          disabled={disabled}
           sx={{ minHeight: 44 }}
           onClick={() => onChange(today)}
         >
           heute
+        </Button>
+        <Button
+          size="small"
+          disabled={disabled}
+          sx={{ minHeight: 44 }}
+          onClick={() => onChange(stepPeriod('monat', today, 1))}
+        >
+          1. nächsten Monats
         </Button>
       </Stack>
     </Stack>

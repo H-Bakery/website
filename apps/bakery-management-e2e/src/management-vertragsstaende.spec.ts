@@ -75,7 +75,9 @@ test('Vertragsstände im Profil und in Stunden & Lohn', async ({
 
   await contracts.getByRole('button', { name: 'Neuer Stand' }).click()
   const create = page.getByRole('dialog', { name: 'Neuer Stand' })
-  await create.getByLabel('Gültig ab').fill(next)
+  await expect(create.getByLabel('Gültig ab')).toHaveValue(monthStart(today, 0))
+  await create.getByRole('button', { name: '1. nächsten Monats' }).click()
+  await expect(create.getByLabel('Gültig ab')).toHaveValue(next)
   await expect(create.getByLabel(/Wochenstunden/)).toHaveValue('20')
   await create.getByLabel(/Wochenstunden/).fill('25')
   await noOverflow()
@@ -134,9 +136,18 @@ test('Vertragsstände im Profil und in Stunden & Lohn', async ({
     .getByRole('link', { name: 'Stunden & Lohn' })
     .click()
   const row = page.getByTestId(`overview-${employee.id}`)
-  await expect(
-    row.getByRole('link', { name: /Vertrag geändert ab 02\./ })
-  ).toHaveAttribute('href', `${profile}#vertragsstaende`)
+  const contractLink = row.getByRole('link', {
+    name: /Vertrag geändert ab 02\./,
+  })
+  await expect(contractLink).toHaveAttribute(
+    'href',
+    `${profile}#vertragsstaende`
+  )
   await expect(row.getByText('Stundenlohn am Monatsletzten')).toBeVisible()
   await noOverflow()
+  await contractLink.click()
+  await expect(page).toHaveURL(new RegExp(`${profile}#vertragsstaende$`))
+  await expect(
+    contracts.getByRole('heading', { name: /Vertragsstände/ })
+  ).toBeInViewport()
 })
