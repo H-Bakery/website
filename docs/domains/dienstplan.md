@@ -154,9 +154,11 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
     Kalenderwoche; KW 49/2026 = 30.11.-06.12. gehört zum Dezember, die Seite sagt das). Jeder Tag
     zählt in dem Monat, in dem er liegt. Das Profil zeigt die laufende Woche und den laufenden
     Kalendermonat (bis heute und ganz).
-  - **Offene Inhaber-Fragen** (bewusst nicht erfunden): Zuschläge (Nacht, Sonntag, Feiertag)?
-    Werden Überstunden bezahlt oder abgefeiert? Übertrag von Plus-/Minusstunden in den nächsten
-    Monat? Die vorläufigen Entscheidungen oben (bis heute, Verrechnung im Monat, Lohnkosten,
+  - **Offene Inhaber-Fragen** (bewusst nicht erfunden): Zuschläge - Stand 03./04.12.2026 in
+    [Personalsteuerung › 4.3](personalsteuerung.md) (Nacht 25 % im § 3b-Fenster 20-6 und 40 %
+    0-4 Uhr, Sonntag 50 %; Feiertag offen). Überstunden (P6, 03.12.2026): die Beschäftigten
+    wählen, meist ausgezahlt - Vorgabe Auszahlung, Freizeitausgleich je Person und Monat kommt
+    mit TASK-065 (Personalsteuerung 4.9). Übertrag von Plus-/Minusstunden in den nächsten Monat? Die vorläufigen Entscheidungen oben (bis heute, Verrechnung im Monat, Lohnkosten,
     Minijob) bestätigen. Minijob-Grenze ab 2028 eintragen. Ab wann zählen Ist-Stunden statt Plan?
 - **Feiertage Saarland sind geschlossen** (Neujahr, Karfreitag, Ostermontag, 1. Mai, Christi
   Himmelfahrt, Pfingstmontag, Fronleichnam, Mariä Himmelfahrt, 3. Oktober, Allerheiligen, beide
