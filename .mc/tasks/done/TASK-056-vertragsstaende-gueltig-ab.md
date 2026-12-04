@@ -2,7 +2,7 @@
 id: TASK-056
 title: Personalsteuerung A1 - Vertragsstände mit „gültig ab“ (DB, Kern, API)
 slug: vertragsstaende-gueltig-ab
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -75,3 +75,22 @@ März-Oktober 2 h/Woche sind einfach zwei Vertragsstände je Jahr.
       nach der Migration gleich (kein Verlauf vorhanden = ein Stand).
 - [ ] Integrationstests für die neuen Routen inkl. 400/403/404/409; Audit ohne Werte.
 - [ ] `npx nx test bakery-api`, Lint, Typprüfung grün; nur erfundene Personen.
+
+## Ergebnis
+
+Umgesetzt in PR #212 (`feat/task-056-vertragsstaende`), Oberfläche folgt mit TASK-057 (beide
+zusammen mergen und deployen - ohne TASK-057 kann der Bearbeiten-Dialog Wochenstunden, Art und Lohn
+nicht mehr ändern).
+
+- Tabelle `employee_contracts`; Migration legt je Person einen ersten Stand mit den unveränderten
+  bisherigen Werten an, gültig ab dem frühesten Datum aus Eintritt, erster Schicht und erster
+  Abwesenheit (ohne Eintritt: Schicht, Abwesenheit, Anlagedatum; nie nach dem Austritt). Alte
+  Spalten bleiben als Spiegel; `down()` schreibt den heute gültigen Stand zurück.
+- `vacation.core.js`: `contractAt`, Soll je Tag, Lohnkosten je Schichtdatum, Überstunden mit dem
+  Lohn am Monatsletzten (`wageChangedInMonth`), Minijob-Prüfung je Schichtdatum; Tage/Schichten
+  ohne Stand bleiben „offen“.
+- API: `GET/POST/PATCH/DELETE /api/dienstplan/employees/:id/contracts…`; `PATCH /employees/:id`
+  verlangt `validFrom` oder `correction: true` bei geänderten Vertragsfeldern; Audit nur
+  `validFrom`.
+- Geprüft: Migration auf einer befüllten Kopie (Stand `main` → Branch), alle Stunden- und
+  Lohnbeträge gleich; Codex-Review, Befunde behoben.

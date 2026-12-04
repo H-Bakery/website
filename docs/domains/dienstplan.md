@@ -154,9 +154,11 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
     Kalenderwoche; KW 49/2026 = 30.11.-06.12. gehört zum Dezember, die Seite sagt das). Jeder Tag
     zählt in dem Monat, in dem er liegt. Das Profil zeigt die laufende Woche und den laufenden
     Kalendermonat (bis heute und ganz).
-  - **Offene Inhaber-Fragen** (bewusst nicht erfunden): Zuschläge (Nacht, Sonntag, Feiertag)?
-    Werden Überstunden bezahlt oder abgefeiert? Übertrag von Plus-/Minusstunden in den nächsten
-    Monat? Die vorläufigen Entscheidungen oben (bis heute, Verrechnung im Monat, Lohnkosten,
+  - **Offene Inhaber-Fragen** (bewusst nicht erfunden): Zuschläge - Stand 03./04.12.2026 in
+    [Personalsteuerung › 4.3](personalsteuerung.md) (Nacht 25 % im § 3b-Fenster 20-6 und 40 %
+    0-4 Uhr, Sonntag 50 %; Feiertag offen). Überstunden (P6, 03.12.2026): die Beschäftigten
+    wählen, meist ausgezahlt - Vorgabe Auszahlung, Freizeitausgleich je Person und Monat kommt
+    mit TASK-065 (Personalsteuerung 4.9). Übertrag von Plus-/Minusstunden in den nächsten Monat? Die vorläufigen Entscheidungen oben (bis heute, Verrechnung im Monat, Lohnkosten,
     Minijob) bestätigen. Minijob-Grenze ab 2028 eintragen. Ab wann zählen Ist-Stunden statt Plan?
 - **Feiertage Saarland sind geschlossen** (Neujahr, Karfreitag, Ostermontag, 1. Mai, Christi
   Himmelfahrt, Pfingstmontag, Fronleichnam, Mariä Himmelfahrt, 3. Oktober, Allerheiligen, beide
@@ -173,6 +175,33 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
   `vacation_entitlements`, `shift_templates`, `shifts`, `absences` in der SQLite der Box. Der
   Stundenlohn kam mit `20270401000000-dienstplan-hourly-wage.js` (Spalte
   `employees.hourly_wage_cents`, additiv, bestehende Personen „offen“).
+
+### Vertragsstände mit „gültig ab“
+
+Seit TASK-056 nutzt das Backend den jeweils gültigen Vertragsstand. Das Soll folgt den
+Wochenstunden des Tages und die Lohnkosten dem Stundenlohn am Schichtdatum. Fehlt für einen
+Soll-Tag der Stand oder die Wochenstundenzahl, ist das Soll offen. Eine Schicht ohne
+gültigen Stand lässt Soll, Differenz und Überstunden auch an Ruhetagen oder vollständig
+angerechneten Abwesenheitstagen offen. Fehlt für eine geplante Schicht der Lohn, sind
+die Lohnkosten der Person für den Zeitraum offen. Bei Lohnwechseln
+bewertet die API die Monatsüberstunden mit dem Lohn am Monatsletzten und kennzeichnet das
+Ergebnis mit `pay.wageChangedInMonth`. Ein beschäftigter Tag mit Minijob-Stand löst die
+Minijob-Prüfung für den Monat aus. Dafür zählen die Lohnkosten der Schichten mit
+Minijob-Stand am jeweiligen Schichtdatum.
+
+Die Stammdaten in der API zeigen den heute auf der Box gültigen Stand. Vertragsänderungen
+brauchen ein Gültigkeitsdatum oder eine ausdrücklich als Korrektur gesendete Änderung.
+Bei einer geänderten Beschäftigungsart ohne mitgesendete Bestätigung wird die Bestätigung
+zurückgesetzt. Eine offene Beschäftigungsart kann nicht bestätigt werden.
+
+Die Migration wählt das früheste gültige Datum aus Eintritt, erster Schicht und erster
+Abwesenheit. Ohne Eintritt tritt der Berliner Kalendertag der Erstellung an seine Stelle.
+Ohne Datumsanker gilt der Berliner Migrationstag. Der Stand beginnt spätestens am Austritt,
+damit Bestandschichten ihren Lohnsatz behalten. Beim Rückbau bleibt nur der heute in Berlin
+gültige Stand erhalten. Fehlt er, bleiben die alten Vertragswerte offen.
+
+TASK-057 ergänzt die Pflege im Profil. Die Endpunkte und die Migration sind in
+[Dienstplan-API](../api/dienstplan.md#vertragsstände-task-056) beschrieben.
 
 ## Oberfläche
 

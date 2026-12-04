@@ -59,6 +59,8 @@ const LEGACY: MigrationEntry[] = LEGACY_NAMES.map((name) => ({
   module: require(`../../migrations/archive/${name}`),
 }))
 
+const CONTRACTS = '20270420000000-employee-contracts.js'
+const beforeContracts = MIGRATIONS.filter((m) => m.name !== CONTRACTS)
 const quiet = { log: () => undefined }
 
 async function freshDb(): Promise<Sequelize> {
@@ -115,6 +117,7 @@ describe('pilot baseline on a fresh database', () => {
       '20270402000000-preorders-external-payment.js',
       '20270403000000-receipts.js',
       '20270410000000-voice-usage.js',
+      CONTRACTS,
     ])
   })
 
@@ -130,6 +133,7 @@ describe('pilot baseline on a fresh database', () => {
         ...invoicesMigration.TABLES,
         ...receiptsMigration.TABLES,
         'voice_usage',
+        'employee_contracts',
         'SequelizeMeta',
       ].sort()
     )
@@ -664,6 +668,10 @@ describe('pilot baseline down()', () => {
     await voiceMigration.down(sequelize.getQueryInterface())
     await receiptsMigration.down(sequelize.getQueryInterface(), Sequelize)
     await invoicesMigration.down(sequelize.getQueryInterface(), Sequelize)
+    await MIGRATIONS.find((m) => m.name === CONTRACTS)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
     await dienstplanMigration.down(sequelize.getQueryInterface(), Sequelize)
     await deliveriesMigration.down(sequelize.getQueryInterface(), Sequelize)
     await restMigration.down(sequelize.getQueryInterface(), Sequelize)
@@ -1407,7 +1415,7 @@ describe('Stundenlohn migration (employees.hourly_wage_cents)', () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, {
       ...quiet,
-      migrations: MIGRATIONS.filter((m) => m.name !== HOURLY_WAGE),
+      migrations: beforeContracts.filter((m) => m.name !== HOURLY_WAGE),
     })
     const before = await schema(sequelize)
     expect(before.columns).not.toContain('hourly_wage_cents')
@@ -1425,7 +1433,10 @@ describe('Stundenlohn migration (employees.hourly_wage_cents)', () => {
       `INSERT INTO shifts (employee_id, date, start_time, end_time, break_minutes, created_at, updated_at)
        VALUES (1, '2026-11-10', '06:00', '12:00', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
     )
-    const result = await runMigrations(sequelize, quiet)
+    const result = await runMigrations(sequelize, {
+      ...quiet,
+      migrations: beforeContracts,
+    })
     expect(result.executed).toEqual([HOURLY_WAGE])
     const described = await sequelize
       .getQueryInterface()
@@ -1485,7 +1496,7 @@ describe('Stundenlohn migration (employees.hourly_wage_cents)', () => {
 describe('TASK-042 Dienstplan migration', () => {
   it('creates the Dienstplan tables, idempotently, and drops them again', async () => {
     const sequelize = await freshDb()
-    await runMigrations(sequelize, quiet)
+    await runMigrations(sequelize, { ...quiet, migrations: beforeContracts })
     for (const table of dienstplanMigration.TABLES) {
       expect(await tableNames(sequelize)).toContain(table)
     }

@@ -165,11 +165,25 @@ Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derse
 - **Regeln:** Soll, Lohn und Prüfungen eines Tages lesen den Stand, der an diesem Tag gilt. Ein
   Monat mit Wechsel wird tageweise geteilt (Soll je Tag nach dem dann gültigen Stand, Stunden nach
   dem Datum der Schicht). Ein neuer Stand ändert nichts vor seinem Datum.
-- **Migration:** je Person ein erster Stand aus den heutigen Spalten `employment_type`,
-  `weekly_hours`, `hourly_wage_cents`, gültig ab dem Eintritt, ohne Eintritt ab dem Tag der
-  ersten Schicht, sonst ab dem Tag der Migration. Die alten Spalten bleiben zunächst als Spiegel
-  des heute gültigen Standes stehen (Lesepfad für alte Clients), geschrieben wird nur noch der
-  Vertragsstand.
+- **Umgesetzt mit TASK-056.** Das Backend verwaltet die Vertragsstände mit den bisherigen
+  Beschäftigungsarten, Wochenstunden, individuellem Stundenlohn und Bestätigung der
+  Beschäftigungsart. Die API liefert für Stammdaten den am Box-Datum gültigen Stand.
+  Sie rechnet Soll und Schichtlohn tageweise. Bei einem Lohnwechsel zählt für die geschätzte
+  Überstundenbezahlung der Lohn am Monatsletzten. Die Minijob-Prüfung läuft, wenn an mindestens
+  einem beschäftigten Tag des Monats ein Minijob-Stand gilt. Dafür zählen die Lohnkosten der
+  Schichten mit Minijob-Stand am jeweiligen Schichtdatum. Bei einer Änderung der Beschäftigungsart
+  ohne mitgesendete Bestätigung wird die Bestätigung zurückgesetzt. Eine offene Beschäftigungsart
+  kann nicht bestätigt werden.
+- **Migration.** Je Person entsteht ein erster Stand aus `employment_type`, `weekly_hours`
+  und `hourly_wage_cents`. Mit Eintritt zählt das früheste Datum aus Eintritt, erster Schicht
+  und erster Abwesenheit. Ohne Eintritt zählt das früheste Datum aus erster Schicht, erster
+  Abwesenheit und dem Berliner Kalendertag der Erstellung. Datumsanker müssen dem Format
+  JJJJ-MM-TT entsprechen. Fehlen alle, gilt der Berliner Migrationstag. Der Stand beginnt
+  spätestens am Austritt. Damit bleibt der Lohnsatz jeder vorhandenen Schicht erhalten.
+  Für Soll-Tage oder Schichten vor dem ersten Stand bleibt das Soll offen. Die alten Spalten
+  dienen als Spiegel und werden beim Schreiben eines Vertragsstands bestmöglich aktualisiert.
+  Beim Rückbau bleibt nur der heute in Berlin gültige Stand erhalten. Fehlt er,
+  setzt der Rückbau die alten Vertragswerte auf `NULL` (offen).
 - **Bearbeiten:** „Bearbeiten“ im Profil fragt bei Wochenstunden, Beschäftigung, Lohn, Zulage,
   Zuschlägen oder Sachbezug **„gültig ab“** (Vorgabe: Erster des nächsten Monats). Ein Tippfehler
   im laufenden Stand wird korrigiert, ohne einen neuen Stand anzulegen („Korrektur“, auch

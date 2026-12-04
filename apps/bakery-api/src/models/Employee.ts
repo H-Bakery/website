@@ -11,8 +11,10 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
+  NonAttribute,
   Sequelize,
 } from 'sequelize'
+import type { EmployeeContract } from './EmployeeContract'
 
 export class Employee extends Model<
   InferAttributes<Employee>,
@@ -24,13 +26,9 @@ export class Employee extends Model<
   declare area: string
   /** `#RRGGBB` for the calendar, or null. */
   declare color: CreationOptional<string | null>
-  /** `vollzeit | teilzeit | minijob | aushilfe`, or null. */
+  /** Legacy mirror for rollback. Vertragsstände are authoritative. */
   declare employmentType: CreationOptional<string | null>
   declare weeklyHours: CreationOptional<number | null>
-  /**
-   * Bruttostundenlohn in Cent, or null ("offen") - only for the estimated
-   * overtime pay. Owner only; the audit log never holds the amount.
-   */
   declare hourlyWageCents: CreationOptional<number | null>
   declare entryDate: CreationOptional<string | null>
   declare exitDate: CreationOptional<string | null>
@@ -40,6 +38,7 @@ export class Employee extends Model<
   declare note: CreationOptional<string | null>
   declare createdAt: CreationOptional<Date>
   declare updatedAt: CreationOptional<Date>
+  declare contracts?: NonAttribute<EmployeeContract[]>
 
   static initModel(sequelize: Sequelize): typeof Employee {
     Employee.init(
@@ -69,6 +68,11 @@ export class Employee extends Model<
         tableName: 'employees',
         underscored: true,
         timestamps: true,
+        defaultScope: {
+          attributes: {
+            exclude: ['employmentType', 'weeklyHours', 'hourlyWageCents'],
+          },
+        },
       }
     )
     return Employee
