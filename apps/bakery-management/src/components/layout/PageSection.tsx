@@ -32,6 +32,8 @@ export interface PageSectionProps {
   printHidden?: boolean
   children?: React.ReactNode
   id?: string
+  /** Sprungziel am Abschnitt. */
+  anchorId?: string
   'data-testid'?: string
 }
 
@@ -48,10 +50,11 @@ export function PageSection({
   printHidden = false,
   children,
   id,
+  anchorId,
   'data-testid': testId,
 }: PageSectionProps) {
   const autoId = React.useId()
-  const baseId = id ?? `section-${autoId.replace(/:/g, '')}`
+  const baseId = id ?? anchorId ?? `section-${autoId.replace(/:/g, '')}`
   const headingId = `${baseId}-title`
   const detailsId = `${baseId}-details`
   const [detailsOpen, setDetailsOpen] = React.useState(defaultDetailsOpen)
@@ -163,6 +166,7 @@ export function PageSection({
   return (
     <Box
       component="section"
+      id={anchorId}
       aria-labelledby={title ? headingId : undefined}
       data-testid={testId}
       data-print={printHidden ? 'hide' : undefined}

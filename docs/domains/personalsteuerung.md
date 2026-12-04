@@ -185,7 +185,9 @@ Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derse
   Beim Rückbau bleibt nur der heute in Berlin gültige Stand erhalten. Fehlt er,
   setzt der Rückbau die alten Vertragswerte auf `NULL` (offen).
 - **Bearbeiten:** „Bearbeiten“ im Profil fragt bei Wochenstunden, Beschäftigung, Lohn, Zulage,
-  Zuschlägen oder Sachbezug **„gültig ab“** (Vorgabe: Erster des nächsten Monats). Ein Tippfehler
+  Zuschlägen oder Sachbezug **„gültig ab“**. Vorgabe ist der Erste des laufenden Monats bzw. der
+  Eintritt, wenn er später liegt. Die Schnellwahl bietet „1. dieses Monats“, „heute“ und
+  „1. nächsten Monats“. Ein Tippfehler
   im laufenden Stand wird korrigiert, ohne einen neuen Stand anzulegen („Korrektur“, auch
   rückwirkend - die Seite sagt, welche Monate sich dadurch ändern).
 - **Audit:** „Vertragsstand ab 01.02.2027 angelegt/geändert/gelöscht“ - nie die Werte.

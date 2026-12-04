@@ -6,6 +6,7 @@ import {
   Box,
   Button,
   ButtonBase,
+  Chip,
   Drawer,
   IconButton,
   Table,
@@ -14,6 +15,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
@@ -67,7 +69,7 @@ import {
 import { ColorDot } from './mitarbeiter/EmployeeDialog'
 import { profileHref } from './mitarbeiter/MitarbeiterClient'
 import { AreaGroupRow } from './calendarParts'
-import { HowItWorks, InfoButton } from './HoursInfo'
+import { HowItWorks, InfoButton, MonthEndWageLabel } from './HoursInfo'
 import type {
   HoursInfoContext,
   HoursInfoKey,
@@ -641,6 +643,37 @@ function OverviewRow({
   )
   const { id } = employee
   const { month, hourlyWageCents } = row
+  const { contractChange } = month
+  const changeChip = contractChange && (
+    <Tooltip
+      describeChild
+      title={
+        [
+          contractChange.hours && 'Wochenstunden',
+          contractChange.wage && 'Stundenlohn',
+          contractChange.type && 'Beschäftigungsart',
+        ]
+          .filter(Boolean)
+          .join(', ') +
+        ` · ${contractChange.dates
+          .map((date) => formatDateDe(date).slice(0, 6))
+          .join(', ')}`
+      }
+    >
+      <Chip
+        component={Link}
+        href={`${profileHref(id)}#vertragsstaende`}
+        scroll={false}
+        clickable
+        size="small"
+        variant="outlined"
+        label={`Vertrag geändert ab ${formatDateDe(
+          contractChange.dates[0]
+        ).slice(0, 6)}`}
+        sx={{ mb: 0.75, minHeight: 44 }}
+      />
+    </Tooltip>
+  )
   const hours = hoursTexts(month)
   const credited = creditedDaysText(month)
   const { pay, full, wageCost } = month
@@ -691,6 +724,7 @@ function OverviewRow({
           sx={{ fontWeight: pay.status === 'ok' ? 600 : 400 }}
         >
           {payText(pay)}
+          {pay.wageChangedInMonth && <MonthEndWageLabel />}
         </Box>
       ),
       cost: (
@@ -720,6 +754,7 @@ function OverviewRow({
       <TableRow hover data-testid={testId}>
         <TableCell component="th" scope="row">
           {name}
+          {changeChip}
         </TableCell>
         {HOURS_COLUMNS.map(({ key }) => (
           <TableCell key={key} align="right">
@@ -742,6 +777,7 @@ function OverviewRow({
       sx={{ px: 2, pb: 1.5, borderTop: 1, borderColor: 'divider' }}
     >
       {name}
+      {changeChip}
       <Box
         component="dl"
         sx={{
@@ -1090,7 +1126,12 @@ function PeriodDetails({ hours }: { hours: PeriodHours }) {
       />
       <DrawerRow label="Differenz (Plan − Soll)" value={t.diff ?? 'offen'} />
       <DrawerRow
-        label={withInfo('Überstunden-Bezahlung (geschätzt)', 'schaetzung')}
+        label={
+          <>
+            {withInfo('Überstunden-Bezahlung (geschätzt)', 'schaetzung')}
+            {pay.wageChangedInMonth && <MonthEndWageLabel />}
+          </>
+        }
         hint={
           payFormula(pay) ??
           (pay.status === 'no-wage' && pay.overtimeMinutes !== null

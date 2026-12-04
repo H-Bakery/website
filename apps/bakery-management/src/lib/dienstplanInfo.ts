@@ -15,6 +15,8 @@ export type HoursInfoKey =
   | 'lohnkosten'
   | 'minijob'
   | 'woche'
+  | 'gueltigAb'
+  | 'monatsletzter'
 
 export interface HoursInfo {
   title: string
@@ -44,6 +46,20 @@ export function hoursInfo(
   ctx?: HoursInfoContext
 ): HoursInfo {
   switch (key) {
+    case 'gueltigAb':
+      return {
+        title: 'Warum gültig ab?',
+        paragraphs: [
+          'Trag ein, ab wann sich der Vertrag ändert. Ab diesem Tag rechnet die App mit den neuen Werten. Frühere Monate behalten ihr Soll und ihre Lohnkosten.',
+        ],
+      }
+    case 'monatsletzter':
+      return {
+        title: 'Stundenlohn am Monatsletzten',
+        paragraphs: [
+          'Wenn der Stundenlohn im Monat wechselt, verwendet die App für die geschätzte Überstundenbezahlung den Stundenlohn am letzten Kalendertag des Monats.',
+        ],
+      }
     case 'bisHeute':
       return {
         title: 'Bis heute oder ganzer Monat',

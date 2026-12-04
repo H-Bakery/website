@@ -759,6 +759,27 @@ function contractAt(contracts, date) {
   return current
 }
 
+/** Änderungen gegenüber dem Vortag, einschließlich eines Wechsels am Monatsersten. */
+function contractChangeInMonth(contracts, { from, to }) {
+  const change = { hours: false, wage: false, type: false, dates: [] }
+  for (const contract of contracts || []) {
+    const date = contract.validFrom
+    if (date < from || date > to) continue
+    const previous = contractAt(contracts, addDays(date, -1))
+    if (!previous) continue
+    const hours = contract.weeklyHours !== previous.weeklyHours
+    const wage = contract.hourlyWageCents !== previous.hourlyWageCents
+    const type = contract.employmentType !== previous.employmentType
+    if (hours || wage || type) {
+      change.hours ||= hours
+      change.wage ||= wage
+      change.type ||= type
+      change.dates.push(date)
+    }
+  }
+  return change.dates.length ? { ...change, dates: change.dates.sort() } : null
+}
+
 /** Ohne Historie gelten die bisherigen Eingabefelder; eine leere Historie ist offen. */
 function termsAt(employee, date) {
   return employee.contracts ? contractAt(employee.contracts, date) : employee
@@ -1265,6 +1286,7 @@ function minijobCheck(cost, year, input) {
  *   wageCost  `{ toDate: wageCost | null (künftig), full: wageCost }`
  *   minijob   `minijobCheck` der Minijob-Schichten des ganzen Monats,
  *             ohne Minijob `null`
+ *   contractChange Vertragsänderungen des ganzen Monats oder `null`
  */
 function monthHours(input) {
   const { month, today, employee } = input
@@ -1304,6 +1326,7 @@ function monthHours(input) {
     asOf: phase === 'current' ? today : null,
     full,
     pay,
+    contractChange: contractChangeInMonth(employee.contracts, month),
     wageCost: {
       toDate: phase === 'future' ? null : cost(counted),
       full: fullCost,

@@ -76,6 +76,14 @@ Tag vor dem nächsten Stand oder `null`, `current` kennzeichnet den am Box-Datum
 Die Vertragsrouten brauchen eine persönliche Inhabersitzung und liefern
 `Cache-Control: no-store`.
 
+In `GET /api/dienstplan/hours` enthält jede Zeile unter `month.contractChange`
+entweder `{ hours: boolean, wage: boolean, type: boolean, dates: string[] }` oder
+`null`. Die Flags stehen für Änderungen der Wochenstunden, des Stundenlohns und
+der Beschäftigungsart. `dates` enthält die Änderungsdaten (JJJJ-MM-TT, aufsteigend)
+im ganzen angefragten Monat. Die API vergleicht jeden beginnenden Stand mit dem
+Stand des Vortags, auch am Monatsersten. Der erste Stand und Änderungen allein
+an der Bestätigung zählen dabei nicht.
+
 - **Person anlegen.** Person und erster Stand entstehen in einer Transaktion. Der erste Stand
   gilt ab Eintritt oder, ohne Eintrittsdatum, ab heute.
 - **Person bearbeiten.** Geänderte Vertragswerte brauchen `validFrom` oder `correction: true`.

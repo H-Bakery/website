@@ -23,6 +23,25 @@
 
 import { apiClient } from '@bakery/shared/data-access'
 
+type ContractTerms = Pick<
+  EmployeeContract,
+  'employmentType' | 'weeklyHours' | 'hourlyWageCents'
+>
+
+// Dieselbe Stichtagsauswahl und derselbe Feldvergleich wie beim Personen-PATCH.
+// eslint-disable-next-line @typescript-eslint/no-var-requires, @nx/enforce-module-boundaries
+export const { contractAt, changedContractFields } =
+  require('../../../bakery-api/src/services/vacation.core') as {
+    contractAt: (
+      contracts: readonly EmployeeContract[],
+      date: string
+    ) => EmployeeContract | null
+    changedContractFields: (
+      current: ContractTerms | null,
+      fields: ContractTerms
+    ) => Partial<ContractTerms>
+  }
+
 const BASE = '/api/dienstplan'
 
 // ---------------------------------------------------------------- Typen
@@ -57,6 +76,7 @@ export interface Employee {
    * Nur für die geschätzte Überstundenbezahlung; nur der Inhaber sieht ihn.
    */
   hourlyWageCents: number | null
+  contractValidFrom: string | null
   entryDate: string | null
   exitDate: string | null
   active: boolean
@@ -80,6 +100,27 @@ export interface EmployeeInput {
   userId?: number | null
   note?: string | null
   active?: boolean
+}
+
+export interface EmployeeUpdate extends EmployeeInput {
+  validFrom?: string
+  correction?: boolean
+}
+
+export interface ContractInput {
+  validFrom: string
+  employmentType?: EmploymentType | null
+  weeklyHours?: number | null
+  hourlyWageCents?: number | null
+  employmentConfirmed?: boolean
+  wageMode?: 'individuell'
+}
+
+export interface EmployeeContract extends Required<ContractInput> {
+  id: number
+  employeeId: number
+  validTo: string | null
+  current: boolean
 }
 
 /** Anspruch eines Jahres; `null` = „offen“ (nicht erfasst), nie 0. */
@@ -279,6 +320,7 @@ export interface OvertimePay {
   overtimeMinutes: number | null
   hourlyWageCents: number | null
   amountCents: number | null
+  wageChangedInMonth?: boolean
 }
 
 /** Stunden eines Zeitraums mit der geschätzten Überstundenbezahlung. */
@@ -337,6 +379,12 @@ export interface MonthHours extends PeriodHours {
   wageCost: { toDate: WageCost | null; full: WageCost }
   /** Nur bei Minijob, sonst `null`. */
   minijob: MinijobCheck | null
+  contractChange: {
+    hours: boolean
+    wage: boolean
+    type: boolean
+    dates: string[]
+  } | null
 }
 
 /** Summe geschätzter Lohnkosten: nur bekannte Löhne; `null` = offen. */
@@ -498,12 +546,57 @@ export async function fetchEmployeeProfile(
 
 export async function updateEmployee(
   employeeId: number,
-  changes: EmployeeInput
+  changes: EmployeeUpdate
 ): Promise<Employee> {
   return unwrap(
     await apiClient.patch<Employee>(
       `${BASE}/employees/${id(employeeId)}`,
       changes
+    )
+  )
+}
+
+function contractsPath(employeeId: number): string {
+  return `${BASE}/employees/${id(employeeId)}/contracts`
+}
+
+export async function listContracts(
+  employeeId: number
+): Promise<EmployeeContract[]> {
+  return unwrap(
+    await apiClient.get<EmployeeContract[]>(contractsPath(employeeId))
+  )
+}
+
+export async function createContract(
+  employeeId: number,
+  input: ContractInput
+): Promise<WithWarnings<EmployeeContract>> {
+  return withWarnings(
+    await apiClient.post<EmployeeContract>(contractsPath(employeeId), input)
+  )
+}
+
+export async function updateContract(
+  employeeId: number,
+  contractId: number,
+  changes: Partial<ContractInput>
+): Promise<WithWarnings<EmployeeContract>> {
+  return withWarnings(
+    await apiClient.patch<EmployeeContract>(
+      `${contractsPath(employeeId)}/${id(contractId)}`,
+      changes
+    )
+  )
+}
+
+export async function deleteContract(
+  employeeId: number,
+  contractId: number
+): Promise<WithWarnings<{ id: number; deleted: true }>> {
+  return withWarnings(
+    await apiClient.delete<{ id: number; deleted: true }>(
+      `${contractsPath(employeeId)}/${id(contractId)}`
     )
   )
 }

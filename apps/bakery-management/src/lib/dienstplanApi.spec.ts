@@ -5,8 +5,10 @@ import {
   AREA_LABELS,
   EMPLOYMENT_TYPES,
   createAbsence,
+  createContract,
   createEmployee,
   deleteAbsence,
+  deleteContract,
   employeeChanges,
   fetchBalance,
   fetchEmployeeProfile,
@@ -20,6 +22,7 @@ import {
   formatCents,
   formatWage,
   groupByArea,
+  listContracts,
   minijobText,
   monthBasisText,
   parseDaysInput,
@@ -34,6 +37,7 @@ import {
   wageToInput,
   type HoursTotals,
   saveEntitlement,
+  updateContract,
   updateEmployee,
   type Employee,
 } from './dienstplanApi'
@@ -67,6 +71,7 @@ function employee(overrides: Partial<Employee> = {}): Employee {
     employmentType: 'teilzeit',
     weeklyHours: 20,
     hourlyWageCents: null,
+    contractValidFrom: null,
     entryDate: null,
     exitDate: null,
     active: true,
@@ -118,6 +123,41 @@ describe('dienstplanApi - Aufrufe', () => {
       '/api/dienstplan/employees/1/entitlements/2027',
       { entitlementDays: 24, carryoverDays: null }
     )
+  })
+
+  it('liest und schreibt Vertragsstände und reicht Warnungen weiter', async () => {
+    const url = '/api/dienstplan/employees/4/contracts'
+    const input = { validFrom: '2026-11-02', hourlyWageCents: 1500 }
+    const contract = { id: 21, ...input }
+    const warning = {
+      code: 'shifts_before_first_contract',
+      message: 'Vor dem ersten Vertragsstand liegen Schichten.',
+    }
+    apiClient.get.mockResolvedValue({ data: [contract] })
+    apiClient.post.mockResolvedValue({ data: contract })
+    apiClient.patch.mockResolvedValue({ data: contract, warnings: [warning] })
+    apiClient.delete.mockResolvedValue({
+      data: { id: 21, deleted: true },
+      warnings: [warning],
+    })
+
+    await expect(listContracts(4)).resolves.toEqual([contract])
+    await expect(createContract(4, input)).resolves.toEqual({
+      data: contract,
+      warnings: [],
+    })
+    await expect(updateContract(4, 21, input)).resolves.toEqual({
+      data: contract,
+      warnings: [warning],
+    })
+    await expect(deleteContract(4, 21)).resolves.toEqual({
+      data: { id: 21, deleted: true },
+      warnings: [warning],
+    })
+    expect(apiClient.get).toHaveBeenCalledWith(url)
+    expect(apiClient.post).toHaveBeenCalledWith(url, input)
+    expect(apiClient.patch).toHaveBeenCalledWith(`${url}/21`, input)
+    expect(apiClient.delete).toHaveBeenCalledWith(`${url}/21`)
   })
 
   it('reicht Hinweise (warnings) der API weiter', async () => {
