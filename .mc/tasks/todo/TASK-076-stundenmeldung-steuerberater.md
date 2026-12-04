@@ -16,7 +16,7 @@ depends_on:
   - TASK-059
 due_date: ''
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # Personalsteuerung B4 - Monatliche Stundenmeldung an den Steuerberater
@@ -34,7 +34,10 @@ TASK-059**, vor dem Rechenkern (C).
 
 **Voraussetzung:** Die Backstube muss im Dienstplan tatsächlich geplant werden - heute hat sie
 keine Schichten. Ohne Schichten ist die Meldung einer Person „keine Schichten geplant“, nie 0 h.
-Später (TASK-073/074) kommen die Stunden aus den Ist-Zeiten der Stechuhr statt aus dem Plan.
+Später (TASK-073/074) kommen die Stunden aus der eigenständigen Zeiterfassung (`../zeiterfassung`,
+Vertrag v1): für einen dort abgeschlossenen Monat übernimmt die Meldung die Ist-Minuten je Fenster
+aus `months/{JJJJ-MM}/summary` (`buckets`) statt sie aus dem Plan zu rechnen; ohne Zeiterfassung
+bleibt es beim Plan, gekennzeichnet „aus dem Dienstplan (Plan)“.
 
 ## Umfang
 
