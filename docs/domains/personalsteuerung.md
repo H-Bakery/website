@@ -319,8 +319,10 @@ Die Verwaltung erfasst keine Arbeitszeit und hat keine Tabelle `time_entries`. K
 Pausen, Korrekturen und der Monatsabschluss liegen in der eigenständigen Zeiterfassung
 (`../zeiterfassung`, eigener Pi). Die Verwaltung hält nur eine **Lesekopie**: `ze_work_sessions`
 (Arbeitssitzungen je Revision, Zuordnung über `externalRef = "bakery-employee:<id>"`),
-`ze_sync_state` (Cursor, Stand) und `ze_month_snapshots` (Monatssummen abgeschlossener Monate mit
-`closeHash`, ohne Krankheitsminuten). Abschnitt 9, TASK-073/074.
+`ze_sync_state` (Cursor, `coverage`, Stand) und `ze_month_snapshots` (Monatssummen abgeschlossener
+Monate mit `closeHash`). Krankheitsminuten kommen gar nicht erst an: die Verwaltung fordert den
+Scope `absences-health:read` nie an, Krankheit steckt dann in `absence.sonstiges_bezahlt`; ein
+trotzdem gelieferter Schlüssel `krank` wird verworfen. Abschnitt 9, TASK-073/074.
 
 ### 4.8 Was nie gespeichert wird
 
@@ -798,16 +800,30 @@ Monat eine **Stundenmeldung** - Druck/PDF und CSV:
   RFID-Station und Handy-Web-App im WLAN, dort ADR 0001). Ein Deploy der Verwaltung hält die
   Stempeluhr so nie an. Korrekturen (mit Grund), Warnungen (ArbZG) und der Monatsabschluss
   passieren dort. Keine Stations-Route und kein Nachtrag in der Verwaltung.
-- **Anbindung über Vertrag v1** (`../zeiterfassung/docs/integration/contract-v1.md`): Die
-  Verwaltung **zieht** alle 10 Minuten neue/geänderte Arbeitssitzungen per Cursor
-  (`GET /time-entries?since=…`, `Authorization: Bearer …`, Token nur in `.env` der Box) und bei
-  Bedarf Monatsstand und Monatssummen (`months/{JJJJ-MM}/status|summary`). Ist die Zeiterfassung
-  nicht eingerichtet oder nicht erreichbar, oder liegt ein Zeitraum außerhalb ihrer `coverage`,
-  zeigt die Verwaltung `no-data` / „offen“ - **nie 0 h**. TASK-073.
+- **Anbindung über Vertrag v1** (`../zeiterfassung/docs/integration/contract-v1.md`, Zielversion
+  Entwurf `1.0.0-draft.2`): Die Verwaltung **zieht** alle 10 Minuten neue/geänderte
+  Arbeitssitzungen per Cursor (`GET /time-entries?since=…`, `Authorization: Bearer ze_int_…`,
+  Token nur in `.env` der Box, angelegt vom Inhaber in seiner Sitzung in der Zeiterfassung, Scopes
+  `time-entries:read` und `months:read`) und bei Bedarf Monatsstand und Monatssummen
+  (`months/{JJJJ-MM}/status|summary`).
+  - **Hülle** wie in `bakery-api`: Erfolg `{ success: true, schema, coverage, data }`, bei Listen
+    mit `nextCursor`/`hasMore`; Fehler `{ success: false, error, message }` mit den Codes
+    `unauthorized`, `forbidden`, `not_found`, `bad_request`, `invalid_cursor`, `rate_limited`,
+    `internal`. Nur `invalid_cursor` setzt den Cursor zurück.
+  - **Version:** `schema` trägt die Hauptversion (`…/v1`); Zusatzfelder werden ignoriert, eine
+    unbekannte Hauptversion wird abgelehnt (keine Daten übernommen).
+  - **`coverage`** (`{ from, to }` oder `null`, in jeder Erfolgsantwort) nennt die Tage, für die
+    die Zeiterfassung Daten hat. Ist die Zeiterfassung nicht eingerichtet oder nicht erreichbar,
+    meldet sie `coverage: null` oder liegt ein Tag außerhalb von `coverage`, zeigt die Verwaltung
+    `no-data` / „offen“ - **nie 0 h**.
+    TASK-073.
 - **Ist statt Plan:** Ist ein Monat in der Zeiterfassung abgeschlossen, rechnet die Lohnschätzung
   mit den Ist-Minuten je Zuschlagsfenster aus der Monatssumme (die Zeiterfassung rechnet sie; die
   Verwaltung rechnet sie nicht aus Rohzeiten nach) und „Stunden & Lohn“ zeigt Plan ↔ Ist. Sätze und
-  Prozente bleiben in der Verwaltung. TASK-074.
+  Prozente bleiben in der Verwaltung. Bucket-Ids und Fenster stehen im Vertrag §4 (`estg_night_25`
+  20-6, `estg_night_40` 0-4 bei Beginn vor 0 Uhr, `estg_sunday_50`, `estg_holiday_125`,
+  `estg_holiday_150`, `arbzg_night` 22-5); Abwesenheit kommt als `urlaub`, `feiertag`,
+  `sonstiges_bezahlt`. TASK-074.
 - **Personalstamm (offen, P17):** Wer die Mitarbeiterliste führt, entscheidet der Inhaber.
   _Vorschlag (offen):_ die Verwaltung ist führend; die Zeiterfassung holt die Liste optional über
   einen Endpunkt `bakery-personal/v1` mit Maschinen-Token und zeigt Neues/Geändertes nur als

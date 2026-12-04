@@ -130,7 +130,7 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
     dann wirklich in der Woche.
   - **Ohne Wochenstunden ist das Soll „offen“**, nie 0, und es gibt keine Differenz.
   - **Differenz** = Plan − Soll, als Text mit Vorzeichen („+2:30 h“, „−4:00 h“, „±0:00 h“).
-  - **Später** (nicht Teil dieser Stufe): Ist-Stunden aus der Stechuhr und der Vergleich Plan/Ist.
+  - **Später** (nicht Teil dieser Stufe): Ist-Stunden aus der Zeiterfassung und der Vergleich Plan/Ist.
 - **Stundenlohn und geschätzte Überstundenbezahlung** (11/2026, `overtimePay`/`monthHours`/
   `hoursOverview` in `vacation.core.js`):
   - **Stundenlohn** (brutto, €/h) ist Personendaten wie die übrigen Stammdaten: SQLite der Box,

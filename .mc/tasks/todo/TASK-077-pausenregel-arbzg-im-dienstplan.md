@@ -57,7 +57,7 @@ falls der vorher gemergt ist.
 - `docs/domains/dienstplan.md` nachziehen.
 
 **Nicht-Ziel:** Pausenzeit mit Uhrzeit (P5), Prüfung „6 h am Stück“, Jugendarbeitsschutz,
-Ruhezeit zwischen zwei Tagen (§ 5 ArbZG), Ist-Zeiten aus der Stechuhr. Ob die Pause im Verkauf
+Ruhezeit zwischen zwei Tagen (§ 5 ArbZG), Ist-Zeiten aus der Zeiterfassung. Ob die Pause im Verkauf
 abgedeckt ist: TASK-078.
 
 ## Abnahme

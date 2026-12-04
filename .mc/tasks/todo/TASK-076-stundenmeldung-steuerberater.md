@@ -35,9 +35,14 @@ TASK-059**, vor dem Rechenkern (C).
 **Voraussetzung:** Die Backstube muss im Dienstplan tatsächlich geplant werden - heute hat sie
 keine Schichten. Ohne Schichten ist die Meldung einer Person „keine Schichten geplant“, nie 0 h.
 Später (TASK-073/074) kommen die Stunden aus der eigenständigen Zeiterfassung (`../zeiterfassung`,
-Vertrag v1): für einen dort abgeschlossenen Monat übernimmt die Meldung die Ist-Minuten je Fenster
-aus `months/{JJJJ-MM}/summary` (`buckets`) statt sie aus dem Plan zu rechnen; ohne Zeiterfassung
-bleibt es beim Plan, gekennzeichnet „aus dem Dienstplan (Plan)“.
+Vertrag v1, Stand Entwurf `1.0.0-draft.2`): für einen dort abgeschlossenen Monat übernimmt die
+Meldung die Ist-Minuten je Fenster aus `months/{JJJJ-MM}/summary` (`minutes.buckets`:
+`estg_night_25`, `estg_night_40`, `estg_sunday_50`, `estg_holiday_125`, `estg_holiday_150`;
+`arbzg_night` für den Prüfhinweis) und die Urlaubsminuten aus `minutes.absence.urlaub` statt sie
+aus dem Plan zu rechnen. Die Fenster im Vertrag §4 entsprechen den Vorgaben unten (20-6, 0-4 bei
+Beginn vor 0 Uhr, Sonntag, Feiertag 125/150 %, 24./31.12. ab 14 Uhr). Ohne Zeiterfassung, bei
+`minutes: null` oder für Tage außerhalb ihrer `coverage` bleibt es beim Plan, gekennzeichnet „aus
+dem Dienstplan (Plan)“ - nie 0 h.
 
 ## Umfang
 
@@ -52,7 +57,8 @@ bleibt es beim Plan, gekennzeichnet „aus dem Dienstplan (Plan)“.
   - **Sonntagsstunden** (50 %) - **kumulativ zu den Nachtstunden**: eine Sonntagsstunde im
     Nachtfenster zählt in beiden Spalten (§ 3b EStG erlaubt beide Zuschläge für dieselbe Stunde),
   - **Feiertagsstunden** getrennt nach 125 % und 150 % (25./26.12., 1.5., 24.12. ab 14 Uhr; 31.12.
-    ab 14 Uhr 125 %),
+    ab 14 Uhr 125 %); ein Feiertag **ersetzt** den Sonntag (keine doppelte Zählung als Sonntag
+    und Feiertag, wie Vertrag §4 der Zeiterfassung), die Nachtstunden kommen dazu,
   - **Sachbezug Frühstück** ja/nein (aus dem Vertragsstand, TASK-060; ohne TASK-060 „offen“),
   - **Urlaubstage** und **„abwesend“-Tage** (aus den Abwesenheiten; keine Krankheitsdaten).
     Stunden als Dezimalstunden mit zwei Nachkommastellen; Pause wie in TASK-059 verortet
