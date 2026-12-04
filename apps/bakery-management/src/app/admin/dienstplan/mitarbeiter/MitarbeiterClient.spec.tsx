@@ -40,6 +40,7 @@ function employee(
     employmentType: 'teilzeit',
     weeklyHours: 20,
     hourlyWageCents: null,
+    contractValidFrom: '2025-03-01',
     entryDate: '2025-03-01',
     exitDate: null,
     active: true,
@@ -127,6 +128,10 @@ describe('Dienstplan - Mitarbeiterliste', () => {
     )
     expect(screen.getByTestId('employee-1')).toHaveTextContent(
       'Teilzeit · 20 Std./Woche · seit 01.03.2025'
+    )
+    expect(screen.getByTestId('employee-2')).toHaveTextContent('Eintritt fehlt')
+    expect(screen.getByTestId('employee-1')).not.toHaveTextContent(
+      'Eintritt fehlt'
     )
     expect(screen.queryByText('Otto Test')).not.toBeInTheDocument()
   })

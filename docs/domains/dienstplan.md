@@ -200,7 +200,17 @@ Ohne Datumsanker gilt der Berliner Migrationstag. Der Stand beginnt spätestens 
 damit Bestandschichten ihren Lohnsatz behalten. Beim Rückbau bleibt nur der heute in Berlin
 gültige Stand erhalten. Fehlt er, bleiben die alten Vertragswerte offen.
 
-TASK-057 ergänzt die Pflege im Profil. Die Endpunkte und die Migration sind in
+Im Mitarbeiterprofil zeigt **Vertragsstände** die neuesten Stände zuerst und markiert
+den heute gültigen Stand. Mit **Neuer Stand** übernimmst du die Werte, die am gewählten
+Datum gelten. Als Datum ist der Monatserste oder ein späterer Eintritt vorbelegt. Du
+kannst Stände bearbeiten, verschieben und löschen, solange mindestens ein Stand bleibt.
+Über **Stammdaten › Bearbeiten** kannst du Vertragswerte ab einem Datum ändern oder
+einen Tippfehler im heutigen Stand korrigieren. Die Korrektur wirkt ab dessen Beginn.
+
+In **Stunden & Lohn** führt der Hinweis auf eine Vertragsänderung im gezeigten Monat zum
+Profil. Bei einem Lohnwechsel steht **Stundenlohn am Monatsletzten** an der
+Überstunden-Schätzung. In der Mitarbeiterliste weist **Eintritt fehlt** auf ein offenes
+Eintrittsdatum hin. Die Endpunkte sind in der
 [Dienstplan-API](../api/dienstplan.md#vertragsstände-task-056) beschrieben.
 
 ## Oberfläche

@@ -602,6 +602,7 @@ it('künftiger Monat: nur geplant gegen Soll, noch keine Überstunden', async ()
       },
       wageCost: { toDate: null, full: m.wageCost.full },
       minijob: null,
+      contractChange: null,
     })
     return {
       ...base,
@@ -649,3 +650,33 @@ it('künftiger Monat: nur geplant gegen Soll, noch keine Überstunden', async ()
   )
   expect(screen.queryByTestId('overview-full-3')).not.toBeInTheDocument()
 })
+
+it.each([358, 1100])(
+  'zeigt den Vertragswechsel und die Lohnbasis bei %i px Inhalt',
+  async (width) => {
+    const overviewData = overview({ month: '2026-11' })
+    const { month } = overviewData.rows[0]
+    month.contractChange = {
+      hours: true,
+      wage: true,
+      type: false,
+      dates: ['2026-11-02', '2026-11-15'],
+    }
+    month.pay.wageChangedInMonth = true
+    api.fetchHoursOverview.mockResolvedValue(overviewData)
+    renderHours({ month: '2026-11' }, width)
+    const row = within(await screen.findByTestId('overview-3'))
+    const chip = row.getByRole('link', { name: 'Vertrag geändert ab 02.11.' })
+    expect(chip).toHaveAttribute(
+      'href',
+      '/admin/dienstplan/mitarbeiter/3#vertragsstaende'
+    )
+    fireEvent.mouseOver(chip)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Wochenstunden, Stundenlohn · 02.11., 15.11.'
+    )
+    expect(row.getByTestId('overview-pay-month-3')).toHaveTextContent(
+      'Stundenlohn am Monatsletzten'
+    )
+  }
+)

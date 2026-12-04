@@ -14,6 +14,7 @@ function employee(
     employmentType: null,
     weeklyHours: null,
     hourlyWageCents: null,
+    contractValidFrom: null,
     entryDate: null,
     exitDate: null,
     active: true,
@@ -148,6 +149,7 @@ function monthHoursOf(
       full: cost(fullPlannedMinutes),
     },
     minijob: null,
+    contractChange: null,
   }
 }
 

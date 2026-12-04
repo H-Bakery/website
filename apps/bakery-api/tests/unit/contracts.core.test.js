@@ -60,6 +60,53 @@ describe('Vertragsstände', () => {
     )
   })
 
+  it('meldet Vertragsänderungen des ganzen Monats in Datumsreihenfolge', () => {
+    const changed = {
+      ...second,
+      validFrom: '2027-02-15',
+      hourlyWageCents: null,
+      employmentType: 'minijob',
+    }
+    const employee = {
+      ...base,
+      contracts: [
+        changed,
+        { ...second, validFrom: '2027-02-04', employmentConfirmed: true },
+        { ...changed, validFrom: '2027-03-01', weeklyHours: 9 },
+        first,
+        second,
+      ],
+    }
+    const month = (range) =>
+      core.monthHours({ month: range, today: '2027-02-03', employee })
+    expect(month(january).contractChange).toBeNull()
+    expect(month(february).contractChange).toEqual({
+      hours: true,
+      wage: true,
+      type: true,
+      dates: ['2027-02-01', '2027-02-15'],
+    })
+    expect(month(core.monthOf('2027-03-01')).contractChange).toEqual({
+      hours: true,
+      wage: false,
+      type: false,
+      dates: ['2027-03-01'],
+    })
+  })
+
+  it.each([undefined, []])(
+    'meldet keine Änderung ohne Historie (%p)',
+    (contracts) => {
+      expect(
+        core.monthHours({
+          month: february,
+          today: '2027-03-01',
+          employee: { ...base, contracts },
+        }).contractChange
+      ).toBeNull()
+    }
+  )
+
   it('bewertet Schichten mit ihrem Lohn und Überstunden mit dem Monatsendlohn', () => {
     const employee = {
       ...base,

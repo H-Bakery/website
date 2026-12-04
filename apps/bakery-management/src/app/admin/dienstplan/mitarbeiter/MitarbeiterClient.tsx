@@ -3,6 +3,7 @@ import React from 'react'
 import Link from 'next/link'
 import {
   Alert,
+  Box,
   Button,
   Chip,
   List,
@@ -193,7 +194,28 @@ export default function MitarbeiterClient() {
                       <ColorDot color={employee.color} size={14} />
                       <ListItemText
                         primary={employee.displayName}
-                        secondary={details(employee) || undefined}
+                        secondary={
+                          <>
+                            {details(employee)}
+                            {!employee.entryDate && (
+                              <Box
+                                component="span"
+                                sx={{ display: 'block', mt: 0.5 }}
+                              >
+                                <Chip
+                                  component="span"
+                                  size="small"
+                                  variant="outlined"
+                                  label="Eintritt fehlt"
+                                />
+                              </Box>
+                            )}
+                          </>
+                        }
+                        secondaryTypographyProps={{
+                          component: 'span',
+                          sx: { display: 'block' },
+                        }}
                         primaryTypographyProps={{ fontWeight: 600 }}
                       />
                       {!employee.active && (

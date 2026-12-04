@@ -8,7 +8,10 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   MenuItem,
+  Radio,
+  RadioGroup,
   Stack,
   TextField,
   Tooltip,
@@ -25,6 +28,8 @@ import {
   EMPLOYMENT_TYPE_LABELS,
   createEmployee,
   employeeChanges,
+  formatDateDe,
+  isIsoDate,
   numberToInput,
   parseHoursInput,
   parseWageInput,
@@ -38,6 +43,12 @@ import {
 import { fetchUsers, type AdminUser } from '../../../../lib/authApi'
 import { TOUCH_MEDIA } from '../../../../lib/muiTheme'
 import { describeAuthError } from '../../../../components/auth/authErrors'
+import { todayIso } from '../../../../lib/backzettelFormat'
+import {
+  ContractDateField,
+  defaultContractDate,
+  isContractDateError,
+} from './ContractDateField'
 
 /**
  * Fehlertext für den Dienstplan (Mitarbeiter, Schichten, Abwesenheiten,
@@ -83,10 +94,12 @@ export function ColorDot({
  */
 export default function EmployeeDialog({
   employee,
+  today = todayIso(),
   onClose,
   onDone,
 }: {
   employee?: Employee
+  today?: string
   onClose: () => void
   onDone: (employee: Employee) => void
 }) {
@@ -110,6 +123,9 @@ export default function EmployeeDialog({
     employee?.userId ?? ''
   )
   const [note, setNote] = React.useState(employee?.note ?? '')
+  const [contractMode, setContractMode] = React.useState('date')
+  const [chosenDate, setChosenDate] = React.useState<string>()
+  const [dateError, setDateError] = React.useState<string | null>(null)
   const [users, setUsers] = React.useState<AdminUser[] | null>(null)
   // Logins nicht geladen ist nicht „keine Logins“: das Feld bleibt gesperrt
   // und sagt es; die Verknüpfung bleibt dann, wie sie ist.
@@ -150,26 +166,49 @@ export default function EmployeeDialog({
     note: note.trim() || null,
   }
   const changes = employee ? employeeChanges(employee, input) : input
+  const contractChanged =
+    !!employee &&
+    (changes.employmentType !== undefined ||
+      changes.weeklyHours !== undefined ||
+      changes.hourlyWageCents !== undefined)
+  const validFrom = chosenDate ?? defaultContractDate(today, entryDate || null)
   const invalid =
     !displayName.trim() ||
     hoursInvalid ||
     wageInvalid ||
     exitBeforeEntry ||
+    (contractChanged && contractMode === 'date' && !isIsoDate(validFrom)) ||
     (!!employee && Object.keys(changes).length === 0)
 
   const submit = async (event?: React.FormEvent) => {
     event?.preventDefault()
-    if (invalid) return
+    if (busy || invalid) return
     setBusy(true)
     setError(null)
+    setDateError(null)
     try {
       onDone(
         employee
-          ? await updateEmployee(employee.id, changes)
+          ? await updateEmployee(employee.id, {
+              ...changes,
+              ...(contractChanged &&
+                (contractMode === 'correction'
+                  ? { correction: true }
+                  : { validFrom })),
+            })
           : await createEmployee(input)
       )
     } catch (err) {
-      setError(messageOf(err, 'Speichern fehlgeschlagen.'))
+      const message = messageOf(err, 'Speichern fehlgeschlagen.')
+      if (
+        contractChanged &&
+        contractMode === 'date' &&
+        isContractDateError(err)
+      ) {
+        setDateError(message)
+      } else {
+        setError(message)
+      }
     } finally {
       setBusy(false)
     }
@@ -183,12 +222,17 @@ export default function EmployeeDialog({
   return (
     <Dialog
       open
-      onClose={onClose}
+      onClose={busy ? undefined : onClose}
       fullWidth
       maxWidth="sm"
       fullScreen={fullScreen}
     >
-      <form onSubmit={submit} noValidate>
+      <Box
+        component="form"
+        onSubmit={submit}
+        noValidate
+        sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}
+      >
         <DialogTitle>
           {employee
             ? `${employee.displayName} bearbeiten`
@@ -196,7 +240,6 @@ export default function EmployeeDialog({
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
-            {error && <Alert severity="error">{error}</Alert>}
             <TextField
               label="Name"
               helperText="So steht die Person im Dienstplan"
@@ -266,6 +309,64 @@ export default function EmployeeDialog({
                   : 'Nur für die geschätzte Überstundenbezahlung im Dienstplan - nur du siehst ihn. Leer = offen.'
               }
             />
+            {contractChanged && (
+              <Box
+                component="fieldset"
+                sx={{
+                  border: 1,
+                  borderColor: 'divider',
+                  borderRadius: 1,
+                  m: 0,
+                  minWidth: 0,
+                }}
+              >
+                <Typography component="legend" variant="subtitle2">
+                  Vertragsänderung
+                </Typography>
+                <RadioGroup
+                  aria-label="Vertragsänderung"
+                  value={contractMode}
+                  onChange={(_, value) => {
+                    setContractMode(value)
+                    setDateError(null)
+                  }}
+                >
+                  <FormControlLabel
+                    value="date"
+                    control={<Radio sx={{ minWidth: 44, minHeight: 44 }} />}
+                    label="Gilt ab"
+                  />
+                  <FormControlLabel
+                    value="correction"
+                    control={<Radio sx={{ minWidth: 44, minHeight: 44 }} />}
+                    label="Korrektur (Tippfehler im heutigen Stand)"
+                    disabled={!employee?.contractValidFrom}
+                  />
+                </RadioGroup>
+                {contractMode === 'date' ? (
+                  <ContractDateField
+                    today={today}
+                    value={validFrom}
+                    error={dateError}
+                    onChange={(date) => {
+                      setChosenDate(date)
+                      setDateError(null)
+                    }}
+                  />
+                ) : (
+                  <Typography variant="body2" color="text.secondary">
+                    Ändert auch vergangene Monate ab dem Beginn des heutigen
+                    Stands (ab {formatDateDe(employee?.contractValidFrom)}).
+                  </Typography>
+                )}
+              </Box>
+            )}
+            {!employee && (
+              <Typography variant="body2" color="text.secondary">
+                Der erste Vertragsstand gilt ab Eintritt. Lässt du den Eintritt
+                offen, gilt er ab heute.
+              </Typography>
+            )}
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField
                 label="Eintritt"
@@ -393,13 +494,25 @@ export default function EmployeeDialog({
             />
           </Stack>
         </DialogContent>
+        {error && (
+          <Alert severity="error" sx={{ mx: 2 }}>
+            {error}
+          </Alert>
+        )}
         <DialogActions>
-          <Button onClick={onClose}>Abbrechen</Button>
-          <Button type="submit" variant="contained" disabled={busy || invalid}>
+          <Button onClick={onClose} disabled={busy} sx={{ minHeight: 44 }}>
+            Abbrechen
+          </Button>
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={busy || invalid}
+            sx={{ minHeight: 44 }}
+          >
             {employee ? 'Speichern' : 'Anlegen'}
           </Button>
         </DialogActions>
-      </form>
+      </Box>
     </Dialog>
   )
 }

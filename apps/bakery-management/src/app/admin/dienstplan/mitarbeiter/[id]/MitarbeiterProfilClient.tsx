@@ -59,6 +59,7 @@ import {
   type VacationBalance,
 } from '../../../../../lib/dienstplanApi'
 import { hoursTexts } from '../../../../../lib/dienstplanCalendar'
+import { todayIso } from '../../../../../lib/backzettelFormat'
 import {
   EmptyState,
   ErrorState,
@@ -72,6 +73,7 @@ import {
 import { DienstplanPageLayout } from '../../DienstplanPageLayout'
 import EmployeeDialog, { ColorDot, messageOf } from '../EmployeeDialog'
 import { InfoButton } from '../../HoursInfo'
+import ContractsSection from './ContractsSection'
 import AbsenceDialog, {
   useFullScreenDialog,
   useSubmit,
@@ -114,6 +116,7 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
   const [error, setError] = React.useState<string | null>(null)
   const [notice, setNotice] = React.useState<Notice | null>(null)
   const [dialog, setDialog] = React.useState<DialogState>(null)
+  const [contractRevision, setContractRevision] = React.useState(0)
   const requestRef = React.useRef(0)
 
   const reload = React.useCallback(async () => {
@@ -140,6 +143,11 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
     void reload()
   }
 
+  const contractDone = (message: string, warnings?: DienstplanWarning[]) => {
+    setContractRevision((revision) => revision + 1)
+    done(message, warnings)
+  }
+
   if (!profile) {
     return (
       <DienstplanPageLayout title="Mitarbeiter" back={BACK}>
@@ -153,6 +161,7 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
   }
 
   const { employee, balance } = profile
+  const today = profile.hours.month.asOf ?? todayIso()
   // Das Jahr der geladenen Daten - beim Blättern bleibt bis zur Antwort das alte stehen.
   const shownYear = profile.year
   const yearRow =
@@ -273,6 +282,7 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
               <Button
                 size="small"
                 startIcon={<EditIcon />}
+                sx={{ minHeight: 44 }}
                 onClick={() => setDialog({ kind: 'employee' })}
               >
                 Bearbeiten
@@ -344,6 +354,14 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
           </Button>
         </PageSection>
       </Box>
+
+      <ContractsSection
+        key={employee.id}
+        employee={employee}
+        today={today}
+        revision={contractRevision}
+        onDone={contractDone}
+      />
 
       <PageSection
         title={`Abwesenheiten ${shownYear}`}
@@ -424,8 +442,9 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
       {dialog?.kind === 'employee' && (
         <EmployeeDialog
           employee={employee}
+          today={today}
           onClose={() => setDialog(null)}
-          onDone={(saved) => done(`${saved.displayName} gespeichert.`)}
+          onDone={(saved) => contractDone(`${saved.displayName} gespeichert.`)}
         />
       )}
       {dialog?.kind === 'entitlement' && (

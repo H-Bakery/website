@@ -1422,6 +1422,49 @@ describe('Vertragsstände', () => {
     today = TODAY
   })
 
+  it('liefert in GET /hours die Vertragsänderung im gezeigten Monat', async () => {
+    const id = await employee({
+      displayName: 'Vera',
+      area: 'verkauf',
+      entryDate: '2026-10-01',
+      weeklyHours: 20,
+      hourlyWageCents: 1500,
+      employmentType: 'teilzeit',
+    })
+    const url = '/api/dienstplan/hours?month=2026-11'
+    const before = await as().get(url).expect(200)
+    expect(
+      before.body.data.rows.find(
+        (row: { employeeId: number }) => row.employeeId === id
+      ).month.contractChange
+    ).toBeNull()
+    await as()
+      .post(contractPath(id), {
+        validFrom: '2026-11-15',
+        weeklyHours: 25,
+        hourlyWageCents: 1650,
+        employmentType: 'teilzeit',
+      })
+      .expect(201)
+    const after = await as().get(url).expect(200)
+    expect(after.body.data.rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          employeeId: id,
+          month: expect.objectContaining({
+            contractChange: {
+              hours: true,
+              wage: true,
+              type: false,
+              dates: ['2026-11-15'],
+            },
+            pay: expect.objectContaining({ wageChangedInMonth: true }),
+          }),
+        }),
+      ])
+    )
+  })
+
   it('schützt alle Vertragsrouten vor Verkauf und PIN-Sitzungen', async () => {
     for (const [headers, code] of [
       [tokens['verkauf'], 'forbidden'],
