@@ -15,7 +15,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Personalsteuerung C1 - Lohn-Parameter 2026/2027 und Sozialversicherung
@@ -32,7 +32,10 @@ Parameter je Jahr mit Quellenkommentar; ein Jahr ohne Parameter rechnet nicht (`
   Abschlag je Kind, Minijob-Grenze (zieht `MINIJOB_LIMIT_CENTS` aus `vacation.core.js` um, dort
   re-exportieren), Minijob-Pauschalen und RV-Eigenanteil, Übergangsbereich (Grenzen, Faktor F),
   Mindestlohn, Insolvenzgeldumlage, U1/U2-Vorgabesätze (beschriftet „geschätzt“), § 3b-Sätze und
-  -Grenzen, Sachbezugs-Freigrenze. Werte aus Konzept Abschnitt 3 - vor dem PR gegen die Quelle
+  -Grenzen, Sachbezugs-Freigrenze, **amtliche Sachbezugswerte Verpflegung** (§ 2 Abs. 1 SvEV,
+  https://www.gesetze-im-internet.de/svev/__2.html): 2026 Frühstück 71 €/Monat bzw. 2,37 €/Tag,
+  Mittag- und Abendessen je 137 €/Monat bzw. 4,57 €/Tag; 2027 laut Konzept 73 € / 141 € je Monat
+  (Tageswerte und Stand am Tag des PR prüfen). Werte aus Konzept Abschnitt 3 - vor dem PR gegen die Quelle
   prüfen. Achtung 2027: Minijob-KV-Pauschale 17,5 % statt 13 %, Faktor F nach neuer Formel
   (amtlicher Wert aus dem Bundesanzeiger, nicht hergeleitet). Werte, die am Tag des PR nur Entwurf
   sind (Pauschsteuer 5 %, Kinderlosenzuschlag 0,9), **nicht** eintragen; geltendes Recht plus

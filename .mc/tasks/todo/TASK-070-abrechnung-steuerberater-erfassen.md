@@ -16,7 +16,7 @@ depends_on:
   - TASK-055
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Personalsteuerung E1 - Abrechnung des Steuerberaters von Hand erfassen
@@ -29,7 +29,8 @@ stimmt, und braucht kein Importformat. Offene Fragen P8, P9.
 
 ## Umfang
 
-- Migration `payroll_statements` (Felder wie Konzept 4.5, alle optional außer Person, Monat,
+- Migration `payroll_statements` (Felder wie Konzept 4.5, Sachbezug getrennt in
+  `meal_benefit_cents` - Verpflegung, steuer-/SV-pflichtig - und `benefit_cents` - mit Freigrenze -, alle optional außer Person, Monat,
   `source`), eindeutig je Person und Monat.
 - Kern: `checkStatement(s)` → Hinweise (Netto ≠ Brutto − Steuern − SV-AN ± 1 €, Auszahlung ≠
   Netto − Abzüge, AG-Summe ≠ Summe der AG-Posten). Leer heißt „nicht ausgewiesen“, nie 0.

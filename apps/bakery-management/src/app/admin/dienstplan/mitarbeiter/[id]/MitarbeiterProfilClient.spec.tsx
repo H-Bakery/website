@@ -14,6 +14,9 @@ import {
 import * as dienstplanApi from '../../../../../lib/dienstplanApi'
 import * as authApi from '../../../../../lib/authApi'
 
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/admin/dienstplan/mitarbeiter/3',
+}))
 jest.mock('../../../../../lib/dienstplanApi', () => ({
   ...jest.requireActual('../../../../../lib/dienstplanApi'),
   fetchEmployeeProfile: jest.fn(),
@@ -803,6 +806,20 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     renderProfile()
     await screen.findByRole('heading', { name: 'Erika Beispiel' })
     expect(screen.getByTestId('master-employment')).toHaveTextContent('offen')
+  })
+
+  it('markiert Mitarbeiter auch im Profil und behält den Weg zur Liste', async () => {
+    renderProfile()
+    await screen.findByRole('heading', { name: 'Erika Beispiel' })
+    const tabs = within(
+      screen.getByRole('navigation', { name: 'Dienstplan-Reiter' })
+    )
+    expect(
+      tabs.getByRole('link', { name: 'Mitarbeiter', current: 'page' })
+    ).toHaveAttribute('href', '/admin/dienstplan/mitarbeiter')
+    expect(
+      screen.getByRole('link', { name: 'Alle Mitarbeiter' })
+    ).toHaveAttribute('href', '/admin/dienstplan/mitarbeiter')
   })
 
   it('zeigt die Meldung der API, wenn das Profil fehlt', async () => {

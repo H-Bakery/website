@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   ABGLEICH_TABS,
+  DIENSTPLAN_TABS,
   FINANCE_TABS,
   KASSE_TABS,
   PREORDER_TABS,
@@ -200,4 +201,37 @@ it.each([
   mockPathname = path
   renderTabs(fakeSession({ role: 'inhaber' }), PREORDER_TABS)
   expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent(label)
+})
+
+it.each([
+  ['/admin/dienstplan', 'Plan'],
+  ['/admin/dienstplan/stunden', 'Stunden & Lohn'],
+  ['/admin/dienstplan/mitarbeiter', 'Mitarbeiter'],
+  ['/admin/dienstplan/mitarbeiter/3', 'Mitarbeiter'],
+])('markiert auf %s den Dienstplan-Reiter %s', (path, label) => {
+  mockPathname = path
+  renderTabs(fakeSession({ role: 'inhaber' }), DIENSTPLAN_TABS)
+  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+    'Plan',
+    'Stunden & Lohn',
+    'Mitarbeiter',
+  ])
+  expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent(label)
+})
+
+it('markiert Plan nur auf der genauen Adresse', () => {
+  mockPathname = '/admin/dienstplan/unbekannt'
+  renderTabs(fakeSession({ role: 'inhaber' }), DIENSTPLAN_TABS)
+  expect(
+    screen.queryByRole('link', { current: 'page' })
+  ).not.toBeInTheDocument()
+})
+
+it('blendet die Dienstplan-Reiter an der PIN-Station aus', () => {
+  mockPathname = '/admin/dienstplan/stunden'
+  renderTabs(
+    fakeSession({ role: 'inhaber', sessionKind: 'station' }),
+    DIENSTPLAN_TABS
+  )
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
 })

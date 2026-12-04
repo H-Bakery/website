@@ -21,7 +21,7 @@ depends_on:
   - TASK-064
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # Personalsteuerung C5 - Lohnschätzung je Person und Monat (API)
@@ -35,13 +35,19 @@ Konzept Abschnitte 5.1, 6.3-6.5. Setzt die Bausteine zusammen: Stunden und Vertr
 
 - `lohn.core.js`: `monthPayroll({ month, today, employee, contracts, taxProfiles, shifts,
 absences, days, params })` → `{ status, estimated: true, phase, hours, components: { base,
-allowance, overtime, surchargeTaxFree, surchargeTaxable, benefit }, grossCents, taxGrossCents,  svGrossCents, tax: { lohnsteuer, soli, kirchensteuer }, sv: { an, ag, levies }, netCents,
+allowance, overtime, surchargeTaxFree, surchargeTaxable, mealBenefit, benefit }, grossCents, taxGrossCents,  svGrossCents, tax: { lohnsteuer, soli, kirchensteuer }, sv: { an, ag, levies }, netCents,
   payoutCents, employerTotalCents, checks: { minimumWage, minijob, benefitLimit,
   nightWithoutSurcharge }, missing: [...] }`. Regeln aus Konzept 5.1: Grundlohn bis zum Soll,
-  Überstunden getrennt (nie doppelt) und nur, wenn bezahlt (P6, Vorgabe wie heute: bezahlt);
+  Überstunden getrennt (nie doppelt) und nur bei Auszahlung (P6, Antwort 03.12.2026: die
+  Beschäftigten wählen, meist Auszahlung → Vorgabe Auszahlung; je Person und Monat
+  Freizeitausgleich möglich über `overtime_choices`, Konzept 4.9 - Migration und
+  `PUT /api/dienstplan/lohn/:employeeId/:month/ueberstunden` hier; bei `freizeit` keine Kosten,
+  Zeitguthaben ausgewiesen);
   Urlaub/„abwesend“ mit Tages-Soll als Näherung (beschriftet, § 11 BUrlG nennt den
   13-Wochen-Schnitt); Feiertag auf sonst offenem Wochentag mit Wochenstunden ÷ offene Wochentage;
-  Schicht an einem Abwesenheitstag zählt nur die Schicht. `payoutCents` = Netto − Sachbezug − Abzüge.
+  Schicht an einem Abwesenheitstag zählt nur die Schicht. Sachbezüge in der Reihenfolge des
+  Gehaltszettels (Konzept 4.5): Verpflegung (amtlicher Wert) im steuer- und SV-pflichtigen Brutto,
+  Gutschein bis zur Freigrenze frei; `payoutCents` = Netto − Sachbezüge (beide) − Abzüge.
 - Beschäftigungsart aus dem Vertragsstand (bestätigt), nie aus dem Monatsbrutto umgeschaltet;
   Monatswerte über Grenzen sind Hinweise. `aushilfe` (kurzfristig) → Netto/SV `unsupported`.
 - Eintritt/Austritt im Monat: Lohnsteuer mit Teillohnzahlungszeitraum (LZZ Tag × Kalendertage),
@@ -59,7 +65,9 @@ allowance, overtime, surchargeTaxFree, surchargeTaxable, benefit }, grossCents, 
 - [ ] Core-Tests mit erfundenen Personen: Vera Teilzeit ohne Zuschläge, Bernd Vollzeit mit Nacht
       und Sonntag, Mia Minijob, Theo Midijob, Person ohne Merkmale (Netto offen), Person mit
       Vertragswechsel im Monat, Monat mit Urlaub und Feiertag.
-- [ ] Netto = Brutto − Steuern − SV-AN und Auszahlung = Netto − Sachbezug − Abzüge (Invarianten
+- [ ] Test: Person mit Sachbezug Frühstück und Nachtzuschlag 25 % → Aufbau wie das Muster in
+      Konzept 4.5 (erfundene Zahlen); Überstunden mit `freizeit` → 0 € Überstundenlohn, Guthaben.
+- [ ] Netto = Brutto − Steuern − SV-AN und Auszahlung = Netto − Sachbezüge − Abzüge (Invarianten
       im Test für jeden Fall); Überstunden nie doppelt im Brutto (Test Plan > Soll).
 - [ ] Jahr ohne Parameter → `no-config` mit deutschem Hinweis; nie 0.
 - [ ] Integrationstest der Routen inkl. 401/403.

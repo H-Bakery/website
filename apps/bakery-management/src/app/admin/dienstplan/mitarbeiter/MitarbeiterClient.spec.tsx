@@ -12,6 +12,9 @@ import * as dienstplanApi from '../../../../lib/dienstplanApi'
 import * as authApi from '../../../../lib/authApi'
 import { touchStyle } from '../../../../lib/testing/touchTarget'
 
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/admin/dienstplan/mitarbeiter',
+}))
 jest.mock('../../../../lib/dienstplanApi', () => ({
   ...jest.requireActual('../../../../lib/dienstplanApi'),
   fetchEmployees: jest.fn(),
@@ -169,11 +172,19 @@ describe('Dienstplan - Mitarbeiterliste', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('führt zurück zum Kalender (Rücklink im Kopf)', async () => {
+  it('markiert Mitarbeiter und führt über den Reiter Plan zurück zum Kalender', async () => {
     renderList()
+    const tabs = within(
+      screen.getByRole('navigation', { name: 'Dienstplan-Reiter' })
+    )
     expect(
-      await screen.findByRole('link', { name: 'Dienstplan' })
-    ).toHaveAttribute('href', '/admin/dienstplan')
+      tabs.getByRole('link', { name: 'Mitarbeiter', current: 'page' })
+    ).toBeVisible()
+    expect(tabs.getByRole('link', { name: 'Plan' })).toHaveAttribute(
+      'href',
+      '/admin/dienstplan'
+    )
+    await screen.findByText('Erika Beispiel')
   })
 
   it('legt einen Mitarbeiter an (Name Pflicht, Stunden geprüft, Login optional)', async () => {

@@ -26,3 +26,9 @@ export const PREORDER_TABS = [
   { label: 'Tagesübersicht', href: '/admin/preorders/tag', match: 'exact' },
   { label: 'Sammelstelle Mörsbach', href: '/admin/delivery/preorders' },
 ] satisfies readonly SectionTab[]
+
+export const DIENSTPLAN_TABS = [
+  { label: 'Plan', href: '/admin/dienstplan', match: 'exact' },
+  { label: 'Stunden & Lohn', href: '/admin/dienstplan/stunden' },
+  { label: 'Mitarbeiter', href: '/admin/dienstplan/mitarbeiter' },
+] as const satisfies readonly SectionTab[]

@@ -13,11 +13,8 @@ import type { Theme } from '@mui/material/styles'
 import {
   ABSENCE_TYPES,
   ABSENCE_TYPE_LABELS,
-  formatDays,
-  payText,
   type AbsenceType,
   type Employee,
-  type OvertimePay,
   type PlannedHours,
 } from '../../../lib/dienstplanApi'
 import { hoursTexts } from '../../../lib/dienstplanCalendar'
@@ -52,6 +49,11 @@ export const ABSENCE_LETTERS: Record<AbsenceType, string> = {
  * vom Raster sichtbar ist.
  */
 export const NAME_COLUMN_WIDTH = { xs: 116, sm: 170 } as const
+export const PLAN_NAME_COLUMN_WIDTH = {
+  ...NAME_COLUMN_WIDTH,
+  md: 180,
+  lg: 190,
+} as const
 
 /** MUI-Schleier für Elevation 1 im Dunkelmodus (`getOverlayAlpha(1)`). */
 const PAPER_OVERLAY = 'rgba(255, 255, 255, 0.051)'
@@ -83,12 +85,21 @@ export function stickyName(theme: Theme) {
 export function EmployeeNameCell({
   employee,
   extra,
+  wrapName = false,
 }: {
   employee: Employee
   extra?: React.ReactNode
+  wrapName?: boolean
 }) {
   return (
-    <TableCell component="th" scope="row" sx={stickyName}>
+    <TableCell
+      component="th"
+      scope="row"
+      sx={(theme) => ({
+        ...stickyName(theme),
+        px: wrapName ? 1 : undefined,
+      })}
+    >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
         <ColorDot color={employee.color} />
         <Box
@@ -98,12 +109,21 @@ export function EmployeeNameCell({
             typography: 'body2',
             color: 'text.primary',
             fontWeight: 600,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            // Eigenes Touch-Ziel (Weg zum Profil): 44 px hoch, eine Zeile,
-            // damit das Abschneiden mit „…“ bleibt.
-            [TOUCH_MEDIA]: { minHeight: 44, lineHeight: '44px' },
+            ...(wrapName
+              ? {
+                  display: 'flex',
+                  alignItems: 'center',
+                  minWidth: 0,
+                  lineHeight: 1.3,
+                  overflowWrap: 'anywhere',
+                  [TOUCH_MEDIA]: { minHeight: 44 },
+                }
+              : {
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  [TOUCH_MEDIA]: { minHeight: 44, lineHeight: '44px' },
+                }),
           }}
         >
           {employee.displayName}
@@ -224,131 +244,85 @@ function LegendItem({
  * Raster vorne bleibt; am Handy steht die Differenz zusätzlich unter dem
  * Namen (`PhoneHours`).
  */
-export const HOURS_COLUMN_WIDTH = 112
+export const HOURS_COLUMN_WIDTH = 96
 
 /** Kopf der Stundenspalte. */
 export function HoursHeaderCell({ periodLabel }: { periodLabel: string }) {
   return (
     <TableCell
       data-testid="hours-header"
-      sx={{ verticalAlign: 'top', width: HOURS_COLUMN_WIDTH }}
+      sx={{ verticalAlign: 'top', width: HOURS_COLUMN_WIDTH, px: 1 }}
     >
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
         Stunden
       </Typography>
       <Typography variant="caption" color="text.secondary" display="block">
-        {periodLabel}: Plan, Soll, Plan − Soll
+        {periodLabel} · Plan / Soll
       </Typography>
     </TableCell>
   )
 }
 
 /**
- * Stunden einer Person im Zeitraum: Plan, Soll („offen“ ohne
- * Wochenstunden, nie 0) und die Differenz mit Vorzeichen - als Text; mit
- * `pay` darunter die geschätzte Überstundenbezahlung („≈ 34,75 €“,
- * „Stundenlohn offen“). Mit `onOpen` ist die Zelle ein Knopf zu den Details.
- * Gerechnet hat die API (`plannedHours`/`hoursOverview` in `vacation.core.js`).
+ * Plan, Soll und Differenz aus der Kalenderantwort. Die Details stehen in
+ * der Schublade, die sich beim Antippen öffnet.
  */
 export function HoursCell({
   employeeId,
   hours,
-  pay,
-  payPrefix = 'Überstd.',
   onOpen,
   openLabel,
 }: {
   employeeId: number
   hours: PlannedHours | undefined
-  pay?: OvertimePay
-  /** Vor dem Betrag, z. B. „Überstd. bis heute“ im laufenden Monat. */
-  payPrefix?: string
-  onOpen?: () => void
-  openLabel?: string
+  onOpen: () => void
+  openLabel: string
 }) {
+  const summaryId = React.useId()
   if (!hours) {
     return <TableCell data-testid={`hours-${employeeId}`}>–</TableCell>
   }
   const t = hoursTexts(hours)
-  const credited =
-    hours.targetMinutes !== null && hours.creditedDays > 0
-      ? `ohne ${formatDays(hours.creditedDays)} ${
-          hours.creditedDays === 1 ? 'Tag' : 'Tage'
-        } Urlaub/abwesend`
-      : null
-  const showPay = pay && (pay.status === 'ok' || pay.status === 'no-wage')
-  const content = (
-    <>
-      <Typography variant="caption" display="block">
-        Plan {t.plan}
-      </Typography>
-      <Typography variant="caption" display="block" color="text.secondary">
-        Soll {t.target}
-      </Typography>
-      {credited && (
-        <Typography
-          variant="caption"
-          display="block"
-          color="text.secondary"
-          sx={{ overflowWrap: 'anywhere' }}
-        >
-          {credited}
-        </Typography>
-      )}
-      {t.diff && (
-        <Typography
-          variant="caption"
-          display="block"
-          data-sign={t.sign}
-          aria-label={`Plan − Soll ${t.diff}`}
-          sx={{ fontWeight: 600 }}
-        >
-          {t.diff}
-        </Typography>
-      )}
-      {showPay && (
-        <Typography
-          variant="caption"
-          display="block"
-          data-testid={`hours-pay-${employeeId}`}
-          data-status={pay.status}
-          title="Überstunden-Bezahlung, geschätzt"
-          sx={{ overflowWrap: 'anywhere' }}
-        >
-          {pay.status === 'ok' ? `${payPrefix} ${payText(pay)}` : payText(pay)}
-        </Typography>
-      )}
-    </>
-  )
   return (
     <TableCell
       data-testid={`hours-${employeeId}`}
-      sx={{
-        verticalAlign: 'top',
-        py: 0.5,
-        fontVariantNumeric: 'tabular-nums',
-        ...(onOpen ? { px: 0.5 } : {}),
-      }}
+      sx={{ verticalAlign: 'top', p: 0.5, fontVariantNumeric: 'tabular-nums' }}
     >
-      {onOpen ? (
-        <ButtonBase
-          onClick={onOpen}
-          aria-label={openLabel}
-          sx={{
-            display: 'block',
-            width: '100%',
-            textAlign: 'left',
-            borderRadius: 1,
-            px: 0.5,
-            py: 0.25,
-            '&:hover, &:focus-visible': { bgcolor: 'action.hover' },
-          }}
-        >
-          {content}
-        </ButtonBase>
-      ) : (
-        content
-      )}
+      <ButtonBase
+        onClick={onOpen}
+        aria-label={openLabel}
+        aria-describedby={summaryId}
+        sx={{
+          display: 'block',
+          width: '100%',
+          textAlign: 'left',
+          borderRadius: 1,
+          px: 0.5,
+          py: 0.25,
+          [TOUCH_MEDIA]: { minHeight: 44 },
+          '&:hover, &:focus-visible': { bgcolor: 'action.hover' },
+        }}
+      >
+        <Box component="span" id={summaryId}>
+          <Typography variant="caption" display="block">
+            Plan {t.plan}
+          </Typography>
+          <Typography variant="caption" display="block" color="text.secondary">
+            Soll {t.target}
+          </Typography>
+          {t.diff && (
+            <Typography
+              variant="caption"
+              display="block"
+              data-sign={t.sign}
+              aria-label={`Plan − Soll ${t.diff}`}
+              sx={{ fontWeight: 600 }}
+            >
+              {t.diff}
+            </Typography>
+          )}
+        </Box>
+      </ButtonBase>
     </TableCell>
   )
 }
@@ -368,7 +342,7 @@ export function PhoneHours({
       variant="caption"
       color="text.secondary"
       data-testid={`phone-hours-${employeeId}`}
-      sx={{ display: { xs: 'block', sm: 'none' } }}
+      sx={{ display: { xs: 'block', sm: 'none' }, lineHeight: 1.25 }}
     >
       Plan {t.plan} · {t.diff ?? 'Soll offen'}
     </Typography>

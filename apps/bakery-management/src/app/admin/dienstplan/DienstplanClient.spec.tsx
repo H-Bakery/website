@@ -1,5 +1,6 @@
 import React from 'react'
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -7,11 +8,23 @@ import {
   within,
 } from '@testing-library/react'
 import DienstplanClient from './DienstplanClient'
+import userEvent from '@testing-library/user-event'
+import { fakeSession, WithSession } from '../../../lib/testing/fakeSession'
+import {
+  ERIKA,
+  LENA,
+  MAX,
+  WEEK,
+  WEEK_HOURS,
+  hoursOf,
+  overview,
+} from './dienstplanTestFixtures'
 import * as dienstplanApi from '../../../lib/dienstplanApi'
 import { touchStyle } from '../../../lib/testing/touchTarget'
 
 const mockReplace = jest.fn()
 jest.mock('next/navigation', () => ({
+  usePathname: () => '/admin/dienstplan',
   useRouter: () => ({
     push: jest.fn(),
     replace: mockReplace,
@@ -37,41 +50,6 @@ jest.mock('../../../lib/dienstplanApi', () => ({
   deleteAbsence: jest.fn(),
 }))
 const api = dienstplanApi as jest.Mocked<typeof dienstplanApi>
-
-const NOW = '2026-11-05T08:00:00.000Z'
-
-// Erfundene Personen - das Repo ist öffentlich.
-function employee(
-  overrides: Partial<dienstplanApi.Employee>
-): dienstplanApi.Employee {
-  return {
-    id: 1,
-    displayName: 'Person',
-    area: 'verkauf',
-    color: null,
-    employmentType: null,
-    weeklyHours: null,
-    hourlyWageCents: null,
-    entryDate: null,
-    exitDate: null,
-    active: true,
-    userId: null,
-    note: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-    ...overrides,
-  }
-}
-
-const ERIKA = employee({
-  id: 3,
-  displayName: 'Erika Beispiel',
-  color: '#1E88E5',
-  weeklyHours: 30,
-  hourlyWageCents: 1390,
-})
-const LENA = employee({ id: 5, displayName: 'Lena Neu' })
-const MAX = employee({ id: 4, displayName: 'Max Muster', area: 'backstube' })
 
 const SHIFT: dienstplanApi.Shift = {
   id: 21,
@@ -107,16 +85,6 @@ const FREI: dienstplanApi.Absence = {
   days: 1,
   note: null,
 }
-
-const WEEK = [
-  '2026-11-09',
-  '2026-11-10',
-  '2026-11-11',
-  '2026-11-12',
-  '2026-11-13',
-  '2026-11-14',
-  '2026-11-15',
-]
 
 /** Öffnungszeiten wie in `opening-hours.core.js` (ISO-Wochentag). */
 const OPENING: Record<number, dienstplanApi.OpeningHours | null> = {
@@ -161,223 +129,6 @@ function besetzungFor(
     segments,
     gaps,
     covered: gaps.length === 0,
-  }
-}
-
-/** Stunden einer Person, wie die API sie liefert (erfundene Zahlen). */
-function hoursOf(
-  employeeId: number,
-  overrides: Partial<dienstplanApi.PlannedHours> = {}
-): dienstplanApi.PlannedHours {
-  return {
-    employeeId,
-    from: WEEK[0],
-    to: WEEK[6],
-    weeklyHours: null,
-    plannedMinutes: 0,
-    shiftCount: 0,
-    targetMinutes: null,
-    diffMinutes: null,
-    targetDays: 6,
-    creditedDays: 0,
-    status: 'no-target',
-    ...overrides,
-  }
-}
-
-const WEEK_HOURS: dienstplanApi.PlannedHours[] = [
-  hoursOf(3, {
-    weeklyHours: 30,
-    plannedMinutes: 360,
-    shiftCount: 1,
-    targetMinutes: 1800,
-    diffMinutes: -1440,
-    status: 'ok',
-  }),
-  hoursOf(5),
-  hoursOf(4, {
-    weeklyHours: 40,
-    targetMinutes: 1200,
-    diffMinutes: -1200,
-    targetDays: 3,
-    creditedDays: 3,
-    status: 'ok',
-  }),
-]
-
-const NO_OVERTIME = (wage: number | null): dienstplanApi.OvertimePay => ({
-  status: 'no-overtime',
-  overtimeMinutes: 0,
-  hourlyWageCents: wage,
-  amountCents: 0,
-})
-const NO_TARGET: dienstplanApi.OvertimePay = {
-  status: 'no-target',
-  overtimeMinutes: null,
-  hourlyWageCents: null,
-  amountCents: null,
-}
-const MONTH_RANGE = { from: '2026-11-01', to: '2026-11-30' }
-const AS_OF = '2026-11-10'
-/** Bis heute gewertet: Erster bis `AS_OF`. */
-const TO_DATE = { from: '2026-11-01', to: AS_OF }
-
-/**
- * Ein laufender Monat wie von der API (`monthHours`): `h` gilt bis heute,
- * `full` für den ganzen Monat; Lohnkosten Plan × Stundenlohn.
- */
-function monthHoursOf(
-  h: dienstplanApi.PlannedHours,
-  pay: dienstplanApi.OvertimePay,
-  fullPlannedMinutes: number,
-  wage: number | null,
-  fullOverrides: Partial<dienstplanApi.PlannedHours> = {}
-): dienstplanApi.MonthHours {
-  const cost = (minutes: number): dienstplanApi.WageCost =>
-    wage === null && minutes > 0
-      ? {
-          status: 'no-wage',
-          plannedMinutes: minutes,
-          hourlyWageCents: null,
-          amountCents: null,
-        }
-      : {
-          status: 'ok',
-          plannedMinutes: minutes,
-          hourlyWageCents: wage,
-          amountCents: wage === null ? 0 : Math.round((minutes * wage) / 60),
-        }
-  return {
-    ...h,
-    pay,
-    phase: 'current',
-    asOf: AS_OF,
-    full: {
-      ...h,
-      ...MONTH_RANGE,
-      plannedMinutes: fullPlannedMinutes,
-      ...fullOverrides,
-    },
-    wageCost: {
-      toDate: cost(h.plannedMinutes),
-      full: cost(fullPlannedMinutes),
-    },
-    minijob: null,
-  }
-}
-
-/**
- * Stundenübersicht wie von der API (`hoursOverview`), erfundene Zahlen:
- * Erika hat im Monat 2:30 h Überstunden und einen Stundenlohn, Max 5 h
- * ohne Stundenlohn, Lena kein Soll.
- */
-function overview(
-  period: { week: string } | { month: string } = { week: WEEK[0] }
-): dienstplanApi.HoursOverview {
-  const withWeek = 'week' in period
-  const week = (
-    h: dienstplanApi.PlannedHours,
-    pay: dienstplanApi.OvertimePay
-  ) => (withWeek ? { week: { ...h, pay } } : {})
-  return {
-    today: '2026-11-10',
-    area: 'alle',
-    periods: {
-      week: withWeek ? { from: WEEK[0], to: WEEK[6] } : null,
-      month: MONTH_RANGE,
-    },
-    closedWeekdays: { weekdays: [1], source: 'default' },
-    employees: [ERIKA, LENA, MAX],
-    rows: [
-      {
-        employeeId: 3,
-        hourlyWageCents: 1390,
-        ...week(WEEK_HOURS[0], NO_OVERTIME(1390)),
-        month: monthHoursOf(
-          hoursOf(3, {
-            ...TO_DATE,
-            weeklyHours: 30,
-            plannedMinutes: 7350,
-            shiftCount: 20,
-            targetMinutes: 7200,
-            diffMinutes: 150,
-            targetDays: 24,
-            status: 'ok',
-          }),
-          {
-            status: 'ok',
-            overtimeMinutes: 150,
-            hourlyWageCents: 1390,
-            amountCents: 3475,
-          },
-          9000,
-          1390,
-          { targetMinutes: 7200, diffMinutes: 1800 }
-        ),
-      },
-      {
-        employeeId: 5,
-        hourlyWageCents: null,
-        ...week(WEEK_HOURS[1], NO_TARGET),
-        month: monthHoursOf(hoursOf(5, TO_DATE), NO_TARGET, 0, null),
-      },
-      {
-        employeeId: 4,
-        hourlyWageCents: null,
-        ...week(WEEK_HOURS[2], NO_OVERTIME(null)),
-        month: monthHoursOf(
-          hoursOf(4, {
-            ...TO_DATE,
-            weeklyHours: 40,
-            plannedMinutes: 9100,
-            targetMinutes: 8800,
-            diffMinutes: 300,
-            status: 'ok',
-          }),
-          {
-            status: 'no-wage',
-            overtimeMinutes: 300,
-            hourlyWageCents: null,
-            amountCents: null,
-          },
-          10000,
-          null,
-          { targetMinutes: 9800, diffMinutes: 200 }
-        ),
-      },
-    ],
-    totals: {
-      ...(withWeek
-        ? {
-            week: {
-              plannedMinutes: 360,
-              targetMinutes: 3000,
-              overtimeMinutes: 0,
-              amountCents: 0,
-              estimatedCount: 0,
-              missingWageCount: 0,
-              noTargetCount: 1,
-            },
-          }
-        : {}),
-      month: {
-        plannedMinutes: 16450,
-        targetMinutes: 16000,
-        overtimeMinutes: 450,
-        amountCents: 3475,
-        estimatedCount: 1,
-        missingWageCount: 1,
-        noTargetCount: 1,
-        phase: 'current',
-        asOf: AS_OF,
-        full: { plannedMinutes: 19000, targetMinutes: 17000, noTargetCount: 1 },
-        wageCost: {
-          toDate: { amountCents: 170275, missingWageCount: 1 },
-          full: { amountCents: 208500, missingWageCount: 1 },
-        },
-        minijob: { count: 0, overCount: 0, openCount: 0, limitCents: 60300 },
-      },
-    },
   }
 }
 
@@ -460,7 +211,13 @@ function renderCalendar(
     week: '2026-11-12',
   }
 ) {
-  return render(<DienstplanClient {...props} />)
+  const session = fakeSession({ role: 'inhaber' })
+  const view = render(<DienstplanClient {...props} />, {
+    wrapper: ({ children }) => (
+      <WithSession value={session}>{children}</WithSession>
+    ),
+  })
+  return view
 }
 
 function dialog() {
@@ -551,16 +308,27 @@ describe('Dienstplan - Kalender (Woche)', () => {
     expect(frei).not.toHaveTextContent('geplant')
     expect(frei).toHaveStyle({ borderStyle: 'solid' })
 
+    const profileLink = screen.getByRole('link', { name: 'Erika Beispiel' })
+    expect(profileLink).toHaveAttribute(
+      'href',
+      '/admin/dienstplan/mitarbeiter/3'
+    )
+    expect(profileLink).toHaveStyle({ overflowWrap: 'anywhere' })
+    expect(touchStyle(profileLink)).toMatchObject({ 'min-height': '44px' })
+    const tabs = within(
+      screen.getByRole('navigation', { name: 'Dienstplan-Reiter' })
+    )
     expect(
-      screen.getByRole('link', { name: 'Erika Beispiel' })
-    ).toHaveAttribute('href', '/admin/dienstplan/mitarbeiter/3')
-    expect(screen.getByRole('link', { name: 'Mitarbeiter' })).toHaveAttribute(
+      tabs.getByRole('link', { name: 'Plan', current: 'page' })
+    ).toBeVisible()
+    expect(tabs.getByRole('link', { name: 'Mitarbeiter' })).toHaveAttribute(
       'href',
       '/admin/dienstplan/mitarbeiter'
     )
   })
 
-  it('Besetzung Verkauf: wer welchen Teil abdeckt, Lücken als Text', async () => {
+  it('Besetzung Verkauf: Lücken bleiben sichtbar, Namen lassen sich per Tastatur einblenden', async () => {
+    const user = userEvent.setup()
     renderCalendar()
     await ready()
     const row = screen.getByTestId('besetzung-row')
@@ -570,15 +338,26 @@ describe('Dienstplan - Kalender (Woche)', () => {
     // Erika 06:00-12:00 bei 05:30-13:30: Lücke am Anfang und ab 12:00.
     const tue = screen.getByTestId('besetzung-2026-11-10')
     expect(tue).toHaveAttribute('data-covered', 'false')
-    const lines = Array.from(tue.querySelectorAll('[data-kind]')).map((el) => [
-      el.getAttribute('data-kind'),
-      el.textContent,
-    ])
-    expect(lines).toEqual([
-      ['gap', 'unbesetzt 05:30–06:00'],
-      ['segment', '06:00–12:00 Erika'],
-      ['gap', 'ab 12:00 unbesetzt'],
-    ])
+    const details = within(tue).getByText('06:00–12:00 Erika')
+    const gaps = ['unbesetzt 05:30–06:00', 'ab 12:00 unbesetzt'].map((gap) =>
+      within(tue).getByText(gap)
+    )
+    const toggle = within(row).getByRole('button', {
+      name: 'Besetzung im Detail',
+    })
+    expect(toggle).toHaveTextContent(/^Details$/)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(details).not.toBeVisible()
+    gaps.forEach((gap) => expect(gap).toBeVisible())
+    act(() => toggle.focus())
+    await user.keyboard('{Enter}')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(details).toBeVisible()
+    gaps.forEach((gap) => expect(gap).toBeVisible())
+    await user.keyboard(' ')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(details).not.toBeVisible()
+    gaps.forEach((gap) => expect(gap).toBeVisible())
     // Tag ohne Schicht im Verkauf: von der Öffnung an unbesetzt.
     expect(screen.getByTestId('besetzung-2026-11-15')).toHaveTextContent(
       'ab 08:00 unbesetzt'
@@ -611,9 +390,22 @@ describe('Dienstplan - Kalender (Woche)', () => {
     expect(screen.getByTestId('besetzung-2026-11-10')).not.toHaveTextContent(
       'unbesetzt'
     )
-    expect(screen.getByTestId('besetzung-2026-11-10')).toHaveTextContent(
-      '05:30–13:30 Erika, Lena'
-    )
+    expect(
+      within(screen.getByTestId('staffing-2026-11-10')).getByTestId('CheckIcon')
+    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Besetzung im Detail' }))
+    expect(screen.getByText('05:30–13:30 Erika, Lena')).toBeVisible()
+  })
+
+  it('gibt allen Ansichts- und Bereichsfiltern eine Touch-Breite von 44 px', async () => {
+    renderCalendar()
+    await ready()
+    for (const label of ['Ansicht', 'Bereich']) {
+      const group = within(screen.getByRole('group', { name: label }))
+      for (const button of group.getAllByRole('button')) {
+        expect(touchStyle(button)).toMatchObject({ 'min-width': '44px' })
+      }
+    }
   })
 
   it('die Besetzung zählt nur den Verkauf - bei anderem Bereich fehlt die Zeile', async () => {
@@ -636,10 +428,15 @@ describe('Dienstplan - Kalender (Woche)', () => {
     expect(lena).toHaveTextContent('Soll offen')
     expect(lena).not.toHaveTextContent('Soll 0')
     expect(lena.querySelector('[data-sign]')).toBeNull()
-    // Urlaub mindert das Soll und steht dabei
-    expect(screen.getByTestId('hours-4')).toHaveTextContent(
-      'ohne 3 Tage Urlaub/abwesend'
+    expect(screen.getByTestId('hours-4')).not.toHaveTextContent(
+      'Urlaub/abwesend'
     )
+    expect(erika).not.toHaveTextContent('€')
+    expect(touchStyle(within(erika).getByRole('button'))).toMatchObject({
+      'min-height': '44px',
+    })
+    expect(screen.queryByTestId('hours-overview')).not.toBeInTheDocument()
+    expect(api.fetchHoursOverview).not.toHaveBeenCalled()
     // am Handy unter dem Namen
     expect(screen.getByTestId('phone-hours-3')).toHaveTextContent(
       'Plan 6:00 h · −24:00 h'
@@ -1290,6 +1087,9 @@ describe('Dienstplan - Kalender (Woche)', () => {
     expect(
       await screen.findByText(/Noch keine Mitarbeiter/)
     ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Zur Mitarbeiterliste' })
+    ).toHaveAttribute('href', '/admin/dienstplan/mitarbeiter')
   })
 })
 
@@ -1402,9 +1202,8 @@ function balance(
   }
 }
 
-describe('Dienstplan - Stunden und Überstunden', () => {
+describe('Dienstplan - Stundendetails aus dem Plan', () => {
   beforeEach(() => {
-    jest.restoreAllMocks()
     mockReplace.mockReset()
     api.fetchCalendar.mockReset().mockResolvedValue(calendar())
     api.fetchHoursOverview
@@ -1413,411 +1212,139 @@ describe('Dienstplan - Stunden und Überstunden', () => {
     api.fetchShiftTemplates.mockReset().mockResolvedValue(TEMPLATES)
   })
 
-  it('Woche: Stunden der Woche und des Monats ihres Donnerstags je Person, Bezahlung geschätzt', async () => {
-    renderCalendar()
-    await ready()
+  it('lädt Woche und Monat erst beim Öffnen, Wochenwerte bleiben Richtwerte', async () => {
+    renderCalendar({ week: '2026-11-12', area: 'backstube' })
+    await screen.findByTestId('row-4')
+    expect(api.fetchHoursOverview).not.toHaveBeenCalled()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Stunden von Max Muster: Details' })
+    )
     expect(api.fetchHoursOverview).toHaveBeenCalledWith(
       { week: '2026-11-09' },
-      undefined
+      'backstube'
     )
-    const section = await screen.findByTestId('hours-overview')
-    expect(section).toHaveTextContent('Stunden und Überstunden')
-    expect(section).toHaveTextContent('ohne Zuschläge')
-    const table = within(section).getByRole('table', {
-      name: 'Stunden und Überstunden je Person',
-    })
-    expect(table).toHaveTextContent('KW 46')
-    expect(table).toHaveTextContent('November 2026')
-    // Verkauf zuerst, wie im Raster
-    expect(
-      within(table)
-        .getAllByTestId(/^overview-\d+$/)
-        .map((r) => r.dataset.testid)
-    ).toEqual(['overview-3', 'overview-5', 'overview-4'])
-    expect(screen.getByTestId('overview-wage-3')).toHaveTextContent('13,90 €/h')
-    expect(screen.getByTestId('overview-wage-4')).toHaveTextContent('offen')
-    expect(screen.getByTestId('overview-week-3')).toHaveTextContent(
-      '6:00 h / 30:00 h'
+    const drawer = within(await screen.findByTestId('hours-drawer'))
+    const week = within(await drawer.findByTestId('drawer-week'))
+    expect(week.getByText(/KW 46 · nur Richtwert/)).toBeInTheDocument()
+    expect(week.getByText('20:00 h')).toBeInTheDocument()
+    expect(week.getByText('−20:00 h')).toBeInTheDocument()
+    expect(week.getByText('ohne 3 Tage Urlaub/abwesend')).toBeInTheDocument()
+    expect(week.getByTestId('drawer-pay')).toHaveTextContent(
+      'keine Überstunden'
     )
-    expect(screen.getByTestId('overview-diff-week-3')).toHaveTextContent(
-      '−24:00 h'
-    )
-    expect(screen.getByTestId('overview-diff-month-3')).toHaveTextContent(
-      '+2:30 h'
-    )
-    const erikaPay = screen.getByTestId('overview-pay-month-3')
-    expect(erikaPay).toHaveTextContent('≈ 34,75 €')
-    // Intl setzt ein geschütztes Leerzeichen vor das €
-    expect(erikaPay).toHaveAttribute(
-      'title',
-      expect.stringMatching(/^2:30 h × 13,90\s€\/h$/)
-    )
-    // keine Überstunden in der Woche: keine Zeile
-    expect(screen.queryByTestId('overview-pay-week-3')).not.toBeInTheDocument()
-    // ohne Stundenlohn: offen, nie 0 €
-    const maxPay = screen.getByTestId('overview-pay-month-4')
-    expect(maxPay).toHaveTextContent('Stundenlohn offen')
-    expect(maxPay).not.toHaveTextContent('€')
-    // ohne Soll: offen, keine Schätzung
-    expect(screen.getByTestId('overview-diff-month-5')).toHaveTextContent(
-      'Soll offen'
-    )
-    expect(screen.queryByTestId('overview-pay-month-5')).not.toBeInTheDocument()
-    // Summen: ein Lohn fehlt → „mind.“ und wie viele offen sind
-    expect(screen.getByTestId('total-pay-month')).toHaveTextContent(
-      'mind. 34,75 €'
-    )
-    expect(screen.getByTestId('total-pay-month')).toHaveTextContent(
-      '1 × Stundenlohn offen'
-    )
-    expect(screen.getByTestId('total-pay-month')).toHaveTextContent('geschätzt')
-    expect(screen.getByTestId('total-pay-week')).toHaveTextContent('0,00 €')
-    expect(screen.getByTestId('total-plan-month')).toHaveTextContent('274:10 h')
-    // bezahlt wird der Monat bis heute (netto), die Woche ist ein Richtwert
-    expect(section).toHaveTextContent('Bezahlt wird der Monat')
-    expect(section).toHaveTextContent(
-      'November 2026 · bis heute (10.11.) · wird bezahlt'
-    )
-    expect(section).toHaveTextContent('KW 46 · nur Richtwert')
-    expect(screen.getByTestId('total-pay-month')).toHaveTextContent(
-      'Überstunden November bis heute'
-    )
-    expect(screen.getByTestId('total-pay-month')).toHaveTextContent(
-      'netto im Monat'
-    )
-    expect(screen.getByTestId('total-pay-week')).toHaveTextContent('Richtwert')
-    // Lohnkosten: nur bekannte Löhne, mit offenen „mind.“; ganzer Monat daneben
-    const cost = screen.getByTestId('total-cost-month')
-    expect(cost).toHaveTextContent('Lohnkosten November bis heute')
-    expect(cost).toHaveTextContent('mind. 1.702,75 €')
-    expect(cost).toHaveTextContent('1 × Stundenlohn offen')
-    const full = screen.getByTestId('total-full-month')
-    expect(full).toHaveTextContent('316:40 h')
-    expect(full).toHaveTextContent('Soll 283:20 h (ohne 1 offen)')
-    expect(full).toHaveTextContent('Lohnkosten mind. 2.085,00 €')
-    expect(screen.getByTestId('overview-full-3')).toHaveTextContent(
-      'ganzer Monat 150:00 h / 120:00 h'
-    )
-    expect(screen.getByTestId('overview-cost-3')).toHaveTextContent(
-      '≈ 1.702,75 €'
-    )
-    expect(screen.getByTestId('overview-cost-3')).toHaveTextContent(
-      'ganzer Monat ≈ 2.085,00 €'
-    )
-    // ohne Stundenlohn: Lohnkosten offen, nie 0 €; ohne Plan 0 €
-    expect(screen.getByTestId('overview-cost-4')).toHaveTextContent(
+    expect(drawer.getByTestId('total-plan-week')).toHaveTextContent('6:00 h')
+    expect(drawer.getByTestId('total-pay-week')).toHaveTextContent('0,00 €')
+    expect(drawer.getByTestId('total-pay-week')).toHaveTextContent('Richtwert')
+    const month = within(drawer.getByTestId('drawer-month'))
+    expect(month.getByTestId('drawer-pay')).toHaveTextContent(
       'Stundenlohn offen'
     )
-    expect(screen.getByTestId('overview-cost-4')).not.toHaveTextContent('€')
-    expect(screen.getByTestId('overview-cost-5')).toHaveTextContent('0,00 €')
-    expect(screen.queryByTestId('minijob-notice')).not.toBeInTheDocument()
-    // Die Stundenspalte des Rasters zeigt die Woche: keine Überstunden.
-    expect(screen.queryByTestId('hours-pay-3')).not.toBeInTheDocument()
-  })
-
-  it('Details je Person in der Schublade - aus der Tabelle und aus der Stundenspalte', async () => {
-    renderCalendar()
-    await ready()
-    fireEvent.click(await screen.findByTestId('hours-open-3'))
-    const drawer = within(await screen.findByTestId('hours-drawer'))
-    expect(drawer.getByText('Erika Beispiel')).toBeInTheDocument()
-    expect(drawer.getByTestId('drawer-wage')).toHaveTextContent('13,90 €/h')
+    expect(drawer.getByTestId('drawer-wage')).toHaveTextContent('offen')
     expect(
-      within(drawer.getByTestId('drawer-week')).getByTestId('drawer-pay')
-    ).toHaveTextContent('keine Überstunden')
-    const month = within(drawer.getByTestId('drawer-month'))
-    expect(month.getByTestId('drawer-pay')).toHaveTextContent('≈ 34,75 €')
-    expect(month.getByText('2:30 h × 13,90 €/h')).toBeInTheDocument()
-    expect(
-      month.getByRole('heading', {
-        name: 'Monat November 2026 · bis heute (10.11.)',
-      })
-    ).toBeInTheDocument()
-    expect(month.getByTestId('drawer-full')).toHaveTextContent(
-      '150:00 h / 120:00 h'
-    )
-    expect(month.getByTestId('drawer-cost')).toHaveTextContent('≈ 1.702,75 €')
-    expect(month.getByTestId('drawer-cost-full')).toHaveTextContent(
-      '≈ 2.085,00 €'
-    )
-    expect(month.getByText('150:00 h × 13,90 €/h')).toBeInTheDocument()
-    expect(month.queryByTestId('drawer-minijob')).not.toBeInTheDocument()
-    expect(drawer.getByText(/KW 46 · nur Richtwert/)).toBeInTheDocument()
-    expect(drawer.getByText(/keine Lohnabrechnung/)).toBeInTheDocument()
-    expect(drawer.getByText(/Bezahlt wird der Monat/)).toBeInTheDocument()
-    expect(drawer.getByRole('link', { name: 'Zum Profil' })).toHaveAttribute(
-      'href',
-      '/admin/dienstplan/mitarbeiter/3'
-    )
-    fireEvent.click(drawer.getByRole('button', { name: 'Schließen' }))
-    await waitFor(() =>
-      expect(screen.queryByTestId('hours-drawer')).not.toBeInTheDocument()
-    )
-
-    // Stundenspalte des Rasters: derselbe Weg zu den Details.
-    fireEvent.click(
-      within(screen.getByTestId('hours-4')).getByRole('button', {
-        name: 'Stunden von Max Muster: Details',
-      })
-    )
-    const max = within(await screen.findByTestId('hours-drawer'))
-    expect(max.getByTestId('drawer-wage')).toHaveTextContent('offen')
-    expect(
-      within(max.getByTestId('drawer-month')).getByTestId('drawer-pay')
-    ).toHaveTextContent('Stundenlohn offen')
-    expect(
-      max.getByText('5:00 h Überstunden, Stundenlohn fehlt')
+      drawer.getByText('5:00 h Überstunden, Stundenlohn fehlt')
     ).toBeInTheDocument()
     expect(
-      max.getByRole('link', { name: 'Stundenlohn im Profil eintragen' })
+      drawer.getByRole('link', { name: 'Stundenlohn im Profil eintragen' })
     ).toHaveAttribute('href', '/admin/dienstplan/mitarbeiter/4')
   })
 
-  it('Minijob über der Grenze: Hinweis über der Tabelle, in der Zeile und in der Schublade', async () => {
-    api.fetchHoursOverview.mockImplementation(async (period) => {
-      const base = overview(period)
-      return {
-        ...base,
-        rows: base.rows.map((r) =>
-          r.employeeId === 4
-            ? {
-                ...r,
-                month: {
-                  ...r.month,
-                  minijob: {
-                    status: 'over' as const,
-                    limitCents: 60300,
-                    plannedCostCents: 61500,
-                    overCents: 1200,
-                  },
-                },
-              }
-            : r
-        ),
-        totals: {
-          ...base.totals,
-          month: {
-            ...base.totals.month,
-            minijob: {
-              count: 1,
-              overCount: 1,
-              openCount: 0,
-              limitCents: 60300,
-            },
-          },
-        },
-      }
+  it('lädt den Wochenrichtwert beim Aufklappen mit Summen und Personen außerhalb des Rasters', async () => {
+    const user = userEvent.setup()
+    const base = overview()
+    const formerEmployee = { ...LENA, displayName: 'Nora Probe', active: false }
+    api.fetchCalendar.mockResolvedValue(calendar({ employees: [ERIKA] }))
+    api.fetchHoursOverview.mockResolvedValue({
+      ...base,
+      area: 'verkauf',
+      employees: [ERIKA, formerEmployee],
+      rows: base.rows.filter((row) => row.employeeId !== MAX.id),
     })
-    renderCalendar()
+    renderCalendar({ week: WEEK[0], area: 'verkauf' })
     await ready()
-    const notice = await screen.findByTestId('minijob-notice')
-    expect(notice).toHaveTextContent(
-      'Über der Minijob-Grenze (603,00 € im Monat'
-    )
-    expect(notice).toHaveTextContent('Max Muster')
-    const line = screen.getByTestId('overview-minijob-4')
-    expect(line).toHaveAttribute('data-status', 'over')
-    expect(line).toHaveTextContent(
-      'über der Minijob-Grenze (603,00 €) um 12,00 €'
-    )
-    fireEvent.click(screen.getByTestId('hours-open-4'))
-    const drawer = within(await screen.findByTestId('hours-drawer'))
-    expect(drawer.getByTestId('drawer-minijob')).toHaveTextContent(
-      'über der Minijob-Grenze'
-    )
-  })
-
-  it('Info-Knopf erklärt die Minijob-Grenze mit dem Wert aus der API', async () => {
-    api.fetchHoursOverview.mockImplementation(async (period) => {
-      const base = overview(period)
-      return {
-        ...base,
-        totals: {
-          ...base.totals,
-          month: {
-            ...base.totals.month,
-            // ein anderer Wert als 603 €: der Text nimmt die Zahl der API
-            minijob: {
-              count: 1,
-              overCount: 0,
-              openCount: 1,
-              limitCents: 63300,
-            },
-          },
-        },
-      }
-    })
-    renderCalendar()
-    await ready()
-    const notice = await screen.findByTestId('minijob-notice')
-    const button = within(notice).getByRole('button', {
-      name: 'Erklärung: Minijob-Grenze',
-    })
-    expect(button).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(button)
-    const popover = await screen.findByRole('dialog', {
-      name: 'Minijob-Grenze',
-    })
-    expect(popover).toHaveTextContent('höchstens 633,00 € verdienen')
-    expect(popover).toHaveTextContent('Stand 2026')
-    expect(popover).toHaveTextContent('geplanten Lohnkosten des ganzen Monats')
-    expect(popover).not.toHaveTextContent('603')
-    fireEvent.keyDown(popover, { key: 'Escape' })
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('dialog', { name: 'Minijob-Grenze' })
-      ).not.toBeInTheDocument()
-    )
-  })
-
-  it('„So rechnet die App“: eingeklappt, aufgeklappt alle Regeln', async () => {
-    renderCalendar()
-    await ready()
-    const box = await screen.findByTestId('hours-how-it-works')
-    const toggle = within(box).getByRole('button', {
-      name: 'So rechnet die App',
+    const section = within(screen.getByTestId('week-hours'))
+    const toggle = section.getByRole('button', {
+      name: 'KW 46 in Zahlen (Richtwert)',
     })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(box).not.toHaveTextContent('Zwischen den Monaten')
-    fireEvent.click(toggle)
+    expect(api.fetchHoursOverview).not.toHaveBeenCalled()
+    expect(section.queryByTestId('total-plan-week')).not.toBeInTheDocument()
+
+    act(() => toggle.focus())
+    await user.keyboard('{Enter}')
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    expect(box).toHaveTextContent('Bis heute oder ganzer Monat')
-    expect(box).toHaveTextContent(
-      'Minusstunden einer Woche gleichen Überstunden einer anderen Woche im selben Monat aus'
-    )
-    expect(box).toHaveTextContent('Zwischen den Monaten wird nichts übertragen')
-    expect(box).toHaveTextContent('Ohne Zuschläge')
-    expect(box).toHaveTextContent('keine Lohnabrechnung')
-    expect(box).toHaveTextContent('höchstens 603,00 € verdienen (Stand 2026')
-    // Info-Knopf an der Kennzahl: dieselben Texte
-    fireEvent.click(
-      within(screen.getByTestId('total-pay-month')).getByRole('button', {
-        name: 'Erklärung: Überstunden im Monat',
-      })
-    )
-    expect(
-      await screen.findByRole('dialog', { name: 'Überstunden im Monat' })
-    ).toHaveTextContent('Bezahlt wird der Monat')
-  })
-
-  it('künftiger Monat: nur geplant gegen Soll, noch keine Überstunden', async () => {
-    api.fetchHoursOverview.mockImplementation(async (period) => {
-      const base = overview(period)
-      const future = (
-        m: dienstplanApi.MonthHours
-      ): dienstplanApi.MonthHours => ({
-        ...m.full,
-        phase: 'future',
-        asOf: null,
-        full: m.full,
-        pay: {
-          status: 'future',
-          overtimeMinutes: null,
-          hourlyWageCents: m.pay.hourlyWageCents,
-          amountCents: null,
-        },
-        wageCost: { toDate: null, full: m.wageCost.full },
-        minijob: null,
-      })
-      return {
-        ...base,
-        rows: base.rows.map((r) => ({ ...r, month: future(r.month) })),
-        totals: {
-          ...base.totals,
-          month: {
-            ...base.totals.month,
-            plannedMinutes: 19000,
-            targetMinutes: 17000,
-            overtimeMinutes: null,
-            amountCents: null,
-            estimatedCount: 0,
-            missingWageCount: 0,
-            phase: 'future',
-            asOf: null,
-            wageCost: {
-              toDate: null,
-              full: { amountCents: 208500, missingWageCount: 1 },
-            },
-          },
-        },
-      }
-    })
-    renderCalendar()
-    await ready()
-    const pay = await screen.findByTestId('total-pay-month')
-    expect(pay).toHaveTextContent('noch keine')
-    expect(pay).toHaveTextContent('Monat noch nicht begonnen')
-    expect(pay).not.toHaveTextContent('€')
-    expect(screen.getByTestId('total-cost-month')).toHaveTextContent(
-      'Lohnkosten November geplant'
-    )
-    expect(screen.getByTestId('total-cost-month')).toHaveTextContent(
-      'mind. 2.085,00 €'
-    )
-    expect(screen.queryByTestId('total-full-month')).not.toBeInTheDocument()
-    expect(screen.getByTestId('overview-diff-month-3')).toHaveTextContent(
-      '+30:00 h'
-    )
-    expect(screen.getByTestId('overview-pay-month-3')).toHaveTextContent(
-      'Monat noch nicht begonnen'
-    )
-    expect(screen.queryByTestId('overview-full-3')).not.toBeInTheDocument()
-  })
-
-  it('eine Woche über den Monatswechsel nennt den Monat ihres Donnerstags', async () => {
-    api.fetchCalendar.mockImplementation(async (range) => calendarFor(range))
-    api.fetchHoursOverview.mockImplementation(async () => {
-      const base = overview()
-      return {
-        ...base,
-        periods: {
-          week: { from: '2026-11-30', to: '2026-12-06' },
-          month: { from: '2026-12-01', to: '2026-12-31' },
-        },
-      }
-    })
-    renderCalendar({ week: '2026-12-02' })
-    await ready()
     expect(api.fetchHoursOverview).toHaveBeenCalledWith(
-      { week: '2026-11-30' },
-      undefined
+      { week: WEEK[0] },
+      'verkauf'
     )
-    const section = await screen.findByTestId('hours-overview')
-    await within(section).findByRole('table', {
-      name: 'Stunden und Überstunden je Person',
+    expect(await section.findByTestId('total-plan-week')).toHaveTextContent(
+      '6:00 h'
+    )
+    expect(section.getByTestId('total-pay-week')).toHaveTextContent('Richtwert')
+    expect(section.getByTestId('total-pay-week')).toHaveTextContent('0,00 €')
+    const rows = section.getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('Differenz −24:00 h')
+    expect(rows[1]).toHaveTextContent('Nora Probe · ausgeschieden')
+    expect(rows[1]).toHaveTextContent('Plan 0:00 h')
+    expect(rows[1]).toHaveTextContent('Soll offen')
+    expect(
+      screen.queryByTestId(`row-${formerEmployee.id}`)
+    ).not.toBeInTheDocument()
+  })
+
+  it('verlinkt KW 49/2026 mit dem Monat ihres Donnerstags, auch wenn heute noch November ist', async () => {
+    api.fetchCalendar.mockImplementation(async (range) => ({
+      ...calendarFor(range),
+      today: '2026-11-30',
+    }))
+    api.fetchHoursOverview.mockResolvedValue({
+      ...overview(),
+      today: '2026-11-30',
+      periods: {
+        week: { from: '2026-11-30', to: '2026-12-06' },
+        month: { from: '2026-12-01', to: '2026-12-31' },
+      },
     })
-    expect(section).toHaveTextContent(
-      'Die KW 49 reicht in zwei Monate; daneben steht der Monat ihres Donnerstags (Dezember 2026).'
-    )
-    expect(screen.getByTestId('total-plan-month')).toHaveTextContent(
-      'Plan Dezember'
-    )
-  })
-
-  it('Bereichsfilter gilt auch für die Stunden (Summen rechnet die API)', async () => {
-    renderCalendar({ week: '2026-11-12', area: 'verkauf' })
+    renderCalendar({ week: '2026-12-02', area: 'verkauf' })
     await ready()
-    await waitFor(() =>
-      expect(api.fetchHoursOverview).toHaveBeenCalledWith(
-        { week: '2026-11-09' },
-        'verkauf'
-      )
+    expect(
+      screen.getByRole('link', { name: 'Stunden & Lohn für Dezember 2026 →' })
+    ).toHaveAttribute(
+      'href',
+      '/admin/dienstplan/stunden?monat=2026-12&bereich=verkauf'
     )
+    const tabs = within(
+      screen.getByRole('navigation', { name: 'Dienstplan-Reiter' })
+    )
+    expect(tabs.getByRole('link', { name: 'Stunden & Lohn' })).toHaveAttribute(
+      'href',
+      '/admin/dienstplan/stunden?monat=2026-12&bereich=verkauf'
+    )
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Stunden von Erika Beispiel: Details',
+      })
+    )
+    expect(
+      await screen.findByText(/Die KW 49 reicht in zwei Monate.*Dezember 2026/)
+    ).toBeInTheDocument()
   })
 
-  it('scheitert nur die Stundenübersicht, steht der Kalender trotzdem', async () => {
-    api.fetchHoursOverview
-      .mockReset()
-      .mockRejectedValue(new Error('Stunden kaputt'))
+  it('zeigt einen Stundenfehler in der Schublade und lässt den Kalender stehen', async () => {
+    api.fetchHoursOverview.mockRejectedValueOnce(new Error('Stunden kaputt'))
     renderCalendar()
     await ready()
-    const section = await screen.findByTestId('hours-overview')
-    expect(
-      await within(section).findByText('Stunden kaputt')
-    ).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Stunden von Erika Beispiel: Details',
+      })
+    )
+    const drawer = within(await screen.findByTestId('hours-drawer'))
+    expect(await drawer.findByText('Stunden kaputt')).toBeVisible()
     expect(screen.getByTestId('row-3')).toBeInTheDocument()
-    // die Stundenspalte des Rasters kommt aus dem Kalender und bleibt
     expect(screen.getByTestId('hours-3')).toHaveTextContent('Plan 6:00 h')
+    fireEvent.click(drawer.getByRole('button', { name: 'Erneut versuchen' }))
+    expect(await drawer.findByTestId('drawer-month')).toBeVisible()
   })
 })
 
@@ -1905,7 +1432,7 @@ describe('Dienstplan - Kalender (Monat und Jahr)', () => {
         screen.getByRole('table', { name: 'Dienstplan November 2026' })
       )
     ).toMatchObject({
-      'min-width': `${170 + 30 * (44 + 2 * 2 + 1) + 112}px`,
+      'min-width': `${190 + 30 * (44 + 2 * 2 + 1) + 96}px`,
     })
     // Stunden des Monats ganz rechts, Differenz mit Vorzeichen.
     expect(screen.getByTestId('hours-header')).toHaveTextContent('Monat')
@@ -1913,24 +1440,30 @@ describe('Dienstplan - Kalender (Monat und Jahr)', () => {
     expect(screen.getByTestId('hours-3')).toHaveTextContent('−114:00 h')
     expect(screen.getByTestId('hours-4')).toHaveTextContent('+5:00 h')
     expect(screen.getByTestId('hours-5')).toHaveTextContent('Soll offen')
-    // geschätzte Überstundenbezahlung des Monats (Stundenübersicht der API)
+    expect(
+      screen.getByRole('link', { name: 'Stunden & Lohn für November 2026 →' })
+    ).toHaveAttribute('href', '/admin/dienstplan/stunden?monat=2026-11')
+    expect(screen.queryByTestId('week-hours')).not.toBeInTheDocument()
+    expect(
+      within(
+        screen.getByRole('navigation', { name: 'Dienstplan-Reiter' })
+      ).getByRole('link', { name: 'Stunden & Lohn' })
+    ).toHaveAttribute('href', '/admin/dienstplan/stunden?monat=2026-11')
+    expect(api.fetchHoursOverview).not.toHaveBeenCalled()
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Stunden von Erika Beispiel: Details',
+      })
+    )
     expect(api.fetchHoursOverview).toHaveBeenCalledWith(
       { month: '2026-11' },
       undefined
     )
-    // laufender Monat: die Überstunden zählen bis heute
-    expect(await screen.findByTestId('hours-pay-3')).toHaveTextContent(
-      'Überstd. bis heute ≈ 34,75 €'
-    )
-    expect(screen.getByTestId('hours-pay-4')).toHaveTextContent(
-      'Stundenlohn offen'
-    )
-    expect(screen.queryByTestId('hours-pay-5')).not.toBeInTheDocument()
-    // im Monat nur Monatsspalten, keine Woche
-    expect(screen.queryByTestId('overview-week-3')).not.toBeInTheDocument()
-    expect(screen.getByTestId('overview-pay-month-3')).toHaveTextContent(
-      '≈ 34,75 €'
-    )
+    const drawer = within(await screen.findByTestId('hours-drawer'))
+    const month = within(await drawer.findByTestId('drawer-month'))
+    expect(month.getByTestId('drawer-pay')).toHaveTextContent('≈ 34,75 €')
+    expect(drawer.queryByTestId('drawer-week')).not.toBeInTheDocument()
+    fireEvent.click(drawer.getByRole('button', { name: 'Schließen' }))
     // Monat ist kein Tag: zwischen den Pfeilen steht der Monat, kein Datum.
     const nav = screen.getByTestId('month-navigator')
     expect(screen.getByTestId('month-navigator-value')).toHaveTextContent(

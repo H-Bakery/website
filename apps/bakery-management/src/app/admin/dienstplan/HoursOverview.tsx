@@ -22,6 +22,7 @@ import {
   Close as CloseIcon,
   ChevronRight as OpenIcon,
   WarningAmber as WarningIcon,
+  ExpandMore as ExpandMoreIcon,
 } from '@mui/icons-material'
 import {
   AREA_LABELS,
@@ -60,33 +61,27 @@ import {
   KeyFigures,
   LoadingState,
   PageSection,
+  useContentWide,
   type KeyFigure,
 } from '../../../components/layout'
 import { ColorDot } from './mitarbeiter/EmployeeDialog'
 import { profileHref } from './mitarbeiter/MitarbeiterClient'
-import { AreaGroupRow, stickyName } from './calendarParts'
+import { AreaGroupRow } from './calendarParts'
 import { HowItWorks, InfoButton } from './HoursInfo'
 import type {
   HoursInfoContext,
   HoursInfoKey,
 } from '../../../lib/dienstplanInfo'
 
-/** Namensspalte der Übersicht: breiter als im Raster - hier ist Platz. */
-const OVERVIEW_NAME_WIDTH = { xs: 140, sm: 200 } as const
-
 /**
- * Stunden und Überstunden unter dem Kalender (Woche und Monat). Bezahlt wird
- * der **Monat** (vorläufig 11/2026): im laufenden Monat Plan bis heute gegen
- * Soll bis heute, Minusstunden einer Woche gleichen Überstunden einer
- * anderen im selben Monat aus; die Woche steht nur als Richtwert daneben.
- * Dazu die geschätzten Lohnkosten (Plan × Stundenlohn) und die
- * Minijob-Grenze. Gerechnet hat die API (`hoursOverview`/`monthHours` in
- * `vacation.core.js`, `GET /api/dienstplan/hours`) - hier nur Text.
+ * Monatsübersicht im Reiter „Stunden & Lohn“ und Stunden-Details im Plan.
+ * Wochenwerte dienen als Richtwert. Die API rechnet Stunden, Bezahlung,
+ * Lohnkosten und Minijob-Grenze (GET /api/dienstplan/hours).
  */
 
 type PeriodKey = 'week' | 'month'
 
-/** Zustand der Stundenübersicht (lädt neben dem Kalender, blockiert ihn nie). */
+/** Zustand der Stundenübersicht und der Stunden-Details. */
 export type OverviewState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
@@ -222,7 +217,7 @@ function monthFigures(overview: HoursOverview): KeyFigure[] {
       value: formatMinutes(t.full.plannedMinutes),
       hint: [
         targetHint(t.full.targetMinutes, t.full.noTargetCount),
-        `Lohnkosten ${totalWageCostText(t.wageCost.full)}`,
+        `Lohnkosten (geschätzt) ${totalWageCostText(t.wageCost.full)}`,
         openWages(t.wageCost.full.missingWageCount),
       ]
         .filter(Boolean)
@@ -249,7 +244,7 @@ function weekFigures(overview: HoursOverview): KeyFigure[] {
       label: withInfo(`Überstunden ${label}`, 'woche'),
       value: totalPayText(t),
       hint: [
-        'Richtwert',
+        'geschätzt · Richtwert',
         t.overtimeMinutes === null
           ? 'Überstunden offen'
           : formatMinutes(t.overtimeMinutes),
@@ -260,6 +255,116 @@ function weekFigures(overview: HoursOverview): KeyFigure[] {
       'data-testid': 'total-pay-week',
     },
   ]
+}
+
+/** Wochenwerte aus derselben Antwort wie die Stunden-Details im Plan. */
+export function WeekHoursSection({
+  week,
+  open,
+  onToggle,
+  state,
+  onRetry,
+}: {
+  week: string
+  open: boolean
+  onToggle: () => void
+  state: OverviewState
+  onRetry: () => void
+}) {
+  const detailsId = React.useId()
+  return (
+    <PageSection variant="plain" printHidden data-testid="week-hours">
+      <Button
+        size="small"
+        aria-expanded={open}
+        aria-controls={detailsId}
+        onClick={onToggle}
+        endIcon={
+          <ExpandMoreIcon
+            sx={{ transform: open ? 'rotate(180deg)' : undefined }}
+          />
+        }
+        sx={{ textTransform: 'none' }}
+      >
+        KW {isoWeekNumber(week)} in Zahlen (Richtwert)
+      </Button>
+      <Box id={detailsId} hidden={!open} sx={{ mt: 1 }}>
+        {open &&
+          (state.status === 'loading' ? (
+            <LoadingState dense label="Wochenstunden werden geladen …" />
+          ) : state.status === 'error' ? (
+            <ErrorState message={state.message} onRetry={onRetry} />
+          ) : (
+            <WeekHoursSummary overview={state.value} />
+          ))}
+      </Box>
+    </PageSection>
+  )
+}
+
+function WeekHoursSummary({ overview }: { overview: HoursOverview }) {
+  const employees = new Map(
+    overview.employees.map((employee) => [employee.id, employee])
+  )
+  return (
+    <>
+      <KeyFigures
+        variant="plain"
+        dense
+        items={weekFigures(overview)}
+        aria-label="Summen der Woche (Richtwert)"
+      />
+      {overview.rows.length === 0 ? (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Keine Mitarbeiter in diesem Bereich.
+        </Typography>
+      ) : (
+        <Box component="ul" sx={{ p: 0, m: 0, mt: 1, listStyle: 'none' }}>
+          {overview.rows.map((row) => {
+            const employee = employees.get(row.employeeId)
+            const hours = row.week
+            const values = hours ? hoursTexts(hours) : null
+            return (
+              <Box
+                component="li"
+                key={row.employeeId}
+                sx={{ py: 0.75, borderTop: 1, borderColor: 'divider' }}
+              >
+                <Typography
+                  variant="body2"
+                  sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}
+                >
+                  {employee?.displayName ?? `Mitarbeiter ${row.employeeId}`}
+                  {employee && !employee.active && ' · ausgeschieden'}
+                </Typography>
+                {hours && values ? (
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      columnGap: 2,
+                      typography: 'caption',
+                      color: 'text.secondary',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    <span>Plan {values.plan}</span>
+                    <span>Soll {values.target}</span>
+                    <span>Differenz {values.diff ?? 'offen'}</span>
+                    <span>Überstunden (geschätzt) {payText(hours.pay)}</span>
+                  </Box>
+                ) : (
+                  <Typography variant="caption" color="text.secondary">
+                    Keine Wochenwerte verfügbar.
+                  </Typography>
+                )}
+              </Box>
+            )
+          })}
+        </Box>
+      )}
+    </>
+  )
 }
 
 /** Minijobs über der Grenze bzw. offen - als Hinweis über der Tabelle. */
@@ -334,10 +439,8 @@ export function HoursOverviewSection({
   const overview = state.status === 'ok' ? state.value : null
   return (
     <PageSection
-      title="Stunden und Überstunden"
-      description={`Nach Plan (Schichten) - Ist-Stunden gibt es noch nicht. Bezahlt wird der Monat: im laufenden Monat Plan bis heute gegen Soll bis heute, Minusstunden einer Woche gleichen Überstunden einer anderen im selben Monat aus. Die Woche ist nur ein Richtwert. Bezahlung und Lohnkosten geschätzt (× Stundenlohn), ohne Zuschläge. Person antippen: Details.${
-        overview ? spanningNote(overview) : ''
-      }`}
+      title="Monatsübersicht"
+      description="Geplante Stunden, geschätzte Überstundenbezahlung und Lohnkosten."
       disablePadding={overview !== null && overview.employees.length > 0}
       data-testid="hours-overview"
     >
@@ -358,7 +461,11 @@ export function HoursOverviewSection({
             <FigureGroup
               title={`${periodLabel(overview, 'month')} · ${monthBasisText(
                 overview.totals.month
-              )} · wird bezahlt`}
+              )}${
+                overview.totals.month.phase === 'future'
+                  ? ''
+                  : ' · wird bezahlt'
+              }`}
             >
               <KeyFigures
                 variant="plain"
@@ -368,19 +475,6 @@ export function HoursOverviewSection({
               />
               <MinijobNotice overview={overview} />
             </FigureGroup>
-            {overview.totals.week && (
-              <FigureGroup
-                title={`${periodLabel(overview, 'week')} · nur Richtwert`}
-              >
-                <KeyFigures
-                  variant="plain"
-                  dense
-                  columns={4}
-                  items={weekFigures(overview)}
-                  aria-label="Summen der Woche (Richtwert)"
-                />
-              </FigureGroup>
-            )}
             <HowItWorks context={infoContext(overview)} />
           </Box>
           <OverviewTable overview={overview} onOpen={onOpen} />
@@ -390,6 +484,17 @@ export function HoursOverviewSection({
   )
 }
 
+const PEOPLE_LABEL = 'Stunden und Lohn je Person'
+
+const HOURS_COLUMNS = [
+  { key: 'wage', label: 'Stundenlohn', width: '11%' },
+  { key: 'plan', label: 'Plan', width: '8%' },
+  { key: 'target', label: 'Soll', width: '9%' },
+  { key: 'diff', label: 'Differenz', width: '9%' },
+  { key: 'pay', label: 'Überstunden (geschätzt)', width: '13%' },
+  { key: 'cost', label: 'Lohnkosten (geschätzt)', width: '13%' },
+] as const
+
 function OverviewTable({
   overview,
   onOpen,
@@ -397,61 +502,83 @@ function OverviewTable({
   overview: HoursOverview
   onOpen: (employeeId: number) => void
 }) {
-  const hasWeek = overview.periods.week !== null
-  const rows = new Map(overview.rows.map((r) => [r.employeeId, r]))
+  const wide = useContentWide(1024)
+  const rows = new Map(overview.rows.map((row) => [row.employeeId, row]))
   const groups = groupByArea(overview.employees)
-  const columns = hasWeek ? 5 : 4
-  const t = overview.totals.month
+  const month = overview.totals.month
+  const basis = monthBasisText(month)
+
+  const people = (employees: Employee[]) =>
+    employees.map((employee) => {
+      const row = rows.get(employee.id)
+      return (
+        row && (
+          <OverviewRow
+            key={employee.id}
+            employee={employee}
+            row={row}
+            wide={wide}
+            basis={basis}
+            onOpen={onOpen}
+          />
+        )
+      )
+    })
+
+  if (!wide) {
+    return (
+      <Box aria-label={PEOPLE_LABEL} role="group">
+        {groups.map((group) => (
+          <Box key={group.area} sx={{ borderTop: 1, borderColor: 'divider' }}>
+            <Typography
+              component="h3"
+              variant="subtitle2"
+              sx={{ px: 2, py: 1 }}
+            >
+              {group.label} ({group.employees.length})
+            </Typography>
+            <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+              {people(group.employees)}
+            </Box>
+          </Box>
+        ))}
+      </Box>
+    )
+  }
+
   return (
-    <TableContainer
-      sx={{ overflowX: 'auto', borderTop: 1, borderColor: 'divider' }}
-    >
+    <TableContainer sx={{ borderTop: 1, borderColor: 'divider' }}>
       <Table
         size="small"
-        aria-label="Stunden und Überstunden je Person"
+        aria-label={PEOPLE_LABEL}
         sx={{
           tableLayout: 'fixed',
-          minWidth: {
-            xs: OVERVIEW_NAME_WIDTH.xs + 88 + (columns - 2) * 150,
-            sm: hasWeek ? 760 : 620,
-          },
-          '& td, & th': { verticalAlign: 'top' },
+          '& td, & th': { verticalAlign: 'top', px: 1 },
+          '& td': { fontVariantNumeric: 'tabular-nums' },
         }}
       >
         <TableHead>
           <TableRow>
-            <TableCell
-              sx={(theme) => ({
-                ...stickyName(theme),
-                zIndex: 3,
-                width: OVERVIEW_NAME_WIDTH,
-              })}
-            >
+            <TableCell scope="col" sx={{ width: '19%' }}>
               Mitarbeiter
             </TableCell>
-            <TableCell align="right" sx={{ width: { xs: 88, md: 110 } }}>
-              Stundenlohn
+            {HOURS_COLUMNS.map(({ key, label, width }) => (
+              <TableCell key={key} scope="col" align="right" sx={{ width }}>
+                {label}
+                {key !== 'wage' && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    display="block"
+                  >
+                    {basis}
+                  </Typography>
+                )}
+              </TableCell>
+            ))}
+            <TableCell scope="col" align="right">
+              {month.phase === 'current' ? 'Ganzer Monat' : 'Minijob'}
             </TableCell>
-            <HeadCell
-              title={periodLabel(overview, 'month') ?? ''}
-              caption={
-                t.phase === 'future'
-                  ? 'Plan − Soll, geplant'
-                  : `Plan − Soll ${monthBasisText(t)}, Überstunden`
-              }
-            />
-            {hasWeek && (
-              <HeadCell
-                title={periodLabel(overview, 'week') ?? ''}
-                caption="Plan − Soll, Richtwert"
-              />
-            )}
-            <HeadCell
-              title="Lohnkosten"
-              caption={`${
-                t.phase === 'future' ? 'geplant' : monthBasisText(t)
-              }, Plan × Lohn`}
-            />
           </TableRow>
         </TableHead>
         <TableBody>
@@ -460,21 +587,9 @@ function OverviewTable({
               <AreaGroupRow
                 label={group.label}
                 count={group.employees.length}
-                colSpan={columns}
+                colSpan={HOURS_COLUMNS.length + 2}
               />
-              {group.employees.map((employee) => {
-                const row = rows.get(employee.id)
-                if (!row) return null
-                return (
-                  <OverviewRow
-                    key={employee.id}
-                    employee={employee}
-                    row={row}
-                    hasWeek={hasWeek}
-                    onOpen={onOpen}
-                  />
-                )
-              })}
+              {people(group.employees)}
             </React.Fragment>
           ))}
         </TableBody>
@@ -483,213 +598,201 @@ function OverviewTable({
   )
 }
 
-function HeadCell({ title, caption }: { title: string; caption: string }) {
-  return (
-    <TableCell align="right">
-      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-        {title}
-      </Typography>
-      <Typography variant="caption" color="text.secondary" display="block">
-        {caption}
-      </Typography>
-    </TableCell>
-  )
-}
-
 function OverviewRow({
   employee,
   row,
-  hasWeek,
+  wide,
+  basis,
   onOpen,
 }: {
   employee: Employee
   row: HoursOverviewRow
-  hasWeek: boolean
+  wide: boolean
+  basis: string
   onOpen: (employeeId: number) => void
 }) {
-  return (
-    <TableRow hover data-testid={`overview-${employee.id}`}>
-      <TableCell component="th" scope="row" sx={stickyName}>
-        <ButtonBase
-          onClick={() => onOpen(employee.id)}
-          aria-label={`Stunden von ${employee.displayName}: Details`}
-          data-testid={`hours-open-${employee.id}`}
-          sx={{
-            width: '100%',
-            justifyContent: 'flex-start',
-            gap: 1,
-            borderRadius: 1,
-            textAlign: 'left',
-            typography: 'body2',
-            fontWeight: 600,
-            minHeight: 32,
-            [TOUCH_MEDIA]: { minHeight: 44 },
-            '&:hover, &:focus-visible': { color: 'primary.main' },
-          }}
-        >
-          <ColorDot color={employee.color} />
-          <Box
-            component="span"
-            sx={{
-              minWidth: 0,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-              flex: 1,
-            }}
-          >
-            {employee.displayName}
-          </Box>
-          <OpenIcon fontSize="small" aria-hidden sx={{ opacity: 0.6 }} />
-        </ButtonBase>
-      </TableCell>
-      <TableCell
-        align="right"
-        data-testid={`overview-wage-${employee.id}`}
-        sx={{
-          fontVariantNumeric: 'tabular-nums',
-          color: row.hourlyWageCents === null ? 'text.secondary' : undefined,
-        }}
-      >
-        {formatWage(row.hourlyWageCents)}
-      </TableCell>
-      <PeriodCell
-        employeeId={employee.id}
-        periodKey="month"
-        hours={row.month}
-        fullMonth={row.month.phase === 'current' ? row.month.full : null}
-      />
-      {hasWeek && row.week && (
-        <PeriodCell
-          employeeId={employee.id}
-          periodKey="week"
-          hours={row.week}
-        />
-      )}
-      <CostCell employeeId={employee.id} month={row.month} />
-    </TableRow>
-  )
-}
-
-/**
- * Ein Zeitraum einer Person in einer Zelle: die Differenz groß, darunter
- * Plan / Soll und - bei Überstunden - die geschätzte Bezahlung
- * („≈ 69,50 €“) oder „Stundenlohn offen“; im laufenden Monat zusätzlich der
- * ganze Monat.
- */
-function PeriodCell({
-  employeeId,
-  periodKey,
-  hours,
-  fullMonth,
-}: {
-  employeeId: number
-  periodKey: PeriodKey
-  hours: PeriodHours
-  fullMonth?: PlannedHours | null
-}) {
-  const t = hoursTexts(hours)
-  const pay = hours.pay
-  const showPay =
-    pay.status === 'ok' || pay.status === 'no-wage' || pay.status === 'future'
-  return (
-    <TableCell
-      align="right"
-      data-testid={`overview-${periodKey}-${employeeId}`}
-      sx={{ fontVariantNumeric: 'tabular-nums' }}
+  const name = (
+    <ButtonBase
+      onClick={() => onOpen(employee.id)}
+      aria-label={`Stunden von ${employee.displayName}: Details`}
+      data-testid={`hours-open-${employee.id}`}
+      sx={{
+        width: '100%',
+        justifyContent: 'flex-start',
+        gap: 1,
+        borderRadius: 1,
+        textAlign: 'left',
+        typography: 'body2',
+        fontWeight: 600,
+        minHeight: 32,
+        [TOUCH_MEDIA]: { minHeight: 44 },
+        '&:hover, &:focus-visible': { color: 'primary.main' },
+      }}
     >
-      <Typography
-        variant="body2"
-        data-testid={`overview-diff-${periodKey}-${employeeId}`}
-        data-sign={t.sign ?? undefined}
-        sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}
+      <ColorDot color={employee.color} />
+      <Box
+        component="span"
+        sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}
       >
-        {t.diff ?? 'Soll offen'}
-      </Typography>
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        display="block"
-        sx={{ whiteSpace: 'nowrap' }}
-      >
-        {t.plan}
-        {hours.targetMinutes !== null ? ` / ${t.target}` : ''}
-      </Typography>
-      {hours.targetMinutes !== null && hours.creditedDays > 0 && (
-        <Typography variant="caption" color="text.secondary" display="block">
-          ohne {formatDays(hours.creditedDays)}{' '}
-          {hours.creditedDays === 1 ? 'Tag' : 'Tage'} Urlaub/abw.
-        </Typography>
-      )}
-      {showPay && (
-        <Typography
-          variant="caption"
-          display="block"
-          data-testid={`overview-pay-${periodKey}-${employeeId}`}
+        {employee.displayName}
+      </Box>
+      <OpenIcon fontSize="small" aria-hidden sx={{ color: 'text.secondary' }} />
+    </ButtonBase>
+  )
+  const { id } = employee
+  const { month, hourlyWageCents } = row
+  const hours = hoursTexts(month)
+  const credited = creditedDaysText(month)
+  const { pay, full, wageCost } = month
+  const mainCost = wageCost.toDate ?? wageCost.full
+  const fullHours = hoursTexts(full)
+  const fields: Record<(typeof HOURS_COLUMNS)[number]['key'], React.ReactNode> =
+    {
+      wage: (
+        <span data-testid={`overview-wage-${id}`}>
+          {hourlyWageCents === null
+            ? 'Stundenlohn offen'
+            : formatWage(hourlyWageCents)}
+        </span>
+      ),
+      plan: <span data-testid={`overview-month-${id}`}>{hours.plan}</span>,
+      target: (
+        <>
+          <span>
+            {month.targetMinutes === null ? 'Soll offen' : hours.target}
+          </span>
+          {credited && (
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              display="block"
+            >
+              {credited}
+            </Typography>
+          )}
+        </>
+      ),
+      diff: (
+        <Box
+          component="span"
+          data-testid={`overview-diff-month-${id}`}
+          data-sign={hours.sign ?? undefined}
+          sx={{ fontWeight: 600 }}
+        >
+          {hours.diff ?? 'Soll offen'}
+        </Box>
+      ),
+      pay: (
+        <Box
+          component="span"
+          data-testid={`overview-pay-month-${id}`}
           data-status={pay.status}
           title={payFormula(pay) ?? undefined}
-          color={pay.status === 'future' ? 'text.secondary' : undefined}
-          sx={{
-            fontWeight: pay.status === 'future' ? 400 : 600,
-            whiteSpace: 'nowrap',
-          }}
+          sx={{ fontWeight: pay.status === 'ok' ? 600 : 400 }}
         >
           {payText(pay)}
-        </Typography>
-      )}
-      {fullMonth && (
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          display="block"
-          data-testid={`overview-full-${employeeId}`}
-          sx={{ whiteSpace: 'nowrap' }}
-        >
-          ganzer Monat {formatMinutes(fullMonth.plannedMinutes)}
-          {fullMonth.targetMinutes !== null
-            ? ` / ${formatMinutes(fullMonth.targetMinutes)}`
-            : ''}
-        </Typography>
-      )}
-    </TableCell>
+        </Box>
+      ),
+      cost: (
+        <span data-testid={`overview-cost-${id}`}>
+          {wageCostText(mainCost)}
+        </span>
+      ),
+    }
+  const wholeMonth = month.phase === 'current' && (
+    <Box data-testid={`overview-full-${id}`}>
+      <Box>Plan {fullHours.plan}</Box>
+      <Box>Soll {fullHours.target}</Box>
+      <Box>Lohnkosten (geschätzt) {wageCostText(wageCost.full)}</Box>
+    </Box>
+  )
+  const minijob = month.minijob && (
+    <MinijobLine
+      check={month.minijob}
+      employeeId={id}
+      year={month.from.slice(0, 4)}
+    />
+  )
+  const testId = `overview-${id}`
+
+  if (wide) {
+    return (
+      <TableRow hover data-testid={testId}>
+        <TableCell component="th" scope="row">
+          {name}
+        </TableCell>
+        {HOURS_COLUMNS.map(({ key }) => (
+          <TableCell key={key} align="right">
+            {fields[key]}
+          </TableCell>
+        ))}
+        <TableCell align="right">
+          {wholeMonth}
+          {minijob}
+          {!wholeMonth && !minijob && '–'}
+        </TableCell>
+      </TableRow>
+    )
+  }
+
+  return (
+    <Box
+      component="li"
+      data-testid={testId}
+      sx={{ px: 2, pb: 1.5, borderTop: 1, borderColor: 'divider' }}
+    >
+      {name}
+      <Box
+        component="dl"
+        sx={{
+          m: 0,
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+          columnGap: 1.5,
+          rowGap: 0.5,
+          typography: 'body2',
+          overflowWrap: 'anywhere',
+          fontVariantNumeric: 'tabular-nums',
+          '& dt': { color: 'text.secondary' },
+          '& dd': { m: 0, textAlign: 'right' },
+        }}
+      >
+        {HOURS_COLUMNS.map(({ key, label }) => (
+          <React.Fragment key={key}>
+            <dt>
+              {label}
+              {(key === 'plan' || key === 'target' || key === 'cost') && (
+                <Typography variant="caption" display="block">
+                  {' '}
+                  {basis}
+                </Typography>
+              )}
+            </dt>
+            <dd>{fields[key]}</dd>
+          </React.Fragment>
+        ))}
+        {wholeMonth && (
+          <>
+            <dt>Ganzer Monat</dt>
+            <dd>{wholeMonth}</dd>
+          </>
+        )}
+        {minijob && (
+          <>
+            <dt>Minijob</dt>
+            <dd>{minijob}</dd>
+          </>
+        )}
+      </Box>
+    </Box>
   )
 }
 
-/**
- * Lohnkosten einer Person im Monat (Plan × Stundenlohn): bis heute bzw. der
- * ganze Monat, im laufenden Monat darunter der ganze Monat, bei Minijob die
- * Grenze.
- */
-function CostCell({
-  employeeId,
-  month,
-}: {
-  employeeId: number
-  month: MonthHours
-}) {
-  const main = month.wageCost.toDate ?? month.wageCost.full
-  const minijob = month.minijob
-  return (
-    <TableCell
-      align="right"
-      data-testid={`overview-cost-${employeeId}`}
-      sx={{ fontVariantNumeric: 'tabular-nums' }}
-    >
-      <Typography
-        variant="body2"
-        color={main.status === 'no-wage' ? 'text.secondary' : undefined}
-        sx={{ fontWeight: main.status === 'no-wage' ? 400 : 600 }}
-      >
-        {wageCostText(main)}
-      </Typography>
-      {month.phase === 'current' && (
-        <Typography variant="caption" color="text.secondary" display="block">
-          ganzer Monat {wageCostText(month.wageCost.full)}
-        </Typography>
-      )}
-      {minijob && <MinijobLine check={minijob} employeeId={employeeId} />}
-    </TableCell>
-  )
+function creditedDaysText(hours: PlannedHours): string | undefined {
+  if (hours.targetMinutes === null || hours.creditedDays === 0) return undefined
+  return `ohne ${formatDays(hours.creditedDays)} ${
+    hours.creditedDays === 1 ? 'Tag' : 'Tage'
+  } Urlaub/abwesend`
 }
 
 function MinijobLine({
@@ -705,18 +808,20 @@ function MinijobLine({
   return (
     <Typography
       variant="caption"
-      display="flex"
+      display="block"
       data-testid={`overview-minijob-${employeeId}`}
       data-status={check.status}
       color={over ? 'warning.main' : 'text.secondary'}
       sx={{
-        justifyContent: 'flex-end',
-        alignItems: 'flex-start',
-        gap: 0.5,
         fontWeight: over ? 600 : 400,
       }}
     >
-      {over && <WarningIcon aria-hidden sx={{ fontSize: 14, mt: '2px' }} />}
+      {over && (
+        <WarningIcon
+          aria-hidden
+          sx={{ fontSize: 14, mr: 0.5, verticalAlign: '-2px' }}
+        />
+      )}
       <span>{minijobText(check, year)}</span>
     </Typography>
   )
@@ -728,23 +833,24 @@ function MinijobLine({
  * Richtwert. Den Stundenlohn pflegt der Inhaber im Profil.
  */
 export function HoursDrawer({
-  overview,
-  employeeId,
+  employee,
+  state,
+  onRetry,
   onClose,
 }: {
-  overview: HoursOverview | null
-  employeeId: number | null
+  employee: Employee | undefined
+  state: OverviewState
+  onRetry: () => void
   onClose: () => void
 }) {
   const theme = useTheme()
   const narrow = useMediaQuery(theme.breakpoints.down('sm'))
-  const employee = overview?.employees.find((e) => e.id === employeeId) ?? null
-  const row = overview?.rows.find((r) => r.employeeId === employeeId) ?? null
-  const open = employee !== null && row !== null
+  const overview = state.status === 'ok' ? state.value : null
+  const row = overview?.rows.find((r) => r.employeeId === employee?.id)
   return (
     <Drawer
       anchor={narrow ? 'bottom' : 'right'}
-      open={open}
+      open={employee !== undefined}
       onClose={onClose}
       PaperProps={{
         sx: {
@@ -753,7 +859,7 @@ export function HoursDrawer({
         },
       }}
     >
-      {open && overview && (
+      {employee && (
         <Box
           role="region"
           aria-label={`Stunden von ${employee.displayName}`}
@@ -789,50 +895,79 @@ export function HoursDrawer({
             </IconButton>
           </Box>
 
-          <DrawerList>
-            <DrawerRow
-              label="Stundenlohn (brutto)"
-              value={formatWage(row.hourlyWageCents)}
-              testId="drawer-wage"
-            />
-          </DrawerList>
+          {state.status === 'loading' ? (
+            <LoadingState label="Stunden werden geladen …" />
+          ) : state.status === 'error' ? (
+            <ErrorState message={state.message} onRetry={onRetry} />
+          ) : overview && row ? (
+            <>
+              <DrawerList>
+                <DrawerRow
+                  label="Stundenlohn (brutto)"
+                  value={formatWage(row.hourlyWageCents)}
+                  testId="drawer-wage"
+                />
+              </DrawerList>
 
-          <MonthDetails
-            month={row.month}
-            title={`Monat ${periodLabel(overview, 'month')}`}
-          />
+              <MonthDetails
+                month={row.month}
+                title={`Monat ${periodLabel(overview, 'month')}`}
+              />
 
-          {overview.periods.week && row.week && (
-            <Box data-testid="drawer-week">
-              <Typography variant="subtitle2" component="h3">
-                Woche {periodLabel(overview, 'week')} · nur Richtwert
-                <InfoButton info="woche" />
-              </Typography>
+              {overview.periods.week && row.week && (
+                <>
+                  <Box data-testid="drawer-week">
+                    <Typography variant="subtitle2" component="h3">
+                      Woche {periodLabel(overview, 'week')} · nur Richtwert
+                      <InfoButton info="woche" />
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {rangeText(overview.periods.week)}
+                      {spanningNote(overview)}
+                    </Typography>
+                    <PeriodDetails hours={row.week} />
+                  </Box>
+                  <FigureGroup
+                    title={`${periodLabel(
+                      overview,
+                      'week'
+                    )} · Summe im Bereich · Richtwert`}
+                  >
+                    <KeyFigures
+                      variant="plain"
+                      dense
+                      columns={2}
+                      items={weekFigures(overview)}
+                      aria-label="Summen der Woche (Richtwert)"
+                    />
+                  </FigureGroup>
+                </>
+              )}
+
               <Typography variant="caption" color="text.secondary">
-                {rangeText(overview.periods.week)}
+                Geschätzt nach Plan: noch keine Ist-Stunden, ohne Zuschläge -
+                keine Lohnabrechnung. Bezahlt wird der Monat: Minusstunden einer
+                Woche gleichen Überstunden einer anderen im selben Monat aus;
+                die Woche ist nur ein Richtwert. Kein Übertrag zwischen Monaten.
               </Typography>
-              <PeriodDetails hours={row.week} />
-            </Box>
+
+              <Box>
+                <Button
+                  component={Link}
+                  href={profileHref(employee.id)}
+                  variant="outlined"
+                >
+                  {row.hourlyWageCents === null
+                    ? 'Stundenlohn im Profil eintragen'
+                    : 'Zum Profil'}
+                </Button>
+              </Box>
+            </>
+          ) : (
+            <Typography color="text.secondary">
+              Für diese Person sind keine Stunden im Zeitraum verfügbar.
+            </Typography>
           )}
-
-          <Typography variant="caption" color="text.secondary">
-            Geschätzt nach Plan: noch keine Ist-Stunden, ohne Zuschläge - keine
-            Lohnabrechnung. Bezahlt wird der Monat: Minusstunden einer Woche
-            gleichen Überstunden einer anderen im selben Monat aus; die Woche
-            ist nur ein Richtwert. Kein Übertrag zwischen Monaten.
-          </Typography>
-
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            <Button
-              component={Link}
-              href={profileHref(employee.id)}
-              variant="outlined"
-            >
-              {row.hourlyWageCents === null
-                ? 'Stundenlohn im Profil eintragen'
-                : 'Zum Profil'}
-            </Button>
-          </Box>
         </Box>
       )}
     </Drawer>
@@ -880,6 +1015,7 @@ export function MonthDetails({
               value={`${hoursTexts(month.full).plan} / ${
                 hoursTexts(month.full).target
               }`}
+              hint={creditedDaysText(month.full)}
               testId="drawer-full"
             />
             <DrawerRow
@@ -947,11 +1083,8 @@ function PeriodDetails({ hours }: { hours: PeriodHours }) {
         hint={
           hours.targetMinutes === null
             ? 'keine Wochenstunden erfasst'
-            : hours.creditedDays > 0
-            ? `ohne ${formatDays(hours.creditedDays)} ${
-                hours.creditedDays === 1 ? 'Tag' : 'Tage'
-              } Urlaub/abwesend`
-            : `${formatDays(hours.targetDays)} Öffnungstage`
+            : creditedDaysText(hours) ??
+              `${formatDays(hours.targetDays)} Öffnungstage`
         }
         value={t.target}
       />
