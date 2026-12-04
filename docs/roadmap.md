@@ -786,16 +786,17 @@ Exit criterion: the Christmas preorders were handed over from the app and no dat
 
 ### M5 Next workflows (Feb–Mar 2027, prioritise in M4)
 
-| Candidate                                                        | Why                                     | Needs                                                                    |
-| ---------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------ |
-| HACCP log + allergens for the 51 products without data           | legal duty (LMIV, HACCP retention)      | real HACCP concept in `hq`                                               |
-| CAP monthly settlement                                           | Ziel 1 (Retourenquote, Deckungsbeitrag) | Steuerberater on invoice numbering                                       |
-| Recipes from `hq/data/recipes` → dough and ingredient quantities | Ziel 2 (no Fertigmischungen)            | recipes verified at bakery scale                                         |
-| Einkauf / Bestellliste                                           | duplicate orders, overstock             | real ingredient data                                                     |
-| Dienstplan                                                       | Ziel 3                                  | TASK-042, im Pilot für den Inhaber freigegeben (Entscheidung 2026-11-08) |
-| Personalsteuerung (Lohn schätzen, prüfen, abgleichen)            | Ziel 3, faire Bezahlung                 | Konzept `docs/domains/personalsteuerung.md`, TASK-056–075, Fragen P1–P21 |
-| Rechnungen (ZUGFeRD)                                             | invoice for a preorder, e-invoice duty  | built 2026-11-13, see below; open: R1–R4 in §7                           |
-| Automat view                                                     | vending-retrofit                        | hardware proven                                                          |
+| Candidate                                                        | Why                                        | Needs                                                                                                                                                       |
+| ---------------------------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HACCP log + allergens for the 51 products without data           | legal duty (LMIV, HACCP retention)         | real HACCP concept in `hq`                                                                                                                                  |
+| CAP monthly settlement                                           | Ziel 1 (Retourenquote, Deckungsbeitrag)    | Steuerberater on invoice numbering                                                                                                                          |
+| Recipes from `hq/data/recipes` → dough and ingredient quantities | Ziel 2 (no Fertigmischungen)               | recipes verified at bakery scale                                                                                                                            |
+| Einkauf / Bestellliste                                           | duplicate orders, overstock                | real ingredient data                                                                                                                                        |
+| Dienstplan                                                       | Ziel 3                                     | TASK-042, im Pilot für den Inhaber freigegeben (Entscheidung 2026-11-08)                                                                                    |
+| Personalsteuerung (Lohn schätzen, prüfen, abgleichen)            | Ziel 3, faire Bezahlung                    | Konzept `docs/domains/personalsteuerung.md`, TASK-056–075, Fragen P1–P21                                                                                    |
+| Laden aus dem Mitarbeitergespräch 03.12.2026                     | Ziel 3, Allergen-Pflicht (LMIV), ArbZG § 4 | TASK-077–085: Pausenhinweis, Pause im Verkauf, Minijob über das Jahr, „vegan“, Produktinfo, Preisschilder, Vorbestellung am Handy, Wochenmuster, Schulungen |
+| Rechnungen (ZUGFeRD)                                             | invoice for a preorder, e-invoice duty     | built 2026-11-13, see below; open: R1–R4 in §7                                                                                                              |
+| Automat view                                                     | vending-retrofit                           | hardware proven                                                                                                                                             |
 
 **Rechnungen (built 2026-11-13, brought forward for a preorder invoice on 15.11.).** Outgoing
 invoices for the owner (`/admin/rechnungen`, `/api/invoices`): draft from a preorder or empty, issue
