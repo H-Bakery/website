@@ -2,7 +2,7 @@
 id: TASK-086
 title: Kennzahlen - Personalkostenquote und Wareneinsatzquote je Monat
 slug: kennzahlen-personal-und-wareneinsatz
-status: todo
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -51,7 +51,7 @@ Rohertrag, Energie, Liquidität, Empfehlungen, Agenten; Unternehmerlohn-Variante
 
 ## Abnahme
 
-- [ ] Inhaber sieht den Reiter „Kennzahlen“ und die Seite lädt ohne Fehlerhinweis.
-- [ ] Monate ohne vollständige Kasse oder Bank sind grau mit Grund und zählen in keinem Mittel.
-- [ ] Unit-Tests für Monatszuordnung, Erstattungen, USt, gleitendes Mittel, Unvollständigkeit.
-- [ ] Doku in `docs/domains/finanzen.md` und `docs/api/hq-data.md`.
+- [x] Inhaber sieht den Reiter „Kennzahlen“ und die Seite lädt ohne Fehlerhinweis.
+- [x] Monate ohne vollständige Kasse oder Bank sind grau mit Grund und zählen in keinem Mittel.
+- [x] Unit-Tests für Monatszuordnung, Erstattungen, USt, gleitendes Mittel, Unvollständigkeit.
+- [x] Doku in `docs/domains/finanzen.md` und `docs/api/hq-data.md`.
