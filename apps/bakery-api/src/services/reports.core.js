@@ -243,14 +243,42 @@ function share(part, whole) {
 }
 
 /**
+ * Umsatzsteuer eines Abschlusses in Cent: Summe von
+ * `daily_summary.vat_totals` (USt-Betrag je Satz aus dem Kassenabschluss,
+ * seit hq #51 mit 7 % und 0 % getrennt). `null`, wenn die Aufteilung fehlt -
+ * ein leeres `vat_totals` zählt nur bei einem Abschluss ohne Umsatz als 0.
+ */
+function closingVat(data) {
+  const summary =
+    data && typeof data.daily_summary === 'object' && data.daily_summary
+  const totals = summary && summary.vat_totals
+  if (!totals || typeof totals !== 'object' || Array.isArray(totals)) {
+    return null
+  }
+  const values = Object.values(totals).filter(isNumericField)
+  if (values.length === 0) {
+    return toCents(summary.total_revenue) === 0 ? 0 : null
+  }
+  return values.reduce((sum, v) => sum + toCents(v), 0)
+}
+
+/**
  * Bons eines oder mehrerer Abschlüsse zu einem Tag verdichten.
  *
  * `closings` ist eine Liste geparster Tagesfiles (`{ filename?, data }`);
  * mehrere Einträge sind der zweite Abschluss desselben Tages. Ohne Einträge
  * kommt `{ status: 'no-data' }` zurück - der Unterschied zwischen „kein
  * Bericht" und „Umsatz 0" muss bis in die Oberfläche erhalten bleiben.
+ *
+ * `includeVat` hängt `vat: { amount, available }` an (Summe der USt aller
+ * Abschlüsse des Tages, `available: false`, sobald einem die Aufteilung
+ * fehlt) - für die Netto-Umsätze der Kennzahlen (`kennzahlen.core.js`).
  */
-function aggregateDay(date, closings, { includeProductGroups = false } = {}) {
+function aggregateDay(
+  date,
+  closings,
+  { includeProductGroups = false, includeVat = false } = {}
+) {
   const list = Array.isArray(closings) ? closings.filter(Boolean) : []
   if (!isValidDate(date) || list.length === 0) {
     return {
@@ -274,6 +302,8 @@ function aggregateDay(date, closings, { includeProductGroups = false } = {}) {
   }
   const closingInfos = []
   let positionsMissing = false
+  let vatCents = 0
+  let vatMissing = false
 
   for (const entry of list) {
     const data = entry && entry.data ? entry.data : entry
@@ -290,6 +320,12 @@ function aggregateDay(date, closings, { includeProductGroups = false } = {}) {
       receiptCount: 0,
     }
     closingInfos.push(closing)
+
+    if (includeVat) {
+      const vat = closingVat(data)
+      if (vat === null) vatMissing = true
+      else vatCents += vat
+    }
 
     for (const tx of transactions) {
       if (!tx || typeof tx !== 'object') continue
@@ -393,6 +429,13 @@ function aggregateDay(date, closings, { includeProductGroups = false } = {}) {
     firstReceipt: acc.firstReceipt,
     lastReceipt: acc.lastReceipt,
     ...(positionsMissing ? { positionsMissing: true } : {}),
+    ...(includeVat
+      ? {
+          vat: vatMissing
+            ? { amount: null, available: false }
+            : { amount: fromCents(vatCents), available: true },
+        }
+      : {}),
     products,
     hours,
   }

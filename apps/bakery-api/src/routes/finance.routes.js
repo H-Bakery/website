@@ -12,6 +12,9 @@
  *                                       Einzelbuchungen eines Monats (bereinigt,
  *                                       `finance-transactions.core.js`)
  *   GET /api/finance/transactions/:id   eine Buchung + weitere derselben Gegenseite
+ *   GET /api/finance/kennzahlen         Personal- und Wareneinsatzquote der
+ *                                       letzten zwölf Monate
+ *                                       (`kennzahlen.core.js`, TASK-086)
  *
  * Jahr und Monat rechnet `src/services/finance-report.core.js`; dazu kommen
  * die Monatssummen der Kasse (`HQ_REPORTS_DIR`) für den Kassenabgleich und
@@ -40,11 +43,14 @@ const path = require('path')
 const finance = require('../services/finance.core')
 const transactions = require('../services/finance-transactions.core')
 const report = require('../services/finance-report.core')
+const kennzahlen = require('../services/kennzahlen.core')
 const reportsCore = require('../services/reports.core')
 const reportsFiles = require('../services/reports-files.core')
 const { berlinToday } = require('../services/backzettel-reference.core')
 
 const SUMMARY_FILENAME = 'finance-summary.json'
+/** Optionale Richtwerte/USt-Sätze der Kennzahlen; ohne Datei gelten die Vorgaben. */
+const KENNZAHLEN_CONFIG = path.join('config', 'kennzahlen.json')
 const {
   createFinanceTransactionSource,
   defaultFinanceDir,
@@ -263,6 +269,56 @@ function install(app, auth, options = {}) {
   }
   app.get('/api/finance/month', ownerOnly, monthHandler)
   app.get('/api/finance/month/:month', ownerOnly, monthHandler)
+
+  // -------------------------------------------------------------------------
+  // Kennzahlen (Personal- und Wareneinsatzquote je Monat)
+  // -------------------------------------------------------------------------
+
+  /** `config/kennzahlen.json` über die Vorgaben gelegt - wirft nie. */
+  function kennzahlenConfig() {
+    const file = path.join(financeDir, KENNZAHLEN_CONFIG)
+    let text = null
+    try {
+      if (fs.existsSync(file)) text = fs.readFileSync(file, 'utf-8')
+    } catch (err) {
+      log.warn(`[finance] ${file} nicht lesbar: ${err && err.message}`)
+    }
+    const parsed = kennzahlen.parseConfig(text)
+    if (parsed.ignored.length) {
+      log.warn(
+        `[finance] ${file}: ignoriert, Vorgabe gilt: ${parsed.ignored.join(
+          ', '
+        )}`
+      )
+    }
+    return parsed
+  }
+
+  app.get('/api/finance/kennzahlen', ownerOnly, (req, res) => {
+    const loaded = loadSummary(financeDir, log)
+    if (loaded.status !== 'ok') return sendNoData(res, loaded.reason)
+    const ctx = kasseContext()
+    const lastMonth = ctx.today.slice(0, 7)
+    const firstMonth = report.addMonths(
+      lastMonth,
+      -(kennzahlen.MONTHS_SHOWN - 1)
+    )
+    const days = reportsFiles.readDailyReportsInRange(
+      reportsDir,
+      reportsCore.monthBounds(firstMonth).from,
+      reportsCore.monthBounds(lastMonth).to,
+      log.error,
+      { includeVat: true }
+    )
+    sendReport(
+      res,
+      kennzahlen.buildKennzahlen(loaded.summary, {
+        ...ctx,
+        days,
+        config: kennzahlenConfig(),
+      })
+    )
+  })
 
   // -------------------------------------------------------------------------
   // Einzelbuchungen (Buchungsliste, Detailseite)

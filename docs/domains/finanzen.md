@@ -4,23 +4,25 @@
 `schema_version` 1) als Monatsreihe und Kostenstruktur; `/admin/finance/jahr` und
 `/admin/finance/monat/[JJJJ-MM]` daraus den Jahresabschluss (vorläufig) und die Monatsanalyse;
 `/admin/finance/buchungen` die einzelnen Bankbuchungen (`hq/data/finance/transactions/JJJJ-MM.json`);
+`/admin/finance/kennzahlen` Personalkosten- und Wareneinsatzquote je Monat;
 `/admin/finance/tagesziel` den Break-even als Tagesziel je Wochentag mit Ampel, rückblickend aus den
 Kassenberichten ([kassenberichte.md](kassenberichte.md)).
 
 Mit persönlicher Inhaber-Anmeldung führt **Menü › Finanzen** zu den Reitern **Übersicht**,
-**Buchungen**, **Belege**, **Monat**, **Jahr** und **Tagesziel**. Die Reiter stehen auch auf den
+**Buchungen**, **Belege**, **Monat**, **Jahr**, **Kennzahlen** und **Tagesziel**. Die Reiter stehen auch auf den
 Detailseiten für Buchungen, Belege und einzelne Monate. Die Tabulatortaste erreicht jeden Link.
 Am Handy lässt sich die Liste waagrecht scrollen. Beim Öffnen einer Seite rückt der aktive Reiter
 ins Sichtfeld und ist unterstrichen. Beim Drucken werden die Reiter ausgeblendet.
 
 **Code:** Sanitizer/Formeln `apps/bakery-api/src/services/finance.core.js` · Jahr/Monat
-`apps/bakery-api/src/services/finance-report.core.js` · Tagesziel
+`apps/bakery-api/src/services/finance-report.core.js` · Kennzahlen
+`apps/bakery-api/src/services/kennzahlen.core.js` · Tagesziel
 `apps/bakery-api/src/services/targets.core.js` · Routen `src/routes/finance.routes.js`,
 `src/routes/targets.routes.js` (bis B12 `*.mock.js`, eingehängt über `hq-data.routes.ts`) ·
 Management-App
 `src/lib/financeApi.ts`, `src/lib/targetsApi.ts`, `app/admin/finance/FinanceClient.tsx`,
 `app/admin/finance/tagesziel/TagesZielClient.tsx`, `components/targets/{TargetsTile,TargetStatusChip}.tsx`,
-`app/admin/finance/{jahr,monat}/**`, `components/finance/{FinanceCharts,FinancePrint,FinanceReportParts}.tsx`,
+`app/admin/finance/{jahr,monat,kennzahlen}/**`, `src/lib/kennzahlenTypes.ts`, `components/finance/{FinanceCharts,FinancePrint,FinanceReportParts}.tsx`,
 `src/lib/{financeTypes,financeCharts}.ts`, `app/admin/finance/buchungen/**` (Core
 `apps/bakery-api/src/services/finance-transactions.core.js`).
 API-Details: [`docs/api/hq-data.md`](../api/hq-data.md).
@@ -172,6 +174,39 @@ Lieferant und gleiche Rechnungsnummer lösen einen Hinweis „Schon erfasst?“ 
 - Rechte wie bei den Buchungen. Siehe [Belege-API](../api/receipts.md) und
   [Betrieb und Sicherung](../runbook.md#belegoriginale).
 
+## Kennzahlen (`/admin/finance/kennzahlen`, TASK-086)
+
+Personalkostenquote, Wareneinsatzquote und „Ware + Personal“ der letzten zwölf Monate (der laufende
+eingeschlossen), darüber drei Kacheln für die letzten drei **vollständigen** Monate mit Richtwert.
+`GET /api/finance/kennzahlen`, Rechte wie `/api/finance/summary`. Gerechnet wird nur in
+`kennzahlen.core.js`; die Seite zeigt an, auch Hinweise und Fußnote kommen vom Server.
+
+- **Netto-Umsatz = Kasse netto + Rechnungsumsatz netto.** Kasse netto ist Bruttoumsatz minus der
+  USt aus dem Kassenabschluss (`daily_summary.vat_totals`, seit hq #51 mit 7 % und 0 % getrennt;
+  gelesen über `aggregateDay(…, { includeVat: true })`). Fehlt einem Tag die Aufteilung, wird er
+  mit 7 % herausgerechnet und als „USt an N Kassentagen geschätzt“ gekennzeichnet. Rechnungsumsatz
+  ist die Bank-Unterkategorie `umsatz/rechnung` ÷ 1,07.
+- **Kosten aus der Bank, saldiert:** Personal = alle Unterkategorien von `personal` +
+  `steuern/lohnsteuer` (Erstattungen wie SV-Erstattungen mindern die Kosten, keine USt);
+  Wareneinsatz = `wareneinsatz/*` ÷ 1,07; Verpackung = `verpackung/*` ÷ 1,19, eigene Spalte, nicht
+  in der Quote. Die USt-Sätze sind eine Annahme (die Bank kennt nur Brutto) und stehen genau einmal
+  in `DEFAULTS.vat`.
+- **Vollständig** ist ein Monat, wenn die Bankdaten ihn ganz abdecken (`monthCoverage`), die Kasse an
+  jedem Öffnungstag einen Bericht hat (`kasseCoverage`, wie beim Jahresabschluss) und er vorbei ist.
+  Unvollständige Monate stehen grau mit Grund in der Tabelle („Kasse unvollständig: 8 von 26
+  Öffnungstagen“, „Monat läuft noch …“, „keine Bankdaten“) und zählen in keinem Mittel. Ohne
+  Bankdaten keine Kosten, ohne Kassenbericht keine Quote - nie 0.
+- **Ø 3 Mon.** = Σ Kosten ÷ Σ Netto-Umsatz über drei vollständige Monate bis zum jeweiligen Monat
+  (kein Mittel der Quoten). Grund: die Lohnsteuer fließt quartalsweise ab und steht im Zahlmonat.
+  Die Kacheln rechnen genauso über die letzten drei vollständigen Monate (Lücken übersprungen).
+- **Richtwerte** (Prozent): Personal ≈ 45 (Innungs-Betriebsvergleich 2023: 45,3 %), Wareneinsatz
+  Korridor 24–30 (BMF-Richtsatz) mit Warnung über 32, Ware + Personal ≤ 65 (Faustregel). Vorgaben in
+  `DEFAULTS.benchmarks`; ein optionales `hq/data/finance/config/kennzahlen.json` mit derselben Form
+  (`{ "vat": {…}, "benchmarks": {…} }`) überschreibt einzelne Werte, Unplausibles wird geloggt und
+  ignoriert (`parseConfig`). Status je Kachel als Text-Chip, Farbe nur zusätzlich.
+- **Zahlungssicht, keine Buchhaltung.** Die Fußnote steht sichtbar unter der Tabelle: Barlöhne,
+  Barkäufe und kalkulatorischer Unternehmerlohn fehlen; genau wird es erst mit BWA/Lohnjournal.
+
 ## Tagesziel-Ampel (`/admin/finance/tagesziel`)
 
 Die Karte **Kasse** auf **Heute** zeigt die Tagesziel-Ampel (`components/targets/TargetsTile.tsx`)
@@ -218,6 +253,8 @@ bei persönlicher Inhaber-Anmeldung. Die Detailseite steht unter **Büro › Fin
   (`financeReportCore.test.js`, `financeReportRoutes.test.js`)
 - API, Buchungen: `npx jest -c apps/bakery-api/jest.config.js apps/bakery-api/tests/unit/financeTransactions`
   (Core + Routen, Fixture `tests/fixtures/finance-transactions.synthetic.js`)
+- API, Kennzahlen: `npx jest -c apps/bakery-api/jest.config.js apps/bakery-api/tests/unit/kennzahlen`
+  (`kennzahlenCore.test.js`, `kennzahlenRoutes.test.js`, Fixture `tests/fixtures/kennzahlen.synthetic.js`)
 - API, Tagesziel: `npx jest -c apps/bakery-api/jest.config.js apps/bakery-api/tests/unit/targets`
   (`targetsCore.test.js`, `targetsRoutes.test.js`; synthetische Fixtures in Temp-Verzeichnissen)
 - Management-App: `src/lib/finance.spec.ts`, `src/lib/financeApi.spec.ts`,
@@ -225,7 +262,8 @@ bei persönlicher Inhaber-Anmeldung. Die Detailseite steht unter **Büro › Fin
   `components/targets/TargetsTile.spec.tsx`, `components/targets/TargetStatusChip.spec.tsx`,
   `admin/finance/tagesziel/TagesZielClient.spec.tsx`, `admin/finance/{jahr,monat}/**/*.spec.tsx`,
   `src/lib/financeCharts.spec.ts`, `components/finance/{FinanceCharts,FinancePrint}.spec.tsx`,
-  `admin/finance/buchungen/BuchungenClient.spec.tsx` (Liste + Detail)
+  `admin/finance/buchungen/BuchungenClient.spec.tsx` (Liste + Detail),
+  `admin/finance/kennzahlen/KennzahlenClient.spec.tsx` (Fixture `src/lib/kennzahlenFixtures.ts`)
 
 Fixtures sind erfunden: `apps/bakery-api/tests/fixtures/finance-summary.synthetic.js`,
 `apps/bakery-management/src/lib/targetsFixtures.ts`, `apps/bakery-api/tests/fixtures/finance-report.synthetic.js`,

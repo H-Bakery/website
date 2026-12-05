@@ -22,6 +22,7 @@ import type {
   FinanceTransactionsList,
   FinanceYearReport,
 } from './financeTypes'
+import type { KennzahlenResponse } from './kennzahlenTypes'
 
 interface FinanceEnvelope<T> {
   success: boolean
@@ -121,6 +122,19 @@ export async function fetchFinanceTransaction(
   const res = (await apiClient.get<FinanceTransactionDetail>(
     `/api/finance/transactions/${encodeURIComponent(id)}`
   )) as FinanceEnvelope<FinanceTransactionDetail>
+  return toResult(res)
+}
+
+/**
+ * Kennzahlen der letzten zwölf Monate (Personal- und Wareneinsatzquote,
+ * TASK-086). Gerechnet wird nur auf dem Server (`kennzahlen.core.js`).
+ */
+export async function fetchKennzahlen(): Promise<
+  FinanceResult<KennzahlenResponse>
+> {
+  const res = (await apiClient.get<KennzahlenResponse>(
+    '/api/finance/kennzahlen'
+  )) as FinanceEnvelope<KennzahlenResponse>
   return toResult(res)
 }
 

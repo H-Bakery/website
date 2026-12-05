@@ -37,6 +37,7 @@ const FINANCE_PATHS = [
   '/api/finance/targets',
   '/api/finance/targets/status',
   '/api/finance/targets/period?from=2026-03-01&to=2026-03-31',
+  '/api/finance/kennzahlen',
 ]
 const ALL_PATHS = [...REPORT_PATHS, ...FINANCE_PATHS]
 

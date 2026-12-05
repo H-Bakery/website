@@ -426,6 +426,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
     ['/admin/finance/monat', 'Monat', 'Finanzen › Monat'],
     ['/admin/finance/monat/2026-01', 'Monat', 'Monat › Januar 2026'],
     ['/admin/finance/jahr', 'Jahr', 'Finanzen › Jahr'],
+    ['/admin/finance/kennzahlen', 'Kennzahlen', 'Finanzen › Kennzahlen'],
     ['/admin/finance/tagesziel', 'Tagesziel', 'Finanzen › Tagesziel'],
   ])(
     'markiert Finanzen und den passenden Reiter auf %s',
@@ -447,7 +448,15 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
         screen.getByRole('navigation', { name: 'Finanzen-Reiter' })
       )
       expect(tabs.getAllByRole('link').map((item) => item.textContent)).toEqual(
-        ['Übersicht', 'Buchungen', 'Belege', 'Monat', 'Jahr', 'Tagesziel']
+        [
+          'Übersicht',
+          'Buchungen',
+          'Belege',
+          'Monat',
+          'Jahr',
+          'Kennzahlen',
+          'Tagesziel',
+        ]
       )
       expect(tabs.getByRole('link', { name: tab })).toHaveAttribute(
         'aria-current',
