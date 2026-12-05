@@ -39,6 +39,7 @@ import {
   fetchShiftTemplates,
   formatAbsenceRange,
   formatDateWithWeekday,
+  formatShiftTimes,
   formatMinutes,
   groupByArea,
   type Absence,
@@ -202,7 +203,7 @@ function cellActions(
     ...absences.map((absence) => editAbsence(employee, date, absence)),
     ...shifts.map(
       (shift): CellAction => ({
-        label: `Schicht ${shift.startTime}–${shift.endTime} bearbeiten`,
+        label: `Schicht ${formatShiftTimes(shift)} bearbeiten`,
         dialog: { kind: 'shift', employee, date, shift },
       })
     ),
@@ -467,7 +468,7 @@ export default function DienstplanClient({
   const removeShift = async (shift: Shift, employee: Employee) => {
     if (
       !window.confirm(
-        `Schicht ${shift.startTime}–${shift.endTime} von ${
+        `Schicht ${formatShiftTimes(shift)} von ${
           employee.displayName
         } am ${formatDateWithWeekday(shift.date)} löschen?`
       )
@@ -1477,7 +1478,7 @@ function ShiftBlock({
   color: string | null
   onClick: () => void
 }) {
-  const time = `${shift.startTime}–${shift.endTime}`
+  const time = formatShiftTimes(shift)
   return (
     <ButtonBase
       onClick={onClick}

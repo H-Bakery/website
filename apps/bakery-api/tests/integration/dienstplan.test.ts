@@ -1,7 +1,8 @@
 /**
  * TASK-042 Dienstplan on the real API: access (inhaber, personal session
  * only), employees (no delete, deactivate), entitlements per year, shift
- * templates, shifts (every area, same day, no overlap), absences (inside
+ * templates, shifts (every area, over midnight since TASK-075, no overlap
+ * across the date boundary), absences (inside
  * the employment, warnings on shift overlap), the balance and the calendar
  * aggregate. Invented people only.
  */
@@ -378,13 +379,28 @@ describe('shift templates', () => {
     })
     expect(created.status).toBe(201)
     const id = created.body.data.id
-    const bad = await as().post('/api/dienstplan/shift-templates', {
+    // TASK-075: end before start = ends the next day - a night template
+    // is fine; start equal to end is not a shift.
+    const night = await as().post('/api/dienstplan/shift-templates', {
       name: 'Nacht',
       startTime: '22:00',
       endTime: '02:00',
     })
+    expect(night.status).toBe(201)
+    expect(
+      (
+        await as().delete(
+          `/api/dienstplan/shift-templates/${night.body.data.id}`
+        )
+      ).status
+    ).toBe(200)
+    const bad = await as().post('/api/dienstplan/shift-templates', {
+      name: 'Leer',
+      startTime: '22:00',
+      endTime: '22:00',
+    })
     expect(bad.status).toBe(400)
-    expect(bad.body.error).toBe('end_before_start')
+    expect(bad.body.error).toBe('same_start_end')
     const changed = await as().patch(`/api/dienstplan/shift-templates/${id}`, {
       endTime: '12:30',
     })
@@ -468,15 +484,17 @@ describe('shifts', () => {
     })
   })
 
-  it('rejects end before start, overlaps and days outside the employment', async () => {
-    const midnight = await as().post('/api/dienstplan/shifts', {
+  it('rejects start equal to end, overlaps and days outside the employment', async () => {
+    // Over midnight is allowed since TASK-075 (own describe block below);
+    // start equal to end is not a shift.
+    const empty = await as().post('/api/dienstplan/shifts', {
       employeeId: verkauf,
       date: '2026-11-11',
       startTime: '20:00',
-      endTime: '01:00',
+      endTime: '20:00',
     })
-    expect(midnight.status).toBe(400)
-    expect(midnight.body.error).toBe('end_before_start')
+    expect(empty.status).toBe(400)
+    expect(empty.body.error).toBe('same_start_end')
 
     const overlap = await as().post('/api/dienstplan/shifts', {
       employeeId: verkauf,
@@ -2016,5 +2034,286 @@ describe('Vertragsstände', () => {
     expect(
       (await as().get(contractPath(id)).expect(200)).body.data
     ).toMatchObject([{ validFrom: dates.entryDate, weeklyHours: 18 }])
+  })
+})
+
+describe('Schichten über Mitternacht (TASK-075)', () => {
+  // March 2027: the night 27./28.03. is the switch to summer time - the
+  // Dienstplan counts wall-clock minutes (23:00-05:00 = 6 h, always).
+  let baker: number
+  let seller: number
+
+  beforeAll(async () => {
+    baker = await employee({
+      displayName: 'Nina Nacht',
+      area: 'backstube',
+      entryDate: '2027-01-01',
+      exitDate: '2027-03-31',
+      weeklyHours: 30,
+      hourlyWageCents: 1500,
+    })
+    seller = await employee({
+      displayName: 'Vera Früh',
+      area: 'verkauf',
+      entryDate: '2027-01-01',
+    })
+  })
+
+  const shift = (body: Record<string, unknown>) =>
+    as().post('/api/dienstplan/shifts', { employeeId: baker, ...body })
+
+  it('stores 22:00-06:00 as ending the next day and counts 8 h', async () => {
+    const res = await shift({
+      date: '2027-03-02',
+      startTime: '22:00',
+      endTime: '06:00',
+    })
+    expect(res.status).toBe(201)
+    expect(res.body.data).toMatchObject({
+      date: '2027-03-02',
+      startTime: '22:00',
+      endTime: '06:00',
+      minutes: 480,
+      endsNextDay: true,
+      endDate: '2027-03-03',
+    })
+    expect(res.body.warnings).toEqual([])
+  })
+
+  it('detects an overlap across the date boundary in both directions', async () => {
+    const next = await shift({
+      date: '2027-03-03',
+      startTime: '05:00',
+      endTime: '11:00',
+    })
+    expect(next.status).toBe(409)
+    expect(next.body).toMatchObject({
+      error: 'shift_overlap',
+      message: expect.stringContaining(
+        '02.03.2027 schon eine Schicht 22:00-06:00 (+1)'
+      ),
+    })
+    // touching at 06:00 is no overlap
+    expect(
+      (
+        await shift({
+          date: '2027-03-03',
+          startTime: '06:00',
+          endTime: '11:00',
+        })
+      ).status
+    ).toBe(201)
+    // a new night shift that runs into an existing morning shift
+    expect(
+      (
+        await shift({
+          date: '2027-03-05',
+          startTime: '04:00',
+          endTime: '10:00',
+        })
+      ).status
+    ).toBe(201)
+    const into = await shift({
+      date: '2027-03-04',
+      startTime: '23:00',
+      endTime: '05:00',
+    })
+    expect(into.status).toBe(409)
+    expect(into.body.error).toBe('shift_overlap')
+  })
+
+  it('rejects a night shift that ends after the exit date', async () => {
+    const late = await shift({
+      date: '2027-03-31',
+      startTime: '22:00',
+      endTime: '06:00',
+    })
+    expect(late.status).toBe(400)
+    expect(late.body.error).toBe('outside_employment')
+    // ending at 00:00 is midnight of the start day - still inside
+    const midnight = await shift({
+      date: '2027-03-31',
+      startTime: '18:00',
+      endTime: '00:00',
+    })
+    expect(midnight.status).toBe(201)
+    expect(midnight.body.data).toMatchObject({
+      minutes: 360,
+      endsNextDay: true,
+      endDate: '2027-04-01',
+    })
+    // moving the exit date before that night shift's end is refused
+    await shift({ date: '2027-03-30', startTime: '23:00', endTime: '05:00' })
+    expect(
+      (
+        await as().patch(`/api/dienstplan/employees/${baker}`, {
+          exitDate: '2027-03-30',
+        })
+      ).body.error
+    ).toBe('entries_outside_employment')
+  })
+
+  it('warns about the closed day the night shift mostly falls on', async () => {
+    // So 23:00-05:00 belongs to the Monday (Ruhetag) ...
+    const sunday = await shift({
+      date: '2027-03-07',
+      startTime: '23:00',
+      endTime: '05:00',
+    })
+    expect(sunday.status).toBe(201)
+    expect(sunday.body.warnings).toEqual([
+      expect.objectContaining({
+        code: 'closed_day',
+        message: 'Der 08.03.2027 ist Ruhetag.',
+      }),
+    ])
+    // ... Mo 23:00-05:00 to the open Tuesday: no warning
+    const monday = await shift({
+      date: '2027-03-08',
+      startTime: '23:00',
+      endTime: '05:00',
+    })
+    expect(monday.status).toBe(201)
+    expect(monday.body.warnings).toEqual([])
+  })
+
+  it('warns about an absence on the day the shift ends', async () => {
+    const absence = await as().post('/api/dienstplan/absences', {
+      employeeId: baker,
+      type: 'frei',
+      startDate: '2027-03-11',
+    })
+    expect(absence.status).toBe(201)
+    const res = await shift({
+      date: '2027-03-10',
+      startTime: '23:00',
+      endTime: '05:00',
+    })
+    expect(res.status).toBe(201)
+    expect(res.body.warnings).toEqual([
+      expect.objectContaining({
+        code: 'absence_overlap',
+        message: expect.stringContaining('am 11.03.2027'),
+      }),
+    ])
+    // and the other way round: an absence on the next day lists the shift
+    const later = await as().post('/api/dienstplan/absences', {
+      employeeId: baker,
+      type: 'frei',
+      startDate: '2027-03-09',
+    })
+    expect(later.status).toBe(201)
+    expect(later.body.warnings).toEqual([
+      expect.objectContaining({
+        code: 'shift_overlap',
+        message: expect.stringContaining('08.03.2027'),
+      }),
+    ])
+  })
+
+  it('counts each minute on its calendar day in the calendar and the hours', async () => {
+    // Fri 23:45 - Sat 05:00: 15 min Friday, 300 min Saturday
+    expect(
+      (
+        await shift({
+          date: '2027-03-12',
+          startTime: '23:45',
+          endTime: '05:00',
+        })
+      ).status
+    ).toBe(201)
+    const week = await as().get('/api/dienstplan?from=2027-03-13&to=2027-03-14')
+    expect(week.status).toBe(200)
+    // shown on its start day only ...
+    expect(
+      week.body.data.shifts.filter(
+        (s: { employeeId: number }) => s.employeeId === baker
+      )
+    ).toEqual([])
+    // ... but its minutes after midnight count on Saturday
+    expect(
+      week.body.data.hours.find(
+        (h: { employeeId: number }) => h.employeeId === baker
+      )
+    ).toMatchObject({ plannedMinutes: 300, shiftCount: 1 })
+    const friday = await as().get(
+      '/api/dienstplan?from=2027-03-12&to=2027-03-12'
+    )
+    expect(
+      friday.body.data.hours.find(
+        (h: { employeeId: number }) => h.employeeId === baker
+      )
+    ).toMatchObject({ plannedMinutes: 15, shiftCount: 1 })
+  })
+
+  it('splits a shift at the month boundary (hours and wage cost)', async () => {
+    // 28.02. 22:00 - 01.03. 06:00 with 30 min break in the middle (01:45-02:15)
+    expect(
+      (
+        await shift({
+          date: '2027-02-28',
+          startTime: '22:00',
+          endTime: '06:00',
+          breakMinutes: 30,
+        })
+      ).status
+    ).toBe(201)
+    const feb = await as().get('/api/dienstplan/hours?month=2027-02')
+    const march = await as().get('/api/dienstplan/hours?month=2027-03')
+    const row = (res: request.Response) =>
+      res.body.data.rows.find(
+        (r: { employeeId: number }) => r.employeeId === baker
+      ).month
+    expect(row(feb).full.plannedMinutes).toBe(120)
+    expect(row(feb).wageCost.full.amountCents).toBe(3000)
+    const marchMinutes = row(march).full.plannedMinutes
+    const marchOnly = await as().get(
+      '/api/dienstplan?from=2027-03-01&to=2027-03-01'
+    )
+    expect(
+      marchOnly.body.data.hours.find(
+        (h: { employeeId: number }) => h.employeeId === baker
+      ).plannedMinutes
+    ).toBe(330)
+    expect(marchMinutes).toBeGreaterThan(330)
+  })
+
+  it('counts wall-clock minutes over the switch to summer time', async () => {
+    // Sa 27.03.2027 23:00 - So 28.03. 05:00: real 5 h, counted 6 h
+    const res = await shift({
+      date: '2027-03-27',
+      startTime: '23:00',
+      endTime: '05:00',
+    })
+    expect(res.status).toBe(201)
+    expect(res.body.data.minutes).toBe(360)
+  })
+
+  it('covers the Verkauf only with the part on each day', async () => {
+    // Fr 19.03. 22:00 - Sa 20.03. 06:00 in the Verkauf: Saturday opens 05:30
+    expect(
+      (
+        await as().post('/api/dienstplan/shifts', {
+          employeeId: seller,
+          date: '2027-03-19',
+          startTime: '22:00',
+          endTime: '06:00',
+        })
+      ).status
+    ).toBe(201)
+    const res = await as().get('/api/dienstplan?from=2027-03-20&to=2027-03-20')
+    const [saturday] = res.body.data.days
+    expect(saturday.verkaufBesetzt).toBe(1)
+    expect(saturday.besetzung.segments[0]).toEqual({
+      from: '05:30',
+      to: '06:00',
+      employeeIds: [seller],
+    })
+    const fri = await as().get('/api/dienstplan?from=2027-03-19&to=2027-03-19')
+    // Friday closes 13:30 - the evening part lies outside the opening hours
+    expect(fri.body.data.days[0].besetzung.covered).toBe(false)
+    expect(fri.body.data.days[0].besetzung.segments).toEqual([
+      { from: '05:30', to: '13:30', employeeIds: [] },
+    ])
   })
 })

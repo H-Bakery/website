@@ -38,7 +38,7 @@ nur in der SQLite der Box (D13), nie hier und nie in `hq`.
 | Was             | Heute (`vacation.core.js`, `dienstplan.service.ts`)                                                                                                                    |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Stammdaten      | `employees`: `employment_type` (vollzeit, teilzeit, minijob, aushilfe), `weekly_hours`, `hourly_wage_cents`, Ein-/Austritt - **je ein aktueller Wert, ohne Verlauf**   |
-| Schichten       | Beginn, Ende, Pause (Minuten, **ohne Uhrzeit**), am selben Tag - **keine Schicht über Mitternacht**                                                                    |
+| Schichten       | Beginn, Ende, Pause (Minuten, **ohne Uhrzeit**); seit TASK-075 auch **über Mitternacht** (Ende vor Beginn = Folgetag), jede Minute zählt an ihrem Kalendertag          |
 | Stunden         | Plan = Σ Schichten, Soll = Wochenstunden ÷ offene Wochentage je Öffnungstag, Differenz, Monat bis heute                                                                |
 | Geld            | geschätzte Überstundenbezahlung (Plan − Soll im Monat × Stundenlohn), Lohnkosten = Plan × Stundenlohn (**brutto, ohne Arbeitgeberanteile**), keine Zuschläge           |
 | Minijob         | Warnung, wenn die geplanten Lohnkosten des Monats über `MINIJOB_LIMIT_CENTS` liegen (2026: 603 €, 2027: 633 €)                                                         |
@@ -379,7 +379,10 @@ Für jede Schicht rechnet der Kern die Minuten je Zeitfenster aus Beginn und End
 3. **Tag bestimmen:** Sonntag aus dem Datum; Feiertag aus `vacation.core.js` (Saarland), die Art
    des Tages aus dem Kalender der Bäckerei (`kalender.core.js`). Eine Sonderöffnung am Feiertag
    ist trotzdem Feiertagsarbeit.
-4. **Über Mitternacht:** Heute gibt es keine Schicht über Mitternacht. P4 (Antwort 03.12.2026):
+4. **Über Mitternacht:** Seit TASK-075 (12/2026) gibt es Schichten über Mitternacht;
+   `shiftWorkIntervals` in `vacation.core.js` liefert die Abschnitte je Kalendertag mit
+   Ortszeit (Pause in der Mitte, wie in Schritt 1) und `startedPreviousDay` - TASK-059 schneidet
+   darauf die Fenster und braucht keine eigene Teilung. P4 (Antwort 03.12.2026):
    Die Backstube beginnt meist um 2:00, von Freitag auf Samstag um bzw. kurz vor 0 Uhr. Ein echter
    Gehaltszettel enthält einen **Nachtzuschlag 40 %** (etwa die Stunden 0-4 Uhr der
    Freitagsschichten); steuerfrei ist er nur bei Arbeitsbeginn vor 0 Uhr - ein Beginn vor
@@ -860,15 +863,16 @@ Jede Aufgabe ist klein (S = bis ein Tag, M = zwei bis drei Tage), einzeln testba
 | **F Ist-Stunden** | TASK-073 Stechuhr an der PIN-Station                        | M     | 056, P17     |
 |                   | TASK-074 Ist statt Plan im Monat, Plan ↔ Ist                | M     | 073, 065     |
 |                   | TASK-076 Monatliche Stundenmeldung an den Steuerberater     | M     | 059          |
-| **Mitternacht**   | TASK-075 Schichten über Mitternacht (voraussichtlich nötig) | M     | 059, P4      |
+| **Mitternacht**   | TASK-075 Schichten über Mitternacht (Schichtteil umgesetzt) | M     | P4           |
 
 **Reihenfolge (entschieden 03.12.2026, P19):** A → C (061, 062 parallel zu A möglich) → TASK-070 früh (die echten
 Abrechnungen prüfen den Rechenkern, bevor Ansichten gebaut werden) → B → 065 → D → 071 → 072 → F.
 TASK-063 erst, wenn der **endgültige** PAP 2027 samt XML veröffentlicht ist (Stand 03.12.2026:
 nur Entwurf, XML fehlt) - bis dahin rechnet 2027 „Lohnsteuer offen“, Brutto, SV und
 Arbeitgeberkosten stehen trotzdem da.
-TASK-075 (voraussichtlich nötig, P4) kommt in Stufe B direkt nach TASK-059, sobald bestätigt ist,
-dass die Freitagsschichten vor Mitternacht beginnen.
+TASK-075: der Schichtteil (Schichten über Mitternacht, jede Minute an ihrem Kalendertag) ist
+vorgezogen und gebaut (12/2026, Nachtschichten ab Januar 2027 vor 0 Uhr); Zeitfenster und
+Zuschläge über beide Tage kommen mit TASK-059 auf `shiftWorkIntervals`.
 
 **Ergänzung 04.12.2026 - Stundenmeldung zuerst:** TASK-076 bringt sofort etwas (fehlende
 Zuschläge, Abschnitt 8.5) und kommt deshalb direkt nach TASK-059, **vor** dem großen Rechenkern:

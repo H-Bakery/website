@@ -533,9 +533,39 @@ function timeToMinutes(value) {
   return m ? Number(m[1]) * 60 + Number(m[2]) : NaN
 }
 
+/** Minuten eines Kalendertags (Wanduhr). */
+const DAY_MINUTES = 24 * 60
+
 /**
- * Prüft Beginn, Ende und Pause einer Schicht. Keine Schicht über Mitternacht:
- * Ende nach Beginn am selben Tag; die Pause ist kürzer als die Schicht.
+ * Schichten über Mitternacht (TASK-075): **Ende vor Beginn = Ende am
+ * Folgetag** (22:00-06:00 endet am nächsten Morgen um 6). Ende 00:00 ist
+ * Mitternacht am Ende des Starttags (18:00-00:00 = 6 h, alle am Starttag).
+ * Ende gleich Beginn ist keine Schicht (abgelehnt, keine 24-h-Schicht).
+ *
+ * Gerechnet wird nach der **Wanduhr**, zeitzonenfrei wie der ganze Kern:
+ * 23:00-05:00 sind immer 6 h, auch in der Nacht der Zeitumstellung (Ende März
+ * real 5 h, Ende Oktober real 7 h). So rechnet der Dienstplan schon heute
+ * jede Schicht am selben Tag (Sonntag 01:00-05:00 = 4 h). Die echte Zeit
+ * kommt erst mit Ist-Zeiten aus der Stechuhr (Personalsteuerung, Abschnitt 9).
+ *
+ * Angezeigt wird die Schicht am Datum ihres Beginns („22:00-06:00 (+1)“);
+ * gezählt wird jede Minute an ihrem Kalendertag (`shiftWorkIntervals`).
+ */
+function shiftEndsNextDay(shift) {
+  return timeToMinutes(shift.endTime) < timeToMinutes(shift.startTime)
+}
+
+/** Minuten von Beginn bis Ende (mit Pause), über Mitternacht + 24 h. */
+function shiftSpanMinutes(shift) {
+  const start = timeToMinutes(shift.startTime)
+  const end = timeToMinutes(shift.endTime)
+  return end < start ? end + DAY_MINUTES - start : end - start
+}
+
+/**
+ * Prüft Beginn, Ende und Pause einer Schicht. Ende vor Beginn heißt Ende am
+ * Folgetag (`shiftEndsNextDay`); Ende gleich Beginn wird abgelehnt; die Pause
+ * ist kürzer als die Schicht.
  * `{ ok: true }` oder `{ ok: false, code, message }` (Deutsch).
  */
 function checkShiftTimes(startTime, endTime, breakMinutes) {
@@ -546,18 +576,17 @@ function checkShiftTimes(startTime, endTime, breakMinutes) {
       message: 'Beginn und Ende bitte als Uhrzeit HH:MM angeben.',
     }
   }
-  const start = timeToMinutes(startTime)
-  const end = timeToMinutes(endTime)
-  if (end <= start) {
+  if (startTime === endTime) {
     return {
       ok: false,
-      code: 'end_before_start',
+      code: 'same_start_end',
       message:
-        'Das Ende muss nach dem Beginn liegen (keine Schichten über Mitternacht).',
+        'Beginn und Ende dürfen nicht gleich sein. Ein Ende vor dem Beginn endet am Folgetag (z. B. 22:00-06:00).',
     }
   }
+  const span = shiftSpanMinutes({ startTime, endTime })
   const pause = breakMinutes ?? 0
-  if (!Number.isInteger(pause) || pause < 0 || pause >= end - start) {
+  if (!Number.isInteger(pause) || pause < 0 || pause >= span) {
     return {
       ok: false,
       code: 'invalid_break',
@@ -568,22 +597,173 @@ function checkShiftTimes(startTime, endTime, breakMinutes) {
   return { ok: true }
 }
 
-/** Arbeitsminuten einer Schicht (Ende − Beginn − Pause). */
+/** Arbeitsminuten einer Schicht (Ende − Beginn − Pause, über Mitternacht). */
 function shiftMinutes(shift) {
-  return (
-    timeToMinutes(shift.endTime) -
-    timeToMinutes(shift.startTime) -
-    (shift.breakMinutes || 0)
-  )
+  return shiftSpanMinutes(shift) - (shift.breakMinutes || 0)
 }
 
-/** Überschneiden sich zwei Schichten (gleicher Tag, Zeiten überlappen)? */
+/** Datum, an dem die Schicht endet (Folgetag bei Ende vor Beginn). */
+function shiftEndDate(shift) {
+  return shiftEndsNextDay(shift) ? addDays(shift.date, 1) : shift.date
+}
+
+/** „22:00-06:00 (+1)“ - Zeiten einer Schicht für Meldungen. */
+function shiftTimeText(shift) {
+  return `${shift.startTime}-${shift.endTime}${
+    shiftEndsNextDay(shift) ? ' (+1)' : ''
+  }`
+}
+
+/** Tagesnummer eines Datums (zeitzonenfrei, für Abstände in Minuten). */
+function dayNumber(date) {
+  const [y, m, d] = date.split('-').map(Number)
+  return Date.UTC(y, m - 1, d) / 86400000
+}
+
+/** `[Beginn, Ende)` einer Schicht als absolute Minuten (Wanduhr). */
+function shiftAbsoluteRange(shift) {
+  const start =
+    dayNumber(shift.date) * DAY_MINUTES + timeToMinutes(shift.startTime)
+  return { start, end: start + shiftSpanMinutes(shift) }
+}
+
+/**
+ * Überschneiden sich zwei Schichten? Auch über die Tagesgrenze: 22:00-06:00
+ * (+1) und am Folgetag 05:00-11:00 überschneiden sich. Aneinander stoßen
+ * (06-12 und 12-18, 22:00-06:00 und Folgetag 06:00) ist keine Überschneidung.
+ */
 function shiftsOverlap(a, b) {
-  if (a.date !== b.date) return false
-  return (
-    timeToMinutes(a.startTime) < timeToMinutes(b.endTime) &&
-    timeToMinutes(b.startTime) < timeToMinutes(a.endTime)
-  )
+  const x = shiftAbsoluteRange(a)
+  const y = shiftAbsoluteRange(b)
+  return x.start < y.end && y.start < x.end
+}
+
+function localDateTime(date, minuteOfDay) {
+  return minuteOfDay >= DAY_MINUTES
+    ? `${addDays(date, 1)}T00:00`
+    : `${date}T${minutesToTime(minuteOfDay)}`
+}
+
+/** Abschnitte `[from, to)` ab Mitternacht des Starttags an Mitternacht teilen. */
+function splitAtMidnight(date, ranges) {
+  const out = []
+  for (const [from, to] of ranges) {
+    if (to <= from) continue
+    if (from < DAY_MINUTES) {
+      out.push({ date, from, to: Math.min(to, DAY_MINUTES) })
+    }
+    if (to > DAY_MINUTES) {
+      out.push({
+        date: addDays(date, 1),
+        from: Math.max(from, DAY_MINUTES) - DAY_MINUTES,
+        to: to - DAY_MINUTES,
+      })
+    }
+  }
+  return out.map((part) => ({
+    date: part.date,
+    from: part.from,
+    to: part.to,
+    minutes: part.to - part.from,
+    start: localDateTime(part.date, part.from),
+    end: localDateTime(part.date, part.to),
+    startedPreviousDay: part.date > date,
+  }))
+}
+
+/**
+ * Wo die Pause liegt: Sie hat keine Uhrzeit und liegt in der **Mitte der
+ * Schicht** (Personalsteuerung 5.2: 02:00-10:00 mit 30 min → 05:45-06:15;
+ * eine halbe Minute fällt in den ersten Teil). `{ from, to }` in Minuten ab
+ * Mitternacht des Starttags, `null` ohne Pause.
+ */
+function shiftBreakRange(shift) {
+  const pause = shift.breakMinutes || 0
+  if (pause <= 0) return null
+  const start = timeToMinutes(shift.startTime)
+  const from = start + Math.floor((shiftSpanMinutes(shift) - pause) / 2)
+  return { from, to: from + pause }
+}
+
+/**
+ * Gearbeitete Abschnitte einer Schicht je Kalendertag, die Pause in der
+ * Mitte herausgeschnitten (`shiftBreakRange`), an Mitternacht geteilt:
+ *
+ *   [{ date, from, to, minutes, start, end, startedPreviousDay }]
+ *   from, to             Minuten des Tages, `to` bis 1440 (= Mitternacht)
+ *   start, end           Ortszeit `YYYY-MM-DDTHH:MM` (Ende um Mitternacht =
+ *                        Folgetag T00:00)
+ *   startedPreviousDay   der Abschnitt liegt am Folgetag - die Arbeit hat
+ *                        vor 0 Uhr begonnen (§ 3b Abs. 3 Nr. 1 EStG, 40 %
+ *                        für 0-4 Uhr; die Zuschläge rechnet TASK-059)
+ *
+ * Grundlage für Stunden, Lohnkosten, Vertragsstand und Minijob-Grenze: jede
+ * Minute zählt an ihrem Kalendertag, auch über Monats- und Jahreswechsel
+ * (31.12. 22:00-06:00 → 2 h Dezember, 6 h Januar). Wanduhr, siehe
+ * `shiftEndsNextDay`.
+ */
+function shiftWorkIntervals(shift) {
+  const start = timeToMinutes(shift.startTime)
+  const end = start + shiftSpanMinutes(shift)
+  const pause = shiftBreakRange(shift)
+  const ranges = pause
+    ? [
+        [start, pause.from],
+        [pause.to, end],
+      ]
+    : [[start, end]]
+  return splitAtMidnight(shift.date, ranges)
+}
+
+/**
+ * Anwesenheit von Beginn bis Ende je Kalendertag, ohne die Pause
+ * herauszuschneiden (wie die Besetzung des Verkaufs zählt): Abschnitte wie
+ * `shiftWorkIntervals`.
+ */
+function shiftPresenceIntervals(shift) {
+  const start = timeToMinutes(shift.startTime)
+  return splitAtMidnight(shift.date, [[start, start + shiftSpanMinutes(shift)]])
+}
+
+/** Arbeitsminuten einer Schicht je Kalendertag: `[{ date, minutes }]`. */
+function shiftMinutesByDate(shift) {
+  const byDate = new Map()
+  for (const part of shiftWorkIntervals(shift)) {
+    byDate.set(part.date, (byDate.get(part.date) || 0) + part.minutes)
+  }
+  return [...byDate].map(([date, minutes]) => ({ date, minutes }))
+}
+
+/**
+ * Tag, dem eine Schicht für Hinweise (geschlossener Tag) gehört: der mit den
+ * meisten Arbeitsminuten, bei Gleichstand der Starttag. Die Nachtschicht
+ * So 23:00-05:00 gehört so zum Montag, Mo 23:00-05:00 zum Dienstag.
+ */
+function shiftMainDate(shift) {
+  let main = { date: shift.date, minutes: -1 }
+  for (const part of shiftMinutesByDate(shift)) {
+    if (part.minutes > main.minutes) main = part
+  }
+  return main.date
+}
+
+/**
+ * Arbeitsminuten der Schichten einer Person je Kalendertag im Zeitraum
+ * `from`…`to`: `[{ shift, date, minutes }]`. Eine Schicht vom Vortag des
+ * Zeitraums zählt mit ihrem Teil nach Mitternacht.
+ */
+function shiftDaysInPeriod(employeeId, shifts, from, to) {
+  const out = []
+  for (const shift of shifts || []) {
+    if (shift.employeeId !== employeeId) continue
+    if (shift.date > to || shift.date < addDays(from, -1)) continue
+    for (const part of shiftMinutesByDate(shift)) {
+      if (part.date >= from && part.date <= to && part.minutes > 0) {
+        out.push({ shift, date: part.date, minutes: part.minutes })
+      }
+    }
+  }
+  return out
 }
 
 // ============================================================================
@@ -591,9 +771,11 @@ function shiftsOverlap(a, b) {
 // ============================================================================
 
 /**
- * Schichten aus dem Verkauf, die an `date` zählen: Person im Verkauf, ohne
- * ganztägige Abwesenheit an dem Tag (eine halbtägige Abwesenheit lässt die
- * Schicht stehen - wann der halbe Tag liegt, ist nicht erfasst).
+ * Anwesenheit im Verkauf an `date`: `[{ employeeId, from, to }]` (Minuten des
+ * Tages) je Schicht einer Person im Verkauf, ohne ganztägige Abwesenheit an
+ * dem Tag (eine halbtägige Abwesenheit lässt die Schicht stehen - wann der
+ * halbe Tag liegt, ist nicht erfasst). Eine Schicht über Mitternacht zählt am
+ * Starttag bis Mitternacht und am Folgetag ab 0 Uhr.
  */
 function presentVerkaufShifts(date, employees, shifts, absences) {
   const verkauf = new Set(
@@ -604,17 +786,25 @@ function presentVerkaufShifts(date, employees, shifts, absences) {
       .filter((a) => !a.halfDay && absenceCovers(a, date))
       .map((a) => a.employeeId)
   )
-  return (shifts || []).filter(
-    (s) =>
-      s.date === date && verkauf.has(s.employeeId) && !away.has(s.employeeId)
-  )
+  const out = []
+  for (const s of shifts || []) {
+    if (!verkauf.has(s.employeeId) || away.has(s.employeeId)) continue
+    if (s.date !== date && s.date !== addDays(date, -1)) continue
+    for (const part of shiftPresenceIntervals(s)) {
+      if (part.date === date && part.minutes > 0) {
+        out.push({ employeeId: s.employeeId, from: part.from, to: part.to })
+      }
+    }
+  }
+  return out
 }
 
 /**
  * „Verkauf besetzt“ eines Tages: Personen aus dem Verkauf mit mindestens
- * einer Schicht an `date`, ohne ganztägige Abwesenheit an dem Tag (eine
- * halbtägige Abwesenheit lässt die Schicht stehen). Nur eine Zahl - wann
- * über den Tag niemand da ist, sagt `verkaufCoverage`.
+ * einer Schicht an `date` (auch dem Teil einer Schicht vom Vortag nach
+ * Mitternacht), ohne ganztägige Abwesenheit an dem Tag (eine halbtägige
+ * Abwesenheit lässt die Schicht stehen). Nur eine Zahl - wann über den Tag
+ * niemand da ist, sagt `verkaufCoverage`.
  */
 function verkaufBesetzt(date, employees, shifts, absences) {
   const present = new Set(
@@ -662,8 +852,8 @@ function verkaufCoverage(date, openingHours, employees, shifts, absences) {
   const present = presentVerkaufShifts(date, employees, shifts, absences)
     .map((s) => ({
       employeeId: s.employeeId,
-      from: Math.max(timeToMinutes(s.startTime), opens),
-      to: Math.min(timeToMinutes(s.endTime), closes),
+      from: Math.max(s.from, opens),
+      to: Math.min(s.to, closes),
     }))
     .filter((s) => s.to > s.from)
     .sort((a, b) => a.from - b.from || a.employeeId - b.employeeId)
@@ -869,12 +1059,6 @@ function validFromWithinEmployment(validFrom, entryDate, exitDate) {
   )
 }
 
-function shiftsInPeriod(employeeId, shifts, from, to) {
-  return (shifts || []).filter(
-    (s) => s.employeeId === employeeId && s.date >= from && s.date <= to
-  )
-}
-
 /**
  * Soll-Minuten je Öffnungstag: Wochenstunden ÷ Zahl der offenen Wochentage
  * (6 beim Ruhetag Montag - dieselbe 6-Tage-Woche wie beim Urlaub). `null`
@@ -906,10 +1090,15 @@ function dailyTargetMinutes(weeklyHours, closedWeekdays) {
  *
  * Plan = Σ (Ende − Beginn − Pause) der Schichten im Zeitraum, egal in
  * welchem Bereich und auch an einem Abwesenheits- oder geschlossenen Tag
- * (das ist beim Anlegen ein Hinweis, kein Fehler).
+ * (das ist beim Anlegen ein Hinweis, kein Fehler). Eine Schicht über
+ * Mitternacht zählt jede Minute an ihrem Kalendertag (`shiftWorkIntervals`):
+ * eine Schicht vom Vortag des Zeitraums mit ihrem Teil nach 0 Uhr, eine am
+ * letzten Tag nur bis Mitternacht. `input.shifts` muss darum den Vortag von
+ * `from` mit abdecken. `shiftCount` = Schichten mit Minuten im Zeitraum.
  *
  * Mit `employee.contracts` (auch []) gilt der jeweilige Stand pro Tag.
- * Bei einer Schicht ohne gültigen Stand bleibt das Soll offen.
+ * Bei einer Schicht ohne gültigen Stand an einem ihrer Tage bleibt das Soll
+ * offen.
  * Soll = Σ Tagessoll (`dailyTargetMinutes`) × Gewicht je Öffnungstag im
  * Zeitraum, an denen die Person beschäftigt ist. Ein Tag mit Urlaub oder
  * „abwesend“ (geplant oder genehmigt) zählt nicht, ein halber Tag zur
@@ -928,8 +1117,8 @@ function dailyTargetMinutes(weeklyHours, closedWeekdays) {
  */
 function plannedHours(input) {
   const { from, to, employee } = input
-  const shifts = shiftsInPeriod(employee.id, input.shifts, from, to)
-  const plannedMinutes = shifts.reduce((sum, s) => sum + shiftMinutes(s), 0)
+  const shiftDays = shiftDaysInPeriod(employee.id, input.shifts, from, to)
+  const plannedMinutes = shiftDays.reduce((sum, d) => sum + d.minutes, 0)
   const credited = (input.absences || []).filter(
     (a) =>
       a.employeeId === employee.id && CREDITED_ABSENCE_TYPES.includes(a.type)
@@ -967,7 +1156,7 @@ function plannedHours(input) {
     // unveränderten Stand exakt der bisherigen Rechnung entspricht.
     targetMinutes =
       daysByTarget.has(null) ||
-      shifts.some((shift) => !termsAt(employee, shift.date))
+      shiftDays.some((day) => !termsAt(employee, day.date))
         ? null
         : Math.round(
             [...daysByTarget].reduce(
@@ -982,7 +1171,7 @@ function plannedHours(input) {
     to,
     weeklyHours,
     plannedMinutes,
-    shiftCount: shifts.length,
+    shiftCount: new Set(shiftDays.map((d) => d.shift)).size,
     targetMinutes,
     diffMinutes: targetMinutes === null ? null : plannedMinutes - targetMinutes,
     targetDays,
@@ -1167,7 +1356,9 @@ function monthPhase(month, today) {
  * `amountCents: null` („Stundenlohn offen“), nie 0; ohne geplante Stunden
  * 0 € - mit oder ohne Lohn.
  * Mit `input: { employee, shifts, from, to }` und `employee.contracts` zählt
- * der Lohn je Schichtdatum. Bei mehreren Sätzen gibt es keinen einzelnen
+ * der Lohn je Kalendertag der Schichtminuten (eine Schicht über Mitternacht
+ * nach Mitternacht mit dem Lohn des Folgetags); `input.shiftDays` (aus
+ * `shiftDaysInPeriod`) ersetzt `shifts`. Bei mehreren Sätzen gibt es keinen einzelnen
  * `hourlyWageCents` für die Lohnkosten. Gerundet wird nach dem Summieren.
  *   `{ status: 'ok' | 'no-wage', plannedMinutes, hourlyWageCents, amountCents }`
  */
@@ -1180,14 +1371,16 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
     const rates = new Set()
     centMinutes = 0
     missingWage = false
-    for (const shift of shiftsInPeriod(employee.id, shifts, from, to)) {
-      const shiftWage = hourlyWageAt(employee, shift.date)
-      if (shiftWage === null) {
+    const days =
+      input.shiftDays ?? shiftDaysInPeriod(employee.id, shifts, from, to)
+    for (const day of days) {
+      const dayWage = hourlyWageAt(employee, day.date)
+      if (dayWage === null) {
         missingWage = true
         break
       }
-      rates.add(shiftWage)
-      centMinutes += shiftMinutes(shift) * shiftWage
+      rates.add(dayWage)
+      centMinutes += day.minutes * dayWage
     }
     wage =
       rates.size === 0
@@ -1229,21 +1422,18 @@ function minijobCheck(cost, year, input) {
       ) {
         return null
       }
-      const minijobShifts = shiftsInPeriod(
+      const minijobDays = shiftDaysInPeriod(
         employee.id,
         shifts,
         month.from,
         month.to
       ).filter(
-        (shift) => termsAt(employee, shift.date)?.employmentType === 'minijob'
+        (day) => termsAt(employee, day.date)?.employmentType === 'minijob'
       )
-      const minutes = minijobShifts.reduce(
-        (sum, shift) => sum + shiftMinutes(shift),
-        0
-      )
+      const minutes = minijobDays.reduce((sum, day) => sum + day.minutes, 0)
       cost = wageCost(minutes, null, {
         employee,
-        shifts: minijobShifts,
+        shiftDays: minijobDays,
         ...month,
       })
     } else if (employee.employmentType !== 'minijob') return null
@@ -1400,7 +1590,8 @@ function periodTotals(hours, withOvertime) {
  *                   entryDate, exitDate, contracts? }],
  *     shifts, absences, closedWeekdays   (wie `plannedHours`; Schichten und
  *                                         Abwesenheiten müssen alle Zeiträume
- *                                         abdecken)
+ *                                         abdecken, Schichten auch den
+ *                                         Vortag - über Mitternacht)
  *   }
  *
  * `week` ist eine Woche (Mo-So) als **Richtwert**: Plan − Soll der ganzen
@@ -1538,9 +1729,20 @@ module.exports = {
   proRataEntitlement,
   vacationBalance,
   timeToMinutes,
+  DAY_MINUTES,
   checkShiftTimes,
+  shiftEndsNextDay,
+  shiftSpanMinutes,
   shiftMinutes,
+  shiftEndDate,
+  shiftTimeText,
   shiftsOverlap,
+  shiftBreakRange,
+  shiftWorkIntervals,
+  shiftPresenceIntervals,
+  shiftMinutesByDate,
+  shiftMainDate,
+  shiftDaysInPeriod,
   verkaufBesetzt,
   verkaufCoverage,
   calendarDays,

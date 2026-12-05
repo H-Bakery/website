@@ -37,7 +37,7 @@ people only.
 | `GET /api/dienstplan/employees/:id/entitlements`                 | `[{ employeeId, year, entitlementDays, carryoverDays }]`, newest year first                                                                            |
 | `PUT /api/dienstplan/employees/:id/entitlements/:year`           | `{ entitlementDays?, carryoverDays? }` (number 0-365 or `null` = offen); upsert of that year's row                                                     |
 | `GET/POST /api/dienstplan/shift-templates`, `PATCH/DELETE …/:id` | `{ id, name, startTime, endTime, breakMinutes }`                                                                                                       |
-| `GET /api/dienstplan/shifts?from=&to=[&employeeId=]`             | `[{ id, employeeId, date, startTime, endTime, breakMinutes, minutes, note }]`                                                                          |
+| `GET /api/dienstplan/shifts?from=&to=[&employeeId=]`             | `[{ id, employeeId, date, startTime, endTime, breakMinutes, minutes, endsNextDay, endDate, note }]` (by start date)                                    |
 | `POST /api/dienstplan/shifts`, `PATCH/DELETE …/:id`              | `{ employeeId, date, startTime?, endTime?, breakMinutes?, templateId?, note? }` - times from the template unless given                                 |
 | `GET /api/dienstplan/absences?from=&to=[&employeeId=]`           | overlapping the range: `[{ id, employeeId, type, status, startDate, endDate, halfDay, days, note }]`                                                   |
 | `POST /api/dienstplan/absences`, `PATCH/DELETE …/:id`            | `{ employeeId, type, status?, startDate, endDate?, halfDay?, note? }` - `status` default `geplant`, `endDate` default `startDate`                      |
@@ -208,33 +208,47 @@ Migration `20270301000000-dienstplan.js` (additive, idempotent), models `Employe
   `carryoverOpen` are `null` (nothing to show), not 0.
 - **Shifts:** every area (the former 400 `not_verkauf` is gone since 2026-11-08), active employees
   only (409 `employee_inactive`),
-  inside the employment period (400 `outside_employment`), `HH:MM`, end after start on the same
-  day - no shift past midnight (400 `invalid_time` / `end_before_start`), break a whole number of
-  minutes shorter than the shift (400 `invalid_break`), no overlap with another shift of the same
-  person on that day (409 `shift_overlap`; 06-12 and 12-18 touch, they do not overlap).
+  inside the employment period on every day it has work minutes (400 `outside_employment`),
+  `HH:MM` (400 `invalid_time`). **Over midnight (TASK-075):** end before start = the shift ends
+  the next day (22:00-06:00, `endsNextDay: true`, `endDate` = next day); end `00:00` is midnight
+  at the end of the start day (18:00-00:00 = 6 h, all on the start day); start equal to end is
+  400 `same_start_end` (the old `end_before_start` is gone). Break a whole number of minutes
+  shorter than the shift (400 `invalid_break`). No overlap with another shift of the same person,
+  also across the date boundary (409 `shift_overlap`, the message names the other shift as
+  „22:00-06:00 (+1)“; 06-12 and 12-18 touch, so do 22:00-06:00 and 06:00 the next day). A shift
+  is stored and listed under its start date; its minutes count on their calendar day (see Hours).
+  Wall clock: 23:00-05:00 is 6 h also in the night of the DST switch.
 - **Absences:** fully inside the employment period (400 `outside_employment`), at most 366 days,
   end not before start (400 `invalid_range`), `halfDay` only for one day (400 `half_day_range`),
   no overlap with another absence of the same person (409 `absence_overlap` - it would count
   twice).
 - **Warnings, not errors** (`warnings: [{ code, message }]` next to `data`): a shift on a day the
-  person is absent (`absence_overlap`) or on a closed day (`closed_day`); an absence covering
-  shifts of the person (`shift_overlap`, lists the dates).
+  person is absent (`absence_overlap`, also the next day of a shift over midnight) or on a closed
+  day (`closed_day`; a shift over midnight belongs to the day with most of its minutes - Sun
+  23:00-05:00 warns about the Monday Ruhetag, Mon 23:00-05:00 does not); an absence covering
+  shifts of the person (`shift_overlap`, lists the dates, also a night shift from the day before).
 - **Opening hours** (`days[].openingHours`, `opening-hours.core.js`): Tue-Fri 05:30-13:30, Sat
   05:30-12:30, Sun 08:00-11:00, Mon none. `{ opens, closes }` on open days, `null` on closed days
   (Ruhetag or holiday) - and on an open day whose weekday has no hours in the table (a finance
   config that opens Monday): "not on file", no estimate.
 - **Verkauf besetzt** (`days[].verkaufBesetzt`): Verkauf people with at least one shift that day
-  and no whole-day absence (a half-day absence keeps the shift). Only Verkauf counts, although
+  (also the part after midnight of a shift from the day before) and no whole-day absence (a half-day absence keeps the shift). Only Verkauf counts, although
   every area has shifts.
 - **Besetzung** (`days[].besetzung`, `verkaufCoverage`): `null` without opening hours, else
   `{ opens, closes, segments: [{ from, to, employeeIds }], gaps: [{ from, to }], covered }`.
   `segments` cover the opening hours without a hole, one per stretch with the same Verkauf people
   (ids by shift start, empty = unbesetzt); the same shifts as `verkaufBesetzt`, start to end
-  (the break has no time of day and is no gap), clipped to the opening hours.
+  (the break has no time of day and is no gap), clipped to the opening hours; a shift over
+  midnight covers its start day until midnight and the next day from 0:00.
 - **Hours** (`hours[]`, `plannedHours` / `hoursByEmployee`), one per shown employee for
   `from`…`to`: `{ employeeId, from, to, weeklyHours, plannedMinutes, shiftCount, targetMinutes,
 diffMinutes, targetDays, creditedDays, status }`. Plan = Σ (end − start − break) of the person's
-  shifts in the range (any area, also on an absence or closed day). Das Soll je Öffnungstag
+  shifts in the range (any area, also on an absence or closed day). **Every minute counts on its
+  calendar day** (`shiftWorkIntervals`, break placed in the middle of the shift): 31.12.
+  22:00-01.01. 06:00 is 2 h in December and 6 h in January; wage, contract state and the Minijob
+  check use the day of the minute. The endpoints therefore read the shifts from the day before
+  `from`; `shifts[]` of the calendar still lists only shifts starting in the range, and
+  `shiftCount` counts shifts with minutes in the range. Das Soll je Öffnungstag
   der Beschäftigung ist Wochenstunden des Tages × 60 ÷ offene Wochentage (6 bei Ruhetag Montag).
   24./31.12. zählen halb, Ruhetage und Feiertage zählen 0. Urlaub und Abwesenheit verringern
   das Tagesgewicht um einen ganzen oder halben Tag (`creditedDays`). Bei „frei“ bleibt das

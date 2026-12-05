@@ -85,8 +85,24 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
   Spalte „Urlaubstage“ den Anteil im gezeigten Jahr (`daysInYear`, so wie das Konto ihn zählt) und
   darunter „von insgesamt n“, wenn die Abwesenheit ins Nachbarjahr reicht.
 - **Schichten in allen Bereichen** (Verkauf, Backstube, Fahrer, Büro - Entscheidung des Inhabers
-  2026-11-08, vorher nur Verkauf), nur für aktive Personen, innerhalb der Beschäftigung, am selben
-  Tag (keine Schicht über Mitternacht), keine Überschneidung derselben Person. Ein
+  2026-11-08, vorher nur Verkauf), nur für aktive Personen, innerhalb der Beschäftigung, keine
+  Überschneidung derselben Person (auch über die Tagesgrenze).
+- **Schichten über Mitternacht** (TASK-075, 12/2026): **Ende vor Beginn = Ende am Folgetag**
+  (Nachtschicht 23:00-05:00). Ende 00:00 ist Mitternacht am Ende des Starttags (18:00-00:00 =
+  6 h am Starttag); Ende gleich Beginn ist keine Schicht. Die Schicht steht **am Datum ihres
+  Beginns** („23:00–05:00 (+1)“ in Woche, Monat, Profil und Dialogen); der Schichtdialog sagt
+  unter „Ende“ „Endet am Folgetag (Sa, 09.01.2027).“. **Gezählt wird jede Minute an ihrem
+  Kalendertag** - Plan-Stunden, Monat, Lohnkosten, Vertragsstand, Minijob-Grenze, auch über
+  Monats- und Jahreswechsel (31.12. 22:00 - 01.01. 06:00 = 2 h Dezember, 6 h Januar). Die Pause
+  liegt dafür in der Mitte der Schicht (Personalsteuerung 5.2). Die Besetzung des Verkaufs zählt
+  am Starttag bis Mitternacht und am Folgetag ab 0 Uhr. Jeder Tag mit Arbeitsminuten muss in der
+  Beschäftigung liegen. Hinweis „geschlossen“: Tag mit den meisten Minuten (So 23:00-05:00 →
+  Montag, Ruhetag; Mo 23:00-05:00 → Dienstag, kein Hinweis); Hinweis „abwesend“: beide Tage.
+  Gerechnet wird nach der **Wanduhr** (zeitzonenfrei wie bisher): 23:00-05:00 sind auch in der
+  Nacht der Zeitumstellung 6 h (Ende März real 5 h, Ende Oktober 7 h) - die echte Zeit kommt mit
+  der Stechuhr. Zuschläge (Nacht 25 %/40 %, Sonntag ab 0 Uhr) rechnet TASK-059; dafür liefert
+  `shiftWorkIntervals` die Abschnitte je Tag mit Ortszeit und `startedPreviousDay` (Beginn vor
+  0 Uhr). Ein
   Bereichswechsel lässt die Schichten stehen. **„Verkauf besetzt“ und die Besetzung zählen nur
   den Verkauf**; in die Stunden der Person gehen alle ihre Schichten ein. Schichtvorlagen (z. B.
   „Früh 6-12“) füllen die Zeiten vor; sie bleiben je Schicht änderbar. Gepflegt werden die
@@ -101,7 +117,8 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
   und die Lücken. Wer ganztägig abwesend ist, zählt nicht, ein halber Tag lässt die Schicht
   stehen. Was vor dem Öffnen oder nach dem Schließen liegt, fällt heraus.
 - **Stunden (Plan neben Soll)** je Person für den Zeitraum der Ansicht (Woche, Monat):
-  - **Plan** = Σ (Ende − Beginn − Pause) ihrer Schichten im Zeitraum.
+  - **Plan** = Σ (Ende − Beginn − Pause) ihrer Schichten im Zeitraum, jede Minute an ihrem
+    Kalendertag (Schicht über Mitternacht: Teil vor und nach 0 Uhr getrennt).
   - **Soll** = Wochenstunden ÷ Zahl der offenen Wochentage (6 beim Ruhetag Montag) je
     Öffnungstag im Zeitraum, an dem die Person beschäftigt ist. 24./31.12. zählen halb, Ruhetag
     und Feiertage gar nicht. Eine volle Woche ohne Feiertag ergibt genau die Wochenstunden, ein

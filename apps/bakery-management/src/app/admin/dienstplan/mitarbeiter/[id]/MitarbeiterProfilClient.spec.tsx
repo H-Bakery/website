@@ -221,6 +221,8 @@ function profile(
         endTime: '12:00',
         breakMinutes: 30,
         minutes: 330,
+        endsNextDay: false,
+        endDate: '2026-11-10',
         note: null,
       },
     ],

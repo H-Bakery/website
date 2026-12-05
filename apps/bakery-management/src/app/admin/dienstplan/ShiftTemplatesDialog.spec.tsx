@@ -64,7 +64,7 @@ describe('Dienstplan - Schichtvorlagen', () => {
     )
   })
 
-  it('legt eine Vorlage an; Ende vor Beginn gesperrt; Meldung der API im Dialog', async () => {
+  it('legt eine Vorlage an; Ende gleich Beginn gesperrt; Meldung der API im Dialog', async () => {
     api.createShiftTemplate.mockRejectedValueOnce(
       new Error('Die Pause ist länger als die Schicht.')
     )
@@ -76,9 +76,13 @@ describe('Dienstplan - Schichtvorlagen', () => {
     fireEvent.change(d.getByLabelText(/^Beginn/), {
       target: { value: '14:00' },
     })
-    fireEvent.change(d.getByLabelText(/^Ende/), { target: { value: '13:00' } })
-    expect(d.getByText('Ende nach Beginn.')).toBeInTheDocument()
+    fireEvent.change(d.getByLabelText(/^Ende/), { target: { value: '14:00' } })
+    expect(d.getByText('Ende gleich Beginn.')).toBeInTheDocument()
     expect(anlegen).toBeDisabled()
+    // TASK-075: ein Ende vor dem Beginn ist eine Nachtschicht (Folgetag)
+    fireEvent.change(d.getByLabelText(/^Ende/), { target: { value: '13:00' } })
+    expect(d.getByText('Endet am Folgetag.')).toBeInTheDocument()
+    expect(anlegen).toBeEnabled()
     fireEvent.change(d.getByLabelText(/^Ende/), { target: { value: '15:00' } })
     fireEvent.change(d.getByLabelText(/^Pause/), { target: { value: '90' } })
     fireEvent.click(anlegen)

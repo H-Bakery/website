@@ -211,3 +211,43 @@ test('Dienstplan-Reiter, alte Adressen und Rasterbreite', async ({
   ).toHaveAttribute('href', `${PLAN}/mitarbeiter`)
   await checkActive('Mitarbeiter')
 })
+
+test('Nachtschicht über Mitternacht eintragen (TASK-075)', async ({
+  page,
+}, testInfo) => {
+  const name = `Test Nacht ${testInfo.project.name}`
+  const { data: employee } = await apiSend<{ data: { id: number } }>(
+    'POST',
+    '/api/dienstplan/employees',
+    { displayName: name, area: 'backstube', entryDate: '2027-01-01' }
+  )
+  await signIn(page)
+  await page.goto(`${PLAN}?woche=2027-01-04`)
+  const friday = page.getByTestId(`cell-${employee.id}-2027-01-08`)
+  await friday
+    .getByRole('button', {
+      name: `Eintrag für ${name} am Fr, 08.01.2027 anlegen`,
+    })
+    .click()
+  await page.getByRole('menuitem', { name: 'Schicht anlegen' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(
+    dialog.getByText('Früher als Beginn = endet am Folgetag.')
+  ).toBeVisible()
+  await dialog.getByLabel(/^Beginn/).fill('23:45')
+  await dialog.getByLabel(/^Ende/).fill('05:00')
+  await expect(
+    dialog.getByText('Endet am Folgetag (Sa, 09.01.2027).')
+  ).toBeVisible()
+  await dialog.getByRole('button', { name: 'Anlegen' }).click()
+  await expect(page.getByText('Schicht angelegt.')).toBeVisible()
+  // Angezeigt am Starttag mit „(+1)“, am Samstag kein zweiter Eintrag.
+  await expect(friday.getByText('23:45–05:00 (+1)')).toBeVisible()
+  await expect(
+    page.getByTestId(`cell-${employee.id}-2027-01-09`).getByText('23:45')
+  ).toHaveCount(0)
+  // 15 min Freitag + 300 min Samstag = 5:15 h in der Woche.
+  await expect(page.getByTestId(`hours-${employee.id}`)).toContainText(
+    'Plan 5:15 h'
+  )
+})

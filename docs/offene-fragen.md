@@ -221,6 +221,9 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
    steuerpflichtig). **Bitte mit dir/dem Steuerberater bestätigen:** Beginnt die
    Freitagsschicht vor Mitternacht? Folge: TASK-075 (Schichten über Mitternacht) ist für die
    Freitagsschichten **voraussichtlich nötig**.
+   **Entschieden (12/2026):** ab Januar 2027 beginnen Nachtschichten der Backstube vor 0 Uhr
+   (23:00 bzw. 23:45). Der Schichtteil von TASK-075 ist gebaut (Schicht über Mitternacht,
+   Minuten je Kalendertag); den 40-%-Satz mit der Bedingung „Beginn vor 0 Uhr“ rechnet TASK-059.
 5. **P5 Pause:** Die Pause hat keine Uhrzeit. Vorgabe: Mitte der Schicht. Gibt es feste
    Pausenzeiten (z. B. Frühstück 8:00)?
 6. **P6 Überstunden:** bezahlt oder abgefeiert, mit Zuschlag? Übertrag in den nächsten Monat?

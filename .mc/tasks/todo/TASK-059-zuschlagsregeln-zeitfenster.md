@@ -45,6 +45,11 @@ offen (Vorschlag beim Anlegen: § 3b-Sätze 125 %/150 %); für wen, ist offen. P
 Samstag Beginn um bzw. kurz vor 0 Uhr - Beginn vor Mitternacht wahrscheinlich, noch zu bestätigen
 (TASK-075 voraussichtlich nötig). Tarifbindung: Annahme keine (P18), also § 6 Abs. 5 ArbZG.
 
+**Update 05.12.2026:** Der Schichtteil von TASK-075 ist gebaut. Schichten über Mitternacht gibt
+es; `shiftWorkIntervals(shift)` in `vacation.core.js` liefert die gearbeiteten Abschnitte je
+Kalendertag (Pause in der Mitte, Ortszeit `start`/`end`, `startedPreviousDay` = Beginn vor
+0 Uhr). `shiftSegments` hier soll darauf aufbauen, statt Pause und Mitternacht neu zu rechnen.
+
 ## Umfang
 
 - Migrationen `surcharge_profiles`, `surcharge_rules` (`kind`, `from_time`, `to_time` - über
