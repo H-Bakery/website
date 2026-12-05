@@ -13,6 +13,8 @@ export type KennzahlenFlagKey =
   | 'bank_partial'
   | 'kasse_missing'
   | 'kasse_incomplete'
+  /** Höchstens zwei Kassentage fehlen - der Monat zählt trotzdem. */
+  | 'kasse_gaps'
   | 'kasse_unchecked'
   | 'vat_estimated'
 

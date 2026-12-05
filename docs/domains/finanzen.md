@@ -193,6 +193,10 @@ eingeschlossen), darüber drei Kacheln für die letzten drei **vollständigen** 
   in `DEFAULTS.vat`.
 - **Vollständig** ist ein Monat, wenn die Bankdaten ihn ganz abdecken (`monthCoverage`), die Kasse an
   jedem Öffnungstag einen Bericht hat (`kasseCoverage`, wie beim Jahresabschluss) und er vorbei ist.
+  Fehlen höchstens zwei Kassenberichte (`KASSE_TOLERANCE_DAYS`), zählt der Monat trotzdem, mit
+  Hinweis („Kasse: 25 von 26 Öffnungstagen (es fehlt So 29.11.) – zählt mit“): fast jede Lücke ist
+  ein Schließtag, der nicht in `kalender.yaml` steht, und streng gezählt fiele fast jeder Monat aus
+  den Mitteln. Mit vollständigem Kalender verschwinden die Hinweise.
   Unvollständige Monate stehen grau mit Grund in der Tabelle („Kasse unvollständig: 8 von 26
   Öffnungstagen“, „Monat läuft noch …“, „keine Bankdaten“) und zählen in keinem Mittel. Ohne
   Bankdaten keine Kosten, ohne Kassenbericht keine Quote - nie 0.

@@ -36,7 +36,8 @@ Satz seit hq #51).
   Wareneinsatz und -quote, Verpackung (eigene Spalte), Ware + Personal mit Quote. Je Quote das
   Mittel über drei vollständige Monate (Lohnsteuer wird quartalsweise gezahlt).
 - Unvollständige Monate gekennzeichnet (fehlende Kassentage, fehlende Bankdaten, laufender Monat)
-  und aus allen Mitteln herausgehalten.
+  und aus allen Mitteln herausgehalten. Fehlen höchstens zwei Kassenberichte, zählt der Monat mit
+  Hinweis - die Lücken sind fast immer Schließtage, die nicht in `kalender.yaml` stehen.
 - Kacheln für die letzten drei vollständigen Monate mit Richtwerten: Personal ≈ 45 %
   (Innungs-Betriebsvergleich 2023), Wareneinsatz 24–30 % (BMF-Richtsatz), Warnung über 32 %,
   Ware + Personal ≤ 65 % (Faustregel).

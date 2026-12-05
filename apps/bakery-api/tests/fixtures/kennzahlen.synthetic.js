@@ -16,6 +16,7 @@
  *   2025-09 …   vollständig, außer:
  *   2025-11     SV-Erstattung: SV +500 (Saldo positiv)
  *   2026-02     Kasse nur an 8 Öffnungstagen
+ *   2026-03     ein Öffnungstag ohne Bericht (Di 10.03.) - zählt mit Hinweis
  *   2026-05     läuft noch
  */
 
@@ -43,6 +44,9 @@ function bucket(amount, subcategories = {}) {
     subcategories,
   }
 }
+
+/** Ein Öffnungstag im März ohne Bericht (Di 10.03.2026): zählt mit Hinweis. */
+const MARCH_GAP = '2026-03-10'
 
 const QUARTER_MONTHS = new Set(['01', '04', '07', '10'])
 
@@ -138,6 +142,7 @@ function reportDays() {
   for (const month of months) {
     let dates = openDates(CONFIG, month)
     if (month === '2026-02') dates = dates.slice(0, 8)
+    if (month === '2026-03') dates = dates.filter((d) => d !== MARCH_GAP)
     if (month === '2026-05') dates = dates.filter((d) => d < TODAY)
     for (const date of dates) {
       out.push([date, { vat: date !== '2025-10-07' }])
@@ -150,6 +155,7 @@ module.exports = {
   TODAY,
   PERIOD,
   CONFIG,
+  MARCH_GAP,
   buildSummary,
   bankMonth,
   reportFile,

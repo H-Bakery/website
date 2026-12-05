@@ -8,6 +8,7 @@ const {
   TODAY,
   PERIOD,
   CONFIG,
+  MARCH_GAP,
   buildSummary,
   bankMonth,
   reportFile,
@@ -39,6 +40,9 @@ function build(overrides = {}) {
 const row = (data, month) => data.months.find((m) => m.month === month)
 const pct = (part, whole) => Math.round((part / whole) * 10000) / 100
 const open = (month) => openDates(CONFIG, month).length
+/** Kassentage im Szenario: Februar nur 8, im März fehlt einer. */
+const kasseDays = (month) =>
+  month === '2026-02' ? 8 : open(month) - (month === '2026-03' ? 1 : 0)
 
 describe('reports.core.aggregateDay - includeVat', () => {
   it('summiert die USt aller Abschlüsse eines Tages', () => {
@@ -301,6 +305,21 @@ describe('kennzahlen.core - buildKennzahlen', () => {
     expect(may.flags.map((f) => f.key)).not.toContain('bank_partial')
   })
 
+  it('ein fehlender Kassentag: Monat zählt, mit Hinweis', () => {
+    const mar = row(build(), '2026-03')
+    expect(mar.complete).toBe(true)
+    expect(mar.kasse.report_days).toBe(open('2026-03') - 1)
+    expect(mar.flags).toEqual([
+      {
+        key: 'kasse_gaps',
+        text: `Kasse: ${open('2026-03') - 1} von ${open(
+          '2026-03'
+        )} Öffnungstagen (es fehlt Di 10.03.) – zählt mit, meist ein Schließtag`,
+      },
+    ])
+    expect(MARCH_GAP).toBe('2026-03-10')
+  })
+
   it('Bankdaten, die vor Monatsende aufhören, machen den Monat unvollständig', () => {
     const data = build()
     const shortBank = kz.buildKennzahlen(
@@ -356,7 +375,7 @@ describe('kennzahlen.core - buildKennzahlen', () => {
     let revenue = 0
     let personal = 0
     for (const m of months) {
-      revenue += open(m) * 100 + 1000
+      revenue += kasseDays(m) * 100 + 1000
       personal += row(data, m).personal.total
     }
     expect(data.tiles.ratios.personal).toBe(pct(personal, revenue))

@@ -26,6 +26,8 @@
  *   - Vollständig ist ein Monat, wenn die Bankdaten ihn ganz abdecken
  *     (`finance-report.monthCoverage`), die Kasse an jedem Öffnungstag einen
  *     Bericht hat (`finance-report.kasseCoverage`) und er nicht mehr läuft.
+ *     Fehlen höchstens `KASSE_TOLERANCE_DAYS` Berichte, zählt der Monat mit
+ *     Hinweis trotzdem (fast immer ein Schließtag ohne Kalendereintrag).
  *     Unvollständige Monate stehen mit Hinweis da, zählen aber weder in den
  *     Kacheln noch im 3-Monats-Mittel.
  *   - Ohne Bankdaten keine Kosten, ohne Kassenbericht keine Quote - nie 0.
@@ -45,6 +47,16 @@ const MONTHS_SHOWN = 12
 
 /** Fenster des gleitenden Mittels und der Kacheln, in Monaten. */
 const ROLLING_WINDOW = 3
+
+/**
+ * So viele Öffnungstage ohne Kassenbericht verträgt ein Monat und zählt
+ * trotzdem als vollständig (mit Hinweis). Fast jede Lücke ist ein Schließtag,
+ * der nicht in `kalender.yaml` steht (Betriebsferien, ein freier Sonntag) -
+ * streng gezählt fiele sonst fast jeder Monat aus den Mitteln. Ein Tag mehr
+ * oder weniger verschiebt eine Quote um rund 4 % ihres Werts; ein Monat mit
+ * 8 von 26 Tagen bleibt unvollständig.
+ */
+const KASSE_TOLERANCE_DAYS = 2
 
 /**
  * Die eine Stelle für Annahmen und Richtwerte (alles in Prozent). Ein
@@ -331,6 +343,14 @@ function bankFiguresOf(entry, vat) {
 // Monatszeile
 // ============================================================================
 
+/** Fehlen in einem vergangenen Monat höchstens `KASSE_TOLERANCE_DAYS` Berichte? */
+function kasseGapsTolerated(cov) {
+  if (!cov || cov.complete || cov.reason !== 'missing_reports') return false
+  if (typeof cov.open_days !== 'number') return false
+  const missing = cov.open_days - cov.report_days
+  return missing > 0 && missing <= KASSE_TOLERANCE_DAYS
+}
+
 function bankFlag(coverage) {
   if (coverage.status === 'missing') {
     return { key: 'bank_missing', text: 'keine Bankdaten' }
@@ -381,6 +401,15 @@ function monthRow(month, ctx) {
   if (bf && !(running && bf.key === 'bank_partial')) flags.push(bf)
   if (!kasseNet) {
     flags.push({ key: 'kasse_missing', text: 'keine Kassenberichte' })
+  } else if (kasseGapsTolerated(kasseCov)) {
+    flags.push({
+      key: 'kasse_gaps',
+      text: `Kasse: ${kasseCov.report_days} von ${
+        kasseCov.open_days
+      } Öffnungstagen${
+        kasseCov.detail ? ` (${kasseCov.detail})` : ''
+      } – zählt mit, meist ein Schließtag`,
+    })
   } else if (kasseCov && !kasseCov.complete && kasseCov.reason !== 'running') {
     flags.push({
       key:
@@ -402,7 +431,7 @@ function monthRow(month, ctx) {
   const complete =
     !running &&
     coverage.status === 'complete' &&
-    Boolean(kasseCov && kasseCov.complete)
+    Boolean(kasseCov && (kasseCov.complete || kasseGapsTolerated(kasseCov)))
 
   const hasBank = coverage.status !== 'missing' && isPlainObject(ctx.entry)
   const bank = hasBank ? bankFiguresOf(ctx.entry, config.vat) : null
@@ -638,6 +667,7 @@ module.exports = {
   FOOTNOTE,
   MONTHS_SHOWN,
   ROLLING_WINDOW,
+  KASSE_TOLERANCE_DAYS,
   parseConfig,
   kasseNetOf,
   bankFiguresOf,
