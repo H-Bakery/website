@@ -42,6 +42,7 @@ import {
   minijobText,
   monthBasisText,
   numberToInput,
+  formatShiftTimes,
   payFormula,
   payText,
   wageCostFormula,
@@ -637,7 +638,7 @@ const SHIFT_COLUMNS: ResponsiveColumn<Shift>[] = [
   {
     key: 'time',
     header: 'Zeit',
-    cell: (shift) => `${shift.startTime}–${shift.endTime}`,
+    cell: (shift) => formatShiftTimes(shift),
   },
   {
     key: 'minutes',

@@ -491,16 +491,22 @@ describe('vacationBalance', () => {
 })
 
 describe('shifts', () => {
-  it('checkShiftTimes: end after start, same day, break shorter than the shift', () => {
+  it('checkShiftTimes: end before start = next day, start equal to end is no shift, break shorter than the shift', () => {
     expect(core.checkShiftTimes('06:00', '12:00', 30)).toEqual({ ok: true })
     expect(core.checkShiftTimes('06:00', '12:00')).toEqual({ ok: true })
     expect(core.checkShiftTimes('12:00', '12:00', 0)).toMatchObject({
       ok: false,
-      code: 'end_before_start',
+      code: 'same_start_end',
     })
-    expect(core.checkShiftTimes('22:00', '02:00', 0)).toMatchObject({
+    // TASK-075: over midnight is allowed (deliberately changed - until then
+    // 22:00-02:00 was rejected as end_before_start)
+    expect(core.checkShiftTimes('22:00', '02:00', 0)).toEqual({ ok: true })
+    expect(core.checkShiftTimes('18:00', '00:00', 0)).toEqual({ ok: true })
+    // the break is checked against the whole shift over midnight
+    expect(core.checkShiftTimes('23:00', '05:00', 359)).toEqual({ ok: true })
+    expect(core.checkShiftTimes('23:00', '05:00', 360)).toMatchObject({
       ok: false,
-      code: 'end_before_start',
+      code: 'invalid_break',
     })
     expect(core.checkShiftTimes('6:00', '12:00', 0)).toMatchObject({
       ok: false,
@@ -524,6 +530,301 @@ describe('shifts', () => {
       core.shiftsOverlap(a, { ...a, startTime: '12:00', endTime: '18:00' })
     ).toBe(false)
     expect(core.shiftsOverlap(a, { ...a, date: '2026-11-11' })).toBe(false)
+  })
+})
+
+describe('Schichten über Mitternacht (TASK-075)', () => {
+  const night = (
+    date,
+    startTime,
+    endTime,
+    breakMinutes = 0,
+    employeeId = 7
+  ) => ({
+    employeeId,
+    date,
+    startTime,
+    endTime,
+    breakMinutes,
+  })
+
+  it('22:00-06:00 ends the next day and is 8 h, shown on the start day', () => {
+    const s = night('2026-12-08', '22:00', '06:00')
+    expect(core.shiftEndsNextDay(s)).toBe(true)
+    expect(core.shiftEndDate(s)).toBe('2026-12-09')
+    expect(core.shiftMinutes(s)).toBe(480)
+    expect(core.shiftTimeText(s)).toBe('22:00-06:00 (+1)')
+    expect(core.shiftMinutesByDate(s)).toEqual([
+      { date: '2026-12-08', minutes: 120 },
+      { date: '2026-12-09', minutes: 360 },
+    ])
+    const day = night('2026-12-08', '06:00', '12:00')
+    expect(core.shiftEndsNextDay(day)).toBe(false)
+    expect(core.shiftTimeText(day)).toBe('06:00-12:00')
+  })
+
+  it('end 00:00 is midnight of the start day: all minutes on the start day', () => {
+    const s = night('2026-12-08', '18:00', '00:00')
+    expect(core.shiftMinutes(s)).toBe(360)
+    expect(core.shiftEndsNextDay(s)).toBe(true)
+    expect(core.shiftMinutesByDate(s)).toEqual([
+      { date: '2026-12-08', minutes: 360 },
+    ])
+    expect(core.shiftWorkIntervals(s)).toEqual([
+      {
+        date: '2026-12-08',
+        from: 1080,
+        to: 1440,
+        minutes: 360,
+        start: '2026-12-08T18:00',
+        end: '2026-12-09T00:00',
+        startedPreviousDay: false,
+      },
+    ])
+    // touches a shift at 00:00 the next day, no overlap
+    expect(core.shiftsOverlap(s, night('2026-12-09', '00:00', '06:00'))).toBe(
+      false
+    )
+  })
+
+  it('overlap across the date boundary: next-day 05:00 shift is detected, 06:00 touches', () => {
+    const s = night('2026-12-08', '22:00', '06:00')
+    expect(core.shiftsOverlap(s, night('2026-12-09', '05:00', '11:00'))).toBe(
+      true
+    )
+    expect(core.shiftsOverlap(night('2026-12-09', '05:00', '11:00'), s)).toBe(
+      true
+    )
+    expect(core.shiftsOverlap(s, night('2026-12-09', '06:00', '11:00'))).toBe(
+      false
+    )
+    expect(core.shiftsOverlap(s, night('2026-12-08', '20:00', '22:00'))).toBe(
+      false
+    )
+    expect(core.shiftsOverlap(s, night('2026-12-08', '23:00', '23:30'))).toBe(
+      true
+    )
+    // two night shifts in a row
+    expect(core.shiftsOverlap(s, night('2026-12-09', '22:00', '06:00'))).toBe(
+      false
+    )
+    // across a month and a year boundary
+    expect(
+      core.shiftsOverlap(
+        night('2026-12-31', '22:00', '06:00'),
+        night('2027-01-01', '05:30', '07:00')
+      )
+    ).toBe(true)
+  })
+
+  it('Fri 23:45 - Sat 05:00: 15 min Friday, the rest Saturday; the break lies in the middle', () => {
+    const s = night('2027-01-08', '23:45', '05:00')
+    expect(core.shiftMinutesByDate(s)).toEqual([
+      { date: '2027-01-08', minutes: 15 },
+      { date: '2027-01-09', minutes: 300 },
+    ])
+    const withBreak = { ...s, breakMinutes: 30 }
+    // 315 min span, (315 - 30) / 2 = 142.5 → break 02:07-02:37
+    expect(core.shiftBreakRange(withBreak)).toEqual({
+      from: 1425 + 142,
+      to: 1425 + 172,
+    })
+    expect(core.shiftWorkIntervals(withBreak)).toEqual([
+      expect.objectContaining({
+        date: '2027-01-08',
+        start: '2027-01-08T23:45',
+        end: '2027-01-09T00:00',
+        minutes: 15,
+        startedPreviousDay: false,
+      }),
+      expect.objectContaining({
+        date: '2027-01-09',
+        start: '2027-01-09T00:00',
+        end: '2027-01-09T02:07',
+        minutes: 127,
+        startedPreviousDay: true,
+      }),
+      expect.objectContaining({
+        date: '2027-01-09',
+        start: '2027-01-09T02:37',
+        end: '2027-01-09T05:00',
+        minutes: 143,
+        startedPreviousDay: true,
+      }),
+    ])
+    expect(core.shiftMinutes(withBreak)).toBe(285)
+    // concept example 5.2: 02:00-10:00 with 30 min → break 05:45-06:15
+    expect(
+      core.shiftBreakRange(night('2027-01-09', '02:00', '10:00', 30))
+    ).toEqual({ from: 345, to: 375 })
+    // the closed-day hint belongs to the day with most minutes
+    expect(core.shiftMainDate(s)).toBe('2027-01-09')
+    expect(core.shiftMainDate(night('2027-01-08', '18:00', '01:00'))).toBe(
+      '2027-01-08'
+    )
+  })
+
+  it('odd break centred across midnight: 23:00-01:00 with 29 min → 45 + 46 min', () => {
+    const s = night('2026-12-08', '23:00', '01:00', 29)
+    // (120 - 29) / 2 = 45.5 → break 23:45-00:14
+    expect(core.shiftBreakRange(s)).toEqual({ from: 1425, to: 1454 })
+    expect(core.shiftMinutesByDate(s)).toEqual([
+      { date: '2026-12-08', minutes: 45 },
+      { date: '2026-12-09', minutes: 46 },
+    ])
+    expect(core.shiftMinutes(s)).toBe(91)
+  })
+
+  it('wall clock over the DST switch: 23:00-05:00 is always 6 h (March and October)', () => {
+    // 27./28.03.2027 (summer time, real 5 h), 30./31.10.2027 (winter, real 7 h)
+    for (const date of ['2027-03-27', '2027-10-30']) {
+      const s = night(date, '23:00', '05:00')
+      expect(core.shiftMinutes(s)).toBe(360)
+      expect(core.shiftMinutesByDate(s).map((d) => d.minutes)).toEqual([
+        60, 300,
+      ])
+    }
+  })
+
+  it('31.12. 22:00 - 01.01. 06:00 → 2 h in December, 6 h in January (also wage cost)', () => {
+    const employee = {
+      id: 7,
+      weeklyHours: 6,
+      hourlyWageCents: 1500,
+      employmentType: 'teilzeit',
+      entryDate: null,
+      exitDate: null,
+    }
+    const shifts = [night('2026-12-31', '22:00', '06:00')]
+    const month = (m) =>
+      core.monthHours({
+        month: core.monthOf(m),
+        today: '2027-02-15',
+        employee,
+        shifts,
+        absences: [],
+        closedWeekdays: MONDAY,
+      })
+    expect(month('2026-12-01').plannedMinutes).toBe(120)
+    expect(month('2026-12-01').shiftCount).toBe(1)
+    expect(month('2026-12-01').wageCost.full.amountCents).toBe(3000)
+    expect(month('2027-01-01').plannedMinutes).toBe(360)
+    expect(month('2027-01-01').shiftCount).toBe(1)
+    expect(month('2027-01-01').wageCost.full.amountCents).toBe(9000)
+    // a period that ends on the start day counts only to midnight
+    const plan = (from, to) =>
+      core.plannedHours({ from, to, employee, shifts, closedWeekdays: MONDAY })
+        .plannedMinutes
+    expect(plan('2026-12-28', '2026-12-31')).toBe(120)
+    expect(plan('2027-01-01', '2027-01-03')).toBe(360)
+    expect(plan('2026-12-28', '2027-01-03')).toBe(480)
+  })
+
+  it('contract state per calendar day: the minutes after midnight use the next day’s wage and type', () => {
+    const contracts = [
+      {
+        validFrom: '2027-01-01',
+        weeklyHours: 6,
+        hourlyWageCents: 1200,
+        employmentType: 'minijob',
+      },
+      {
+        validFrom: '2027-02-01',
+        weeklyHours: 6,
+        hourlyWageCents: 1800,
+        employmentType: 'teilzeit',
+      },
+    ]
+    const employee = {
+      id: 7,
+      entryDate: '2027-01-01',
+      exitDate: null,
+      contracts,
+    }
+    const shifts = [night('2027-01-31', '22:00', '06:00')]
+    const month = (m) =>
+      core.monthHours({
+        month: core.monthOf(m),
+        today: '2027-03-15',
+        employee,
+        shifts,
+        absences: [],
+        closedWeekdays: MONDAY,
+      })
+    const jan = month('2027-01-01')
+    expect(jan.wageCost.full).toMatchObject({
+      plannedMinutes: 120,
+      amountCents: 2400,
+    })
+    // Minijob check counts only the January part (minijob contract)
+    expect(jan.minijob).toMatchObject({ plannedCostCents: 2400 })
+    const feb = month('2027-02-01')
+    expect(feb.wageCost.full).toMatchObject({
+      plannedMinutes: 360,
+      amountCents: 10800,
+    })
+    expect(feb.minijob).toBeNull()
+    // a night shift into the first day of a contract keeps the target open
+    // only if a day has no contract at all
+    const before = core.plannedHours({
+      from: '2027-01-01',
+      to: '2027-01-01',
+      employee,
+      shifts: [night('2026-12-31', '22:00', '06:00')],
+      closedWeekdays: MONDAY,
+    })
+    expect(before.plannedMinutes).toBe(360)
+    expect(before.status).toBe('ok')
+    const missing = core.plannedHours({
+      from: '2026-12-31',
+      to: '2026-12-31',
+      employee,
+      shifts: [night('2026-12-31', '22:00', '06:00')],
+      closedWeekdays: MONDAY,
+    })
+    expect(missing.targetMinutes).toBeNull()
+  })
+
+  it('Verkauf coverage: only the part on each day', () => {
+    const employees = [{ id: 1, area: 'verkauf' }]
+    const shifts = [night('2026-12-11', '22:00', '06:00', 0, 1)]
+    const sat = core.verkaufCoverage(
+      '2026-12-12',
+      { opens: '05:30', closes: '12:30' },
+      employees,
+      shifts,
+      []
+    )
+    expect(sat.segments).toEqual([
+      { from: '05:30', to: '06:00', employeeIds: [1] },
+      { from: '06:00', to: '12:30', employeeIds: [] },
+    ])
+    expect(core.verkaufBesetzt('2026-12-12', employees, shifts, [])).toBe(1)
+    const fri = core.verkaufCoverage(
+      '2026-12-11',
+      { opens: '05:30', closes: '13:30' },
+      employees,
+      shifts,
+      []
+    )
+    expect(fri.covered).toBe(false)
+    expect(fri.segments).toEqual([
+      { from: '05:30', to: '13:30', employeeIds: [] },
+    ])
+    // whole-day absence on the next day: the part after midnight does not count
+    const away = [
+      { employeeId: 1, startDate: '2026-12-12', endDate: '2026-12-12' },
+    ]
+    expect(core.verkaufBesetzt('2026-12-12', employees, shifts, away)).toBe(0)
+    // a shift ending at 00:00 has nothing on the next day
+    expect(
+      core.verkaufBesetzt(
+        '2026-12-12',
+        employees,
+        [night('2026-12-11', '18:00', '00:00', 0, 1)],
+        []
+      )
+    ).toBe(0)
   })
 })
 

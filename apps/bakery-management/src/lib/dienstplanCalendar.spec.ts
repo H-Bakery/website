@@ -337,6 +337,22 @@ describe('Öffnungszeit, Besetzung und Stunden (nur Anzeige)', () => {
     const shift = (employeeId: number) => ({ employeeId } as Shift)
     expect(hasVerkaufShifts({ employees, shifts: [shift(2)] })).toBe(false)
     expect(hasVerkaufShifts({ employees, shifts: [shift(1)] })).toBe(true)
+    // TASK-075: eine Nachtschicht vom Vortag steht nicht in `shifts`, die
+    // Besetzung des Tages zählt sie trotzdem
+    expect(
+      hasVerkaufShifts({
+        employees,
+        shifts: [],
+        days: [day({ verkaufBesetzt: 1 })],
+      })
+    ).toBe(true)
+    expect(
+      hasVerkaufShifts({
+        employees,
+        shifts: [],
+        days: [day({ verkaufBesetzt: 0 })],
+      })
+    ).toBe(false)
   })
 
   it('Stunden: Plan, Soll, Differenz mit Vorzeichen; ohne Soll „offen“', () => {

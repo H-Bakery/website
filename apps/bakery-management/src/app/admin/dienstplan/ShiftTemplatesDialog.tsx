@@ -22,13 +22,14 @@ import {
   createShiftTemplate,
   deleteShiftTemplate,
   fetchShiftTemplates,
+  formatShiftTimes,
   updateShiftTemplate,
   type ShiftTemplate,
 } from '../../../lib/dienstplanApi'
 import { ErrorState, LoadingState } from '../../../components/layout'
 import { messageOf } from './mitarbeiter/EmployeeDialog'
 import { useFullScreenDialog } from './AbsenceDialog'
-import { TIME, parseBreak } from './ShiftDialog'
+import { TIME, endTimeHint, parseBreak } from './ShiftDialog'
 
 /** Länge des Namens - dieselbe Grenze prüft die API (`MAX_TEMPLATE_NAME`). */
 const MAX_NAME = 40
@@ -45,7 +46,7 @@ function sortTemplates(list: ShiftTemplate[]): ShiftTemplate[] {
 }
 
 function describe(t: ShiftTemplate): string {
-  return `${t.startTime}–${t.endTime}${
+  return `${formatShiftTimes(t)}${
     t.breakMinutes > 0 ? ` · Pause ${t.breakMinutes} min` : ''
   }`
 }
@@ -56,7 +57,8 @@ function describe(t: ShiftTemplate): string {
  * Zeiten vor; ändern oder löschen ändert keine bestehenden Schichten. Die
  * Liste lädt der Dialog selbst frisch; jede Änderung meldet er mit
  * `onChange` an den Kalender, damit der Schichtdialog sie sofort hat.
- * Regeln (Ende nach Beginn, Pause kürzer als die Schicht) prüft die API -
+ * Regeln (Ende ungleich Beginn - ein Ende davor endet am Folgetag -, Pause
+ * kürzer als die Schicht) prüft die API -
  * ihre deutsche Meldung steht im Dialog.
  */
 export default function ShiftTemplatesDialog({
@@ -105,7 +107,8 @@ export default function ShiftTemplatesDialog({
   const breakInvalid = Number.isNaN(breakMinutes)
   const startValid = TIME.test(startTime)
   const endValid = TIME.test(endTime)
-  const endNotAfterStart = startValid && endValid && endTime <= startTime
+  const endHint = endTimeHint(startValid && endValid, startTime, endTime)
+  const endNotAfterStart = endHint.error
   const draft: Draft = {
     name: name.trim(),
     startTime,
@@ -295,7 +298,7 @@ export default function ShiftTemplatesDialog({
                       InputLabelProps={{ shrink: true }}
                       inputProps={{ step: 300 }}
                       error={endNotAfterStart}
-                      helperText={endNotAfterStart ? 'Ende nach Beginn.' : ' '}
+                      helperText={endHint.text}
                       required
                       fullWidth
                     />

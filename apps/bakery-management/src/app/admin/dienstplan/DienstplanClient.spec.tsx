@@ -59,6 +59,8 @@ const SHIFT: dienstplanApi.Shift = {
   endTime: '12:00',
   breakMinutes: 0,
   minutes: 360,
+  endsNextDay: false,
+  endDate: '2026-11-10',
   note: null,
 }
 
@@ -819,7 +821,7 @@ describe('Dienstplan - Kalender (Woche)', () => {
     expect(api.fetchCalendar).toHaveBeenCalledTimes(2)
   })
 
-  it('freie Zeiten: Ende vor Beginn gesperrt, Fehler der API im Dialog', async () => {
+  it('freie Zeiten: Ende gleich Beginn gesperrt, Fehler der API im Dialog', async () => {
     api.createShift.mockRejectedValue(
       new Error(
         'Erika Beispiel hat am 10.11.2026 schon eine Schicht 06:00-12:00.'
@@ -834,11 +836,14 @@ describe('Dienstplan - Kalender (Woche)', () => {
     )
     fireEvent.click(screen.getByRole('menuitem', { name: 'Schicht anlegen' }))
     const d = dialog()
+    expect(
+      d.getByText('Früher als Beginn = endet am Folgetag.')
+    ).toBeInTheDocument()
     fireEvent.change(d.getByLabelText(/^Beginn/), {
-      target: { value: '14:00' },
+      target: { value: '10:00' },
     })
     fireEvent.change(d.getByLabelText(/^Ende/), { target: { value: '10:00' } })
-    expect(d.getByText('Ende nach Beginn, am selben Tag.')).toBeInTheDocument()
+    expect(d.getByText('Ende gleich Beginn.')).toBeInTheDocument()
     expect(d.getByRole('button', { name: 'Anlegen' })).toBeDisabled()
 
     fireEvent.change(d.getByLabelText(/^Beginn/), {
@@ -858,6 +863,66 @@ describe('Dienstplan - Kalender (Woche)', () => {
         endTime: '10:00',
       })
     )
+  })
+
+  it('Nachtschicht 23:00–05:00: Hinweis „endet am Folgetag“, Anzeige mit (+1) (TASK-075)', async () => {
+    const night: dienstplanApi.Shift = {
+      ...SHIFT,
+      id: 24,
+      employeeId: 4,
+      date: '2026-11-12',
+      startTime: '23:00',
+      endTime: '05:00',
+      minutes: 360,
+      endsNextDay: true,
+      endDate: '2026-11-13',
+    }
+    api.createShift.mockResolvedValue({ data: night, warnings: [] })
+    renderCalendar()
+    await ready()
+    fireEvent.click(
+      within(screen.getByTestId('cell-4-2026-11-14')).getByRole('button', {
+        name: /^Eintrag für Max Muster/,
+      })
+    )
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Schicht anlegen' }))
+    const d = dialog()
+    fireEvent.change(d.getByLabelText(/^Datum/), {
+      target: { value: '2026-11-12' },
+    })
+    fireEvent.change(d.getByLabelText(/^Beginn/), {
+      target: { value: '23:00' },
+    })
+    fireEvent.change(d.getByLabelText(/^Ende/), { target: { value: '05:00' } })
+    expect(
+      d.getByText('Endet am Folgetag (Fr, 13.11.2026).')
+    ).toBeInTheDocument()
+    const anlegen = d.getByRole('button', { name: 'Anlegen' })
+    expect(anlegen).toBeEnabled()
+    api.fetchCalendar.mockResolvedValue(calendar({ shifts: [SHIFT, night] }))
+    fireEvent.click(anlegen)
+    await waitFor(() =>
+      expect(api.createShift).toHaveBeenCalledWith({
+        employeeId: 4,
+        date: '2026-11-12',
+        startTime: '23:00',
+        endTime: '05:00',
+        breakMinutes: 0,
+        note: null,
+      })
+    )
+    expect(await screen.findByText('Schicht angelegt.')).toBeInTheDocument()
+    // shown on its start day, with the next-day mark
+    const block = await within(
+      screen.getByTestId('cell-4-2026-11-12')
+    ).findByTestId('shift-24')
+    expect(block).toHaveTextContent('23:00–05:00 (+1)')
+    expect(block).toHaveAccessibleName(
+      'Schicht 23:00–05:00 (+1) am Do, 12.11.2026 bearbeiten'
+    )
+    expect(
+      within(screen.getByTestId('cell-4-2026-11-13')).queryByTestId('shift-24')
+    ).not.toBeInTheDocument()
   })
 
   it('auch die Backstube bekommt Schichten (seit 2026-11-08)', async () => {

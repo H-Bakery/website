@@ -180,6 +180,10 @@ export interface Shift {
   breakMinutes: number
   /** Arbeitszeit ohne Pause (von der API gerechnet). */
   minutes: number
+  /** Ende vor Beginn = Ende am Folgetag (TASK-075, von der API gerechnet). */
+  endsNextDay: boolean
+  /** Datum, an dem die Schicht endet (Folgetag bei `endsNextDay`). */
+  endDate: string
   note: string | null
 }
 
@@ -870,6 +874,28 @@ export function formatAbsenceRange(
 }
 
 /** `450` Minuten → `7:30 h`. */
+/**
+ * Endet eine Schicht (oder Vorlage) am Folgetag? Ende vor Beginn - dieselbe
+ * Regel wie `shiftEndsNextDay` in `vacation.core.js` (TASK-075); hier nur
+ * für die Anzeige und die Eingabe, bevor die API antwortet.
+ */
+export function endsNextDay(times: {
+  startTime: string
+  endTime: string
+}): boolean {
+  return times.endTime < times.startTime
+}
+
+/** „22:00–06:00 (+1)“: Zeiten einer Schicht, am Folgetag endend mit „(+1)“. */
+export function formatShiftTimes(times: {
+  startTime: string
+  endTime: string
+}): string {
+  return `${times.startTime}–${times.endTime}${
+    endsNextDay(times) ? ' (+1)' : ''
+  }`
+}
+
 export function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60)
   const m = minutes % 60

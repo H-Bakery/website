@@ -15,6 +15,9 @@ import {
 } from '@mui/material'
 import {
   createShift,
+  endsNextDay,
+  formatDateWithWeekday,
+  formatShiftTimes,
   updateShift,
   type DienstplanWarning,
   type Employee,
@@ -22,6 +25,7 @@ import {
   type ShiftInput,
   type ShiftTemplate,
 } from '../../../lib/dienstplanApi'
+import { addDays, isIsoDate } from '../../../lib/backzettelFormat'
 import { TOUCH_MEDIA } from '../../../lib/muiTheme'
 import { useFullScreenDialog, useSubmit } from './AbsenceDialog'
 
@@ -36,8 +40,38 @@ export function parseBreak(text: string): number {
 }
 
 /**
+ * Hinweis unter „Ende“ (TASK-075): Ende vor Beginn heißt Ende am Folgetag -
+ * mit dem Datum, wenn es bekannt ist; Ende gleich Beginn ist keine Schicht.
+ * Nur Bedienführung - die Regeln prüft die API.
+ */
+export function endTimeHint(
+  valid: boolean,
+  startTime: string,
+  endTime: string,
+  date?: string
+): { error: boolean; nextDay: boolean; text: string } {
+  const idle = 'Früher als Beginn = endet am Folgetag.'
+  if (!valid) return { error: false, nextDay: false, text: idle }
+  if (startTime === endTime) {
+    return { error: true, nextDay: false, text: 'Ende gleich Beginn.' }
+  }
+  if (!endsNextDay({ startTime, endTime })) {
+    return { error: false, nextDay: false, text: idle }
+  }
+  return {
+    error: false,
+    nextDay: true,
+    text:
+      date && isIsoDate(date)
+        ? `Endet am Folgetag (${formatDateWithWeekday(addDays(date, 1))}).`
+        : 'Endet am Folgetag.',
+  }
+}
+
+/**
  * Schicht anlegen oder ändern (alle Bereiche): eine Schichtvorlage füllt die
- * Zeiten, die sich danach frei ändern lassen. Beim Ändern geht nur, was sich
+ * Zeiten, die sich danach frei ändern lassen. Ende vor Beginn endet am
+ * Folgetag (Nachtschicht, TASK-075). Beim Ändern geht nur, was sich
  * geändert hat, an die API. Überschneidungen mit anderen Schichten lehnt die
  * API ab (Meldung im Dialog); eine Abwesenheit oder ein geschlossener Tag
  * kommt als Hinweis zurück.
@@ -76,8 +110,9 @@ export default function ShiftDialog({
   const breakInvalid = Number.isNaN(breakMinutes)
   const startValid = TIME.test(startTime)
   const endValid = TIME.test(endTime)
-  // Nur Bedienführung - die Regeln (keine Schicht über Mitternacht) prüft die API.
-  const endNotAfterStart = startValid && endValid && endTime <= startTime
+  // Nur Bedienführung - die Regeln prüft die API.
+  const endHint = endTimeHint(startValid && endValid, startTime, endTime, day)
+  const endNotAfterStart = endHint.error
 
   const input: ShiftInput = {
     date: day,
@@ -170,7 +205,7 @@ export default function ShiftDialog({
                   {templates.map((t) => (
                     <Chip
                       key={t.id}
-                      label={`${t.name} ${t.startTime}–${t.endTime}`}
+                      label={`${t.name} ${formatShiftTimes(t)}`}
                       color={templateId === t.id ? 'primary' : 'default'}
                       variant={templateId === t.id ? 'filled' : 'outlined'}
                       onClick={() => applyTemplate(t)}
@@ -206,11 +241,13 @@ export default function ShiftDialog({
                 InputLabelProps={{ shrink: true }}
                 inputProps={{ step: 300 }}
                 error={endNotAfterStart}
-                helperText={
-                  endNotAfterStart
-                    ? 'Ende nach Beginn, am selben Tag.'
-                    : 'Keine Schicht über Mitternacht.'
-                }
+                helperText={endHint.text}
+                FormHelperTextProps={{
+                  // Folgetag hervorheben, damit eine Nachtschicht kein Versehen ist
+                  sx: endHint.nextDay
+                    ? { color: 'info.main', fontWeight: 600 }
+                    : undefined,
+                }}
                 required
                 fullWidth
               />

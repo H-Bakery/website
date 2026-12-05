@@ -168,6 +168,9 @@ function plainShift(s: Shift): Plain {
     endTime: s.endTime,
     breakMinutes: s.breakMinutes ?? 0,
     minutes: core.shiftMinutes(s),
+    // TASK-075: Ende vor Beginn = Ende am Folgetag; angezeigt am Starttag.
+    endsNextDay: core.shiftEndsNextDay(s),
+    endDate: core.shiftEndDate(s),
     note: s.note ?? null,
   }
 }
@@ -462,6 +465,23 @@ function shownEmployees(
   return employees
     .filter((e) => e.active || withEntries.has(e.id))
     .sort(byAreaAndName)
+}
+
+/**
+ * Schichten ab `from`, dazu die vom Vortag, die über Mitternacht in `from`
+ * hineinreichen (TASK-075). Die Abfrage holt dafür den Vortag mit.
+ */
+function shiftsFrom(shifts: Shift[], from: string): Shift[] {
+  return shifts.filter(
+    (s) =>
+      s.date >= from ||
+      core
+        .shiftMinutesByDate(s)
+        .some(
+          (d: { date: string; minutes: number }) =>
+            d.date >= from && d.minutes > 0
+        )
+  )
 }
 
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/
@@ -763,10 +783,17 @@ export class DienstplanService {
       // Ein Bereichswechsel lässt die Schichten stehen (Schichten gibt es in
       // allen Bereichen); sie zählen danach nur nicht mehr zum Verkauf.
       if (changes['active'] === false) {
-        const upcoming = await Shift.count({
-          where: { employeeId: id, date: { [Op.gte]: today } },
-          transaction,
-        })
+        // Auch eine Nachtschicht von gestern, die heute noch läuft (TASK-075).
+        const upcoming = shiftsFrom(
+          await Shift.findAll({
+            where: {
+              employeeId: id,
+              date: { [Op.gte]: core.addDays(today, -1) },
+            },
+            transaction,
+          }),
+          today
+        ).length
         if (upcoming > 0) {
           throw new DienstplanError(
             409,
@@ -877,10 +904,20 @@ export class DienstplanService {
     if (entry) outside.push({ [Op.lt]: entry })
     if (exit) outside.push({ [Op.gt]: exit })
     if (outside.length === 0) return
-    const shifts = await Shift.count({
+    let shifts = await Shift.count({
       where: { employeeId, date: { [Op.or]: outside } },
       transaction,
     })
+    if (exit) {
+      // Eine Schicht über Mitternacht am Austrittstag endet danach (TASK-075).
+      const onExit = await Shift.findAll({
+        where: { employeeId, date: exit },
+        transaction,
+      })
+      shifts += onExit.filter((s) =>
+        core.shiftMinutesByDate(s).some((d) => d.date > exit && d.minutes > 0)
+      ).length
+    }
     const absenceWhere: WhereOptions<Absence>[] = []
     if (entry) absenceWhere.push({ startDate: { [Op.lt]: entry } })
     if (exit) absenceWhere.push({ endDate: { [Op.gt]: exit } })
@@ -1168,14 +1205,27 @@ export class DienstplanService {
       },
       order: [['startDate', 'ASC']],
     })
-    const upcomingShifts = await Shift.findAll({
-      where: { employeeId: id, date: { [Op.gte]: today } },
-      order: [
-        ['date', 'ASC'],
-        ['startTime', 'ASC'],
-      ],
-      limit: 20,
-    })
+    // Kommende Schichten: ab heute, dazu eine Nachtschicht von gestern, die
+    // heute noch läuft (TASK-075) - mit ihrem Startdatum.
+    const order: [string, string][] = [
+      ['date', 'ASC'],
+      ['startTime', 'ASC'],
+    ]
+    const [running, fromToday] = await Promise.all([
+      Shift.findAll({
+        where: { employeeId: id, date: core.addDays(today, -1) },
+        order,
+      }),
+      Shift.findAll({
+        where: { employeeId: id, date: { [Op.gte]: today } },
+        order,
+        limit: 20,
+      }),
+    ])
+    const upcomingShifts = [...shiftsFrom(running, today), ...fromToday].slice(
+      0,
+      20
+    )
     const closed = this.closedWeekdays()
     const balance = await this.balanceFor(employee, year, closed.weekdays)
     const hours = await this.currentHours(employee, today, closed.weekdays)
@@ -1220,7 +1270,11 @@ export class DienstplanService {
     const to = weekTo > monthTo ? weekTo : monthTo
     const [shifts, absences] = await Promise.all([
       Shift.findAll({
-        where: { employeeId: employee.id, date: { [Op.between]: [from, to] } },
+        // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag mit.
+        where: {
+          employeeId: employee.id,
+          date: { [Op.between]: [core.addDays(from, -1), to] },
+        },
       }),
       Absence.findAll({
         where: {
@@ -1485,45 +1539,83 @@ export class DienstplanService {
       shift.breakMinutes
     )
     if (!check.ok) invalid(check.message, check.code)
+    // Über Mitternacht (TASK-075): jeder Tag mit Arbeitsminuten muss in der
+    // Beschäftigung liegen.
+    const workDates = core
+      .shiftMinutesByDate(shift)
+      .filter((d) => d.minutes > 0)
+      .map((d) => d.date)
+    const lateDate = workDates.find(
+      (date) =>
+        !core.withinEmployment(date, employee.entryDate, employee.exitDate)
+    )
+    if (lateDate) {
+      invalid(
+        `Die Schicht endet am ${de(lateDate)}; da ist ${
+          employee.displayName
+        } nicht mehr beschäftigt.`,
+        'outside_employment'
+      )
+    }
 
-    const sameDay = await Shift.findAll({
+    // Überschneidung auch über die Tagesgrenze: Schichten vom Vortag bis
+    // zum Folgetag ansehen.
+    const nearby = await Shift.findAll({
       where: {
         employeeId: shift.employeeId,
-        date: shift.date,
+        date: {
+          [Op.between]: [
+            core.addDays(shift.date, -1),
+            core.addDays(shift.date, 1),
+          ],
+        },
         ...(selfId ? { id: { [Op.ne]: selfId } } : {}),
       },
+      order: [
+        ['date', 'ASC'],
+        ['startTime', 'ASC'],
+      ],
       transaction,
     })
-    const clash = sameDay.find((s) => core.shiftsOverlap(s, shift))
+    const clash = nearby.find((s) => core.shiftsOverlap(s, shift))
     if (clash) {
       throw new DienstplanError(
         409,
         'shift_overlap',
-        `${employee.displayName} hat am ${de(shift.date)} schon eine Schicht ${
-          clash.startTime
-        }-${clash.endTime}.`
+        `${employee.displayName} hat am ${de(
+          clash.date
+        )} schon eine Schicht ${core.shiftTimeText(clash)}.`
       )
     }
 
     const warnings: Warning[] = []
+    const lastDate = workDates[workDates.length - 1] ?? shift.date
     const absences = await Absence.findAll({
       where: {
         employeeId: shift.employeeId,
-        startDate: { [Op.lte]: shift.date },
+        startDate: { [Op.lte]: lastDate },
         endDate: { [Op.gte]: shift.date },
       },
+      order: [['startDate', 'ASC']],
       transaction,
     })
     for (const a of absences) {
+      const date =
+        workDates.find((d) => core.absenceCovers(absenceShape(a), d)) ??
+        shift.date
       warnings.push({
         code: 'absence_overlap',
-        message: `${employee.displayName} ist am ${de(shift.date)} als „${
+        message: `${employee.displayName} ist am ${de(date)} als „${
           core.ABSENCE_TYPE_LABELS[a.type] ?? a.type
         }“ (${a.status}${a.halfDay ? ', halber Tag' : ''}) eingetragen.`,
       })
     }
+    // Eine Schicht über Mitternacht gehört für diesen Hinweis zu dem Tag mit
+    // den meisten Minuten (So 23:00-05:00 zum Montag, Mo 23:00-05:00 zum
+    // Dienstag) - die Nachtschicht vor einem offenen Tag ist kein Hinweis.
+    const mainDate = core.shiftMainDate(shift)
     const day = core.dayInfo(
-      shift.date,
+      mainDate,
       this.closedWeekdays().weekdays,
       this.calendarData()
     )
@@ -1532,14 +1624,14 @@ export class DienstplanService {
         code: 'closed_day',
         message:
           day.kind === 'ruhetag'
-            ? `Der ${de(shift.date)} ist Ruhetag.`
+            ? `Der ${de(mainDate)} ist Ruhetag.`
             : day.kind === 'teigtag'
-            ? `Am ${de(shift.date)} ist der Laden geschlossen (nur Teig${
+            ? `Am ${de(mainDate)} ist der Laden geschlossen (nur Teig${
                 day.kindDetail ? `: ${day.kindDetail}` : ''
               }).`
             : day.holidayName && day.kindDetail === day.holidayName
-            ? `Der ${de(shift.date)} ist ein Feiertag (${day.holidayName}).`
-            : `Am ${de(shift.date)} ist der Laden geschlossen${
+            ? `Der ${de(mainDate)} ist ein Feiertag (${day.holidayName}).`
+            : `Am ${de(mainDate)} ist der Laden geschlossen${
                 day.kindDetail ? ` (${day.kindDetail})` : ''
               }.`,
       })
@@ -1804,16 +1896,36 @@ export class DienstplanService {
         )} schon eine Abwesenheit eingetragen.`
       )
     }
-    const shifts = await Shift.findAll({
+    const nearby = await Shift.findAll({
       where: {
         employeeId: a.employeeId,
-        date: { [Op.between]: [a.startDate, a.endDate] },
+        // Vortag mit: eine Schicht über Mitternacht reicht in den Zeitraum.
+        date: { [Op.between]: [core.addDays(a.startDate, -1), a.endDate] },
       },
       order: [['date', 'ASC']],
       transaction,
     })
+    const shifts = nearby.filter((s) =>
+      core
+        .shiftMinutesByDate(s)
+        .some(
+          (d) => d.minutes > 0 && d.date >= a.startDate && d.date <= a.endDate
+        )
+    )
     if (shifts.length === 0) return []
-    const dates = [...new Set(shifts.map((s) => de(s.date)))]
+    // Eine Nachtschicht vom Vortag steht mit dem Tag in der Abwesenheit und
+    // ihrem Beginn da: „09.03.2027 (Schicht vom 08.03.2027, 23:00-05:00 (+1))“.
+    const dates = [
+      ...new Set(
+        shifts.map((s) =>
+          s.date < a.startDate
+            ? `${de(a.startDate)} (Schicht vom ${de(
+                s.date
+              )}, ${core.shiftTimeText(s)})`
+            : de(s.date)
+        )
+      ),
+    ]
     return [
       {
         code: 'shift_overlap',
@@ -1956,10 +2068,12 @@ export class DienstplanService {
   async calendar(req: Request): Promise<ServiceResult> {
     const { from, to } = parseRange(req.query as Record<string, unknown>)
     const closed = this.closedWeekdays()
-    const [employees, shifts, absences] = await Promise.all([
+    const [employees, fetchedShifts, absences] = await Promise.all([
       Employee.findAll({ include: ['contracts'] }),
+      // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag für
+      // Besetzung und Stunden; angezeigt wird sie nur an ihrem Starttag.
       Shift.findAll({
-        where: { date: { [Op.between]: [from, to] } },
+        where: { date: { [Op.between]: [core.addDays(from, -1), to] } },
         order: [
           ['date', 'ASC'],
           ['startTime', 'ASC'],
@@ -1973,8 +2087,10 @@ export class DienstplanService {
         ],
       }),
     ])
+    const shifts = shiftsFrom(fetchedShifts, from)
     const shown = shownEmployees(employees, shifts, absences)
     const plainShifts = shifts.map(plainShift)
+    const shownShifts = plainShifts.filter((s) => (s['date'] as string) >= from)
     const plainAbsences = absences.map((a) =>
       this.plainAbsence(a, closed.weekdays)
     )
@@ -1987,7 +2103,7 @@ export class DienstplanService {
         today,
         closedWeekdays: closed,
         employees: plainEmployees,
-        shifts: plainShifts,
+        shifts: shownShifts,
         absences: plainAbsences,
         days: core.calendarDays(
           from,
@@ -2047,13 +2163,17 @@ export class DienstplanService {
       .sort()
       .reverse()[0]
     const closed = this.closedWeekdays()
-    const [employees, shifts, absences] = await Promise.all([
+    const [employees, fetchedShifts, absences] = await Promise.all([
       Employee.findAll({ include: ['contracts'] }),
-      Shift.findAll({ where: { date: { [Op.between]: [from, to] } } }),
+      // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag.
+      Shift.findAll({
+        where: { date: { [Op.between]: [core.addDays(from, -1), to] } },
+      }),
       Absence.findAll({
         where: { startDate: { [Op.lte]: to }, endDate: { [Op.gte]: from } },
       }),
     ])
+    const shifts = shiftsFrom(fetchedShifts, from)
     const shown = shownEmployees(employees, shifts, absences).filter(
       (e) => !area || area === 'alle' || e.area === area
     )

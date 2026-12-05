@@ -16,6 +16,7 @@ import {
   ABSENCE_STATUS_LABELS,
   ABSENCE_TYPE_LABELS,
   formatDateWithWeekday,
+  formatShiftTimes,
   groupByArea,
   type Calendar,
   type CalendarDay,
@@ -404,7 +405,7 @@ function MonthCell({
           ABSENCE_STATUS_LABELS[a.status]
         })`
     ),
-    ...shifts.map((s) => `Schicht ${s.startTime}–${s.endTime}`),
+    ...shifts.map((s) => `Schicht ${formatShiftTimes(s)}`),
   ]
   const closedName = day ? closedDayLabel(day) : null
   const label = `${employee.displayName}, ${formatDateWithWeekday(date)}: ${
