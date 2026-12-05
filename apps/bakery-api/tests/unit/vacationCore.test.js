@@ -664,6 +664,17 @@ describe('Schichten über Mitternacht (TASK-075)', () => {
     )
   })
 
+  it('odd break centred across midnight: 23:00-01:00 with 29 min → 45 + 46 min', () => {
+    const s = night('2026-12-08', '23:00', '01:00', 29)
+    // (120 - 29) / 2 = 45.5 → break 23:45-00:14
+    expect(core.shiftBreakRange(s)).toEqual({ from: 1425, to: 1454 })
+    expect(core.shiftMinutesByDate(s)).toEqual([
+      { date: '2026-12-08', minutes: 45 },
+      { date: '2026-12-09', minutes: 46 },
+    ])
+    expect(core.shiftMinutes(s)).toBe(91)
+  })
+
   it('wall clock over the DST switch: 23:00-05:00 is always 6 h (March and October)', () => {
     // 27./28.03.2027 (summer time, real 5 h), 30./31.10.2027 (winter, real 7 h)
     for (const date of ['2027-03-27', '2027-10-30']) {

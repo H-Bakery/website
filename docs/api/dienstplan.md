@@ -294,7 +294,9 @@ openingHours, kind, kindLabel, kindDetail, calendar, verkaufBesetzt, besetzung }
   or balances itself.
 - **Employee changes:** changing `entryDate`/`exitDate` so that shifts or absences fall outside →
   409 `entries_outside_employment`; deactivating them (`active: false`) while they have shifts
-  from today on → 409 `has_shifts` (delete the shifts first). Changing the area keeps the shifts
+  from today on (also a night shift from yesterday still running today) → 409 `has_shifts`
+  (delete the shifts first). A night shift that starts on the exit date and ends after it counts
+  as outside. The profile's `upcomingShifts` also lists yesterday's night shift running today. Changing the area keeps the shifts
   (since 2026-11-08; they then simply stop counting for Verkauf). The calendar lists active employees plus inactive ones with entries in the range.
 
 ## Audit

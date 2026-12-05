@@ -753,10 +753,11 @@ function shiftMainDate(shift) {
  * Zeitraums zählt mit ihrem Teil nach Mitternacht.
  */
 function shiftDaysInPeriod(employeeId, shifts, from, to) {
+  const previous = addDays(from, -1)
   const out = []
   for (const shift of shifts || []) {
     if (shift.employeeId !== employeeId) continue
-    if (shift.date > to || shift.date < addDays(from, -1)) continue
+    if (shift.date > to || shift.date < previous) continue
     for (const part of shiftMinutesByDate(shift)) {
       if (part.date >= from && part.date <= to && part.minutes > 0) {
         out.push({ shift, date: part.date, minutes: part.minutes })
@@ -786,10 +787,11 @@ function presentVerkaufShifts(date, employees, shifts, absences) {
       .filter((a) => !a.halfDay && absenceCovers(a, date))
       .map((a) => a.employeeId)
   )
+  const previous = addDays(date, -1)
   const out = []
   for (const s of shifts || []) {
+    if (s.date !== date && s.date !== previous) continue
     if (!verkauf.has(s.employeeId) || away.has(s.employeeId)) continue
-    if (s.date !== date && s.date !== addDays(date, -1)) continue
     for (const part of shiftPresenceIntervals(s)) {
       if (part.date === date && part.minutes > 0) {
         out.push({ employeeId: s.employeeId, from: part.from, to: part.to })

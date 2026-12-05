@@ -2142,15 +2142,70 @@ describe('Schichten über Mitternacht (TASK-075)', () => {
       endsNextDay: true,
       endDate: '2027-04-01',
     })
-    // moving the exit date before that night shift's end is refused
-    await shift({ date: '2027-03-30', startTime: '23:00', endTime: '05:00' })
+    // moving the exit date before a night shift's end is refused - a person
+    // whose only shift starts on the new exit date and ends after it
+    const leaving = await employee({
+      displayName: 'Lena Letzte',
+      area: 'backstube',
+      entryDate: '2027-01-01',
+      exitDate: '2027-03-31',
+    })
     expect(
       (
-        await as().patch(`/api/dienstplan/employees/${baker}`, {
+        await as().post('/api/dienstplan/shifts', {
+          employeeId: leaving,
+          date: '2027-03-30',
+          startTime: '23:00',
+          endTime: '05:00',
+        })
+      ).status
+    ).toBe(201)
+    expect(
+      (
+        await as().patch(`/api/dienstplan/employees/${leaving}`, {
           exitDate: '2027-03-30',
         })
       ).body.error
     ).toBe('entries_outside_employment')
+    expect(
+      (
+        await as().patch(`/api/dienstplan/employees/${leaving}`, {
+          exitDate: '2027-03-31',
+        })
+      ).status
+    ).toBe(200)
+  })
+
+  it('a night shift still running today is upcoming: profile and deactivation', async () => {
+    const id = await employee({
+      displayName: 'Rita Rund',
+      area: 'backstube',
+      entryDate: '2027-01-01',
+    })
+    expect(
+      (
+        await as().post('/api/dienstplan/shifts', {
+          employeeId: id,
+          date: '2027-03-15',
+          startTime: '22:00',
+          endTime: '06:00',
+        })
+      ).status
+    ).toBe(201)
+    today = '2027-03-16'
+    try {
+      const profile = await as().get(`/api/dienstplan/employees/${id}`)
+      expect(profile.body.data.upcomingShifts).toEqual([
+        expect.objectContaining({ date: '2027-03-15', endsNextDay: true }),
+      ])
+      const off = await as().patch(`/api/dienstplan/employees/${id}`, {
+        active: false,
+      })
+      expect(off.status).toBe(409)
+      expect(off.body.error).toBe('has_shifts')
+    } finally {
+      today = TODAY
+    }
   })
 
   it('warns about the closed day the night shift mostly falls on', async () => {
@@ -2206,7 +2261,9 @@ describe('Schichten über Mitternacht (TASK-075)', () => {
     expect(later.body.warnings).toEqual([
       expect.objectContaining({
         code: 'shift_overlap',
-        message: expect.stringContaining('08.03.2027'),
+        message: expect.stringContaining(
+          'Schichten: 09.03.2027 (Schicht vom 08.03.2027, 23:00-05:00 (+1)).'
+        ),
       }),
     ])
   })
@@ -2247,10 +2304,19 @@ describe('Schichten über Mitternacht (TASK-075)', () => {
   })
 
   it('splits a shift at the month boundary (hours and wage cost)', async () => {
-    // 28.02. 22:00 - 01.03. 06:00 with 30 min break in the middle (01:45-02:15)
+    // a person with only this shift: 28.02. 22:00 - 01.03. 06:00, 30 min
+    // break in the middle (01:45-02:15) → 120 min February, 330 min March
+    const id = await employee({
+      displayName: 'Mona Monat',
+      area: 'backstube',
+      entryDate: '2027-01-01',
+      weeklyHours: 30,
+      hourlyWageCents: 1500,
+    })
     expect(
       (
-        await shift({
+        await as().post('/api/dienstplan/shifts', {
+          employeeId: id,
           date: '2027-02-28',
           startTime: '22:00',
           endTime: '06:00',
@@ -2258,24 +2324,16 @@ describe('Schichten über Mitternacht (TASK-075)', () => {
         })
       ).status
     ).toBe(201)
-    const feb = await as().get('/api/dienstplan/hours?month=2027-02')
-    const march = await as().get('/api/dienstplan/hours?month=2027-03')
-    const row = (res: request.Response) =>
-      res.body.data.rows.find(
-        (r: { employeeId: number }) => r.employeeId === baker
+    const month = async (m: string) =>
+      (await as().get(`/api/dienstplan/hours?month=${m}`)).body.data.rows.find(
+        (r: { employeeId: number }) => r.employeeId === id
       ).month
-    expect(row(feb).full.plannedMinutes).toBe(120)
-    expect(row(feb).wageCost.full.amountCents).toBe(3000)
-    const marchMinutes = row(march).full.plannedMinutes
-    const marchOnly = await as().get(
-      '/api/dienstplan?from=2027-03-01&to=2027-03-01'
-    )
-    expect(
-      marchOnly.body.data.hours.find(
-        (h: { employeeId: number }) => h.employeeId === baker
-      ).plannedMinutes
-    ).toBe(330)
-    expect(marchMinutes).toBeGreaterThan(330)
+    const feb = await month('2027-02')
+    const march = await month('2027-03')
+    expect(feb.full).toMatchObject({ plannedMinutes: 120, shiftCount: 1 })
+    expect(feb.wageCost.full.amountCents).toBe(3000)
+    expect(march.full).toMatchObject({ plannedMinutes: 330, shiftCount: 1 })
+    expect(march.wageCost.full.amountCents).toBe(8250)
   })
 
   it('counts wall-clock minutes over the switch to summer time', async () => {

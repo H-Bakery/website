@@ -388,15 +388,21 @@ export function openingHoursText(day: CalendarDay): string | null {
 
 /**
  * Gibt es im Zeitraum überhaupt Schichten im Verkauf? Ohne sie zeigt die
- * Besetzung „nichts geplant“ statt an jedem Tag „unbesetzt“.
+ * Besetzung „nichts geplant“ statt an jedem Tag „unbesetzt“. Eine
+ * Nachtschicht vom Vortag des Zeitraums steht nicht in `shifts`, zählt aber
+ * in `days[].verkaufBesetzt` (TASK-075).
  */
 export function hasVerkaufShifts(
-  calendar: Pick<Calendar, 'employees' | 'shifts'>
+  calendar: Pick<Calendar, 'employees' | 'shifts'> &
+    Partial<Pick<Calendar, 'days'>>
 ): boolean {
   const verkauf = new Set(
     calendar.employees.filter((e) => e.area === 'verkauf').map((e) => e.id)
   )
-  return calendar.shifts.some((s) => verkauf.has(s.employeeId))
+  return (
+    calendar.shifts.some((s) => verkauf.has(s.employeeId)) ||
+    (calendar.days ?? []).some((d) => d.verkaufBesetzt > 0)
+  )
 }
 
 /**

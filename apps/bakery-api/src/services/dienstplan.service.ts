@@ -783,10 +783,17 @@ export class DienstplanService {
       // Ein Bereichswechsel lässt die Schichten stehen (Schichten gibt es in
       // allen Bereichen); sie zählen danach nur nicht mehr zum Verkauf.
       if (changes['active'] === false) {
-        const upcoming = await Shift.count({
-          where: { employeeId: id, date: { [Op.gte]: today } },
-          transaction,
-        })
+        // Auch eine Nachtschicht von gestern, die heute noch läuft (TASK-075).
+        const upcoming = shiftsFrom(
+          await Shift.findAll({
+            where: {
+              employeeId: id,
+              date: { [Op.gte]: core.addDays(today, -1) },
+            },
+            transaction,
+          }),
+          today
+        ).length
         if (upcoming > 0) {
           throw new DienstplanError(
             409,
@@ -1198,14 +1205,27 @@ export class DienstplanService {
       },
       order: [['startDate', 'ASC']],
     })
-    const upcomingShifts = await Shift.findAll({
-      where: { employeeId: id, date: { [Op.gte]: today } },
-      order: [
-        ['date', 'ASC'],
-        ['startTime', 'ASC'],
-      ],
-      limit: 20,
-    })
+    // Kommende Schichten: ab heute, dazu eine Nachtschicht von gestern, die
+    // heute noch läuft (TASK-075) - mit ihrem Startdatum.
+    const order: [string, string][] = [
+      ['date', 'ASC'],
+      ['startTime', 'ASC'],
+    ]
+    const [running, fromToday] = await Promise.all([
+      Shift.findAll({
+        where: { employeeId: id, date: core.addDays(today, -1) },
+        order,
+      }),
+      Shift.findAll({
+        where: { employeeId: id, date: { [Op.gte]: today } },
+        order,
+        limit: 20,
+      }),
+    ])
+    const upcomingShifts = [...shiftsFrom(running, today), ...fromToday].slice(
+      0,
+      20
+    )
     const closed = this.closedWeekdays()
     const balance = await this.balanceFor(employee, year, closed.weekdays)
     const hours = await this.currentHours(employee, today, closed.weekdays)
@@ -1893,7 +1913,19 @@ export class DienstplanService {
         )
     )
     if (shifts.length === 0) return []
-    const dates = [...new Set(shifts.map((s) => de(s.date)))]
+    // Eine Nachtschicht vom Vortag steht mit dem Tag in der Abwesenheit und
+    // ihrem Beginn da: „09.03.2027 (Schicht vom 08.03.2027, 23:00-05:00 (+1))“.
+    const dates = [
+      ...new Set(
+        shifts.map((s) =>
+          s.date < a.startDate
+            ? `${de(a.startDate)} (Schicht vom ${de(
+                s.date
+              )}, ${core.shiftTimeText(s)})`
+            : de(s.date)
+        )
+      ),
+    ]
     return [
       {
         code: 'shift_overlap',
