@@ -6,6 +6,7 @@ export const FINANCE_TABS = [
   { label: 'Belege', href: '/admin/finance/belege' },
   { label: 'Monat', href: '/admin/finance/monat' },
   { label: 'Jahr', href: '/admin/finance/jahr' },
+  { label: 'Kennzahlen', href: '/admin/finance/kennzahlen' },
   { label: 'Tagesziel', href: '/admin/finance/tagesziel' },
 ] satisfies readonly SectionTab[]
 

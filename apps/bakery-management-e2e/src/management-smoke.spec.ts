@@ -163,6 +163,7 @@ test.describe('mit Sitzung (Inhaber)', () => {
         'Belege',
         'Monat',
         'Jahr',
+        'Kennzahlen',
         'Tagesziel',
       ]
       const links = finance.getByRole('link')
@@ -327,6 +328,7 @@ test.describe('mit Sitzung (Inhaber)', () => {
     ['/admin/analytics', 'Kasse – Übersicht'],
     ['/admin/finance', 'Finanzen'],
     ['/admin/finance/tagesziel', 'Tagesziel'],
+    ['/admin/finance/kennzahlen', 'Kennzahlen'],
   ] as const) {
     test(`${what} laden für den Inhaber ohne Fehlerhinweis`, async ({
       page,
