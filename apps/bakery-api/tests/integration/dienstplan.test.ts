@@ -526,6 +526,63 @@ describe('shifts', () => {
     expect(after.body.error).toBe('outside_employment')
   })
 
+  it('speichert eine Schicht mit zu kurzer Pause und liefert den Hinweis beim Schreiben und Lesen', async () => {
+    const date = '2030-11-18'
+    const { body: created } = await as()
+      .post('/api/dienstplan/shifts', {
+        employeeId: backstube,
+        date,
+        startTime: '06:00',
+        endTime: '14:00',
+      })
+      .expect(201)
+    const warning = {
+      code: 'break_too_short',
+      message: expect.stringMatching(
+        /mindestens 30 min Pause.*Geplant: 0 min\./
+      ),
+      workMinutes: 480,
+      breakMinutes: 0,
+      requiredMinutes: 30,
+    }
+    expect(created.data.breakWarning).toEqual(warning)
+    expect(created.warnings).toEqual([
+      expect.objectContaining({ code: 'closed_day' }),
+      warning,
+    ])
+
+    const calendarPath = `/api/dienstplan?from=${date}&to=${date}`
+    const shiftPath = `/api/dienstplan/shifts/${created.data.id}`
+    const savedShift = async () => {
+      const { body } = await as().get(calendarPath).expect(200)
+      return body.data.shifts.find(
+        (shift: { id: number }) => shift.id === created.data.id
+      )
+    }
+    expect(await savedShift()).toMatchObject({ breakWarning: warning })
+
+    const { body: noted } = await as()
+      .patch(shiftPath, { note: 'Vertretung' })
+      .expect(200)
+    expect(noted.data.breakWarning).toEqual(warning)
+    expect(noted.warnings).toEqual([warning])
+
+    const { body: unchanged } = await as()
+      .patch(shiftPath, { note: 'Vertretung' })
+      .expect(200)
+    expect(unchanged.data.breakWarning).toEqual(warning)
+    expect(unchanged.warnings).toEqual([warning])
+
+    const { body: corrected } = await as()
+      .patch(shiftPath, { breakMinutes: 30 })
+      .expect(200)
+    expect(corrected.data.breakWarning).toBeNull()
+    expect(corrected.warnings).toEqual([
+      expect.objectContaining({ code: 'closed_day' }),
+    ])
+    expect(await savedShift()).toMatchObject({ breakWarning: null })
+  })
+
   it('warns on a closed day and on an absence, edits and deletes', async () => {
     const monday = await as().post('/api/dienstplan/shifts', {
       employeeId: verkauf,
@@ -2079,8 +2136,14 @@ describe('Schichten über Mitternacht (TASK-075)', () => {
       minutes: 480,
       endsNextDay: true,
       endDate: '2027-03-03',
+      breakWarning: {
+        code: 'break_too_short',
+        workMinutes: 480,
+        breakMinutes: 0,
+        requiredMinutes: 30,
+      },
     })
-    expect(res.body.warnings).toEqual([])
+    expect(res.body.warnings).toEqual([res.body.data.breakWarning])
   })
 
   it('detects an overlap across the date boundary in both directions', async () => {

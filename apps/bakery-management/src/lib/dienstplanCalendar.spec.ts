@@ -124,6 +124,9 @@ describe('dienstplanCalendar', () => {
       endTime: '12:00',
       breakMinutes: 0,
       minutes: 360,
+      breakWarning: null,
+      endsNextDay: false,
+      endDate: '2026-11-10',
       note: null,
     }
     const outside: Shift = { ...shift, id: 2, date: '2026-11-16' }

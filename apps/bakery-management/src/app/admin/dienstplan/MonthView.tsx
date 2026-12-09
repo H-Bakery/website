@@ -40,6 +40,7 @@ import {
   ABSENCE_LETTERS,
   AbsenceLegend,
   AreaGroupRow,
+  BreakWarningLabel,
   EmployeeNameCell,
   HOURS_COLUMN_WIDTH,
   HoursCell,
@@ -396,6 +397,7 @@ function MonthCell({
   const joinLeft = absence !== null && !first && absence.startDate < date
   const joinRight = absence !== null && !last && absence.endDate > date
   const shifts = entries?.shifts ?? []
+  const hasBreakWarning = shifts.some((shift) => shift.breakWarning)
   const color = absence ? ABSENCE_COLORS[absence.type] : null
   const planned = absence?.status === 'geplant'
   const parts = [
@@ -405,7 +407,12 @@ function MonthCell({
           ABSENCE_STATUS_LABELS[a.status]
         })`
     ),
-    ...shifts.map((s) => `Schicht ${formatShiftTimes(s)}`),
+    ...shifts.map(
+      (s) =>
+        `Schicht ${formatShiftTimes(s)}${
+          s.breakWarning ? ` · ${s.breakWarning.message}` : ''
+        }`
+    ),
   ]
   const closedName = day ? closedDayLabel(day) : null
   const label = `${employee.displayName}, ${formatDateWithWeekday(date)}: ${
@@ -493,6 +500,7 @@ function MonthCell({
             }}
           />
         )}
+        {hasBreakWarning && <BreakWarningLabel compact />}
       </ButtonBase>
     </TableCell>
   )

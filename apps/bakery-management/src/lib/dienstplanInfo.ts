@@ -17,6 +17,7 @@ export type HoursInfoKey =
   | 'woche'
   | 'gueltigAb'
   | 'monatsletzter'
+  | 'pause'
 
 export interface HoursInfo {
   title: string
@@ -46,6 +47,14 @@ export function hoursInfo(
   ctx?: HoursInfoContext
 ): HoursInfo {
   switch (key) {
+    case 'pause':
+      return {
+        title: 'Pausenregel nach § 4 ArbZG',
+        paragraphs: [
+          'Bei mehr als 6 bis einschließlich 9 Stunden Arbeitszeit verlangt § 4 ArbZG mindestens 30 Minuten Pause und bei mehr als 9 Stunden mindestens 45 Minuten.',
+          'Die App prüft die Pausendauer geplanter Schichten anhand der Arbeitszeit nach Abzug der Pause und kennt keine Pausenuhrzeit, weshalb sie weder die Grenze von 6 Stunden am Stück noch die Mindestlänge von 15 Minuten je Pausenabschnitt prüfen kann.',
+        ],
+      }
     case 'gueltigAb':
       return {
         title: 'Warum gültig ab?',

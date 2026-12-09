@@ -108,6 +108,13 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
   „Früh 6-12“) füllen die Zeiten vor; sie bleiben je Schicht änderbar. Gepflegt werden die
   Vorlagen über „Schichtvorlagen“ im Kopf des Kalenders (anlegen, ändern, löschen); ändern oder
   löschen ändert keine bestehenden Schichten. Die Migration legt keine Vorlagen an.
+- **Pausenregel (TASK-077):** Bei mehr als 6 bis einschließlich 9 Stunden Arbeitszeit sind
+  mindestens 30 Minuten Pause nötig, bei mehr als 9 Stunden mindestens 45 Minuten. Genau
+  6 Stunden sind ohne Pause zulässig. `breakCheck` in `vacation.core.js` prüft die Arbeitszeit
+  nach Abzug der Pause, bei Nachtschichten über die gesamte Schicht. Eine zu kurze Pause erzeugt
+  einen Hinweis und lässt sich speichern. Die Prüfung gilt für geplante Schichten. Ohne
+  Pausenuhrzeit lassen sich die Grenze von 6 Stunden am Stück und die Mindestlänge von 15 Minuten
+  je Pausenabschnitt nicht prüfen. [§ 4 ArbZG](https://www.gesetze-im-internet.de/arbzg/__4.html)
 - **Abwesenheitsarten** `urlaub`, `frei`, `abwesend`; Status `geplant` oder `genehmigt` (später:
   Urlaubsantrag der Mitarbeitenden). Ganze Tage, ein einzelner Tag auch als halber Tag.
 - **Abwesenheiten** liegen ganz in der Beschäftigung und überschneiden sich nicht. Schicht an einem
@@ -241,6 +248,12 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
   und „Heute“ (zwischen den Pfeilen steht der Zeitraum, kein Datum). Unter den Reitern folgen
   Zeitraum, Schichtvorlagen sowie die Auswahl von Ansicht und Bereich. Am Handy stehen
   „Stunden & Lohn →“ und „Schichtvorlagen“ nebeneinander.
+  - **Pausenhinweise:** Gibt es im angezeigten Zeitraum und Bereich Schichten mit zu kurzer
+    Pause, steht über Woche und Monat ihre Zahl („2 Schichten mit zu kurzer Pause“), daneben
+    erklärt (i) die Regel. Die Meldung lautet z. B. „Mehr als 6 h Arbeit: mindestens 30 min
+    Pause (§ 4 ArbZG). Geplant: 0 min.“ Die betroffenen
+    Schichten tragen ein Warnzeichen und „Pause zu kurz“. Schicht- und Vorlagendialog zeigen
+    den Hinweis schon beim Ändern der Eingaben und lassen das Speichern zu.
   - **Woche (Standard):** Zeilen = Mitarbeitende nach Bereich (Verkauf zuerst), Spalten Mo-So.
     Schichten mit Uhrzeit, Abwesenheiten als Balken (genehmigt gefüllt, geplant gestrichelt).
     Ruhetag, Feiertag und Schließtage des Kalenders sind hinterlegt und benannt, eine

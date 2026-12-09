@@ -37,7 +37,7 @@ people only.
 | `GET /api/dienstplan/employees/:id/entitlements`                 | `[{ employeeId, year, entitlementDays, carryoverDays }]`, newest year first                                                                            |
 | `PUT /api/dienstplan/employees/:id/entitlements/:year`           | `{ entitlementDays?, carryoverDays? }` (number 0-365 or `null` = offen); upsert of that year's row                                                     |
 | `GET/POST /api/dienstplan/shift-templates`, `PATCH/DELETE …/:id` | `{ id, name, startTime, endTime, breakMinutes }`                                                                                                       |
-| `GET /api/dienstplan/shifts?from=&to=[&employeeId=]`             | `[{ id, employeeId, date, startTime, endTime, breakMinutes, minutes, endsNextDay, endDate, note }]` (by start date)                                    |
+| `GET /api/dienstplan/shifts?from=&to=[&employeeId=]`             | `[{ id, employeeId, date, startTime, endTime, breakMinutes, minutes, breakWarning, endsNextDay, endDate, note }]` (nach Startdatum)                    |
 | `POST /api/dienstplan/shifts`, `PATCH/DELETE …/:id`              | `{ employeeId, date, startTime?, endTime?, breakMinutes?, templateId?, note? }` - times from the template unless given                                 |
 | `GET /api/dienstplan/absences?from=&to=[&employeeId=]`           | overlapping the range: `[{ id, employeeId, type, status, startDate, endDate, halfDay, days, note }]`                                                   |
 | `POST /api/dienstplan/absences`, `PATCH/DELETE …/:id`            | `{ employeeId, type, status?, startDate, endDate?, halfDay?, note? }` - `status` default `geplant`, `endDate` default `startDate`                      |
@@ -64,6 +64,21 @@ across New Year.
 
 Ranges (`from`/`to`) are required, `from ≤ to`, at most 366 days (400 `invalid_range`). `year`
 defaults to the current year (Berlin), 2000-2100 (400 `invalid_year`).
+
+## Pausenhinweise (TASK-077)
+
+Jede Schicht in `GET /api/dienstplan` (`data.shifts[]`) und in den Antworten auf
+`POST /api/dienstplan/shifts` und `PATCH /api/dienstplan/shifts/:id` (`data`) enthält
+`breakWarning`. Dasselbe Feld erscheint in der Schichtliste und im Mitarbeiterprofil.
+`null` bedeutet, dass die Pausendauer ausreicht. Bei zu kurzer Pause lautet der Hinweis
+`{ code: 'break_too_short', message, workMinutes, breakMinutes, requiredMinutes }` mit
+deutscher Meldung. Beim Anlegen und Ändern steht der Hinweis zusätzlich im bestehenden
+`warnings[]` neben `data`. Speichern bleibt möglich.
+
+`breakCheck` in `vacation.core.js` verwendet die Arbeitsminuten nach Abzug der Pause für die
+gesamte Schicht, auch über Mitternacht. Bei mehr als 6 bis einschließlich 9 Stunden sind
+30 Minuten Pause nötig, bei mehr als 9 Stunden 45 Minuten. Der Schicht- und der Vorlagendialog
+nutzen denselben Kern für die Live-Vorschau gültiger Zeiten. [§ 4 ArbZG](https://www.gesetze-im-internet.de/arbzg/__4.html)
 
 ## Vertragsstände (TASK-056)
 
@@ -380,9 +395,10 @@ Stammdatenänderungen die geänderten Felder (`{ from, to }`). Für Notiz und An
 dort nur `noteChanged` bzw. `nameChanged`. Für `employee_contract` (Vertragsstand angelegt/geändert/gelöscht)
 gelten `create`, `update` und `delete`, mit der Mitarbeiter-ID als `entityId` und ausschließlich
 `{ validFrom }` als `data` - nie Wochenstunden, Beschäftigungsart oder Lohn.
-A write that changes nothing (a PATCH/PUT with the current values) returns the row unchanged,
-without an update and without an audit row. A shift PATCH that only changes the note re-checks
-nothing and returns no warnings.
+Ein PATCH oder PUT mit den aktuellen Werten gibt den Datensatz ohne Schreibvorgang oder
+Audit-Eintrag zurück. Ändert sich an einer Schicht nur die Notiz oder bleibt sie unverändert,
+liefert die Antwort weiterhin ihren Pausenhinweis, falls die Pause zu kurz ist. Die Prüfungen
+auf Überschneidungen, Abwesenheiten und Schließtage entfallen dabei.
 
 ## Tests and seed
 

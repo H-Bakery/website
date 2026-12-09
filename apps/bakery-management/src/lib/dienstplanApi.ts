@@ -16,10 +16,9 @@
  *   GET    /api/dienstplan/hours?week|month[&area]   Stunden und geschätzte Überstundenbezahlung
  *   GET    /api/dienstplan/zeiterfassung/status      Stand der Lesekopie der Zeiterfassung (TASK-073)
  *
- * Gerechnet wird hier nichts - Feiertage, Ruhetag, Urlaubstage und Salden
- * kommen aus `apps/bakery-api/src/services/vacation.core.js` über die API
- * (`docs/api/dienstplan.md`). Hier stehen nur Typen, Aufrufe, Beschriftungen
- * und Formatierung.
+ * Feiertage, Ruhetag, Urlaubstage und Salden kommen über die API
+ * (`docs/api/dienstplan.md`). Für lokale Vorschauen nutzt die Verwaltung
+ * denselben Rechenkern wie die API.
  */
 
 import { apiClient } from '@bakery/shared/data-access'
@@ -29,19 +28,32 @@ type ContractTerms = Pick<
   'employmentType' | 'weeklyHours' | 'hourlyWageCents'
 >
 
-// Dieselbe Stichtagsauswahl und derselbe Feldvergleich wie beim Personen-PATCH.
 // eslint-disable-next-line @typescript-eslint/no-var-requires, @nx/enforce-module-boundaries
-export const { contractAt, changedContractFields } =
-  require('../../../bakery-api/src/services/vacation.core') as {
-    contractAt: (
-      contracts: readonly EmployeeContract[],
-      date: string
-    ) => EmployeeContract | null
-    changedContractFields: (
-      current: ContractTerms | null,
-      fields: ContractTerms
-    ) => Partial<ContractTerms>
-  }
+const core = require('../../../bakery-api/src/services/vacation.core') as {
+  contractAt: (
+    contracts: readonly EmployeeContract[],
+    date: string
+  ) => EmployeeContract | null
+  changedContractFields: (
+    current: ContractTerms | null,
+    fields: ContractTerms
+  ) => Partial<ContractTerms>
+  checkShiftTimes: (
+    startTime: string,
+    endTime: string,
+    breakMinutes: number
+  ) => { ok: boolean }
+  breakWarning: (shift: ShiftTimes) => BreakWarning | null
+}
+
+export const { contractAt, changedContractFields } = core
+
+export function previewBreakWarning(shift: ShiftTimes): BreakWarning | null {
+  const { startTime, endTime, breakMinutes } = shift
+  return core.checkShiftTimes(startTime, endTime, breakMinutes).ok
+    ? core.breakWarning(shift)
+    : null
+}
 
 const BASE = '/api/dienstplan'
 
@@ -172,6 +184,8 @@ export interface ShiftTemplate {
   breakMinutes: number
 }
 
+type ShiftTimes = Pick<ShiftTemplate, 'startTime' | 'endTime' | 'breakMinutes'>
+
 export interface Shift {
   id: number
   employeeId: number
@@ -181,6 +195,7 @@ export interface Shift {
   breakMinutes: number
   /** Arbeitszeit ohne Pause (von der API gerechnet). */
   minutes: number
+  breakWarning: BreakWarning | null
   /** Ende vor Beginn = Ende am Folgetag (TASK-075, von der API gerechnet). */
   endsNextDay: boolean
   /** Datum, an dem die Schicht endet (Folgetag bei `endsNextDay`). */
@@ -480,10 +495,17 @@ export interface EmployeeProfile {
   closedWeekdays: ClosedWeekdays
 }
 
-/** Hinweis der API neben `data` (Überschneidung, geschlossener Tag) - kein Fehler. */
+/** Hinweis der API neben `data`. */
 export interface DienstplanWarning {
   code: string
   message: string
+}
+
+export interface BreakWarning extends DienstplanWarning {
+  code: 'break_too_short'
+  workMinutes: number
+  breakMinutes: number
+  requiredMinutes: number
 }
 
 export interface WithWarnings<T> {
