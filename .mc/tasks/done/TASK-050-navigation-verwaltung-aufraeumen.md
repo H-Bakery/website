@@ -91,7 +91,8 @@ Schaltflächen „Grundmengen“ und „Mitarbeiter“ führen weiterhin zu den 
 - [x] Unter 900 px untere Leiste je Rolle mit Beschriftung, Touch-Ziele ≥ 48 px, im Druck
       ausgeblendet; Playwright bei 390, 820 und 1180 px in hell und dunkel ohne waagrechtes
       Scrollen (`management-bottom-navigation.spec.ts`, Inhaber und Verkauf; lokal und in der
-      CI grün). Fahrer und Backstube sind per Jest geprüft (kein E2E-Konto).
+      CI grün). Fahrer und Backstube wurden bei TASK-050 per Jest geprüft (kein E2E-Konto).
+      Die Playwright-Abdeckung dafür ergänzt [TASK-052](./TASK-052-untere-leiste-e2e-backstube-fahrer.md).
 - [x] „Heute“ zeigt je Rolle nur Karten mit erlaubten Linkzielen. Die früheren
       Schnellzugriff-Kacheln sind entfernt.
 - [x] `docs/domains/verwaltung.md` beschreibt die neue Gliederung; nur synthetische Daten in Tests

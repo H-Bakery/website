@@ -7,8 +7,8 @@
  *
  * - `inhaber`: der Inhaber, den `tools/e2e/real-api.js` beim Start über
  *   `BOOTSTRAP_ADMIN_*` anlegt (`E2E_ADMIN` in `tools/e2e/servers.js`),
- * - `verkauf`, `backstube`, `leitung` (Rolle `backstubenleiter`): Konten, die
- *   der Inhaber über `POST /api/users` anlegt,
+ * - `verkauf`, `backstube`, `leitung` (Rolle `backstubenleiter`) und `fahrer`:
+ *   Konten, die der Inhaber über `POST /api/users` anlegt,
  * - `station`: der Inhaber an einer PIN-Station (Station registrieren, PIN
  *   setzen, `POST /api/auth/pin`).
  *
@@ -61,6 +61,7 @@ export type SessionName =
   | 'verkauf'
   | 'backstube'
   | 'leitung'
+  | 'fahrer'
   | 'station'
 
 export interface IssuedSession {
@@ -161,8 +162,8 @@ const E2E_USER_PASSWORD = 'e2e-Benutzer-Passwort-1'
 const E2E_PIN = '0420'
 
 /**
- * Für `global-setup.ts`: meldet Inhaber, Verkauf und Inhaber-an-der-Station
- * nacheinander an. Synthetische Namen und Geheimnisse.
+ * Für `global-setup.ts`: meldet alle oben genannten Sitzungen nacheinander an.
+ * Synthetische Namen und Geheimnisse.
  */
 export async function issueSessions(): Promise<IssuedSessions> {
   return withApi(async (api) => {
@@ -202,6 +203,7 @@ export async function issueSessions(): Promise<IssuedSessions> {
       'Test Leitung',
       'backstubenleiter'
     )
+    const driver = await account('e2e.fahrer', 'Test Fahrer', 'fahrer')
 
     // Station: registrieren (Token kommt einmal), PIN des Inhabers setzen,
     // an der Station mit PIN anmelden.
@@ -239,6 +241,7 @@ export async function issueSessions(): Promise<IssuedSessions> {
       verkauf: toSession(sales),
       backstube: toSession(bakery),
       leitung: toSession(lead),
+      fahrer: toSession(driver),
       station: toSession(atStation),
     }
   })

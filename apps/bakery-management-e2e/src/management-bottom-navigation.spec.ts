@@ -4,13 +4,36 @@ import { signIn } from './login'
 const sessions = [
   {
     role: 'inhaber',
+    path: '/admin',
+    heading: 'Heute',
+    activeLabel: 'Heute',
     labels: ['Heute', 'Vorbestellungen', 'Kasse', 'Finanzen', 'Menü'],
     groups: ['Backen', 'Laden', 'Auswertung', 'Büro', 'Sortiment'],
   },
   {
     role: 'verkauf',
+    path: '/admin',
+    heading: 'Heute',
+    activeLabel: 'Heute',
     labels: ['Heute', 'Vorbestellungen', 'Rest am Abend', 'Menü'],
     groups: ['Backen', 'Laden', 'Sortiment'],
+  },
+  {
+    role: 'backstube',
+    // Die Startseite /backstube öffnet das Tablet ohne Verwaltungsnavigation.
+    path: '/admin/backzettel',
+    heading: 'Backzettel',
+    activeLabel: 'Backzettel',
+    labels: ['Backzettel', 'Backstube-Tablet', 'Menü'],
+    groups: ['Backen', 'Laden'],
+  },
+  {
+    role: 'fahrer',
+    path: '/admin/preorders/abholliste',
+    heading: /^Abholliste\b/,
+    activeLabel: 'Abholliste',
+    labels: ['Abholliste', 'Vorbestellungen', 'Menü'],
+    groups: ['Laden'],
   },
 ] as const
 
@@ -31,7 +54,7 @@ async function expectWithinViewport(locator: Locator) {
     .toBeLessThanOrEqual(1)
 }
 
-for (const { role, labels, groups } of sessions) {
+for (const { role, path, heading, activeLabel, labels, groups } of sessions) {
   for (const { label, mode } of [
     { label: 'Hell', mode: 'light' },
     { label: 'Dunkel', mode: 'dark' },
@@ -46,12 +69,12 @@ for (const { role, labels, groups } of sessions) {
         )
       }, mode)
       await signIn(page, role)
-      await page.goto('/admin')
+      await page.goto(path)
       await expect(page.locator('html')).toHaveClass(
         new RegExp(`\\b${mode}\\b`)
       )
       await expect(
-        page.getByRole('heading', { name: 'Heute', level: 1 })
+        page.getByRole('heading', { name: heading, level: 1, exact: true })
       ).toBeVisible()
       const bottom = page.getByRole('navigation', { name: 'Schnellnavigation' })
       const grouped = page.getByRole('navigation', { name: 'Hauptnavigation' })
@@ -78,7 +101,7 @@ for (const { role, labels, groups } of sessions) {
           await expect(bottom).toBeVisible()
           await expect(actions).toHaveText([...labels])
           await expect(
-            bottom.getByRole('link', { name: 'Heute' })
+            bottom.getByRole('link', { name: activeLabel, exact: true })
           ).toHaveAttribute('aria-current', 'page')
           for (const action of await actions.all()) {
             const label = action.locator('.MuiBottomNavigationAction-label')
