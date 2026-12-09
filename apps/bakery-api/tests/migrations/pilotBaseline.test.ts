@@ -64,6 +64,7 @@ const ZEITERFASSUNG = '20270501000000-zeiterfassung-lesekopie.js'
 const GRUNDLOHN = '20270710000000-grundlohn-stufen.js'
 const SHIFT_BATCHES = '20270620000000-dienstplan-shift-batches.js'
 const ZUSCHLAEGE = '20270711000000-zuschlagsregeln.js'
+const PAYROLL = '20270720000000-payroll-statements.js'
 const beforeContracts = MIGRATIONS.filter(
   (m) => m.name !== CONTRACTS && m.name !== GRUNDLOHN && m.name !== ZUSCHLAEGE
 )
@@ -128,6 +129,7 @@ describe('pilot baseline on a fresh database', () => {
       SHIFT_BATCHES,
       GRUNDLOHN,
       ZUSCHLAEGE,
+      PAYROLL,
     ])
   })
 
@@ -152,6 +154,7 @@ describe('pilot baseline on a fresh database', () => {
         'shift_batches',
         'surcharge_profiles',
         'surcharge_rules',
+        'payroll_statements',
         'SequelizeMeta',
       ].sort()
     )
@@ -683,6 +686,10 @@ describe('pilot baseline down()', () => {
   it('drops every baseline table (after B7 and B3 auth are undone)', async () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, quiet)
+    await MIGRATIONS.find((m) => m.name === PAYROLL)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
     await MIGRATIONS.find((m) => m.name === ZUSCHLAEGE)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize

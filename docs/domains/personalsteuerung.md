@@ -1,6 +1,6 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 09.12.2026 – C1 und C2 (TASK-061/062), B1 (TASK-058) und B2 (TASK-059) gebaut.** Die übrigen Teile sind hier als Konzept beschrieben.
+**Stand 09.12.2026 – B1/B2 (TASK-058/059), C1/C2 (TASK-061/062) und E1 (TASK-070) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
 Aufgaben TASK-056 bis TASK-076 stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
@@ -312,20 +312,23 @@ Vorgaben (Abschnitt 6.5).
 | `monthly_allowance_cents` | optional: Lohnsteuer-Freibetrag je Monat laut ELStAM                                                                                                           |
 | `other_minijob_cents`     | optional: **weitere Beschäftigung - Minijob bei anderem Arbeitgeber**, voraussichtlicher Monatsbetrag (saisonal über „gültig ab“); leer = keine bzw. unbekannt |
 
-### 4.5 Abrechnung des Steuerberaters - `payroll_statements`
+### 4.5 Abrechnung des Steuerberaters – `payroll_statements` (umgesetzt mit TASK-070)
 
 Je Person und Abrechnungsmonat die Zahlen vom Gehaltszettel bzw. Lohnjournal:
 
-`employee_id`, `month`, `hours` (falls ausgewiesen), `gross_cents` (Gesamtbrutto),
+`employee_id`, `month` (zusammen eindeutig), `hours_hundredths` (falls Stunden ausgewiesen), `gross_cents` (Gesamtbrutto),
 `tax_gross_cents`, `sv_gross_cents`, `tax_free_surcharges_cents`, `meal_benefit_cents`
 (Sachbezug Verpflegung, steuer-/beitragspflichtig), `benefit_cents` (Sachbezug mit Freigrenze),
 `lohnsteuer_cents`, `soli_cents`, `kirchensteuer_cents`, `kv_an_cents`, `rv_an_cents`,
 `av_an_cents`, `pv_an_cents`, `net_cents`, `deductions_cents` (z. B. VWL, Vorschuss),
 `payout_cents` (Auszahlung), Arbeitgeber: `kv_ag_cents`, `rv_ag_cents`, `av_ag_cents`,
 `pv_ag_cents`, `levies_cents` (U1, U2, Insolvenzgeld), `flat_rate_cents` (Minijob-Pauschalen),
-`employer_total_cents`; dazu `source` (`manuell`, `csv`, `pdf`), `entered_at`. Jedes Feld darf
-leer sein (= nicht ausgewiesen, nie 0). **Das Original (PDF) wird zunächst nicht gespeichert**,
-nur die Zahlen (offene Frage P9).
+`employer_total_cents` (Summe der Arbeitgeberanteile), dazu `source` (`manuell`, `csv`, `pdf`),
+`entered_at` und `updated_at`. Ein leeres Zahlenfeld bedeutet „nicht ausgewiesen“ (`null`).
+Bei manueller Erfassung sind Gesamtbrutto, Netto und Auszahlung Pflicht. Sonstige Abzüge
+dürfen negativ sein, wenn sie einen Nettobezug oder eine Erstattung darstellen.
+Gemäß P9 speichert TASK-070 die abgetippten Werte. Die Migration lässt unvollständige
+Abrechnungen für den späteren Import zu.
 
 **Aufbau eines echten Gehaltszettels (Muster, 03.12.2026 an einem echten Zettel gesehen; Zahlen
 hier erfunden):**
@@ -587,12 +590,13 @@ Bank vergleicht deshalb Auszahlung, nie Netto.
 Wie bei allen Formeln (CLAUDE.md): **genau einmal**, dependency-freies CommonJS in
 `apps/bakery-api/src/services/`, genutzt von API und Tests; die Verwaltung rechnet nichts.
 
-| Modul                                                                                 | Inhalt                                                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vacation.core.js` (besteht)                                                          | Soll/Plan je Tag, künftig mit dem gültigen Vertragsstand (`contractAt`). Re-exportiert `MINIJOB_LIMIT_CENTS` aus `lohn-parameter.core.js`.                                                                                                  |
-| [`lohn-parameter.core.js`](../../apps/bakery-api/src/services/lohn-parameter.core.js) | Gebaut. `lohnParameter(year)` liefert tief eingefrorene Jahresparameter (Abschnitt 3) oder `null`. Geldbeträge stehen in Cent, Beitragssätze in Tausendstel Prozent und der Faktor F in Zehntausendsteln.                                   |
-| `lohnsteuer-2026.core.js` (gebaut), `lohnsteuer-2027.core.js` (offen)                 | Lohnsteuer, Solidaritätszuschlag und Bemessungsgrundlage der Kirchensteuer nach dem **Programmablaufplan (PAP)** des BMF für das Jahr - aus dem XML-Pseudocode des BMF erzeugt, Ganzzahl-/Dezimalrechnung ohne Fremdpaket.                  |
-| [`lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js)                     | Gebaut sind `wageTax(input)` (6.2), `socialInsurance(input)` und `employerCost(input)` (6.3) sowie Zuschlagsfenster und Aufteilung (5.2/5.3). Vorgesehen sind der gemeinsame Brutto-Aufbau, Netto, Brutto aus Netto und Szenario-Vergleich. |
+| Modul                                                                                   | Inhalt                                                                                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vacation.core.js` (besteht)                                                            | Soll/Plan je Tag, künftig mit dem gültigen Vertragsstand (`contractAt`). Re-exportiert `MINIJOB_LIMIT_CENTS` aus `lohn-parameter.core.js`.                                                                                                  |
+| [`lohn-parameter.core.js`](../../apps/bakery-api/src/services/lohn-parameter.core.js)   | Gebaut. `lohnParameter(year)` liefert tief eingefrorene Jahresparameter (Abschnitt 3) oder `null`. Geldbeträge stehen in Cent, Beitragssätze in Tausendstel Prozent und der Faktor F in Zehntausendsteln.                                   |
+| `lohnsteuer-2026.core.js` (gebaut), `lohnsteuer-2027.core.js` (offen)                   | Lohnsteuer, Solidaritätszuschlag und Bemessungsgrundlage der Kirchensteuer nach dem **Programmablaufplan (PAP)** des BMF für das Jahr - aus dem XML-Pseudocode des BMF erzeugt, Ganzzahl-/Dezimalrechnung ohne Fremdpaket.                  |
+| [`lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js)                       | Gebaut sind `wageTax(input)` (6.2), `socialInsurance(input)` und `employerCost(input)` (6.3) sowie Zuschlagsfenster und Aufteilung (5.2/5.3). Vorgesehen sind der gemeinsame Brutto-Aufbau, Netto, Brutto aus Netto und Szenario-Vergleich. |
+| [`lohn-abrechnung.core.js`](../../apps/bakery-api/src/services/lohn-abrechnung.core.js) | Feldreihenfolge, Validierung und Plausibilitätsprüfungen der erfassten Abrechnung sowie Summen mit Angabelücken für den späteren Abgleich (TASK-070).                                                                                       |
 
 ### 6.2 Lohnsteuer nach dem PAP
 
@@ -792,13 +796,20 @@ verwendete Parameter („Parameter 2027, Stand …; Lohnsteuer nach PAP 2027“)
 | **Abrechnung** | Zahlen des Steuerberaters je Person und Monat (`payroll_statements`): erst von Hand, später Import                                                                                                                                                              |
 | **Ist**        | Bankbuchungen aus hq (`finance/transactions`), Kategorien `personal/loehne`, `personal/sozialversicherung`, `steuern/lohnsteuer`, `personal/berufsgenossenschaft`; dazu **„bar ausgezahlt“** je Person und Monat (Box-DB) für alle, die nicht überwiesen werden |
 
-### 8.2 Erfassen (Stufe 1: von Hand)
+### 8.2 Erfassen (Stufe 1: von Hand, umgesetzt mit TASK-070)
 
-Ein Formular je Monat: Personen des Monats als Zeilen (am Handy eine Person je Schritt), die
-Felder aus 4.5 in der Reihenfolge eines Gehaltszettels; Pflicht sind nur Brutto, Netto und
-Auszahlung. Prüfungen beim Speichern: Netto = Brutto − Steuern − SV-AN (± 1 €), Auszahlung = Netto
-− Abzüge. Speichern überschreibt nur den Monat einer Person; das Audit sagt „Abrechnung 01/2027
-erfasst“, ohne Zahlen.
+Im Reiter **Stunden & Lohn** zeigt „Abrechnung erfassen“ die Personen des gewählten Monats
+und den Erfassungsstand. Die Erfassung führt am Handy schrittweise durch die Personen.
+Gesamtbrutto, Netto und Auszahlung sind Pflicht. Die Felder folgen der Reihenfolge des
+Gehaltszettels aus 4.5. Speichern ersetzt die Abrechnung der ausgewählten Person für diesen Monat.
+Das Audit-Protokoll im Dialog zeigt „Abrechnung 01/2027 erfasst“, „geändert“ oder „gelöscht“,
+mit Zeitpunkt und Person. Im gespeicherten Audit stehen als Änderungsdaten nur Personen-ID und
+Monat.
+
+Die API prüft Netto = Brutto − Steuern − SV-AN mit einer Toleranz von ± 1 €. Sie prüft außerdem
+Auszahlung = Netto − beide Sachbezüge − sonstige Abzüge und die Summe der Arbeitgeberanteile
+centgenau. Fehlen die Hauptgrößen, ist die jeweilige Prüfung „nicht prüfbar“. Bei einer Abweichung
+zeigt der Hinweis auch die nicht ausgewiesenen Einzelposten. Hinweise lassen das Speichern zu.
 
 **Import später:** DATEV-Lohnjournal oder Zahlungsliste als **CSV** mit gespeicherter
 Spaltenzuordnung (zuerst), danach **PDF** über `pdftotext` (liegt auf der Box) mit einem Parser für
@@ -864,7 +875,7 @@ sind erfunden):
   ein Hinweis, die App stellt die Art nie selbst um.
 - Person mit Schichten, aber ohne Überweisung und ohne „bar ausgezahlt“ → „Auszahlung fehlt“.
 - Überweisung an eine Person ohne Schichten im Monat → „Zahlung ohne geplante Stunden“.
-- Netto der Abrechnung ≠ Σ Ist-Auszahlungen → Abweichung (Vorschuss, Pfändung, Korrektur?).
+- Auszahlung der Abrechnung ≠ Σ Ist-Auszahlungen → Abweichung (Vorschuss, Pfändung, Korrektur?).
 
 **Regeln für Abweichungen:**
 

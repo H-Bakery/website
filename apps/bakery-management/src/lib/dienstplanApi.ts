@@ -1319,19 +1319,29 @@ export function formatWage(cents: number | null | undefined): string {
  * Nachkommastellen): leer = `null` (offen), sonst Cent 1-99999. `NaN` =
  * ungültig. Die Grenzen prüft die API noch einmal.
  */
-export function parseWageInput(text: string, maxCents = 99999): number | null {
+export function parseWageInput(
+  text: string,
+  maxCents = 99999,
+  minCents = 1
+): number | null {
   const t = text.trim().replace(/\s*€$/, '').replace(',', '.')
   if (t === '') return null
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return NaN
-  const [euros, cents = ''] = t.split('.')
-  const value = Number(euros) * 100 + Number(cents.padEnd(2, '0'))
-  return value >= 1 && value <= maxCents ? value : NaN
+  const negative = minCents < 0 && t.startsWith('-')
+  const unsigned = negative ? t.slice(1) : t
+  if (!/^\d+(\.\d{1,2})?$/.test(unsigned)) return NaN
+  const [euros, cents = ''] = unsigned.split('.')
+  const value =
+    (Number(euros) * 100 + Number(cents.padEnd(2, '0'))) * (negative ? -1 : 1)
+  return value >= minCents && value <= maxCents ? value : NaN
 }
 
 /** Cent fürs Eingabefeld: `1390` → `13,90`, `null` → leer. */
 export function wageToInput(cents: number | null | undefined): string {
   if (cents === null || cents === undefined) return ''
-  return `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, '0')}`
+  const absolute = Math.abs(cents)
+  return `${cents < 0 ? '-' : ''}${Math.floor(absolute / 100)},${String(
+    absolute % 100
+  ).padStart(2, '0')}`
 }
 
 /**

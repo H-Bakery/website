@@ -27,6 +27,15 @@ jest.mock('../../../../lib/dienstplanApi', () => ({
   fetchHoursOverview: jest.fn(),
   fetchZeiterfassungStatus: jest.fn(),
 }))
+jest.mock('./lohnAbrechnungApi', () => ({
+  ...jest.requireActual('./lohnAbrechnungApi'),
+  fetchPayrollMonth: async (month: string) => ({
+    month,
+    employees: [],
+    months: [],
+    audit: [],
+  }),
+}))
 const api = jest.mocked(dienstplanApi)
 
 function renderPage(page: React.ReactElement, contentWidth = 358) {
@@ -87,6 +96,9 @@ it('liest Monat und Bereich aus der URL, markiert den Reiter und wechselt den Fi
     '/admin/dienstplan?ansicht=monat&monat=2026-11&bereich=verkauf'
   )
   expect(await screen.findByTestId('overview-3')).toBeVisible()
+  expect(
+    await screen.findByText('Abrechnung 11/2026: 0 von 0 erfasst')
+  ).toBeVisible()
   expect(api.fetchHoursOverview).toHaveBeenCalledWith(
     { month: '2026-11' },
     'verkauf'

@@ -49,6 +49,7 @@ import { default as DeliveryGeocache } from './DeliveryGeocache'
 import { default as RestCount } from './RestCount'
 import { default as Employee } from './Employee'
 import { default as EmployeeContract } from './EmployeeContract'
+import { default as PayrollStatement } from './PayrollStatement'
 import {
   WageRate,
   ResponsibilityLevel,
@@ -100,6 +101,7 @@ export {
   RestCount,
   Employee,
   EmployeeContract,
+  PayrollStatement,
   SurchargeProfile,
   SurchargeRule,
   WageRate,
@@ -139,6 +141,7 @@ export const PILOT_MODELS = [
   RestCount,
   Employee,
   EmployeeContract,
+  PayrollStatement,
   SurchargeProfile,
   SurchargeRule,
   WageRate,
