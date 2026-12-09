@@ -267,6 +267,27 @@ describe('ProductEditLoader', () => {
     }
   )
 
+  it('übernimmt vegan aus der Antwort und schickt beim nächsten Speichern nichts zurück', async () => {
+    // Zwischen Laden und Speichern hat jemand anderes „ja, geprüft“ gesetzt.
+    apiClient.get.mockResolvedValue({
+      success: true,
+      data: { ...musterbrot, vegan: null },
+    })
+    apiClient.put.mockResolvedValue({
+      success: true,
+      data: { ...musterbrot, vegan: true },
+    })
+    renderWithTheme(<ProductEditLoader productId="musterbrot" />)
+    const select = await screen.findByRole('combobox', { name: 'vegan' })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByText('Produkt erfolgreich gespeichert')
+    expect(apiClient.put.mock.calls[0][1]).not.toHaveProperty('vegan')
+    expect(select).toHaveTextContent('ja, geprüft')
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalledTimes(2))
+    expect(apiClient.put.mock.calls[1][1]).not.toHaveProperty('vegan')
+  })
+
   it('Verkauf sieht das Produkt ohne Speichern', async () => {
     apiClient.get.mockResolvedValue({ success: true, data: musterbrot })
     renderWithTheme(

@@ -70,16 +70,12 @@ describe('serializeProductFile', () => {
 
   it('haelt die feste Schluesselreihenfolge ein', () => {
     const shuffled = {
-      vegan: false,
-      allergen_recipe: 'Testrezept Hell',
       short_description: 'Teaser',
-      allergens_source: 'rezept',
       name: 'Testbrot',
       id: 'testbrot',
       price: 1.5,
       numeric_id: 99,
       category: 'brot',
-      allergens: ['gluten'],
     }
     const lines = serializeProductFile(shuffled, '# Testbrot').split('\n')
     // Nur der Frontmatter-Block zwischen den beiden `---`-Zeilen.
@@ -93,11 +89,60 @@ describe('serializeProductFile', () => {
       'category',
       'price',
       'short_description',
-      'allergens',
-      'allergens_source',
-      'allergen_recipe',
-      'vegan',
     ])
+  })
+
+  it('sortiert Allergen-Schlüssel und vegan in abweichender Reihenfolge nicht um', () => {
+    // Von Hand bearbeitete Datei: Allergen-Schlüssel vertauscht, ein
+    // unbekannter Schlüssel dazwischen. Ein Speichern darf nichts verschieben;
+    // ein neues vegan steht hinter dem letzten Allergen-Schlüssel.
+    const odd = `---
+id: probe-broetchen
+numeric_id: 98
+name: Probe-Brötchen
+category: broetchen
+price: 0.55
+available: true
+seasonal: false
+image: ""
+short_description: "Ein erfundenes Brötchen."
+allergen_recipe: Proberezept
+notiz_test: frei
+allergens: [gluten, weizen]
+---
+
+# Probe-Brötchen
+`
+    expect(roundTrip(odd)).toBe(odd)
+    const withVegan = odd.replace(
+      'allergens: [gluten, weizen]\n',
+      'allergens: [gluten, weizen]\nvegan: false\n'
+    )
+    expect(roundTrip(odd, { vegan: false })).toBe(withVegan)
+    expect(roundTrip(withVegan)).toBe(withVegan)
+    expect(roundTrip(withVegan, { vegan: true })).toBe(
+      withVegan.replace('vegan: false', 'vegan: true')
+    )
+    expect(roundTrip(withVegan, { vegan: null })).toBe(odd)
+    // Ein vegan vor den Allergen-Schlüsseln bleibt, wo es steht.
+    const veganFirst = odd.replace(
+      'allergen_recipe: Proberezept\n',
+      'vegan: true\nallergen_recipe: Proberezept\n'
+    )
+    expect(roundTrip(veganFirst)).toBe(veganFirst)
+    expect(roundTrip(veganFirst, { vegan: false })).toBe(
+      veganFirst.replace('vegan: true', 'vegan: false')
+    )
+  })
+
+  it('hängt vegan ohne Allergen-Schlüssel ans Ende', () => {
+    const plain = FILE.replace(
+      /allergens: .*\nallergens_source: .*\nallergen_recipe: .*\n/,
+      ''
+    )
+    expect(roundTrip(plain, { vegan: true })).toBe(
+      plain.replace('\n---\n\n#', '\nvegan: true\n---\n\n#')
+    )
   })
 
   it('haengt unbekannte Schluessel hinten an, statt sie zu verlieren', () => {
@@ -105,7 +150,7 @@ describe('serializeProductFile', () => {
       { zweiter_test: 'A', id: 'x', erster_test: 'B', name: 'X', vegan: true },
       '# X'
     )
-    expect(out).toContain('vegan: true\nzweiter_test: A\nerster_test: B\n---')
+    expect(out).toContain('zweiter_test: A\nerster_test: B\nvegan: true\n---')
   })
 
   it('setzt image und short_description immer in Anfuehrungszeichen', () => {

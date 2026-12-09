@@ -145,8 +145,18 @@ export default function ProductEditClient({
         })
       }
       // Den gespeicherten Preis deutsch zurückschreiben („2.5“ → „2,50“).
+      // „vegan“ aus der Antwort übernehmen, wenn die Auswahl während des
+      // Speicherns unberührt blieb - sonst schickte das nächste Speichern
+      // den alten Wert als Änderung.
+      const savedVegan = res.data ? res.data.vegan ?? null : values.vegan
       setValues((prev) =>
-        prev ? { ...prev, price: formatPriceInput(parsedPrice) } : prev
+        prev
+          ? {
+              ...prev,
+              price: formatPriceInput(parsedPrice),
+              vegan: prev.vegan === values.vegan ? savedVegan : prev.vegan,
+            }
+          : prev
       )
       setFeedback({
         message: pending

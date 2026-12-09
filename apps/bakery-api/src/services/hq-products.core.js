@@ -132,10 +132,41 @@ function findProduct(products, key) {
   )
 }
 
-/** Schreibt die geprüfte Angabe. `null` entfernt sie, `undefined` lässt sie stehen. */
+/** Nach diesen Schlüsseln steht ein neu gesetztes `vegan` (der letzte vorhandene gewinnt). */
+const VEGAN_AFTER = ['allergens', 'allergens_source', 'allergen_recipe']
+
+/**
+ * Schreibt die geprüfte Angabe. `null` entfernt sie, `undefined` lässt sie
+ * stehen. `vegan` steht bewusst **nicht** in `FRONTMATTER_ORDER`: Schlüssel
+ * außerhalb der Liste behalten ihre Reihenfolge aus der Datei, ein Speichern
+ * sortiert also nichts um. Ein neues `vegan` wird direkt hinter
+ * `allergen_recipe` (bzw. dem letzten vorhandenen Allergen-Schlüssel)
+ * eingefügt, sonst ans Ende - so ändert das Setzen genau eine Zeile.
+ *
+ * @returns {object} neue Frontmatter (das Original bleibt unverändert)
+ */
 function applyVegan(data, vegan) {
-  if (vegan === null) delete data.vegan
-  else if (vegan !== undefined) data.vegan = vegan
+  if (vegan === undefined) return data
+  if (vegan === null) {
+    const rest = { ...data }
+    delete rest.vegan
+    return rest
+  }
+  if (Object.prototype.hasOwnProperty.call(data, 'vegan')) {
+    return { ...data, vegan }
+  }
+  const keys = Object.keys(data)
+  const anchor = keys.reduce(
+    (last, key, index) => (VEGAN_AFTER.includes(key) ? index : last),
+    -1
+  )
+  if (anchor === -1) return { ...data, vegan }
+  const next = {}
+  keys.forEach((key, index) => {
+    next[key] = data[key]
+    if (index === anchor) next.vegan = vegan
+  })
+  return next
 }
 
 /**
@@ -151,7 +182,7 @@ function applyVegan(data, vegan) {
  */
 function applyProductUpdate(originalData, originalContent, input, parsePrice) {
   const body = input || {}
-  const data = { ...originalData }
+  let data = { ...originalData }
   if (body.name !== undefined) data.name = String(body.name).trim()
   if (body.category !== undefined) data.category = body.category
   if (body.price !== undefined) data.price = parsePrice(body.price)
@@ -160,7 +191,7 @@ function applyProductUpdate(originalData, originalContent, input, parsePrice) {
   if (body.image !== undefined) data.image = body.image
   if (body.available !== undefined) data.available = body.available
   if (body.seasonal !== undefined) data.seasonal = body.seasonal
-  applyVegan(data, body.vegan)
+  data = applyVegan(data, body.vegan)
 
   let text = String(originalContent ?? '').trim()
   if (body.description !== undefined) {
@@ -211,7 +242,7 @@ function buildNewProduct(input, existing, parsePrice) {
   }
   const numericId =
     existing.reduce((max, p) => Math.max(max, Number(p.numeric_id) || 0), 0) + 1
-  const data = {
+  let data = {
     id,
     numeric_id: numericId,
     name: String(body.name).trim(),
@@ -224,7 +255,7 @@ function buildNewProduct(input, existing, parsePrice) {
       ? String(body.short_description).trim()
       : '',
   }
-  applyVegan(data, body.vegan)
+  data = applyVegan(data, body.vegan)
   const text = `# ${data.name}\n\n${String(body.description || '').trim()}`
   return { ok: true, data, body: text, fileName: `${numericId}-${id}.md` }
 }

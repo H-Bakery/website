@@ -528,6 +528,21 @@ describe('writing without HQ_WRITE_DIR (development)', () => {
       .expect(200)
     expect(got.body.data.vegan).toBe(vegan)
   })
+
+  it('POST lehnt vegan "ja" ab und legt keine Datei an', async () => {
+    const bad = await request(app).post('/api/hq-products').set(owner).send({
+      name: 'Probe-Brötchen',
+      category: 'broetchen',
+      price: 1.23,
+      vegan: 'ja',
+    })
+    expect(bad.status).toBe(400)
+    expect(bad.body.error).toBe('validation')
+    expect(bad.body.message).toBe(
+      'Für „vegan“ sind nur true (ja), false (nein) oder null (offen) erlaubt.'
+    )
+    expect(fs.existsSync(path.join(dir, '22-probe-broetchen.md'))).toBe(false)
+  })
 })
 
 describe('writing with HQ_WRITE_DIR (git worktree on app/edits)', () => {

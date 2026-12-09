@@ -46,7 +46,10 @@ or an unchanged save of a file without description writes the teaser into its bo
 - `PUT` und `POST` akzeptieren `true`, `false` und `null`. Bei `null` fällt der Schlüssel weg.
   Fehlt das Feld im Request, bleibt die Angabe bei `PUT` unberührt und bei `POST` offen. Andere
   Request-Werte ergeben HTTP 400 mit `error: 'validation'` und deutscher `message`.
-- Die API schreibt den Schlüssel nach `allergen_recipe`, sofern vorhanden. Bei entferntem
+- Ein neues `vegan` steht direkt hinter dem letzten vorhandenen Allergen-Schlüssel (in hq-Dateien
+  `allergen_recipe`), sonst am Ende der Frontmatter. `vegan` und die Allergen-Schlüssel stehen bewusst
+  nicht in `FRONTMATTER_ORDER`: sie behalten ihre Reihenfolge aus der Datei, ein Speichern sortiert
+  nichts um (`applyVegan` in `hq-products.core.js`). Bei entferntem
   Schlüssel fehlt `vegan` in der Schreibantwort, im darauffolgenden `GET` steht `null`. Ein
   ungültiger Dateiwert, der bei einer anderen Änderung erhalten bleibt, erscheint auch in der
   Schreibantwort als `null`.
