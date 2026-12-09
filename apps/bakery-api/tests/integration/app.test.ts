@@ -71,6 +71,7 @@ describe('createTestApp', () => {
       '20270711000000-zuschlagsregeln.js',
       '20270712000000-sachbezug.js',
       '20270713000000-steuer-sv-merkmale.js',
+      '20270714000000-stundenmeldung.js',
       '20270720000000-payroll-statements.js',
     ])
   })

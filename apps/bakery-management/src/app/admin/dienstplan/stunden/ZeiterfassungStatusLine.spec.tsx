@@ -96,7 +96,9 @@ describe('ZeiterfassungStatusLine', () => {
     api.fetchZeiterfassungStatus.mockResolvedValue(status())
     render(<ZeiterfassungStatusLine />)
     expect(
-      await screen.findByText(/^Zeiterfassung: verbunden, Stand \d\d:\d\d$/)
+      await screen.findByText(
+        /^Zeiterfassung: verbunden, Stand (\d\d\.\d\d\. )?\d\d:\d\d$/
+      )
     ).toBeVisible()
   })
 

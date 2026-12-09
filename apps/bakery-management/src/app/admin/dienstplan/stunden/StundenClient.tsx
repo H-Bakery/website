@@ -22,6 +22,7 @@ import { DienstplanPageLayout } from '../DienstplanPageLayout'
 import { HoursDrawer, HoursOverviewSection } from '../HoursOverview'
 import { useHoursOverview } from '../useHoursOverview'
 import { AbrechnungSection } from './AbrechnungSection'
+import { Stundenmeldung } from './Stundenmeldung'
 import { ZeiterfassungStatusLine } from './ZeiterfassungStatusLine'
 
 export default function StundenClient({
@@ -94,6 +95,9 @@ export default function StundenClient({
           area={search.area}
           onChange={(nextArea) => navigate(start, nextArea)}
         />
+        {start && (
+          <Stundenmeldung key={start.slice(0, 7)} month={start.slice(0, 7)} />
+        )}
       </Box>
       {start && (
         <AbrechnungSection key={start.slice(0, 7)} month={start.slice(0, 7)} />

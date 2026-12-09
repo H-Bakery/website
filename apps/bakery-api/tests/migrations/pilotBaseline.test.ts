@@ -68,13 +68,15 @@ const ZUSCHLAEGE = '20270711000000-zuschlagsregeln.js'
 const PAYROLL = '20270720000000-payroll-statements.js'
 const SACHBEZUG = '20270712000000-sachbezug.js'
 const STEUER_SV = '20270713000000-steuer-sv-merkmale.js'
+const STUNDENMELDUNG = '20270714000000-stundenmeldung.js'
 const beforeContracts = MIGRATIONS.filter(
   (m) =>
     m.name !== CONTRACTS &&
     m.name !== GRUNDLOHN &&
     m.name !== ZUSCHLAEGE &&
     m.name !== SACHBEZUG &&
-    m.name !== STEUER_SV
+    m.name !== STEUER_SV &&
+    m.name !== STUNDENMELDUNG
 )
 const quiet = { log: () => undefined }
 
@@ -140,6 +142,7 @@ describe('pilot baseline on a fresh database', () => {
       ZUSCHLAEGE,
       SACHBEZUG,
       STEUER_SV,
+      STUNDENMELDUNG,
       PAYROLL,
     ])
   })
@@ -168,6 +171,7 @@ describe('pilot baseline on a fresh database', () => {
         'surcharge_rules',
         'employee_benefit_overrides',
         'employee_tax_profiles',
+        'hours_reports',
         'payroll_statements',
         'SequelizeMeta',
       ].sort()
@@ -701,6 +705,10 @@ describe('pilot baseline down()', () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, quiet)
     await MIGRATIONS.find((m) => m.name === PAYROLL)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
+    await MIGRATIONS.find((m) => m.name === STUNDENMELDUNG)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize
     )

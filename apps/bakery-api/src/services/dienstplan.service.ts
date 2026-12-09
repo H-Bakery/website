@@ -289,10 +289,33 @@ async function minijobTaxProfiles(
   return groups
 }
 
-/** Für Altbestände ohne Austritt gibt der Audit-Zeitpunkt nur den Monat vor. */
-async function deactivationDates(
-  employees: Employee[]
+/** Letzte Deaktivierung je angefragter Person, als Kalendertag in Berlin. */
+export async function loadDeactivationDates(
+  employeeIds: number[],
+  transaction?: Transaction
 ): Promise<Map<number, string>> {
+  const dates = new Map<number, string>()
+  if (!employeeIds.length) return dates
+  const events = await AuditLog.findAll({
+    where: {
+      entity: 'employee',
+      action: 'deactivate',
+      entityId: { [Op.in]: employeeIds.map(String) },
+    },
+    attributes: ['entityId', 'createdAt'],
+    order: [['id', 'DESC']],
+    transaction,
+    logging: false,
+  })
+  for (const event of events) {
+    const id = Number(event.entityId)
+    if (!dates.has(id)) dates.set(id, berlinToday(event.createdAt))
+  }
+  return dates
+}
+
+/** Für die Lohnschätzung brauchen nur Zulagen und Sachbezüge den Audit-Zeitpunkt. */
+function deactivationDates(employees: Employee[]) {
   const ids = employees
     .filter(
       (e) =>
@@ -305,23 +328,8 @@ async function deactivationDates(
             Object.values(lohn.contractMeals(contract)).some(Boolean)
         )
     )
-    .map((e) => String(e.id))
-  const dates = new Map<number, string>()
-  if (!ids.length) return dates
-  const events = await AuditLog.findAll({
-    where: {
-      entity: 'employee',
-      action: 'deactivate',
-      entityId: { [Op.in]: ids },
-    },
-    attributes: ['entityId', 'createdAt'],
-    order: [['id', 'DESC']],
-  })
-  for (const event of events) {
-    const id = Number(event.entityId)
-    if (!dates.has(id)) dates.set(id, berlinToday(event.createdAt))
-  }
-  return dates
+    .map((e) => e.id)
+  return loadDeactivationDates(ids)
 }
 
 type RepeatShift = Pick<

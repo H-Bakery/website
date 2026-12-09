@@ -48,6 +48,11 @@ import {
   putTaxProfile,
 } from '../services/lohn-steuermerkmale.service'
 import { ZeiterfassungSync } from '../services/zeiterfassung-sync.service'
+import {
+  confirmHoursReport,
+  hoursReportCsv,
+  readHoursReport,
+} from '../services/stundenmeldung.service'
 import { sendError } from '../utils/http-error'
 import { createPayrollStatementRouter } from './lohn-abrechnung.routes'
 import { registerDienstplanTrainings } from './dienstplan-trainings.routes'
@@ -61,7 +66,7 @@ const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 
 function handle(
   fn: (req: Request) => Promise<ServiceResult>,
-  sensitive = false
+  sensitiveMessage?: string
 ): (req: Request, res: Response, next: NextFunction) => void {
   return (req, res, next) => {
     fn(req).then(
@@ -79,11 +84,7 @@ function handle(
           return
         }
         // Datenbankfehler können SQL und damit Merkmale enthalten.
-        next(
-          sensitive
-            ? new Error('Steuermerkmale konnten nicht verarbeitet werden.')
-            : error
-        )
+        next(sensitiveMessage ? new Error(sensitiveMessage) : error)
       }
     )
   }
@@ -120,14 +121,15 @@ export function createDienstplanRouter(
     '/employees/:id',
     handle((req) => service.updateEmployee(req))
   )
-  router.get('/employees/:id/tax-profiles', handle(listTaxProfiles, true))
+  const taxError = 'Steuermerkmale konnten nicht verarbeitet werden.'
+  router.get('/employees/:id/tax-profiles', handle(listTaxProfiles, taxError))
   router.put(
     '/employees/:id/tax-profiles/:validFrom',
-    handle(putTaxProfile, true)
+    handle(putTaxProfile, taxError)
   )
   router.delete(
     '/employees/:id/tax-profiles/:validFrom',
-    handle(deleteTaxProfile, true)
+    handle(deleteTaxProfile, taxError)
   )
   router.get(
     '/employees/:id/contracts',
@@ -300,6 +302,41 @@ export function createDienstplanRouter(
   router.get(
     '/hours',
     handle((req) => service.hours(req))
+  )
+
+  const reportError = 'Die Stundenmeldung konnte nicht verarbeitet werden.'
+  const readReport = (req: Request) =>
+    readHoursReport(req.query.monat, service.closedWeekdays().weekdays)
+  router.get(
+    '/stundenmeldung',
+    handle(async (req) => ({ data: await readReport(req) }), reportError)
+  )
+  router.get('/stundenmeldung.csv', (req, res, next) => {
+    readHoursReport(
+      req.query.monat,
+      service.closedWeekdays().weekdays,
+      req.query.pruefsumme
+    )
+      .then((report) => {
+        res.attachment(`stundenmeldung-${report.month}.csv`)
+        res.type('text/csv; charset=utf-8').send(hoursReportCsv(report))
+      })
+      .catch((error) => {
+        if (error instanceof DienstplanError) {
+          sendError(res, error.status, error.code, error.message)
+          return
+        }
+        next(new Error(reportError))
+      })
+  })
+  router.put(
+    '/stundenmeldung/:month/bestaetigung',
+    handle(
+      async (req) => ({
+        data: await confirmHoursReport(req, service.closedWeekdays().weekdays),
+      }),
+      reportError
+    )
   )
 
   // TASK-073: read only - nothing is ever written to the Zeiterfassung.

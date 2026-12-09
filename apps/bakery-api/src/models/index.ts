@@ -52,6 +52,7 @@ import { default as EmployeeBenefitOverride } from './EmployeeBenefitOverride'
 import { EmployeeTaxProfile } from './EmployeeTaxProfile'
 import { default as EmployeeContract } from './EmployeeContract'
 import { default as PayrollStatement } from './PayrollStatement'
+import { default as HoursReport } from './HoursReport'
 import { EmployeeTraining } from './EmployeeTraining'
 import {
   WageRate,
@@ -105,6 +106,7 @@ export {
   Employee,
   EmployeeContract,
   PayrollStatement,
+  HoursReport,
   EmployeeTraining,
   EmployeeBenefitOverride,
   EmployeeTaxProfile,
@@ -148,6 +150,7 @@ export const PILOT_MODELS = [
   Employee,
   EmployeeContract,
   PayrollStatement,
+  HoursReport,
   EmployeeTraining,
   EmployeeBenefitOverride,
   EmployeeTaxProfile,
