@@ -2,7 +2,7 @@
 id: TASK-064
 title: Personalsteuerung C4 - Steuer- und SV-Merkmale je Person (mit „gültig ab“)
 slug: steuer-sv-merkmale
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -16,7 +16,7 @@ depends_on:
   - TASK-056
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Personalsteuerung C4 - Steuer- und SV-Merkmale je Person (mit „gültig ab“)
@@ -50,7 +50,14 @@ SQLite der Box (D13), nur Inhaber, nie in `hq`, nie im Audit.
 
 ## Abnahme
 
-- [ ] Integrationstests: anlegen, ändern, Verlauf, Wertebereiche (400 mit deutscher `message`),
+- [x] Integrationstests: anlegen, ändern, Verlauf, Wertebereiche (400 mit deutscher `message`),
       403 an der PIN-Station.
-- [ ] Audit-Zeile ohne Steuerklasse/Prozentsatz (Test liest `audit_log.data`).
-- [ ] Jest für den Block; nur erfundene Merkmale.
+- [x] Audit-Zeile ohne Steuerklasse/Prozentsatz (Test liest `audit_log.data`).
+- [x] Jest für den Block; nur erfundene Merkmale.
+
+## Ergebnis
+
+- Datierten Verlauf im Mitarbeiterprofil und in der persönlichen Inhaber-API umgesetzt.
+- Monatsprüfung berücksichtigt den anderen Minijob zum Monatsende oder am früheren Austritt.
+  Leere Angabe bleibt unbekannt, 0 steht für keinen anderen Minijob.
+- Schema, Rückbau, Zugriff, Audit und Request-Logging mit synthetischen Testdaten geprüft.

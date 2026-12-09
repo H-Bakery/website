@@ -30,6 +30,9 @@ people only.
 | `POST /api/dienstplan/employees`                                 | `{ displayName, area, color?, employmentType?, weeklyHours?, hourlyWageCents?, entryDate?, exitDate?, userId?, note? }` → 201 mit erstem Vertragsstand |
 | `GET /api/dienstplan/employees/:id?year=`                        | profile: `{ employee, year, entitlements[], balance, absences[] (of the year), upcomingShifts[] (≤ 20), hours, closedWeekdays }`                       |
 | `PATCH /api/dienstplan/employees/:id`                            | Felder wie beim Anlegen sowie `active`, `validFrom` und `correction`. `active: false` deaktiviert die Person.                                          |
+| `GET /api/dienstplan/employees/:id/tax-profiles`                 | Steuer- und SV-Merkmale aufsteigend nach `validFrom`                                                                                                   |
+| `PUT /api/dienstplan/employees/:id/tax-profiles/:validFrom`      | Stand anlegen (201) oder vollständig ersetzen (200)                                                                                                    |
+| `DELETE /api/dienstplan/employees/:id/tax-profiles/:validFrom`   | Stand löschen (200)                                                                                                                                    |
 | `GET /api/dienstplan/employees/:id/contracts`                    | Vertragsstände aufsteigend nach `validFrom`                                                                                                            |
 | `POST /api/dienstplan/employees/:id/contracts`                   | Vertragsstand anlegen → 201                                                                                                                            |
 | `PATCH /api/dienstplan/employees/:id/contracts/:contractId`      | Vertragsstand ändern → 200                                                                                                                             |
@@ -148,6 +151,49 @@ Schicht. Ein PATCH ohne Änderung setzt es nicht. Rücknahme, Markierung des Lau
 und Audit erfolgen in einer Transaktion. Das Audit für `shift_batch` enthält
 „Wochenmuster übernommen: …“ mit Anzahl und Zeitraum bzw. „Wiederholung rückgängig:
 …“ mit Anzahl. Anzeigenamen und Notizen erscheinen darin nicht.
+
+## Steuer- und SV-Merkmale (TASK-064)
+
+Die Merkmalsrouten erfordern eine persönliche Inhabersitzung und liefern
+`Cache-Control: no-store`. Ohne Sitzung antwortet die API mit 401, an der PIN-Station und für
+andere Rollen mit 403. Die Request-Logging-Middleware überspringt diese Routen. Auch
+Datenbankfehler werden ohne Merkmalswerte protokolliert. Die Stände liegen ausschließlich in der
+SQLite der Box. Mitarbeiterliste, Kalender und Profilstammdaten enthalten keine Stände. Das
+Profil lädt seinen Verlauf separat.
+
+Die Minijob-Prüfung in `GET /api/dienstplan/hours` und in
+`GET /api/dienstplan/employees/:id` enthält `otherMinijobCents` sowie die daraus berechneten
+Monatsbeträge und den Spielraum. Beide Antworten erfordern eine persönliche Inhabersitzung
+und liefern `Cache-Control: no-store`. Alle übrigen Steuer- und SV-Merkmale sind nur über die
+Merkmals-API abrufbar.
+
+`PUT` legt für das Datum `validFrom` im Format JJJJ-MM-TT einen Stand an oder ersetzt ihn. Das
+Datum muss in der Beschäftigung liegen. Mit `?neu=1` legt `PUT` den Stand nur an. Ist das Datum
+bereits belegt, bleibt der vorhandene Stand erhalten und die API liefert 409 `tax_profile_exists`.
+Der Body ist ein JSON-Objekt mit optionalen Feldern.
+Fehlende Felder und `null` lassen die Angabe offen. `GET` und `PUT` geben pro Stand
+`employeeId`, `validFrom` und die folgenden Felder zurück.
+
+| Feld                                                            | Zulässige Werte                                                          |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `taxClass`                                                      | ganze Zahl von 1 bis 6                                                   |
+| `factor`                                                        | 0,001 bis 0,999, höchstens drei Nachkommastellen, nur bei Steuerklasse 4 |
+| `childAllowances`                                               | 0 bis 10 in 0,5-Schritten                                                |
+| `healthInsurance`                                               | `gesetzlich` oder `privat`                                               |
+| `kvAdditionalRate`                                              | 0 bis 5 Prozent, höchstens zwei Nachkommastellen                         |
+| `pvChildrenUnder25`                                             | ganze Zahl von 0 bis 10                                                  |
+| `churchTax`, `pvChildless`, `rvExemptMinijob`, `minijobFlatTax` | `true` oder `false`                                                      |
+| `monthlyAllowanceCents`, `otherMinijobCents`                    | ganze Cent von 0 bis 10.000.000                                          |
+
+Ungültige Eingaben liefern 400 `validation_failed`, ein Datum außerhalb der Beschäftigung 400
+`valid_from_outside_employment`. Liegt nach Änderung der Beschäftigungsdaten ein Stand
+außerhalb, liefert der Personen-PATCH 409 `tax_profiles_outside_employment`.
+`DELETE` gibt `{ validFrom, deleted: true }` zurück. Eine fehlende Person oder ein fehlender
+Stand beim Löschen ergibt 404 (`employee_not_found` bzw. `tax_profile_not_found`).
+
+Migration `20270713000000-steuer-sv-merkmale.js` legt `employee_tax_profiles` ohne Startdaten an.
+Der Primärschlüssel besteht aus `employee_id` und `valid_from`. Beim Löschen einer Person durch
+die Datenbank greift `ON DELETE CASCADE`.
 
 ## Vertragsstände (TASK-056)
 
@@ -741,9 +787,13 @@ diffMinutes, targetDays, creditedDays, status }`. Plan = Σ (end − start − b
   heute (`null` bei künftigem Monat) und für den ganzen Monat. Die Kosten folgen den
   Vertragsständen der Schichttage. Ohne geplante Schichten beträgt der Betrag 0.
   Für Minijobs enthält `minijob` die Prüfung des geplanten Monatsbetrags
-  `{ status: ok | over | no-wage | no-exit | no-limit | no-surcharges | open-benefit, limitCents, plannedCostCents, overCents }`.
-  `over` bedeutet über der Grenze. Die Grenze kommt aus `MINIJOB_LIMIT_CENTS` für das jeweilige
-  Jahr. `hoursOverview({ periods: { week?, month? }, today, employees, shifts, absences,
+  `{ status: ok | over | no-wage | no-exit | no-limit | no-surcharges | open-benefit, limitCents, plannedCostCents, otherMinijobCents, totalCents, overCents, remainingCents }`.
+  `plannedCostCents` bleibt unser Verdienst. `otherMinijobCents` ist der erwartete Verdienst beim
+  anderen Arbeitgeber laut Stand am Monatsende bzw. am früheren Austritt. Ist er unbekannt
+  (`null`), umfasst `totalCents` nur unseren Teil. `remainingCents` ist der verbleibende Spielraum
+  nach dem geplanten Verdienst, mindestens 0 und bei offener Prüfung `null`. Dieselben Felder
+  gelten für die Szenarien `variants.ifFree` und `variants.ifTaxable`. `over` bedeutet über der
+  Grenze. Die Grenze kommt aus `MINIJOB_LIMIT_CENTS` für das jeweilige Jahr. `hoursOverview({ periods: { week?, month? }, today, employees, shifts, absences,
 closedWeekdays })` runs `plannedHours` + `overtimePay` for the week and `monthHours` for the
   month and sums `{ plannedMinutes, targetMinutes, overtimeMinutes, amountCents, estimatedCount,
 missingWageCount, noTargetCount }` (the month over its counted range): target and overtime only
@@ -780,6 +830,9 @@ Stammdatenänderungen die geänderten Felder (`{ from, to }`). Für Notiz und An
 dort nur `noteChanged` bzw. `nameChanged`. Für `employee_contract` (Vertragsstand angelegt/geändert/gelöscht)
 gelten `create`, `update` und `delete`, mit der Mitarbeiter-ID als `entityId` und ausschließlich
 `{ validFrom }` als `data` - nie Wochenstunden, Beschäftigungsart oder Lohn.
+Für `employee_tax_profile` gelten `create`, `update` und `delete`, mit der Mitarbeiter-ID als
+`entityId`. `data` enthält `validFrom` und die Meldung „Steuermerkmale ab TT.MM.JJJJ
+angelegt/geändert/gelöscht“. Merkmalswerte werden nicht auditiert.
 Für `wage_rate`, `responsibility_level` und `responsibility_level_rate` gelten
 `create`, `update` und `delete`. Die Datensätze verwenden ihre eigene ID als
 `entityId`. `data` enthält bei Grundlohn und Zulage ausschließlich `{ validFrom }`,
@@ -818,3 +871,7 @@ Datumswechsel sind in `tests/integration/dienstplan.test.ts` abgedeckt.
 `tests/unit/lohnStundensatzCore.test.js`, `tests/migrations/grundlohnStufen.test.ts` und
 der Grundlohn-Block in `tests/integration/dienstplan.test.ts` decken Verlauf, Lohnkosten,
 Mindestlohn, Rückbau, Zugriff und Audit ab.
+
+`tests/unit/lohnSteuermerkmaleCore.test.js`, `tests/integration/steuerSvMerkmale.test.ts`
+und `tests/migrations/steuerSvMerkmale.test.ts` prüfen Stichtag, Minijob-Spielraum, Verlauf,
+Eingabegrenzen, Zugriff, Protokollierung, Schema und Rückbau.

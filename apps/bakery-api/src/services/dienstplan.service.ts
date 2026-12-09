@@ -36,6 +36,7 @@ import {
   Employee,
   EmployeeBenefitOverride,
   EmployeeContract,
+  EmployeeTaxProfile,
   ResponsibilityLevel,
   ResponsibilityLevelRate,
   WageRate,
@@ -102,7 +103,7 @@ function invalid(message: string, code = 'validation_failed'): never {
 }
 
 /** `2026-12-24` → `24.12.2026` for messages. */
-function de(date: string): string {
+export function de(date: string): string {
   const [y, m, d] = date.split('-')
   return `${d}.${m}.${y}`
 }
@@ -241,11 +242,17 @@ function plainContract(contract: EmployeeContract) {
   }
 }
 
+type MinijobTaxProfile = Pick<
+  EmployeeTaxProfile,
+  'validFrom' | 'otherMinijobCents'
+>
+
 function employeeForHours(
   employee: Employee,
   today: string,
   deactivatedOn?: string,
-  benefitOverride?: BenefitOverride | null
+  benefitOverride?: BenefitOverride | null,
+  taxProfiles?: readonly MinijobTaxProfile[]
 ) {
   return {
     id: employee.id,
@@ -255,8 +262,31 @@ function employeeForHours(
     active: employee.active,
     deactivatedOn,
     benefitOverride,
+    taxProfiles,
     contracts: employee.contracts ?? [],
   }
+}
+
+async function minijobTaxProfiles(
+  to: string,
+  employeeId?: number
+): Promise<Map<number, MinijobTaxProfile[]>> {
+  const rows = await EmployeeTaxProfile.findAll({
+    attributes: ['employeeId', 'validFrom', 'otherMinijobCents'],
+    where: {
+      validFrom: { [Op.lte]: to },
+      ...(employeeId === undefined ? {} : { employeeId }),
+    },
+    logging: false,
+  })
+  const groups = new Map<number, MinijobTaxProfile[]>()
+  for (const { employeeId, validFrom, otherMinijobCents } of rows) {
+    const profile = { validFrom, otherMinijobCents }
+    const group = groups.get(employeeId)
+    if (group) group.push(profile)
+    else groups.set(employeeId, [profile])
+  }
+  return groups
 }
 
 /** Für Altbestände ohne Austritt gibt der Audit-Zeitpunkt nur den Monat vor. */
@@ -658,7 +688,7 @@ function contractConfirmation(
   return fields
 }
 
-function assertContractWithinEmployment(
+export function assertValidFromWithinEmployment(
   validFrom: string,
   entry: string | null,
   exit: string | null
@@ -1210,7 +1240,7 @@ export class DienstplanService {
         invalid('Das Austrittsdatum liegt vor dem Eintrittsdatum.')
       }
       const validFrom = entry ?? today
-      assertContractWithinEmployment(validFrom, entry, exit)
+      assertValidFromWithinEmployment(validFrom, entry, exit)
       const created = await Employee.create(
         input as unknown as Parameters<typeof Employee.create>[0],
         { transaction }
@@ -1297,6 +1327,24 @@ export class DienstplanService {
       }
       if (has(changes, 'entryDate') || has(changes, 'exitDate')) {
         await this.assertEntriesInside(id, entry, exit, transaction)
+        const outside = [
+          ...(entry ? [{ validFrom: { [Op.lt]: entry } }] : []),
+          ...(exit ? [{ validFrom: { [Op.gt]: exit } }] : []),
+        ]
+        if (
+          outside.length &&
+          (await EmployeeTaxProfile.count({
+            where: { employeeId: id, [Op.or]: outside },
+            transaction,
+            logging: false,
+          }))
+        ) {
+          throw new DienstplanError(
+            409,
+            'tax_profiles_outside_employment',
+            'Außerhalb der neuen Beschäftigungszeit liegen noch Steuer- und SV-Merkmale. Bitte prüfe zuerst diese Stände.'
+          )
+        }
       }
       // Ein Bereichswechsel lässt die Schichten stehen (Schichten gibt es in
       // allen Bereichen); sie zählen danach nur nicht mehr zum Verkauf.
@@ -1393,7 +1441,7 @@ export class DienstplanService {
               'valid_from_required'
             )
           }
-          assertContractWithinEmployment(validFrom, entry, exit)
+          assertValidFromWithinEmployment(validFrom, entry, exit)
           const existing = base?.validFrom === validFrom ? base : undefined
           const saved = await this.saveContract(
             req,
@@ -1977,7 +2025,7 @@ export class DienstplanService {
         null,
         contractInput(contractBody(body), true)
       )
-      assertContractWithinEmployment(
+      assertValidFromWithinEmployment(
         validFrom,
         employee.entryDate,
         employee.exitDate
@@ -2031,7 +2079,7 @@ export class DienstplanService {
         dateField(body, 'validFrom', '„Gültig ab“') ?? contract.validFrom
       const moved = validFrom !== contract.validFrom
       if (moved) {
-        assertContractWithinEmployment(
+        assertValidFromWithinEmployment(
           validFrom,
           employee.entryDate,
           employee.exitDate
@@ -2263,29 +2311,36 @@ export class DienstplanService {
     const monthTo = core.addDays(core.addMonths(monthFrom, 1), -1)
     const from = weekFrom < monthFrom ? weekFrom : monthFrom
     const to = weekTo > monthTo ? weekTo : monthTo
-    const [shifts, absences, deactivated, surchargeProfiles, benefitOverride] =
-      await Promise.all([
-        Shift.findAll({
-          // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag mit.
-          where: {
-            employeeId: employee.id,
-            date: { [Op.between]: [core.addDays(from, -1), to] },
-          },
-        }),
-        Absence.findAll({
-          where: {
-            employeeId: employee.id,
-            startDate: { [Op.lte]: to },
-            endDate: { [Op.gte]: from },
-          },
-        }),
-        deactivationDates([employee]),
-        loadSurchargeProfiles(),
-        EmployeeBenefitOverride.findOne({
-          where: { employeeId: employee.id, month: monthFrom.slice(0, 7) },
-          logging: false,
-        }),
-      ])
+    const [
+      shifts,
+      absences,
+      deactivated,
+      surchargeProfiles,
+      benefitOverride,
+      taxProfiles,
+    ] = await Promise.all([
+      Shift.findAll({
+        // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag mit.
+        where: {
+          employeeId: employee.id,
+          date: { [Op.between]: [core.addDays(from, -1), to] },
+        },
+      }),
+      Absence.findAll({
+        where: {
+          employeeId: employee.id,
+          startDate: { [Op.lte]: to },
+          endDate: { [Op.gte]: from },
+        },
+      }),
+      deactivationDates([employee]),
+      loadSurchargeProfiles(),
+      EmployeeBenefitOverride.findOne({
+        where: { employeeId: employee.id, month: monthFrom.slice(0, 7) },
+        logging: false,
+      }),
+      minijobTaxProfiles(monthTo, employee.id),
+    ])
     const overview = core.hoursOverview({
       periods: {
         week: { from: weekFrom, to: weekTo },
@@ -2297,7 +2352,8 @@ export class DienstplanService {
           employee,
           today,
           deactivated.get(employee.id),
-          plainBenefitOverride(benefitOverride)
+          plainBenefitOverride(benefitOverride),
+          taxProfiles.get(employee.id)
         ),
       ],
       wages,
@@ -3469,6 +3525,7 @@ export class DienstplanService {
       wages,
       surchargeProfiles,
       benefitOverrides,
+      taxProfiles,
     ] = await Promise.all([
       // Die Lohnhistorien werden einmal für die gesamte Ansicht geladen.
       Employee.findAll({ include: ['contracts'] }),
@@ -3485,6 +3542,7 @@ export class DienstplanService {
         where: { month: periods.month.from.slice(0, 7) },
         logging: false,
       }),
+      minijobTaxProfiles(periods.month.to),
     ])
     const shifts = shiftsFrom(fetchedShifts, from)
     const inArea = employees.filter(
@@ -3496,7 +3554,13 @@ export class DienstplanService {
       benefitOverrides.map((row) => [row.employeeId, plainBenefitOverride(row)])
     )
     const forHours = (e: Employee) =>
-      employeeForHours(e, today, deactivated.get(e.id), overrides.get(e.id))
+      employeeForHours(
+        e,
+        today,
+        deactivated.get(e.id),
+        overrides.get(e.id),
+        taxProfiles.get(e.id)
+      )
     const shown = shownEmployees(inArea, shifts, absences, (e) => {
       if (overrides.has(e.id)) return true
       const person = forHours(e)

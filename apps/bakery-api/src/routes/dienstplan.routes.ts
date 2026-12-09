@@ -42,6 +42,11 @@ import {
   DienstplanService,
   ServiceResult,
 } from '../services/dienstplan.service'
+import {
+  deleteTaxProfile,
+  listTaxProfiles,
+  putTaxProfile,
+} from '../services/lohn-steuermerkmale.service'
 import { ZeiterfassungSync } from '../services/zeiterfassung-sync.service'
 import { sendError } from '../utils/http-error'
 import { createPayrollStatementRouter } from './lohn-abrechnung.routes'
@@ -55,7 +60,8 @@ export type DienstplanRouterOptions = DienstplanOptions & {
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 
 function handle(
-  fn: (req: Request) => Promise<ServiceResult>
+  fn: (req: Request) => Promise<ServiceResult>,
+  sensitive = false
 ): (req: Request, res: Response, next: NextFunction) => void {
   return (req, res, next) => {
     fn(req).then(
@@ -72,7 +78,12 @@ function handle(
           sendError(res, error.status, error.code, error.message)
           return
         }
-        next(error)
+        // Datenbankfehler können SQL und damit Merkmale enthalten.
+        next(
+          sensitive
+            ? new Error('Steuermerkmale konnten nicht verarbeitet werden.')
+            : error
+        )
       }
     )
   }
@@ -108,6 +119,15 @@ export function createDienstplanRouter(
   router.patch(
     '/employees/:id',
     handle((req) => service.updateEmployee(req))
+  )
+  router.get('/employees/:id/tax-profiles', handle(listTaxProfiles, true))
+  router.put(
+    '/employees/:id/tax-profiles/:validFrom',
+    handle(putTaxProfile, true)
+  )
+  router.delete(
+    '/employees/:id/tax-profiles/:validFrom',
+    handle(deleteTaxProfile, true)
   )
   router.get(
     '/employees/:id/contracts',

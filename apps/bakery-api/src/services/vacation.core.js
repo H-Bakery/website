@@ -41,6 +41,7 @@ const {
 } = require('./dienstplan-datum.core')
 const {
   contractAt,
+  taxProfileAt,
   termsAt,
   MAX_HOURLY_WAGE_CENTS,
   isWageCents,
@@ -1747,6 +1748,14 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
   }
 }
 
+/** Erwarteter Nebenverdienst am letzten Beschäftigungstag des Monats. */
+function otherMinijobForMonth(employee, month) {
+  const { entryDate, exitDate, taxProfiles } = employee
+  const to = exitDate && exitDate < month.to ? exitDate : month.to
+  if (to < month.from || !withinEmployment(to, entryDate, exitDate)) return null
+  return taxProfileAt(taxProfiles, to)?.otherMinijobCents ?? null
+}
+
 /**
  * Minijob-Prüfung des ganzen Monats einschließlich beitragspflichtiger
  * Zuschläge und Sachbezüge. Genau die Grenze ist noch in Ordnung.
@@ -1792,6 +1801,9 @@ function minijobCheck(cost, year, input) {
     } else if (employee.employmentType !== 'minijob') return null
   }
   const limitCents = minijobLimitCents(year)
+  const otherMinijobCents = input
+    ? otherMinijobForMonth(input.employee, input.month)
+    : null
   const surchargeCents = input ? input.minijobSvLiableCents : 0
   const { meal, benefit } = input?.benefits ?? {}
   const mealCents = meal ? meal.minijobCents : 0
@@ -1806,13 +1818,22 @@ function minijobCheck(cost, year, input) {
       baseCents === null || additionalCents === null
         ? null
         : baseCents + additionalCents
-    const overCents =
-      limitCents !== null &&
-      plannedCostCents !== null &&
-      plannedCostCents > limitCents
-        ? plannedCostCents - limitCents
-        : null
-    return { limitCents, plannedCostCents, overCents }
+    const totalCents =
+      plannedCostCents === null
+        ? null
+        : plannedCostCents + (otherMinijobCents ?? 0)
+    const remaining =
+      limitCents === null || totalCents === null
+        ? null
+        : limitCents - totalCents
+    return {
+      limitCents,
+      plannedCostCents,
+      otherMinijobCents,
+      totalCents,
+      overCents: remaining !== null && remaining < 0 ? -remaining : null,
+      remainingCents: remaining === null ? null : Math.max(0, remaining),
+    }
   }
   const base = outcome(voucherCents)
   if (limitCents === null) return { ...base, status: 'no-limit' }
@@ -2183,6 +2204,7 @@ module.exports = {
   calendarDays,
   dailyTargetMinutes,
   contractAt,
+  taxProfileAt,
   checkContractFields,
   changedContractFields,
   contractsEqual,
@@ -2199,6 +2221,7 @@ module.exports = {
   monthPhase,
   wageCost,
   minijobCheck,
+  otherMinijobForMonth,
   monthHours,
   hoursOverview,
   withinEmployment,

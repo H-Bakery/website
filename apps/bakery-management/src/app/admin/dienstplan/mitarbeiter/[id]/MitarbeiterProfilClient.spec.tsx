@@ -24,6 +24,7 @@ jest.mock('../../../../../lib/dienstplanApi', () => ({
   fetchEmployeeProfile: jest.fn(),
   updateEmployee: jest.fn(),
   listContracts: jest.fn(),
+  listTaxProfiles: jest.fn(),
   listResponsibilityLevels: jest.fn(),
   listSurchargeProfiles: jest.fn(),
   createContract: jest.fn(),
@@ -285,6 +286,7 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     })
     jest.restoreAllMocks()
     api.fetchEmployeeProfile.mockReset().mockResolvedValue(profile())
+    api.listTaxProfiles.mockResolvedValue([])
     api.updateEmployee.mockReset()
     api.listResponsibilityLevels.mockReset().mockResolvedValue([])
     api.listSurchargeProfiles.mockReset().mockResolvedValue([])
@@ -1442,7 +1444,10 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
               status: 'over',
               limitCents: 60300,
               plannedCostCents: 61500,
+              otherMinijobCents: null,
+              totalCents: 61500,
               overCents: 1200,
+              remainingCents: 0,
             },
           }),
         },

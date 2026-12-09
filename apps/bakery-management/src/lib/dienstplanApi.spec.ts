@@ -30,6 +30,7 @@ import {
   parseWageInput,
   payFormula,
   payText,
+  putTaxProfile,
   totalPayText,
   totalWageCostText,
   wageCostFormula,
@@ -158,6 +159,17 @@ describe('dienstplanApi - Aufrufe', () => {
     expect(apiClient.post).toHaveBeenCalledWith(url, input)
     expect(apiClient.patch).toHaveBeenCalledWith(`${url}/21`, input)
     expect(apiClient.delete).toHaveBeenCalledWith(`${url}/21`)
+  })
+
+  it('setzt neu=1 nur beim geschützten Anlegen von Steuermerkmalen', async () => {
+    const url = '/api/dienstplan/employees/4/tax-profiles/2027-01-01'
+    const input = { taxClass: 4, factor: 0.673 }
+    apiClient.put.mockResolvedValue({ data: input })
+
+    await putTaxProfile(4, '2027-01-01', input, { createOnly: true })
+    expect(apiClient.put).toHaveBeenLastCalledWith(`${url}?neu=1`, input)
+    await putTaxProfile(4, '2027-01-01', input, { createOnly: false })
+    expect(apiClient.put).toHaveBeenLastCalledWith(url, input)
   })
 
   it('reicht Hinweise (warnings) der API weiter', async () => {
@@ -436,30 +448,50 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
     )
   })
 
-  it('Minijob-Grenze als Text: über, innerhalb, offen', () => {
-    const base = { limitCents: 60300, plannedCostCents: 61500, overCents: null }
-    expect(
-      plain(minijobText({ ...base, status: 'over', overCents: 1200 }))
-    ).toBe('über der Minijob-Grenze (603,00 €) um 12,00 €')
-    expect(plain(minijobText({ ...base, status: 'ok' }))).toBe(
-      'innerhalb der Minijob-Grenze (603,00 €)'
+  it('zeigt bei der Minijob-Prüfung Nebenverdienst, Spielraum und offene Angaben', () => {
+    const base = {
+      limitCents: 60300,
+      plannedCostCents: 1200,
+      otherMinijobCents: 59800,
+      totalCents: 61000,
+      overCents: 700,
+      remainingCents: 0,
+    }
+    expect(plain(minijobText({ ...base, status: 'over' }))).toBe(
+      'über der Minijob-Grenze (603,00 €) um 7,00 € · insgesamt 610,00 € · davon anderer Minijob 598,00 € · Spielraum bei uns 0,00 €'
     )
     expect(
-      minijobText({ ...base, status: 'no-wage', plannedCostCents: null })
-    ).toBe('Minijob-Grenze offen: Stundenlohn fehlt')
-    expect(
-      minijobText({ ...base, status: 'no-exit', plannedCostCents: null })
-    ).toBe('Minijob-Grenze offen · Austritt fehlt')
-    expect(
-      minijobText(
-        {
-          status: 'no-limit',
-          limitCents: null,
-          plannedCostCents: 1,
+      plain(
+        minijobText({
+          ...base,
+          status: 'ok',
+          otherMinijobCents: null,
+          totalCents: 1200,
           overCents: null,
-        },
-        '2031'
+          remainingCents: 59100,
+        })
       )
-    ).toBe('Minijob-Grenze 2031 nicht hinterlegt')
+    ).toBe(
+      'innerhalb der Minijob-Grenze (603,00 €) · weitere Beschäftigung nicht angegeben · Spielraum bei uns 591,00 €'
+    )
+    const open = {
+      ...base,
+      plannedCostCents: null,
+      otherMinijobCents: null,
+      totalCents: null,
+      overCents: null,
+      remainingCents: null,
+    }
+    expect(minijobText({ ...open, status: 'no-wage' })).toBe(
+      'Minijob-Grenze offen: Stundenlohn fehlt · weitere Beschäftigung nicht angegeben'
+    )
+    expect(minijobText({ ...open, status: 'no-exit' })).toBe(
+      'Minijob-Grenze offen · Austritt fehlt · weitere Beschäftigung nicht angegeben'
+    )
+    expect(
+      minijobText({ ...open, status: 'no-limit', limitCents: null }, '2031')
+    ).toBe(
+      'Minijob-Grenze 2031 nicht hinterlegt · weitere Beschäftigung nicht angegeben'
+    )
   })
 })

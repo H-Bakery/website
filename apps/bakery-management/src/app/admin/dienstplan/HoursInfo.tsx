@@ -17,8 +17,9 @@ import {
 import {
   HOURS_INFO_ORDER,
   hoursInfo,
+  dienstplanInfo,
   type HoursInfoContext,
-  type HoursInfoKey,
+  type DienstplanInfoKey,
 } from '../../../lib/dienstplanInfo'
 import {
   formatDateDe,
@@ -36,11 +37,11 @@ export function InfoButton({
   info,
   context,
 }: {
-  info: HoursInfoKey
+  info: DienstplanInfoKey
   context?: HoursInfoContext
 }) {
   const [anchor, setAnchor] = React.useState<HTMLElement | null>(null)
-  const text = hoursInfo(info, context)
+  const text = dienstplanInfo(info, context)
   const id = React.useId()
   return (
     <>
@@ -146,11 +147,11 @@ function InfoContent({
   context,
   headingComponent = 'h2',
 }: {
-  info: HoursInfoKey
+  info: DienstplanInfoKey
   context?: HoursInfoContext
   headingComponent?: 'h2' | 'h4'
 }) {
-  const text = hoursInfo(info, context)
+  const text = dienstplanInfo(info, context)
   return (
     <>
       <Typography

@@ -149,6 +149,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     module: require('../../migrations/20270712000000-sachbezug.js'),
   },
   {
+    name: '20270713000000-steuer-sv-merkmale.js',
+    module: require('../../migrations/20270713000000-steuer-sv-merkmale.js'),
+  },
+  {
     name: '20270720000000-payroll-statements.js',
     module: require('../../migrations/20270720000000-payroll-statements.js'),
   },

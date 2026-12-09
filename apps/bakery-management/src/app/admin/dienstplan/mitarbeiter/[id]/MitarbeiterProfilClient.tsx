@@ -84,6 +84,7 @@ import {
 } from '../../HoursInfo'
 import ContractsSection from './ContractsSection'
 import TrainingsSection from './TrainingsSection'
+import TaxProfilesSection from './TaxProfilesSection'
 import AbsenceDialog, {
   useFullScreenDialog,
   useSubmit,
@@ -428,6 +429,14 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
         disabled={editingDisabled}
         onRetry={refreshContracts}
         onDone={contractDone}
+      />
+
+      <TaxProfilesSection
+        key={`steuermerkmale-${employee.id}`}
+        employee={employee}
+        today={today}
+        disabled={editingDisabled}
+        onDone={reload}
       />
 
       <TrainingsSection
