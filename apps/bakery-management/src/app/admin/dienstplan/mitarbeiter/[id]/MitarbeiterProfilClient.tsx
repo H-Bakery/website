@@ -83,6 +83,7 @@ import {
   PeriodMinimumWageNotes,
 } from '../../HoursInfo'
 import ContractsSection from './ContractsSection'
+import TrainingsSection from './TrainingsSection'
 import AbsenceDialog, {
   useFullScreenDialog,
   useSubmit,
@@ -427,6 +428,12 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
         disabled={editingDisabled}
         onRetry={refreshContracts}
         onDone={contractDone}
+      />
+
+      <TrainingsSection
+        key={`schulungen-${employee.id}`}
+        employee={employee}
+        disabled={editingDisabled}
       />
 
       <PageSection

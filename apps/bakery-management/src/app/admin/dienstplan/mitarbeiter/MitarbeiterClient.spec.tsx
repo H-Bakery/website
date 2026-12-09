@@ -10,6 +10,7 @@ import MitarbeiterClient from './MitarbeiterClient'
 import { fakeSession, WithSession } from '../../../../lib/testing/fakeSession'
 import * as dienstplanApi from '../../../../lib/dienstplanApi'
 import * as authApi from '../../../../lib/authApi'
+import { fetchTrainingOverview } from '../../../../lib/trainingsApi'
 import { touchStyle } from '../../../../lib/testing/touchTarget'
 
 jest.mock('next/navigation', () => ({
@@ -35,6 +36,11 @@ jest.mock('../../../../lib/dienstplanApi', () => ({
 jest.mock('../../../../lib/authApi', () => ({
   fetchUsers: jest.fn(),
 }))
+jest.mock('../../../../lib/trainingsApi', () => ({
+  ...jest.requireActual('../../../../lib/trainingsApi'),
+  fetchTrainingOverview: jest.fn(),
+}))
+const overview = jest.mocked(fetchTrainingOverview)
 const api = dienstplanApi as jest.Mocked<typeof dienstplanApi>
 const auth = authApi as jest.Mocked<typeof authApi>
 
@@ -106,6 +112,9 @@ function dialog() {
 describe('Dienstplan - Mitarbeiterliste', () => {
   beforeEach(() => {
     api.fetchEmployees.mockReset().mockResolvedValue(EMPLOYEES)
+    overview
+      .mockReset()
+      .mockResolvedValue({ today: '2026-11-15', employees: [] })
     api.listWageRates.mockReset().mockResolvedValue([])
     api.listSurchargeProfiles.mockReset().mockResolvedValue([])
     api.fetchSurchargeProposal.mockReset()
@@ -130,6 +139,53 @@ describe('Dienstplan - Mitarbeiterliste', () => {
         updatedAt: NOW,
       },
     ])
+  })
+
+  it('zeigt die Schulungshinweise als Text an der richtigen Person und verlinkt den Nachweis', async () => {
+    overview.mockResolvedValue({
+      today: '2026-11-15',
+      employees: [
+        {
+          ...EMPLOYEES[0],
+          alert: 'bald',
+          required: true,
+          obligations: [],
+          warnings: [],
+          trainings: [],
+        },
+        {
+          ...EMPLOYEES[1],
+          alert: 'ueberfaellig',
+          required: true,
+          obligations: [],
+          warnings: [],
+          trainings: [],
+        },
+        {
+          ...EMPLOYEES[2],
+          alert: 'offen',
+          required: true,
+          obligations: [],
+          warnings: [],
+          trainings: [],
+        },
+      ],
+    })
+    renderList()
+    expect(
+      await within(await screen.findByTestId('employee-1')).findByText(
+        'Schulung fällig'
+      )
+    ).toBeVisible()
+    expect(
+      within(screen.getByTestId('employee-2')).getByText('Schulung überfällig')
+    ).toBeVisible()
+    expect(
+      within(screen.getByTestId('employee-3')).getByText('Schulung offen')
+    ).toBeVisible()
+    expect(
+      screen.getByRole('link', { name: 'Schulungsnachweis' })
+    ).toHaveAttribute('href', '/admin/dienstplan/mitarbeiter/schulungen/druck')
   })
 
   it('zeigt den Zuschlagsvorschlag und speichert das Profil erst nach Bestätigung', async () => {

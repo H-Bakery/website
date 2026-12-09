@@ -33,10 +33,13 @@ import {
   LoadingState,
   PageSection,
 } from '../../../../components/layout'
+import useLatestRequest from '../../../../components/analytics/useLatestRequest'
+import { fetchTrainingOverview } from '../../../../lib/trainingsApi'
 import { DienstplanPageLayout } from '../DienstplanPageLayout'
 import WageSettingsPanel from './WageSettingsPanel'
 import SurchargeProfilesPanel from './SurchargeProfilesPanel'
 import EmployeeDialog, { ColorDot, messageOf } from './EmployeeDialog'
+import TrainingStatusChip from './TrainingStatusChip'
 
 const FILTER_LABELS: Record<EmployeeFilter, string> = {
   aktiv: 'Aktiv',
@@ -79,6 +82,11 @@ export default function MitarbeiterClient() {
     null
   )
   const [dialogOpen, setDialogOpen] = React.useState(false)
+  const {
+    data: trainingOverview,
+    error: trainingError,
+    reload: reloadTrainings,
+  } = useLatestRequest(fetchTrainingOverview, [])
 
   const reload = React.useCallback(async () => {
     setLoadError(null)
@@ -97,19 +105,32 @@ export default function MitarbeiterClient() {
 
   const shown = employees ? filterEmployees(employees, filter) : []
   const groups = groupByArea(shown)
+  const trainingAlerts = new Map(
+    trainingError
+      ? []
+      : trainingOverview?.employees.map(({ id, alert }) => [id, alert])
+  )
 
   return (
     <DienstplanPageLayout
       title="Mitarbeiter"
       subtitle="Profile, Urlaubsanspruch und Abwesenheiten"
       actions={
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => setDialogOpen(true)}
-        >
-          Neuer Mitarbeiter
-        </Button>
+        <>
+          <Button
+            component={Link}
+            href="/admin/dienstplan/mitarbeiter/schulungen/druck"
+          >
+            Schulungsnachweis
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => setDialogOpen(true)}
+          >
+            Neuer Mitarbeiter
+          </Button>
+        </>
       }
     >
       {loadError && (
@@ -117,6 +138,15 @@ export default function MitarbeiterClient() {
           data-testid="employees-load-error"
           message={loadError}
           onRetry={() => void reload()}
+        />
+      )}
+      {!!trainingError && (
+        <ErrorState
+          message={messageOf(
+            trainingError,
+            'Die Schulungsübersicht konnte nicht geladen werden.'
+          )}
+          onRetry={reloadTrainings}
         />
       )}
       {created && (
@@ -205,17 +235,32 @@ export default function MitarbeiterClient() {
                         secondary={
                           <>
                             {details(employee)}
-                            {!employee.entryDate && (
+                            {(!employee.entryDate ||
+                              (employee.active &&
+                                trainingAlerts.get(employee.id))) && (
                               <Box
                                 component="span"
-                                sx={{ display: 'block', mt: 0.5 }}
+                                sx={{
+                                  display: 'flex',
+                                  flexWrap: 'wrap',
+                                  gap: 0.5,
+                                  mt: 0.5,
+                                }}
                               >
-                                <Chip
-                                  component="span"
-                                  size="small"
-                                  variant="outlined"
-                                  label="Eintritt fehlt"
-                                />
+                                {!employee.entryDate && (
+                                  <Chip
+                                    component="span"
+                                    size="small"
+                                    variant="outlined"
+                                    label="Eintritt fehlt"
+                                  />
+                                )}
+                                {employee.active && (
+                                  <TrainingStatusChip
+                                    state={trainingAlerts.get(employee.id)}
+                                    summary
+                                  />
+                                )}
                               </Box>
                             )}
                           </>
@@ -252,6 +297,7 @@ export default function MitarbeiterClient() {
             setDialogOpen(false)
             setCreated({ data: employee, warnings })
             void reload()
+            reloadTrainings()
           }}
         />
       )}

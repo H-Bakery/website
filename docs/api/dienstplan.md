@@ -434,6 +434,59 @@ SV-Summe und Arbeitgeberkosten die AG-Einzelposten. Eine Summe ohne ausgewiesene
 `null`. Beim späteren Import (TASK-072) steht die Herkunft `csv` oder `pdf` in derselben
 Tabelle. Deren Schema erlaubt unvollständige Abrechnungen.
 
+## Schulungen (TASK-085)
+
+Alle Routen liegen unter `/api/dienstplan`. Sie brauchen eine persönliche Sitzung des Inhabers
+und liefern `Cache-Control: no-store`. Erfolgsantworten enthalten `{ success: true, data }`.
+
+| Methode und Pfad                              | Antwort in `data`                                              |
+| --------------------------------------------- | -------------------------------------------------------------- |
+| `GET /employees/:id/trainings`                | `{ today, trainings, required, obligations, warnings, alert }` |
+| `POST /employees/:id/trainings`               | Erfasster Eintrag, HTTP 201                                    |
+| `DELETE /employees/:id/trainings/:trainingId` | `{ id, deleted: true }`, HTTP 200                              |
+| `GET /trainings`                              | `{ today, employees }` mit allen aktiven Personen              |
+
+Ein Eintrag enthält `{ id, employeeId, kind, title, date, createdAt }`. Die Einträge einer
+Person sind vom jüngsten Datum zum ältesten sortiert, bei gleichem Datum nach absteigender ID.
+In der Übersicht enthält jede Person `id`, `displayName`, `area` und dieselben Felder für
+Einträge und Status wie im Profil. Inaktive Personen bleiben über die Profilroute erreichbar.
+
+Zum Erfassen wird `{ kind, date, title? }` gesendet. `kind` ist `ifsg_erstbelehrung`,
+`ifsg_belehrung`, `hygieneschulung` oder `sonstige`. `date` ist ein gültiger Kalendertag
+im Format JJJJ-MM-TT, höchstens `today` (Berlin). Ein Titel ist bei `sonstige` erforderlich
+und darf nach dem Kürzen von Leerraum am Rand höchstens 120 Zeichen lang sein. Bei den anderen
+Arten muss das Feld in der Anfrage fehlen und ist in der Antwort `null`.
+
+`required` ist `true` für Verkauf und Backstube (Pflichtbereiche, Vorgabe). Dort enthält
+`obligations` je einen Eintrag
+`{ kind, last, due, state }` für `ifsg_belehrung` und `hygieneschulung`. Fehlende Termine
+haben `last: null`, `due: null` und `state: 'offen'`. Weitere Zustände sind `ok`, `bald`
+und `ueberfaellig`. `alert` enthält den Hinweis für die Mitarbeiterliste mit Vorrang
+`ueberfaellig` vor `bald` vor `offen` oder ist `null`. `warnings` enthält bei einer
+zu alten Erstbescheinigung `{ code: 'ifsg_certificate_too_old', message }`.
+Bei Büro und Fahrer (`required: false`) enthält `obligations` nur Pflichten mit einem erfassten
+Termin (nie `offen`), `warnings` bleibt leer; ohne Eintrag ist `alert` `null`.
+Die Regeln stehen in der [Domänen-Doku](../domains/dienstplan.md#schulungen-im-mitarbeiterprofil-task-085).
+
+Fehlerantworten enthalten `{ success: false, error, message }`.
+
+| HTTP | `error`                      | Wann                                                                                        |
+| ---- | ---------------------------- | ------------------------------------------------------------------------------------------- |
+| 400  | `invalid_training_kind`      | Schulungsart fehlt oder ist unbekannt.                                                      |
+| 400  | `training_date_in_future`    | Das Datum liegt nach dem Berliner Kalendertag.                                              |
+| 400  | `training_title_not_allowed` | `title` wurde für eine andere Art als `sonstige` gesendet.                                  |
+| 400  | `validation_failed`          | Ungültiger Anfragekörper, ungültiges oder fehlendes Datum, fehlender oder ungültiger Titel. |
+| 401  | `unauthorized`               | Keine gültige Sitzung.                                                                      |
+| 403  | `forbidden`                  | Andere Rolle.                                                                               |
+| 403  | `personal_session_required`  | Inhaber an einer PIN-Station.                                                               |
+| 404  | `employee_not_found`         | Unbekannte Person.                                                                          |
+| 404  | `training_not_found`         | Unbekannter Eintrag oder Eintrag einer anderen Person.                                      |
+
+Migration `20270605000000-employee-trainings.js` legt `employee_trainings` mit Fremdschlüssel
+auf `employees` an. Beim Erfassen und Löschen schreibt dieselbe Transaktion in `audit_log`
+für `employee_training` die Aktion `create` bzw. `delete`, die Eintrags-ID und
+`data: { kind, date, message }`. Die Meldung lautet „Schulung erfasst“ bzw. „Schulung gelöscht“.
+
 ## Ist-Zeiten aus der Zeiterfassung (TASK-073)
 
 The Verwaltung records no working time. The standalone Zeiterfassung (`../zeiterfassung`, own

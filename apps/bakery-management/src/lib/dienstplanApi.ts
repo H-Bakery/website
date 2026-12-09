@@ -687,7 +687,7 @@ export interface WithWarnings<T> {
 
 // ---------------------------------------------------------------- Aufrufe
 
-function unwrap<T>(res: { data?: T } | undefined): T {
+export function unwrap<T>(res: { data?: T } | undefined): T {
   if (!res || res.data === undefined) {
     throw new Error('Leere Antwort vom Server.')
   }

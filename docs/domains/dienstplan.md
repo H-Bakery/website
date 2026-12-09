@@ -288,6 +288,36 @@ Austrittsdatum bleibt die Zulage ab dem Folgemonat offen und die Übersicht zeig
 „Austritt fehlt“. Fehlt auch der Audit-Zeitpunkt, gilt der Hinweis für alle Monate,
 in denen eine Monatszulage anfallen würde.
 
+## Schulungen im Mitarbeiterprofil (TASK-085)
+
+- **Für wen:** Bis zur Bestätigung durch den Inhaber gelten die beiden Pflichten in der App
+  für Verkauf und Backstube. Für Büro und Fahrer können Nachweise erfasst werden; eine
+  erfasste Schulung zeigt ihre Fälligkeit, eine fehlende gilt dort aber nie als „offen“. Maßgeblich sind der aktuelle Bereich und
+  der tatsächliche Eintritt aus den Stammdaten. „Gültig ab“ eines Vertragsstands belegt keinen
+  Eintritt. Der Zugriff bleibt der persönlichen Sitzung des Inhabers vorbehalten.
+- **IfSG-Belehrung:** Die App berechnet die Fälligkeit zwei Kalenderjahre nach der jüngsten
+  Erst- oder Folgebelehrung. Für die Drei-Monats-Prüfung zählt die jüngste Erstbescheinigung
+  bis zum Eintritt. Liegt der Eintritt nach dem Ende dieser Frist, erscheint „Bescheinigung bei
+  Arbeitsbeginn älter als 3 Monate“. Bei unbekanntem Eintritt unterbleibt die Prüfung.
+  Der Arbeitgeber belehrt nach Tätigkeitsaufnahme und danach alle zwei Jahre. Die Bescheinigung
+  und die letzte Dokumentation sind im Betrieb verfügbar zu halten.
+  [§ 43 IfSG, Abs. 1, 4 und 5](https://www.gesetze-im-internet.de/ifsg/__43.html)
+- **Hygieneschulung:** Das betriebliche HACCP-Konzept sieht eine Wiederholung nach zwölf
+  Kalendermonaten und drei Jahre Aufbewahrung des Nachweises vor.
+  [VO (EG) 852/2004, Anhang II Kapitel XII](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX%3A32004R0852)
+  · [§ 4 LMHV](https://www.gesetze-im-internet.de/lmhv_2007/__4.html)
+- **Zustand:** Ohne Nachweis ist eine Pflicht offen. Ab 60 Kalendertagen vor dem Termin bis
+  einschließlich Fälligkeitstag zeigt die App „Fällig“, danach „Überfällig“, davor „Aktuell“.
+  Fehlt der gleiche Monatstag im Zielmonat, zählt dessen letzter Tag. Die API rechnet mit
+  dem Berliner Kalendertag in `trainings.core.js`. Der Chip der Mitarbeiterliste zeigt in
+  dieser Reihenfolge „Schulung überfällig“, „Schulung fällig“ oder „Schulung offen“.
+- Im Profil unter **Schulungen** stehen die Pflichten und die erfassten Einträge. Neue
+  Einträge brauchen Art und Datum, „Sonstige“ zusätzlich einen Titel. Einträge lassen sich
+  nach Rückfrage löschen. **Mitarbeiter › Schulungsnachweis** druckt auf A4 eine helle
+  Übersicht mit Stand, Fälligkeiten und Einträgen aller aktiven Personen.
+- Die Einträge liegen in der SQLite der Box. Das Audit hält Art und Datum der Änderung fest.
+  Bescheinigungen und unterschriebene Nachweise bleiben im betrieblichen Ordner.
+
 ## Wochenmuster wiederholen (TASK-084)
 
 **Wiederholen** im Kalenderkopf öffnet zwei Wege für den Inhaber mit persönlicher Sitzung:

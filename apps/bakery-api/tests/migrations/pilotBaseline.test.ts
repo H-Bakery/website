@@ -61,6 +61,7 @@ const LEGACY: MigrationEntry[] = LEGACY_NAMES.map((name) => ({
 
 const CONTRACTS = '20270420000000-employee-contracts.js'
 const ZEITERFASSUNG = '20270501000000-zeiterfassung-lesekopie.js'
+const TRAININGS = '20270605000000-employee-trainings.js'
 const GRUNDLOHN = '20270710000000-grundlohn-stufen.js'
 const SHIFT_BATCHES = '20270620000000-dienstplan-shift-batches.js'
 const ZUSCHLAEGE = '20270711000000-zuschlagsregeln.js'
@@ -126,6 +127,7 @@ describe('pilot baseline on a fresh database', () => {
       '20270410000000-voice-usage.js',
       CONTRACTS,
       ZEITERFASSUNG,
+      TRAININGS,
       SHIFT_BATCHES,
       GRUNDLOHN,
       ZUSCHLAEGE,
@@ -146,6 +148,7 @@ describe('pilot baseline on a fresh database', () => {
         ...receiptsMigration.TABLES,
         'voice_usage',
         'employee_contracts',
+        'employee_trainings',
         'ze_work_sessions',
         'ze_sync_state',
         'wage_rates',
@@ -699,6 +702,10 @@ describe('pilot baseline down()', () => {
       Sequelize
     )
     await MIGRATIONS.find((m) => m.name === SHIFT_BATCHES)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
+    await MIGRATIONS.find((m) => m.name === TRAININGS)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize
     )

@@ -35,6 +35,7 @@ const { MINIJOB_LIMIT_CENTS } = require('./lohn-parameter.core')
 const {
   isValidDate,
   addDays,
+  addMonths,
   listDates,
   withinEmployment,
 } = require('./dienstplan-datum.core')
@@ -117,17 +118,6 @@ const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/
 function isoWeekday(date) {
   const day = new Date(`${date}T12:00:00Z`).getUTCDay()
   return day === 0 ? 7 : day
-}
-
-/** `YYYY-MM-DD` um n Monate verschieben (Tag wird auf den Monat gekappt). */
-function addMonths(date, n) {
-  const [y, m, d] = date.split('-').map(Number)
-  const target = new Date(Date.UTC(y, m - 1 + n, 1))
-  const last = new Date(
-    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)
-  ).getUTCDate()
-  target.setUTCDate(Math.min(d, last))
-  return target.toISOString().slice(0, 10)
 }
 
 /** Anzahl Kalendertage von `from` bis `to` einschließlich (0, wenn leer). */

@@ -366,3 +366,10 @@ in TASK-051 offen.
    13:00 statt 13:30. Auch bei Schluss um 13:00 dauert eine Frühschicht ab 05:30 länger
    als sechs Stunden. Bis zur Entscheidung gelten die bisherigen Öffnungszeiten. Die
    Besetzungszeile im Dienstplan weist auf fehlende Pausenabdeckung hin.
+
+## TASK-085 - Schulungen im Mitarbeiterprofil
+
+1. **Für wen gelten die Schulungspflichten?** Bitte bestätige Verkauf und Backstube als
+   Vorgabe. Sollen auch Tätigkeiten im Büro oder bei Fahrern die Pflichten auslösen?
+2. **Soll jemand aus dem Büro die Schulungsseite sehen?** Bis zur Entscheidung hat nur der
+   Inhaber mit persönlicher Sitzung Zugriff.
