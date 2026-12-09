@@ -1356,7 +1356,8 @@ function wageTax({
     childAllowances,
     churchTax,
     kvAdditionalRate,
-    monthlyAllowanceCents,
+    // Lohnsteuer-Freibetrag (ELStAM), nicht die Monatszulage aus TASK-058.
+    monthlyAllowanceCents: taxAllowanceCents,
     rvExemptMinijob,
   } = profile
   if (!Number.isInteger(taxClass) || taxClass < 1 || taxClass > 6) {
@@ -1377,9 +1378,9 @@ function wageTax({
       'Der Faktor muss zwischen 0,001 und 0,999 liegen und darf höchstens drei Nachkommastellen haben.'
     )
   }
-  const allowance = monthlyAllowanceCents ?? 0
+  const allowance = taxAllowanceCents ?? 0
   requireCents(allowance, 'Der monatliche Lohnsteuer-Freibetrag')
-  if (monthlyAllowanceCents == null)
+  if (taxAllowanceCents == null)
     context.assumptions.push('Kein Lohnsteuer-Freibetrag eingetragen.')
   if (churchTax == null) context.missing.push('kirchensteuer')
   if (childAllowances == null) context.missing.push('kinderfreibetraege')
