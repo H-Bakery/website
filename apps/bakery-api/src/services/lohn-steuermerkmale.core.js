@@ -10,7 +10,10 @@ function decimal(value, min, max, places) {
 }
 
 const isBoolean = (value) => typeof value === 'boolean'
-const isCents = (value) => Number.isSafeInteger(value) && value >= 0
+const MAX_PROFILE_CENTS = 10_000_000
+const maxProfileEuros = (MAX_PROFILE_CENTS / 100).toLocaleString('de-DE')
+const isCents = (value) =>
+  Number.isInteger(value) && value >= 0 && value <= MAX_PROFILE_CENTS
 
 const rules = {
   taxClass: [
@@ -53,11 +56,11 @@ const rules = {
   ],
   monthlyAllowanceCents: [
     isCents,
-    'Bitte gib den Monatsfreibetrag in ganzen, nicht negativen Cent an.',
+    `Der Monatsfreibetrag muss zwischen 0 und ${maxProfileEuros} € liegen und auf ganze Cent genau sein.`,
   ],
   otherMinijobCents: [
     isCents,
-    'Bitte gib den anderen Minijob in ganzen, nicht negativen Cent an.',
+    `Der Betrag für den anderen Minijob muss zwischen 0 und ${maxProfileEuros} € liegen und auf ganze Cent genau sein.`,
   ],
 }
 

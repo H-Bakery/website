@@ -203,6 +203,69 @@ it('legt Stände an, ersetzt fehlende Angaben durch null und auditiert nur den V
   ])
 })
 
+it('lässt bei zwei gleichzeitigen Anlegeanfragen nur einen Stand zu', async () => {
+  const { id, path } = await employee()
+  const url = `${path}/2027-01-01?neu=1`
+  const inputs = [
+    { taxClass: 4, factor: 0.673, churchTax: true },
+    { taxClass: 1, otherMinijobCents: 52345 },
+  ]
+  const responses = await Promise.all(
+    inputs.map((input) => client().put(url).set(owner).send(input))
+  )
+  expect(responses.map(({ status }) => status).sort()).toEqual([201, 409])
+  const winner = responses.findIndex(({ status }) => status === 201)
+  expect(responses[winner].body.data).toMatchObject(inputs[winner])
+  expect(responses[1 - winner].body).toMatchObject({
+    error: 'tax_profile_exists',
+    message: expect.stringContaining(
+      'Für dieses Datum gibt es bereits einen Stand'
+    ),
+  })
+  expect(responses[1 - winner].headers['cache-control']).toBe('no-store')
+
+  const { body } = await client().get(path).set(owner).expect(200)
+  expect(body.data).toEqual([responses[winner].body.data])
+  const logs = await api.sequelize.query<{ action: string }>(
+    'SELECT action FROM audit_log WHERE entity = :entity AND entity_id = :id',
+    {
+      type: QueryTypes.SELECT,
+      replacements: { entity: 'employee_tax_profile', id: String(id) },
+    }
+  )
+  expect(logs).toEqual([{ action: 'create' }])
+
+  await client().put(`${url}&neu=0`).set(owner).send({}).expect(400).expect({
+    success: false,
+    error: 'validation_failed',
+    message:
+      'Zum Anlegen eines neuen Stands muss der Parameter „neu“ den Wert 1 haben.',
+  })
+})
+
+it('speichert beide Cent-Felder bis 10.000.000 Cent und lehnt höhere Beträge ab', async () => {
+  const { path } = await employee()
+  const url = `${path}/2027-01-01`
+  const amounts = {
+    monthlyAllowanceCents: 10_000_000,
+    otherMinijobCents: 10_000_000,
+  }
+  await client().put(url).set(owner).send(amounts).expect(201)
+  for (const field of Object.keys(amounts)) {
+    const { body } = await client()
+      .put(url)
+      .set(owner)
+      .send({ [field]: 10_000_001 })
+      .expect(400)
+    expect(body).toMatchObject({
+      error: 'validation_failed',
+      message: expect.stringContaining('zwischen 0 und 100.000 €'),
+    })
+  }
+  const { body } = await client().get(path).set(owner).expect(200)
+  expect(body.data).toMatchObject([amounts])
+})
+
 it('validiert Datumsgrenzen und Werte und schützt den Verlauf bei geändertem Austritt', async () => {
   const { id, path } = await employee({ exitDate: '2027-07-18' })
   for (const date of ['2026-12-31', '2027-07-19']) {

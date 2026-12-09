@@ -329,6 +329,9 @@ Die Eingabegrenze 10 für Kinder unter 25 fängt Tippfehler ab und lässt auch K
 bei denen der Beitragsabschlag bereits gedeckelt ist. Die Deckelung bleibt Aufgabe des SV-Rechenkerns. Die Nutzung der Merkmale für die Lohnauswertung
 folgt mit der Monatsschätzung.
 
+Für Monatsfreibetrag und weiteren Minijob liegt die Eingabegrenze jeweils bei 10.000.000 Cent
+(100.000 €). Sie fängt Tippfehler ab und hält die Monatsrechnung im exakten Ganzzahlbereich.
+
 ### 4.5 Abrechnung des Steuerberaters – `payroll_statements` (umgesetzt mit TASK-070)
 
 Je Person und Abrechnungsmonat die Zahlen vom Gehaltszettel bzw. Lohnjournal:

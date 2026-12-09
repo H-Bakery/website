@@ -30,6 +30,7 @@ import {
   parseWageInput,
   payFormula,
   payText,
+  putTaxProfile,
   totalPayText,
   totalWageCostText,
   wageCostFormula,
@@ -158,6 +159,17 @@ describe('dienstplanApi - Aufrufe', () => {
     expect(apiClient.post).toHaveBeenCalledWith(url, input)
     expect(apiClient.patch).toHaveBeenCalledWith(`${url}/21`, input)
     expect(apiClient.delete).toHaveBeenCalledWith(`${url}/21`)
+  })
+
+  it('setzt neu=1 nur beim geschützten Anlegen von Steuermerkmalen', async () => {
+    const url = '/api/dienstplan/employees/4/tax-profiles/2027-01-01'
+    const input = { taxClass: 4, factor: 0.673 }
+    apiClient.put.mockResolvedValue({ data: input })
+
+    await putTaxProfile(4, '2027-01-01', input, { createOnly: true })
+    expect(apiClient.put).toHaveBeenLastCalledWith(`${url}?neu=1`, input)
+    await putTaxProfile(4, '2027-01-01', input, { createOnly: false })
+    expect(apiClient.put).toHaveBeenLastCalledWith(url, input)
   })
 
   it('reicht Hinweise (warnings) der API weiter', async () => {

@@ -104,20 +104,64 @@ it('legt einen neuen Stand mit Datumsschnellwahl und offenen Angaben an', async 
   )
   fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
-  expect(putTaxProfile).toHaveBeenCalledWith(21, '2027-11-15', {
-    taxClass: null,
-    factor: null,
-    childAllowances: null,
-    churchTax: null,
-    healthInsurance: null,
-    kvAdditionalRate: null,
-    pvChildless: null,
-    pvChildrenUnder25: null,
-    rvExemptMinijob: null,
-    minijobFlatTax: null,
-    monthlyAllowanceCents: null,
-    otherMinijobCents: 61235,
+  expect(putTaxProfile).toHaveBeenCalledWith(
+    21,
+    '2027-11-15',
+    {
+      taxClass: null,
+      factor: null,
+      childAllowances: null,
+      churchTax: null,
+      healthInsurance: null,
+      kvAdditionalRate: null,
+      pvChildless: null,
+      pvChildrenUnder25: null,
+      rvExemptMinijob: null,
+      minijobFlatTax: null,
+      monthlyAllowanceCents: null,
+      otherMinijobCents: 61235,
+    },
+    { createOnly: true }
+  )
+})
+
+it('meldet einen inzwischen angelegten Stand und lädt den Verlauf neu', async () => {
+  const message =
+    'Für dieses Datum gibt es bereits einen Stand. Öffne ihn über „Bearbeiten“.'
+  jest
+    .mocked(putTaxProfile)
+    .mockRejectedValueOnce(
+      Object.assign(new Error(message), { code: 'tax_profile_exists' })
+    )
+  const onDone = renderSection()
+  await screen.findByText('Aktuell')
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Steuermerkmale eintragen' })
+  )
+  const dialog = within(screen.getByRole('dialog'))
+  fireEvent.click(dialog.getByRole('button', { name: 'heute' }))
+  const field = dialog.getByRole('textbox', {
+    name: 'Anderer Minijob pro Monat (€)',
   })
+  fireEvent.change(field, { target: { value: '612,35' } })
+  jest
+    .mocked(listTaxProfiles)
+    .mockResolvedValueOnce([
+      spring,
+      { ...spring, validFrom: '2027-11-15' },
+      winter,
+    ])
+  fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+
+  expect(await dialog.findByRole('alert')).toHaveTextContent(message)
+  expect(field).toHaveValue('612,35')
+  expect(onDone).not.toHaveBeenCalled()
+  fireEvent.click(dialog.getByRole('button', { name: 'Abbrechen' }))
+  expect(
+    await screen.findByRole('button', {
+      name: 'Stand ab 15.11.2027 bearbeiten',
+    })
+  ).toBeVisible()
 })
 
 it('prüft den Faktor beim Bearbeiten und kann einen Stand nach Rückfrage löschen', async () => {
@@ -146,7 +190,8 @@ it('prüft den Faktor beim Bearbeiten und kann einen Stand nach Rückfrage lösc
       factor: null,
       churchTax: false,
       otherMinijobCents: 0,
-    })
+    }),
+    { createOnly: false }
   )
 
   await screen.findByText('Aktuell')

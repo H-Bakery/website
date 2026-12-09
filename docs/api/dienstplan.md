@@ -161,8 +161,16 @@ Datenbankfehler werden ohne Merkmalswerte protokolliert. Die Stände liegen auss
 SQLite der Box. Mitarbeiterliste, Kalender und Profilstammdaten enthalten keine Stände. Das
 Profil lädt seinen Verlauf separat.
 
+Die Minijob-Prüfung in `GET /api/dienstplan/hours` und in
+`GET /api/dienstplan/employees/:id` enthält `otherMinijobCents` sowie die daraus berechneten
+Monatsbeträge und den Spielraum. Beide Antworten erfordern eine persönliche Inhabersitzung
+und liefern `Cache-Control: no-store`. Alle übrigen Steuer- und SV-Merkmale sind nur über die
+Merkmals-API abrufbar.
+
 `PUT` legt für das Datum `validFrom` im Format JJJJ-MM-TT einen Stand an oder ersetzt ihn. Das
-Datum muss in der Beschäftigung liegen. Der Body ist ein JSON-Objekt mit optionalen Feldern.
+Datum muss in der Beschäftigung liegen. Mit `?neu=1` legt `PUT` den Stand nur an. Ist das Datum
+bereits belegt, bleibt der vorhandene Stand erhalten und die API liefert 409 `tax_profile_exists`.
+Der Body ist ein JSON-Objekt mit optionalen Feldern.
 Fehlende Felder und `null` lassen die Angabe offen. `GET` und `PUT` geben pro Stand
 `employeeId`, `validFrom` und die folgenden Felder zurück.
 
@@ -175,7 +183,7 @@ Fehlende Felder und `null` lassen die Angabe offen. `GET` und `PUT` geben pro St
 | `kvAdditionalRate`                                              | 0 bis 5 Prozent, höchstens zwei Nachkommastellen                         |
 | `pvChildrenUnder25`                                             | ganze Zahl von 0 bis 10                                                  |
 | `churchTax`, `pvChildless`, `rvExemptMinijob`, `minijobFlatTax` | `true` oder `false`                                                      |
-| `monthlyAllowanceCents`, `otherMinijobCents`                    | ganze, nicht negative Cent                                               |
+| `monthlyAllowanceCents`, `otherMinijobCents`                    | ganze Cent von 0 bis 10.000.000                                          |
 
 Ungültige Eingaben liefern 400 `validation_failed`, ein Datum außerhalb der Beschäftigung 400
 `valid_from_outside_employment`. Liegt nach Änderung der Beschäftigungsdaten ein Stand

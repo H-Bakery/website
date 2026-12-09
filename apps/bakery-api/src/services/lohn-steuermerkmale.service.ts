@@ -81,6 +81,14 @@ function auditTaxProfile(
 export async function putTaxProfile(req: Request): Promise<ServiceResult> {
   const employeeId = pathId(req.params['id'], employeeNotFound)
   const validFrom = validFromParam(req)
+  const createOnly = req.query['neu']
+  if (createOnly !== undefined && createOnly !== '1') {
+    throw new DienstplanError(
+      400,
+      'validation_failed',
+      'Zum Anlegen eines neuen Stands muss der Parameter „neu“ den Wert 1 haben.'
+    )
+  }
   const body = bodyOf(req)
   const error = checkTaxProfile(body)
   if (error) throw new DienstplanError(400, 'validation_failed', error.message)
@@ -105,6 +113,13 @@ export async function putTaxProfile(req: Request): Promise<ServiceResult> {
       )
       await auditTaxProfile(req, 'create', employeeId, validFrom, transaction)
       return { data: row.get({ plain: true }), status: 201 }
+    }
+    if (createOnly) {
+      throw new DienstplanError(
+        409,
+        'tax_profile_exists',
+        'Für dieses Datum gibt es bereits einen Stand. Öffne ihn über „Bearbeiten“.'
+      )
     }
     existing.set(fields)
     if (existing.changed()) {

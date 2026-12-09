@@ -1006,11 +1006,13 @@ export async function listTaxProfiles(
 export async function putTaxProfile(
   employeeId: number,
   validFrom: string,
-  input: Partial<TaxProfileFields>
+  input: Partial<TaxProfileFields>,
+  { createOnly = false }: { createOnly?: boolean } = {}
 ): Promise<EmployeeTaxProfile> {
+  const path = `${taxProfilesPath(employeeId)}/${encodeURIComponent(validFrom)}`
   return unwrap(
     await apiClient.put<EmployeeTaxProfile>(
-      `${taxProfilesPath(employeeId)}/${encodeURIComponent(validFrom)}`,
+      createOnly ? `${path}?neu=1` : path,
       input
     )
   )

@@ -238,6 +238,7 @@ export default function TaxProfilesSection({
             profiles={profiles}
             edit={dialog}
             onClose={() => setDialog(null)}
+            onConflict={reload}
             onDone={() => {
               setDialog(null)
               reload()
@@ -256,6 +257,7 @@ function TaxProfileDialog({
   profiles,
   edit,
   onClose,
+  onConflict,
   onDone,
 }: {
   employee: Person
@@ -263,6 +265,7 @@ function TaxProfileDialog({
   profiles: EmployeeTaxProfile[]
   edit: Edit
   onClose: () => void
+  onConflict: () => void
   onDone: () => void
 }) {
   const titleId = React.useId()
@@ -292,13 +295,19 @@ function TaxProfileDialog({
     Object.fromEntries(
       fieldNames.map((field) => [field, profileValue(field, values[field])])
     ) as unknown as TaxProfileFields
-  const { busy, error, submit } = useSubmit<unknown>(
-    () =>
-      deleting
-        ? deleteTaxProfile(employee.id, date)
-        : putTaxProfile(employee.id, date, toInput()),
-    onDone
-  )
+  const { busy, error, submit } = useSubmit<unknown>(async () => {
+    if (deleting) return deleteTaxProfile(employee.id, date)
+    try {
+      return await putTaxProfile(employee.id, date, toInput(), {
+        createOnly: edit.mode === 'new',
+      })
+    } catch (error) {
+      if ((error as { code?: string } | null)?.code === 'tax_profile_exists') {
+        onConflict()
+      }
+      throw error
+    }
+  }, onDone)
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
