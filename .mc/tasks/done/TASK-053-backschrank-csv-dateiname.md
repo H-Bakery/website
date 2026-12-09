@@ -49,10 +49,11 @@ Die Adressen (`/admin/partners`, `/api/partners/...`) bleiben, wie in TASK-050 f
 
 ## Abnahme
 
-- [x] Der Download auf `/admin/partners/<id>` speichert eine Datei mit dem neuen Namen; Inhalt
+- [x] Der Download auf `/admin/partners/<id>/report` speichert eine Datei mit dem neuen Namen; Inhalt
       byte-gleich wie vorher (BOM, Spalten). Geprüft: Dateiname im Browser-Download
       (`management-smoke.spec.ts`), CSV-Bytes samt BOM über den Vertragstest.
-- [x] Vertragstest, gezielte API-Jest-Tests und `nx test bakery-management -- partnerApi` grün.
+- [x] Vertragstest, API-Jest und `nx test bakery-management` grün (lokal gezielt: Vertragstest,
+      Partner-Tests, `partnerApi`; vollständig in CI).
 - [x] `grep -rn "partner-report" apps docs` findet nichts mehr außer bewusst historischen Stellen.
 - [x] Nur synthetische Daten in Tests.
 
