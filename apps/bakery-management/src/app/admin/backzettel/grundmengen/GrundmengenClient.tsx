@@ -56,12 +56,9 @@ import {
 } from '../../../../lib/grundmengenApi'
 import { fetchRestAverages, type RestAverages } from '../../../../lib/restApi'
 import GrundmengenPrint, { grundmengenPrintStyles } from './GrundmengenPrint'
-import {
-  LoadingState,
-  PageLayout,
-  PageSection,
-} from '../../../../components/layout'
+import { LoadingState, PageSection } from '../../../../components/layout'
 import { OpenMasterDataNote } from '../../../../components/backzettel/OpenMasterDataNote'
+import { BackzettelPageLayout } from '../BackzettelPageLayout'
 
 export const REFERENCE_TOOLTIP = 'Median verkauft, letzte 6 gleiche Wochentage'
 
@@ -839,7 +836,7 @@ export default function GrundmengenClient() {
     ) : undefined
 
   return (
-    <PageLayout
+    <BackzettelPageLayout
       width="wide"
       title="Grundmengen"
       subtitle="Was der Backzettel je Wochentag als Basis rechnet."
@@ -1020,6 +1017,6 @@ export default function GrundmengenClient() {
           />
         </>
       )}
-    </PageLayout>
+    </BackzettelPageLayout>
   )
 }

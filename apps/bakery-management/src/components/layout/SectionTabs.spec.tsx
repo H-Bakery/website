@@ -88,6 +88,25 @@ it('erreicht alle Links der Reihe nach mit der Tabulatortaste', async () => {
   ).toHaveFocus()
 })
 
+it('blendet die Reiterleiste im Druck aus', () => {
+  renderTabs()
+  const nav = screen.getByRole('navigation', { name: 'Testreiter' })
+  const printRules = Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .filter((rule): rule is CSSMediaRule => rule.type === CSSRule.MEDIA_RULE)
+    .filter((rule) => rule.media.mediaText === 'print')
+    .flatMap((rule) => Array.from(rule.cssRules))
+
+  expect(
+    printRules.some(
+      (rule) =>
+        rule.type === CSSRule.STYLE_RULE &&
+        nav.matches((rule as CSSStyleRule).selectorText) &&
+        (rule as CSSStyleRule).style.display === 'none'
+    )
+  ).toBe(true)
+})
+
 it.each([
   ['inhaber', 'station'],
   ['verkauf', 'personal'],

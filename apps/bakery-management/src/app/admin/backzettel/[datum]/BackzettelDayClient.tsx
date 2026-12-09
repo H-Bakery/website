@@ -85,11 +85,11 @@ import {
 import {
   ErrorState,
   LoadingState,
-  PageLayout,
   PageSection,
 } from '../../../../components/layout'
 import { DoughDayPrint } from '../../../../components/backzettel/DoughDayPrint'
 import { hasPrintExtras } from '../../../../components/backzettel/BackzettelPrintExtras'
+import { BackzettelPageLayout } from '../BackzettelPageLayout'
 
 /**
  * Gerätespeicher (nur Bequemlichkeit): ob beim Teigtag-Zettel Abwiegeliste,
@@ -919,7 +919,7 @@ export default function BackzettelDayClient({
     <Box className="backzettel-root">
       {backzettelPrintStyles}
       <Box className="bz-screen" data-testid="bz-screen">
-        <PageLayout
+        <BackzettelPageLayout
           title={validDate ? formatDateLong(date) : date}
           subtitle={subtitle}
           status={status}
@@ -927,7 +927,7 @@ export default function BackzettelDayClient({
           actions={headerActions}
         >
           {body}
-        </PageLayout>
+        </BackzettelPageLayout>
       </Box>
       {day &&
         (isDoughDaySheet(day) ? (

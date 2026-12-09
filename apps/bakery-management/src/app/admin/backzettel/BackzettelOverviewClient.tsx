@@ -40,16 +40,14 @@ import {
 } from '../../../lib/backzettelFormat'
 import { BackzettelStatusChip } from '../../../components/backzettel/BackzettelStatusChip'
 import { useOptionalSession } from '../../../lib/session'
-import { hasBackstubeRights, isPathAllowedForRole } from '../../../lib/roles'
+import { hasBackstubeRights } from '../../../lib/roles'
 import { backzettelErrorText } from '../../../lib/backstubeErrors'
 import {
   ErrorState,
   LoadingState,
-  PageLayout,
   PageSection,
 } from '../../../components/layout'
-
-const GRUNDMENGEN_HREF = '/admin/backzettel/grundmengen'
+import { BackzettelPageLayout } from './BackzettelPageLayout'
 
 type DayEntry =
   | { date: string; state: 'loading' }
@@ -211,16 +209,11 @@ export default function BackzettelOverviewClient({
 }: BackzettelOverviewClientProps) {
   const router = useRouter()
   const session = useOptionalSession()
-  // Z4: Grundmengen pflegen nur Rollen, die die Seite öffnen dürfen
-  // (Inhaber, Backstube) - Verkauf liest den Backzettel ohne den Link.
   const role = session?.user?.role ?? null
   // W4-verify r3: wie die Tagesseite - planen dürfen Inhaber und Backstube;
   // für alle anderen heißt der Knopf „Ansehen“, nicht „Planen“.
   // (die Backstubenleitung zählt zur Backstube, `hasBackstubeRights`).
   const canPlan = hasBackstubeRights(role)
-  const showGrundmengen =
-    role !== null &&
-    isPathAllowedForRole(GRUNDMENGEN_HREF, role, session?.sessionKind ?? null)
   const [today] = React.useState(() => todayProp ?? todayIso())
   const [config, setConfig] = React.useState<BackzettelConfigResponse | null>(
     null
@@ -333,21 +326,9 @@ export default function BackzettelOverviewClient({
   )
 
   return (
-    <PageLayout
+    <BackzettelPageLayout
       title="Backzettel"
       subtitle={describeProductionDays(days)}
-      actions={
-        showGrundmengen ? (
-          <Button
-            component={Link}
-            href={GRUNDMENGEN_HREF}
-            variant="outlined"
-            sx={{ minHeight: 44, whiteSpace: 'nowrap' }}
-          >
-            Grundmengen
-          </Button>
-        ) : undefined
-      }
     >
       {allFailed ? (
         <ErrorState
@@ -502,6 +483,6 @@ export default function BackzettelOverviewClient({
           )}
         </PageSection>
       )}
-    </PageLayout>
+    </BackzettelPageLayout>
   )
 }

@@ -344,8 +344,9 @@ nachziehen (Befund 10).
 | 7 ✓ | **Namen und Symbole** vereinheitlicht und Hilfe, Onboarding sowie Tests nachgezogen.                                                                                                                                                                                                            | 18               |
 | 8 ✓ | **Aufräumen und Abschluss.** Untermenü-Code entfernt, Abnahmetests für Rollen, Reiter und bestehende Adressen ergänzt und Navigation dokumentiert.                                                                                                                                              | 18               |
 
-„Springen zu …“ ist gemäß N6 zurückgestellt. Die optionalen Reiter im Backzettel und im
-Dienstplan bleiben Folgearbeit.
+„Springen zu …“ ist gemäß N6 zurückgestellt. Die Reiter **Tage · Grundmengen** im Backzettel
+wurden mit [TASK-054](../../.mc/tasks/done/TASK-054-backzettel-reiter-tage-grundmengen.md)
+umgesetzt. Die Reiter im Dienstplan wurden mit TASK-055 umgesetzt.
 
 ## 6. Fragen an den Inhaber (entschieden 29.11.2026)
 

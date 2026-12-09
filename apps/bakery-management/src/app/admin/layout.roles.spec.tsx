@@ -465,6 +465,28 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
     }
   )
 
+  it.each([
+    '/admin/backzettel',
+    '/admin/backzettel/2026-11-28',
+    '/admin/backzettel/2026-11-28/backen',
+    '/admin/backzettel/grundmengen',
+  ])('markiert auf %s den Menüeintrag „Backzettel“', (path) => {
+    renderLayout(path, fakeSession({ role: 'backstube' }))
+    expect(desktopNav().getByRole('link', { current: 'page' })).toHaveAttribute(
+      'href',
+      '/admin/backzettel'
+    )
+  })
+
+  it('sperrt den Direktaufruf der Grundmengen für den Verkauf', () => {
+    renderLayout(
+      '/admin/backzettel/grundmengen',
+      fakeSession({ role: 'verkauf' })
+    )
+    expect(screen.getByText('Kein Zugriff')).toBeInTheDocument()
+    expect(screen.queryByText('Seiteninhalt')).not.toBeInTheDocument()
+  })
+
   it('Inhaber sieht „Dienstplan“ im Menü und erreicht die Seiten', () => {
     renderLayout('/admin', fakeSession({ role: 'inhaber' }))
     expect(screen.getByText('Pilotbetrieb')).toBeInTheDocument()

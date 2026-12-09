@@ -117,10 +117,14 @@ markiert. Zur Mitarbeiterliste und zum Profil gehört derselbe Reiter.
 Im Pilotbetrieb sieht der Inhaber persönlich 18 Menüeinträge, an der PIN-Station 14,
 der Verkauf 9 und der Fahrer 4.
 
-**Backzettel** führt über die Schaltfläche **Grundmengen** zur Pflege der Grundmengen. Das Ziel
-dürfen Inhaber, Backstube und Backstubenleitung öffnen. **Backstube-Tablet** öffnet
-`/backstube` in einer eigenen Vollbildansicht. **Zur Verwaltung** erscheint dort nur bei
-persönlicher Anmeldung einer Rolle, die `/admin` öffnen darf - an der PIN-Station nicht.
+Unter **Backen › Backzettel** stehen für Inhaber, Backstube und Backstubenleitung die Reiter
+**Tage** und **Grundmengen** (TASK-054). Zum Reiter **Tage** gehören die Übersicht, der
+Tageszettel und die Backliste. Die Seitenleiste markiert in beiden Reitern **Backzettel**.
+Der Verkauf sieht den Backzettel ohne Reiterleiste. Im Druck sind die Reiter ausgeblendet.
+
+**Backstube-Tablet** öffnet `/backstube` in einer eigenen Vollbildansicht. **Zur Verwaltung**
+erscheint dort nur bei persönlicher Anmeldung einer Rolle, die `/admin` öffnen darf - an der
+PIN-Station nicht.
 
 ### Navigation pflegen
 

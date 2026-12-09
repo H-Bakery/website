@@ -2,7 +2,7 @@
 id: TASK-054
 title: Backzettel - Reiter „Tage · Grundmengen“ statt Schaltfläche
 slug: backzettel-reiter-tage-grundmengen
-status: backlog
+status: done
 priority: 4
 owner: ''
 projects: []
@@ -16,7 +16,7 @@ depends_on:
   - TASK-050
 due_date: ''
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-09
 ---
 
 # Backzettel - Reiter „Tage · Grundmengen“ statt Schaltfläche
@@ -50,13 +50,13 @@ Pilotmodus und blendet die Leiste aus, wenn weniger als zwei Reiter erlaubt sind
 
 ## Abnahme
 
-- [ ] Inhaber, Backstube und Backstubenleitung sehen auf Übersicht, Tagesseite und Grundmengen die
+- [x] Inhaber, Backstube und Backstubenleitung sehen auf Übersicht, Tagesseite und Grundmengen die
       Reiter „Tage · Grundmengen“, der passende Reiter ist mit `aria-current` markiert, der
       Menüeintrag „Backzettel“ bleibt markiert.
-- [ ] Der Verkauf sieht keine Reiterleiste und keinen Weg zu den Grundmengen (wie heute).
-- [ ] Ausdruck von Tag, Backliste und Grundmengen unverändert.
-- [ ] Jest (Reiter je Rolle) und die bestehenden Backzettel-Specs grün.
-- [ ] Nur synthetische Daten in Tests und Bildschirmfotos.
+- [x] Der Verkauf sieht keine Reiterleiste und keinen Weg zu den Grundmengen (wie heute).
+- [x] Ausdruck von Tag, Backliste und Grundmengen unverändert.
+- [x] Jest (Reiter je Rolle) und die bestehenden Backzettel-Specs grün.
+- [x] Nur synthetische Daten in Tests und Bildschirmfotos.
 
 ## Offene Frage an den Inhaber
 

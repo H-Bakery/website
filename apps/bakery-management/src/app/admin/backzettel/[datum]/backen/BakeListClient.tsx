@@ -49,6 +49,7 @@ import {
   BakeListPrint,
   bakeListPrintStyles,
 } from '../../../../../components/backzettel/BakeListPrint'
+import { BackzettelTabs } from '../../BackzettelPageLayout'
 
 const MIN_TOUCH = { minHeight: 44 }
 
@@ -464,8 +465,13 @@ export default function BakeListClient({ date }: BakeListClientProps) {
   return (
     <Box sx={{ maxWidth: 960, mx: 'auto' }}>
       {bakeListPrintStyles}
-      <Box className="bl-screen" data-testid="bl-screen">
+      <Box
+        className="bl-screen"
+        data-testid="bl-screen"
+        sx={{ '& > nav': { mb: 2 } }}
+      >
         {header}
+        <BackzettelTabs />
         {body}
       </Box>
       {list && list.status === 'ok' && (

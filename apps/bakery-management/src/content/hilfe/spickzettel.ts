@@ -227,7 +227,7 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
         title: 'Backzettel und Backstube-Tablet',
         steps: [
           'Alles wie in der Kurzanleitung **Backstube**: Zettel, Abhaken, Nachträge, Drucken, Freigeben.',
-          'Dazu Menü › **Backzettel** › **Grundmengen** und die Rezepte.',
+          'Dazu den Reiter **Grundmengen** unter **Backzettel** und die Rezepte.',
         ],
       },
       {
@@ -373,7 +373,8 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
       {
         title: 'Grundmengen',
         steps: [
-          'Backzettel › **Grundmengen**: Menge je Posten und Wochentag.',
+          'Im **Backzettel** den Reiter **Grundmengen** öffnen.',
+          'Dort steht die Menge je Posten und Wochentag.',
           '„offen“ = noch nicht festgelegt, 0 = wird nicht gebacken.',
           'Die Verkaufszahlen daneben sind nur zur Information.',
         ],
