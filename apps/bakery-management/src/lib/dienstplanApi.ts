@@ -36,7 +36,7 @@ const core = require('../../../bakery-api/src/services/vacation.core') as {
   ) => EmployeeContract | null
   changedContractFields: (
     current: ContractTerms | null,
-    fields: ContractTerms
+    fields: Partial<ContractTerms>
   ) => Partial<ContractTerms>
   checkShiftTimes: (
     startTime: string,
