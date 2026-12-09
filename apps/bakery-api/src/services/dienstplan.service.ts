@@ -327,7 +327,7 @@ function absenceShape(a: Absence): Plain {
 
 // ---------------------------------------------------------------- input
 
-function text(
+export function text(
   body: Record<string, unknown>,
   key: string,
   label: string,
@@ -376,7 +376,7 @@ function oneOf(
   return raw as string
 }
 
-function dateField(
+export function dateField(
   body: Record<string, unknown>,
   key: string,
   label: string,
@@ -429,13 +429,14 @@ function idField(
 }
 
 /** Path parameter `:id` → positive integer, else 404 with `notFound`. */
-function pathId(raw: unknown, notFound: () => never): number {
+export function pathId(raw: unknown, notFound: () => never): number {
   const s = String(raw ?? '')
-  if (!/^\d+$/.test(s) || Number(s) <= 0) notFound()
-  return Number(s)
+  const id = Number(s)
+  if (!/^\d+$/.test(s) || !Number.isSafeInteger(id) || id <= 0) notFound()
+  return id
 }
 
-function bodyOf(req: Request): Record<string, unknown> {
+export function bodyOf(req: Request): Record<string, unknown> {
   const b = req.body
   if (!b || typeof b !== 'object' || Array.isArray(b)) {
     invalid('Die Anfrage braucht ein JSON-Objekt.')
@@ -530,7 +531,7 @@ function assertContractWithinEmployment(
   }
 }
 
-function employeeNotFound(): never {
+export function employeeNotFound(): never {
   throw new DienstplanError(
     404,
     'employee_not_found',
@@ -643,7 +644,7 @@ function parseYear(raw: unknown, fallback: number): number {
 }
 
 /** Sort: Verkauf first, then the other areas in `AREAS` order, then name. */
-function byAreaAndName(a: Employee, b: Employee): number {
+export function byAreaAndName(a: Employee, b: Employee): number {
   const ai = core.AREAS.indexOf(a.area)
   const bi = core.AREAS.indexOf(b.area)
   if (ai !== bi) return ai - bi

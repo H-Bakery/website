@@ -45,6 +45,7 @@ import {
 import { ZeiterfassungSync } from '../services/zeiterfassung-sync.service'
 import { sendError } from '../utils/http-error'
 import { createPayrollStatementRouter } from './lohn-abrechnung.routes'
+import { registerDienstplanTrainings } from './dienstplan-trainings.routes'
 
 export type DienstplanRouterOptions = DienstplanOptions & {
   /** TASK-073: read copy of the Zeiterfassung (default: not configured). */
@@ -85,6 +86,7 @@ export function createDienstplanRouter(
   const router = Router()
   router.use(requireRole('inhaber'), requirePersonalSession)
   router.use('/abrechnung', createPayrollStatementRouter())
+  registerDienstplanTrainings(router, () => service.today(), handle)
 
   router.get(
     '/',

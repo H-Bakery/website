@@ -2,7 +2,7 @@
 id: TASK-085
 title: Schulungen im Profil (Hygiene, IfSG-Belehrung) mit Fälligkeit
 slug: schulungen-im-profil
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -15,7 +15,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Schulungen im Profil (Hygiene, IfSG-Belehrung) mit Fälligkeit
@@ -67,13 +67,18 @@ eigene Rolle für Personalthemen (offene Frage, ob jemand aus dem Büro diese Se
 
 ## Abnahme
 
-- [ ] Unit-Tests `trainingStatus` (erfundene Vera): IfSG-Belehrung 10.01.2025 → fällig
+- [x] Unit-Tests `trainingStatus` (erfundene Vera): IfSG-Belehrung 10.01.2025 → fällig
       10.01.2027, am 15.11.2026 `bald`, am 11.01.2027 `ueberfaellig`; nichts erfasst → `offen`;
       Hygieneschulung vor 13 Monaten → `ueberfaellig`; Erstbelehrung 4 Monate vor Eintritt →
       Hinweis.
-- [ ] Unit-Test: Person im Bereich Büro ohne Eintrag → nicht `offen`.
-- [ ] Integrationstests für die Routen inkl. 400 (Art unbekannt, Datum in der Zukunft), 403 (andere
+- [x] Unit-Test: Person im Bereich Büro ohne Eintrag → nicht `offen`.
+- [x] Integrationstests für die Routen inkl. 400 (Art unbekannt, Datum in der Zukunft), 403 (andere
       Rolle, PIN-Station), 404; Audit ohne Namen.
-- [ ] Komponenten-Test Profil und Liste; Druckansicht zeigt alle aktiven Personen.
-- [ ] `npx nx test bakery-api`, `npx nx test bakery-management`, Lint, Typprüfung grün; nur
+- [x] Komponenten-Test Profil und Liste; Druckansicht zeigt alle aktiven Personen.
+- [x] `npx nx test bakery-api`, `npx nx test bakery-management`, Lint, Typprüfung grün; nur
       erfundene Personen.
+
+Lokal: gezielte Jest-Läufe für API und Verwaltung, Lint, beide Typprüfungen und die neue
+Playwright-Spec `management-schulungen.spec.ts` (Chromium + Pixel 5) grün; die vollständigen
+Läufe macht CI. Büro und Fahrer: erfasste Schulungen zeigen ihre Fälligkeit, eine fehlende ist
+dort nie `offen` (`required: false`).

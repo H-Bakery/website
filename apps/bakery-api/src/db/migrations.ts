@@ -129,6 +129,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     module: require('../../migrations/20270501000000-zeiterfassung-lesekopie.js'),
   },
   {
+    name: '20270605000000-employee-trainings.js',
+    module: require('../../migrations/20270605000000-employee-trainings.js'),
+  },
+  {
     name: '20270620000000-dienstplan-shift-batches.js',
     module: require('../../migrations/20270620000000-dienstplan-shift-batches.js'),
   },

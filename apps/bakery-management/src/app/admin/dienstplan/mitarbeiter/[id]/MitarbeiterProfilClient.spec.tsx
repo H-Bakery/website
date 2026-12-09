@@ -14,6 +14,7 @@ import {
 } from '../../../../../lib/testing/fakeSession'
 import * as dienstplanApi from '../../../../../lib/dienstplanApi'
 import * as authApi from '../../../../../lib/authApi'
+import { fetchTrainingProfile } from '../../../../../lib/trainingsApi'
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/admin/dienstplan/mitarbeiter/3',
@@ -35,6 +36,10 @@ jest.mock('../../../../../lib/dienstplanApi', () => ({
 }))
 jest.mock('../../../../../lib/authApi', () => ({
   fetchUsers: jest.fn(async () => []),
+}))
+jest.mock('../../../../../lib/trainingsApi', () => ({
+  ...jest.requireActual('../../../../../lib/trainingsApi'),
+  fetchTrainingProfile: jest.fn(),
 }))
 const api = dienstplanApi as jest.Mocked<typeof dienstplanApi>
 const auth = authApi as jest.Mocked<typeof authApi>
@@ -270,6 +275,14 @@ function dialog() {
 
 describe('Dienstplan - Mitarbeiterprofil', () => {
   beforeEach(() => {
+    jest.mocked(fetchTrainingProfile).mockResolvedValue({
+      today: '2026-11-15',
+      required: true,
+      obligations: [],
+      warnings: [],
+      trainings: [],
+      alert: null,
+    })
     jest.restoreAllMocks()
     api.fetchEmployeeProfile.mockReset().mockResolvedValue(profile())
     api.updateEmployee.mockReset()

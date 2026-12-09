@@ -50,6 +50,7 @@ import { default as RestCount } from './RestCount'
 import { default as Employee } from './Employee'
 import { default as EmployeeContract } from './EmployeeContract'
 import { default as PayrollStatement } from './PayrollStatement'
+import { EmployeeTraining } from './EmployeeTraining'
 import {
   WageRate,
   ResponsibilityLevel,
@@ -102,6 +103,7 @@ export {
   Employee,
   EmployeeContract,
   PayrollStatement,
+  EmployeeTraining,
   SurchargeProfile,
   SurchargeRule,
   WageRate,
@@ -142,6 +144,7 @@ export const PILOT_MODELS = [
   Employee,
   EmployeeContract,
   PayrollStatement,
+  EmployeeTraining,
   SurchargeProfile,
   SurchargeRule,
   WageRate,
@@ -264,6 +267,11 @@ function setupAssociations(): void {
   EmployeeContract.belongsTo(Employee, {
     foreignKey: 'employeeId',
     as: 'employee',
+  })
+  Employee.hasMany(EmployeeTraining, {
+    foreignKey: 'employeeId',
+    as: 'trainings',
+    onDelete: 'CASCADE',
   })
   Employee.hasMany(VacationEntitlement, {
     foreignKey: 'employeeId',

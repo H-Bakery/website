@@ -15,6 +15,7 @@ import {
   Sequelize,
 } from 'sequelize'
 import type { EmployeeContract } from './EmployeeContract'
+import type { EmployeeTraining } from './EmployeeTraining'
 
 export class Employee extends Model<
   InferAttributes<Employee>,
@@ -39,6 +40,7 @@ export class Employee extends Model<
   declare createdAt: CreationOptional<Date>
   declare updatedAt: CreationOptional<Date>
   declare contracts?: NonAttribute<EmployeeContract[]>
+  declare trainings?: NonAttribute<EmployeeTraining[]>
 
   static initModel(sequelize: Sequelize): typeof Employee {
     Employee.init(

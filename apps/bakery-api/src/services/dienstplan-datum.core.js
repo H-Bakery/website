@@ -14,6 +14,14 @@ function addDays(date, n) {
   return d.toISOString().slice(0, 10)
 }
 
+/** Den Tag bei Bedarf auf den letzten Tag des Zielmonats kürzen. */
+function addMonths(date, n) {
+  const target = new Date(`${date.slice(0, 7)}-01T12:00:00Z`)
+  target.setUTCMonth(target.getUTCMonth() + n + 1, 0)
+  target.setUTCDate(Math.min(Number(date.slice(8)), target.getUTCDate()))
+  return target.toISOString().slice(0, 10)
+}
+
 function listDates(from, to) {
   const out = []
   if (!isValidDate(from) || !isValidDate(to) || from > to) return out
@@ -28,4 +36,10 @@ function withinEmployment(date, entryDate, exitDate) {
   return true
 }
 
-module.exports = { isValidDate, addDays, listDates, withinEmployment }
+module.exports = {
+  isValidDate,
+  addDays,
+  addMonths,
+  listDates,
+  withinEmployment,
+}
