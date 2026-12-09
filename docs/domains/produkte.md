@@ -114,7 +114,8 @@ Hinweistext.
 Die API liest `allergen_recipe` als Rezept-Titel in `HQ_RECIPES_DIR`. Die Namen folgen der
 Rezeptreihenfolge und erscheinen einmal je Produkt. Der Parser muss einen ausdrücklichen
 Zutatenbereich vollständig lesen können. Aufgelöste Teigverweise liefern die Namen aus dem
-jeweiligen Teig. Enthält eine Zeile etwa eine unklare Menge oder eine Anweisung im Namen,
+jeweiligen Teig. Klammerzusätze („Butter (weich)“, „Salz (2 g)“) fallen ganz weg und werden nie
+ausgegeben; eine Mehltype am Ende („Type 550“) ist die einzige erlaubte Zahl. Enthält eine Zeile etwa eine unklare Menge oder eine Anweisung im Namen,
 erscheint für das gesamte Rezept „Zutaten: bitte in der Backstube nachfragen“.
 Der Rezeptstand ist das jüngste Datum der letzten Datei-Commits aller beteiligten Rezepte im
 Lese-Klon. Fehlt die Git-Historie für eine beteiligte Datei, erscheint die Zutatenliste ohne

@@ -70,7 +70,8 @@ or an unchanged save of a file without description writes the teaser into its bo
   `null`.
 - `allergen_recipe` verweist auf den Titel aus `HQ_RECIPES_DIR`. Der bestehende Rezeptparser
   gibt nur vollständig gelesene, ausdrückliche Zutatenbereiche zur Prüfung frei. Jeder
-  Zutatenname muss aus höchstens vier Wörtern mit zugelassenen Zeichen bestehen. Einheiten,
+  Zutatenname muss - nach Wegfall aller Klammerzusätze und ohne eine Mehltype am Ende
+  („Type 550“) - aus höchstens vier Wörtern mit zugelassenen Zeichen bestehen. Einheiten,
   Mengenreste und typische Anweisungswörter lassen beide Zutatenfelder auf `null` fallen.
 
 ### Schreibwege
