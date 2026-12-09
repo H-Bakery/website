@@ -13,6 +13,7 @@ API und ein eigenes Fixture in der App (`apps/bakery-digitale-baeckerei/src/test
 | `serve-static.js` | Liefert `apps/bakery-landing/out` aus wie GitHub Pages (`/about` → `about.html`, 404 → `404.html`) |
 | `hq-products/`    | Synthetischer Produktkatalog im Format von `hq/products/*.md` (56 Produkte, 7 Kategorien)          |
 | `hq-recipes/`     | Erfundene Rezepte im Format von `hq/data/recipes/**` (je Formatvariante eine Datei, 8 Kategorien)  |
+| `backzettel.yaml` | Backzettel-Fixture der Verwaltung mit den Sorten Salz und Sesam für die Musterbrezel               |
 
 ## Welche API
 
@@ -24,7 +25,7 @@ nicht mehr.
   frischen SQLite-Datenbank (`mkdtemp`, beim Beenden gelöscht),
   `NODE_ENV=development` und dem Inhaber `E2E_ADMIN` aus `servers.js`
   (`BOOTSTRAP_ADMIN_*`, synthetisch). App und API lesen dasselbe synthetische
-  `hq` aus `prepareE2eHq()`: eine Kopie des Fixture-Katalogs plus erfundene
+  `hq` aus `prepareE2eHq()`: eine Kopie des Fixture-Katalogs mit Backzettel-Konfiguration plus erfundene
   Kassenberichte und Finanzdaten aus
   `apps/bakery-api/tests/fixtures/hq-data.synthetic.js` und die erfundenen
   Rezepte aus `hq-recipes/` (`HQ_RECIPES_DIR`; ohne `HQ_WRITE_DIR` schreibt die
@@ -61,10 +62,10 @@ nicht mehr.
 ## Zwei Betriebsarten
 
 **Entwicklung** (Standard): `npx nx e2e bakery-shop-e2e` startet `nx serve` und
-übernimmt laufende Server (`reuseExistingServer`). Wer die API schon auf 5000
-laufen hat, testet gegen deren Daten - in der Regel das echte `hq`. Startet
-Playwright die Server selbst, bekommen Dev-Server und API **dasselbe**
-Produktverzeichnis (`productsDir()` in `servers.js`): `HQ_PRODUCTS_DIR` aus der
+übernimmt laufende Server (`reuseExistingServer`). Freie Testports sorgen dafür, dass Playwright
+seine eigenen Server startet. Dev-Server und API bekommen **dasselbe**
+Produktverzeichnis: für die Verwaltung den synthetischen Katalog, sonst über
+`productsDir()` in `servers.js` zuerst `HQ_PRODUCTS_DIR` aus der
 Umgebung, sonst `../hq/products`, und nur wenn es das nicht gibt, das Fixture.
 Die Suiten vergleichen die Oberfläche mit `GET /api/products`; sähe die API
 das Fixture (56) und die App das echte `hq` (103), wäre die Suite rot. In

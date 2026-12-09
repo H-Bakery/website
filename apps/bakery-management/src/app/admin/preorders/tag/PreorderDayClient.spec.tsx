@@ -60,6 +60,10 @@ describe('PreorderDayClient (P3)', () => {
       name: 'Summen je Produkt und Sorte',
     })
     expect(mockDay).toHaveBeenCalledWith('2026-11-14')
+    expect(screen.getByRole('link', { name: 'Abholliste' })).toHaveAttribute(
+      'href',
+      '/admin/preorders/abholliste?date=2026-11-14&point=laden'
+    )
     const rows = within(sums).getAllByRole('row')
     expect(rows[1]).toHaveTextContent('Kornbrot 500g–42')
     expect(rows[2]).toHaveTextContent('MustersemmelNuss61')
@@ -90,6 +94,10 @@ describe('PreorderDayClient (P3)', () => {
       await user.click(screen.getByRole('button', { name: 'Nächster Backtag' }))
     }
     await waitFor(() => expect(mockDay).toHaveBeenLastCalledWith('2026-11-17'))
+    expect(screen.getByRole('link', { name: 'Abholliste' })).toHaveAttribute(
+      'href',
+      '/admin/preorders/abholliste?date=2026-11-17&point=laden'
+    )
   })
 
   describe('Schließtage laut Kalender (Z14)', () => {

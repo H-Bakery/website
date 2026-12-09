@@ -29,7 +29,7 @@ const apiURL = process.env['API_URL'] || 'http://localhost:5000'
  * (`NEXT_PUBLIC_PILOT_MODE=1`, as on the box) - in CI the build step sets it,
  * in development the dev server gets it here.
  */
-const hqEnv = prepareE2eHq(apiURL)
+const hqEnv = prepareE2eHq(apiURL, { backzettelFixture: true })
 
 export default defineConfig({
   ...nxE2EPreset(__filename, { testDir: './src' }),

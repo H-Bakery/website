@@ -19,14 +19,14 @@
  * mehr.)
  *
  * Die Sitzungen reisen als JSON in `E2E_SESSIONS` zu den Workern (Playwright
- * gibt Umgebungsvariablen aus dem Global Setup weiter). `useSession()` legt
+ * gibt Umgebungsvariablen aus dem Global Setup weiter). `setBrowserSession()` legt
  * eine davon so in `localStorage`, wie die App sie selbst ablegt
  * (`src/lib/authSession.ts`, Schlüssel `bakery-management-session`), dazu das
  * Sitzungs-Cookie (`src/lib/sessionCookie.ts`), das `src/proxy.ts`
  * serverseitig prüft. Kein Test meldet diese Sitzungen ab oder erneuert sie
  * (Access-Token 1 h), sonst rotierte ein Tab das Refresh-Token der anderen.
- * Die Anmeldung über die Oberfläche prüft `management-smoke.spec.ts` mit
- * einer eigenen Sitzung.
+ * Wer sich im Test über die Oberfläche anmeldet, bekommt ein eigenes
+ * Token-Paar, getrennt von den vorab ausgestellten Sitzungen.
  */
 
 import {
@@ -159,6 +159,10 @@ async function expectRealApi(api: APIRequestContext): Promise<void> {
 }
 
 const E2E_USER_PASSWORD = 'e2e-Benutzer-Passwort-1'
+export const E2E_SALES = {
+  username: 'e2e.verkauf',
+  password: E2E_USER_PASSWORD,
+}
 const E2E_PIN = '0420'
 
 /**
@@ -196,7 +200,7 @@ export async function issueSessions(): Promise<IssuedSessions> {
       )
       return login(username, E2E_USER_PASSWORD)
     }
-    const sales = await account('e2e.verkauf', 'Test Verkauf', 'verkauf')
+    const sales = await account(E2E_SALES.username, 'Test Verkauf', 'verkauf')
     const bakery = await account('e2e.backstube', 'Test Backstube', 'backstube')
     const lead = await account(
       'e2e.leitung',
@@ -332,7 +336,7 @@ export async function apiCount(path: string): Promise<number> {
 }
 
 /** Legt eine fertige Sitzung vor dem ersten `page.goto` in die Seite. */
-export async function useSession(
+async function setBrowserSession(
   page: Page,
   issued: IssuedSession
 ): Promise<void> {
@@ -353,5 +357,5 @@ export async function useSession(
 
 /** Vor dem ersten `page.goto`: die Seite startet angemeldet. */
 export async function signIn(page: Page, name: SessionName = 'inhaber') {
-  await useSession(page, session(name))
+  await setBrowserSession(page, session(name))
 }

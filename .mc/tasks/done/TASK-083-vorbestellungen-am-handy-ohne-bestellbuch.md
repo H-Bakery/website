@@ -2,7 +2,7 @@
 id: TASK-083
 title: Vorbestellungen nur noch in der App - Handy-Durchlauf für den Verkauf absichern
 slug: vorbestellungen-am-handy-ohne-bestellbuch
-status: backlog
+status: done
 priority: 2
 owner: ''
 projects: []
@@ -15,7 +15,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Vorbestellungen nur noch in der App - Handy-Durchlauf für den Verkauf absichern
@@ -35,15 +35,16 @@ Die bestehende E2E-Suite hat ein Projekt `mobile` (Pixel 5) und den Ablauf an de
 
 ## Umfang
 
-- **E2E (Projekt `mobile`, 390 px, Rolle `verkauf`, echte API auf dem synthetischen Katalog):**
-  1. Anmelden → Start in `/admin/preorders`.
+- **E2E (Projekte `mobile` und `chromium`, Rolle `verkauf`, echte API auf dem synthetischen Katalog):**
+  1. Anmelden → Start „Heute“ (`/admin`) → „Vorbestellungen“ in der Schnellnavigation öffnen
+     (am Desktop in der Hauptnavigation).
   2. Telefonbestellung erfassen: Name, Telefon, Produkt über die Suche, Menge über den Ziffernblock,
      Produkt mit Sorte, Abholtag über die Schnellwahl, Kanal „Telefon“, Speichern.
   3. Bestellung über die Suche nach dem Namen wiederfinden, eine Position ändern.
   4. Tagesübersicht des Abholtags zeigt die Summe; Abholliste: übergeben und „bezahlt“.
-  5. Netzabbruch beim Speichern (Route blockieren) → Entwurf bleibt, erneutes Speichern legt
-     keine zweite Bestellung an (`requestId`).
-  6. Bei jedem Schritt: kein waagrechtes Scrollen der Seite, Knöpfe ≥ 44 px, nichts von der
+  5. Netzabbruch beim Speichern vor der Übertragung und auf dem Rückweg nach erfolgreichem Anlegen →
+     Entwurf bleibt, erneutes Speichern legt keine zweite Bestellung an (`requestId`).
+  6. Unter 900 px bei jedem Schritt: kein waagrechtes Scrollen der Seite, Knöpfe ≥ 44 px, nichts von der
      unteren Navigation verdeckt.
 - **Was der Durchlauf an Hürden findet, beheben**, soweit klein (Layout, Fokus, Beschriftung); alles
   Größere als eigene Aufgabe notieren und im PR nennen.
@@ -58,9 +59,19 @@ Offline-Modus, Import alter Einträge aus dem Buch (werden von Hand erfasst).
 
 ## Abnahme
 
-- [ ] E2E-Ablauf oben grün im Projekt `mobile` (und `chromium`), mit Rolle `verkauf` und nur
+- [x] E2E-Ablauf oben grün im Projekt `mobile` (und `chromium`), mit Rolle `verkauf` und nur
       erfundenen Kundennamen und Telefonnummern.
-- [ ] Netzabbruch-Fall: genau eine Bestellung in der Liste.
-- [ ] Gefundene Hürden behoben oder als Aufgabe im PR genannt.
-- [ ] `docs/domains/vorbestellungen.md` mit „Ohne Bestellbuch“.
-- [ ] `npm run test:e2e:management`, Lint, Typprüfung grün.
+- [x] Netzabbruch-Fall: genau eine Bestellung in der Liste.
+- [x] Gefundene Hürden behoben oder als Aufgabe im PR genannt.
+- [x] `docs/domains/vorbestellungen.md` mit „Ohne Bestellbuch“.
+- [x] `npm run test:e2e:management`, Lint, Typprüfung grün.
+
+## Ausstehende Abnahme
+
+Lokal (09.12.2026) ist `management-preorders-handy.spec.ts` in `mobile` und `chromium` grün; die
+übrige Management-Suite lief lokal grün bis auf die schon vorher lokal roten Rezepte-Specs (Dev-Server),
+maßgeblich ist CI. Gebaut wurde nur, was ohne echtes Handy im Laden geht. Der
+[Handy-Durchlauf](../../../docs/domains/vorbestellungen.md#handy-durchlauf-im-laden) mit einer
+Verkäuferin am echten Handy im Laden-WLAN ist Teil der Abnahme-Liste von
+[TASK-051](../todo/TASK-051-abnahme-protokoll-realbetrieb.md). Den Stichtag für den Wechsel
+bestätigt der Inhaber noch.

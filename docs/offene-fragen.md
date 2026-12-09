@@ -341,3 +341,10 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
 2. **Grundpreis für Brot.** Soll bei nach Gewicht angebotenen Broten zusätzlich ein
    Grundpreis pro kg auf dem Schild stehen? **Vorgabe:** auf den Schildern stehen die Preise
    und Gewichte aus dem Produktkatalog.
+
+## TASK-083 - Vorbestellungen ohne Bestellbuch
+
+**Stichtag:** Ab welchem Tag führt der Verkauf Vorbestellungen ausschließlich in der App?
+Der Inhaber bestätigt den Termin. Der
+[Handy-Durchlauf](domains/vorbestellungen.md#handy-durchlauf-im-laden) bleibt als Ladenabnahme
+in TASK-051 offen.

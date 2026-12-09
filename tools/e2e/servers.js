@@ -27,10 +27,9 @@
  *
  * - **Entwicklung** (Standard): `nx serve <app>` und laufende Server werden
  *   wiederverwendet (`reuseExistingServer`). Startet Playwright die Server
- *   selbst, lesen App und API aus derselben Quelle (`productsDir()`):
- *   `HQ_PRODUCTS_DIR` aus der Umgebung, sonst das `hq` neben dem Repo, und erst
- *   wenn es das nicht gibt, das Fixture. Das API-Bundle wird dann vor dem
- *   Start neu gebaut.
+ *   selbst, lesen App und API aus derselben Quelle: Verwaltung aus dem
+ *   Fixture-Katalog mit Backzettel-Konfiguration, Shop und Fahrer-App aus
+ *   `productsDir()`. Das API-Bundle wird vor dem Start neu gebaut.
  * - **Gebaut** (`CI=true` oder `E2E_BUILT=1`): die Suite startet ihre Server
  *   selbst - `next start` auf dem Build in `dist/apps/<app>` (bzw. der
  *   statische Export der Landing), die API auf dem synthetischen
@@ -85,23 +84,29 @@ const E2E_ADMIN = {
 
 /**
  * Synthetisches `hq` für die Verwaltungs-Suite gegen die echte API (F4):
- * eine Kopie von `productsDir()` plus Kassenberichte, Finanzen und Tagesziel
+ * eine Kopie des Produktkatalogs plus Kassenberichte, Finanzen und Tagesziel
  * aus `apps/bakery-api/tests/fixtures/hq-data.synthetic.js` - erfunden.
  * Verwaltung (Server-Komponenten: Dashboard-Kasse, Berichtsarchiv,
  * Partner-Katalog) und API bekommen **dieselben** Verzeichnisse. Die Kopie
- * der Produkte schützt das Fixture im Repo, falls ein Test speichert.
+ * der Produkte schützt das Fixture im Repo, falls ein Test speichert. Mit
+ * `backzettelFixture` gehören der synthetische Katalog und die Sorten zusammen.
  *
  * Liegt je API-Port fest im Temp-Verzeichnis. Geschrieben wird nur im
  * Hauptprozess von Playwright: jeder Test-Worker lädt die Konfiguration noch
  * einmal (`TEST_WORKER_INDEX` gesetzt) und bekäme sonst beim gleichzeitigen
  * Löschen und Kopieren `ENOTEMPTY` - Worker brauchen nur die Pfade.
  */
-function prepareE2eHq(apiURL) {
+function prepareE2eHq(apiURL, { backzettelFixture = false } = {}) {
   const root = path.join(os.tmpdir(), `bakery-e2e-hq-${portOf(apiURL)}`)
   const products = path.join(root, 'products')
+  const config = path.join(root, 'config')
   const data = path.join(root, 'data')
   const recipes = path.join(data, 'recipes')
   const env = {
+    ...(backzettelFixture && {
+      HQ_DIR: root,
+      HQ_BACKZETTEL_CONFIG: path.join(config, 'backzettel.yaml'),
+    }),
     HQ_PRODUCTS_DIR: products,
     HQ_REPORTS_DIR: path.join(data, 'reports'),
     HQ_FINANCE_DIR: path.join(data, 'finance'),
@@ -113,7 +118,20 @@ function prepareE2eHq(apiURL) {
 
   fs.rmSync(products, { recursive: true, force: true })
   fs.mkdirSync(products, { recursive: true })
-  fs.cpSync(productsDir(), products, { recursive: true })
+  fs.cpSync(
+    backzettelFixture ? FIXTURE_PRODUCTS_DIR : productsDir(),
+    products,
+    {
+      recursive: true,
+    }
+  )
+  if (backzettelFixture) {
+    fs.mkdirSync(config, { recursive: true })
+    fs.copyFileSync(
+      path.join(__dirname, 'backzettel.yaml'),
+      env.HQ_BACKZETTEL_CONFIG
+    )
+  }
   fs.rmSync(recipes, { recursive: true, force: true })
   fs.mkdirSync(recipes, { recursive: true })
   fs.cpSync(path.join(__dirname, 'hq-recipes'), recipes, { recursive: true })
@@ -147,12 +165,12 @@ function realApiServer(apiURL, hqEnv, extraEnv = {}) {
     command: 'node tools/e2e/real-api.js',
     url: `${apiURL}/health`,
     env: {
+      // Suiten ohne Backzettel-Fixture laufen weiter mit no-config.
+      HQ_BACKZETTEL_CONFIG: path.join(os.tmpdir(), 'bakery-e2e-keine.yaml'),
       ...hqEnv,
       PORT: String(portOf(apiURL)),
       BOOTSTRAP_ADMIN_USER: E2E_ADMIN.username,
       BOOTSTRAP_ADMIN_PASSWORD: E2E_ADMIN.password,
-      // Backzettel-Stammdaten gibt es in der Suite nicht (no-config).
-      HQ_BACKZETTEL_CONFIG: path.join(os.tmpdir(), 'bakery-e2e-keine.yaml'),
       E2E_API_BUILD: usesBuiltApp() ? '' : '1',
       ...extraEnv,
     },
