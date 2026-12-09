@@ -800,8 +800,8 @@ Monat eine **Stundenmeldung** - Druck/PDF und CSV:
   RFID-Station und Handy-Web-App im WLAN, dort ADR 0001). Ein Deploy der Verwaltung hält die
   Stempeluhr so nie an. Korrekturen (mit Grund), Warnungen (ArbZG) und der Monatsabschluss
   passieren dort. Keine Stations-Route und kein Nachtrag in der Verwaltung.
-- **Anbindung über Vertrag v1** (`../zeiterfassung/docs/integration/contract-v1.md`, Zielversion
-  Entwurf `1.0.0-draft.2`): Die Verwaltung **zieht** alle 10 Minuten neue/geänderte
+- **Anbindung über Vertrag v1** (`../zeiterfassung/docs/integration/contract-v1.md`, Version
+  `1.0.0`, umgesetzt 05.12.2026): Die Verwaltung **zieht** alle 10 Minuten neue/geänderte
   Arbeitssitzungen per Cursor (`GET /time-entries?since=…`, `Authorization: Bearer ze_int_…`,
   Token nur in `.env` der Box, angelegt vom Inhaber in seiner Sitzung in der Zeiterfassung, Scopes
   `time-entries:read` und `months:read`) und bei Bedarf Monatsstand und Monatssummen
@@ -809,10 +809,12 @@ Monat eine **Stundenmeldung** - Druck/PDF und CSV:
   - **Hülle** wie in `bakery-api`: Erfolg `{ success: true, schema, coverage, data }`, bei Listen
     mit `nextCursor`/`hasMore`; Fehler `{ success: false, error, message }` mit den Codes
     `unauthorized`, `forbidden`, `not_found`, `bad_request`, `invalid_cursor`, `rate_limited`,
-    `internal`. Nur `invalid_cursor` setzt den Cursor zurück.
+    `internal`. Nur `invalid_cursor` setzt den Cursor zurück. `not_found` heißt nur „unbekannter
+    Pfad“; ein Monat ohne Daten antwortet `200` mit `status: "no-data"`. Zugriff nur aus dem in
+    der Zeiterfassung freigegebenen Netz (`ZE_INTEGRATION_ALLOWED_CIDRS`, sonst `403`).
   - **Version:** `schema` trägt die Hauptversion (`…/v1`); Zusatzfelder werden ignoriert, eine
     unbekannte Hauptversion wird abgelehnt (keine Daten übernommen).
-  - **`coverage`** (`{ from, to }` oder `null`, in jeder Erfolgsantwort) nennt die Tage, für die
+  - **`coverage`** (`{ from, to }` oder `null`, in jeder Erfolgsantwort außer `/health`) nennt die Tage, für die
     die Zeiterfassung Daten hat. Ist die Zeiterfassung nicht eingerichtet oder nicht erreichbar,
     meldet sie `coverage: null` oder liegt ein Tag außerhalb von `coverage`, zeigt die Verwaltung
     `no-data` / „offen“ - **nie 0 h**.

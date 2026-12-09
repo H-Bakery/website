@@ -16,7 +16,7 @@ depends_on:
   - TASK-059
 due_date: ''
 created: 2026-12-04
-updated: 2026-12-05
+updated: 2026-12-09
 ---
 
 # Personalsteuerung B4 - Monatliche Stundenmeldung an den Steuerberater
@@ -35,7 +35,7 @@ TASK-059**, vor dem Rechenkern (C).
 **Voraussetzung:** Die Backstube muss im Dienstplan tatsächlich geplant werden - heute hat sie
 keine Schichten. Ohne Schichten ist die Meldung einer Person „keine Schichten geplant“, nie 0 h.
 Später (TASK-073/074) kommen die Stunden aus der eigenständigen Zeiterfassung (`../zeiterfassung`,
-Vertrag v1, Stand Entwurf `1.0.0-draft.2`): für einen dort abgeschlossenen Monat übernimmt die
+Vertrag v1, Stand `1.0.0`): für einen dort abgeschlossenen Monat übernimmt die
 Meldung die Ist-Minuten je Fenster aus `months/{JJJJ-MM}/summary` (`minutes.buckets`:
 `estg_night_25`, `estg_night_40`, `estg_sunday_50`, `estg_holiday_125`, `estg_holiday_150`;
 `arbzg_night` für den Prüfhinweis) und die Urlaubsminuten aus `minutes.absence.urlaub` statt sie

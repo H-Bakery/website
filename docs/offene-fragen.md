@@ -268,7 +268,7 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
 17. **P17 Stechuhr / Personalstamm:** **Teilweise beantwortet (04.12.2026):** gestempelt wird
     nicht in der Verwaltung, sondern in der eigenständigen Zeiterfassung (`../zeiterfassung`,
     eigener Pi mit RFID-Station und Handy-Web-App); die Verwaltung liest Ist-Zeiten über deren
-    Vertrag v1 (Stand Entwurf `1.0.0-draft.2`, TASK-073/074). Gerät und Pausen-Bedienung klärt jetzt die Zeiterfassung.
+    Vertrag v1 (Stand `1.0.0`, TASK-073/074). Gerät und Pausen-Bedienung klärt jetzt die Zeiterfassung.
     **Offen:** Wer führt die Mitarbeiterliste? _Vorschlag (offen):_ die Verwaltung ist führend,
     die Zeiterfassung bekommt Neues/Geändertes optional als **Vorschlag** (Abgleich über
     `externalRef`, Annahme durch dich in der Zeiterfassung); bis dahin führt die Zeiterfassung

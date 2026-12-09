@@ -18,7 +18,7 @@ depends_on:
   - TASK-065
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-05
+updated: 2026-12-09
 ---
 
 # Personalsteuerung F2 - Ist aus der Zeiterfassung statt Plan, Vergleich Plan ↔ Ist
@@ -26,7 +26,7 @@ updated: 2026-12-05
 ## Kontext
 
 Konzept Abschnitt 9. Die Ist-Zeiten kommen aus der eigenständigen Zeiterfassung (TASK-073,
-Vertrag `../zeiterfassung/docs/integration/contract-v1.md`, Zielversion Entwurf `1.0.0-draft.2`).
+Vertrag `../zeiterfassung/docs/integration/contract-v1.md`, Zielversion `1.0.0`, umgesetzt 05.12.2026).
 Dort wird der Monat auch **abgeschlossen**; die Zeiterfassung rechnet die Ist-Stunden je Zuschlagsfenster
 (`GET /months/{JJJJ-MM}/summary`). Die Verwaltung rechnet diese Zuschläge **nicht** aus den
 Rohzeiten nach („jede Formel genau einmal“), sondern übernimmt die Minuten und bewertet sie mit
@@ -38,7 +38,10 @@ ihren Stundensätzen und Zuschlagsprozenten (TASK-058/059, Rechenkern TASK-065).
   `months:read`) auf Anfrage der Ansicht, mit kurzer Zeitbegrenzung; gleiche Hüllen- und
   Fehlerbehandlung (`parseEnvelope`, Fehlerhülle `{ success: false, error, message }`, Codes
   `unauthorized`, `forbidden`, `not_found`, `bad_request`, `rate_limited`, `internal` → Ist
-  „nicht erreichbar“, Plan bleibt). Erwartete `schema`: `zeiterfassung-monat/v1` bzw.
+  „nicht erreichbar“, Plan bleibt). Jeder gültige Monat `JJJJ-MM` antwortet `200`: ein Monat vor
+  der Inbetriebnahme, in der Zukunft oder ohne Erfassung kommt als `status: "no-data"` mit
+  `persons: []`, nie als `404` (`not_found` heißt nur „unbekannter Pfad“, also falsche URL); ein
+  ungültiger Monat (`2027-13`) ist `400 bad_request`. Erwartete `schema`: `zeiterfassung-monat/v1` bzw.
   `zeiterfassung-monatssumme/v1`; andere Hauptversion → abgelehnt, „Unbekannte Version der
   Zeiterfassung.“. `coverage` (Pflicht in jeder Antwort) wird wie in TASK-073 ausgewertet: Tage des
   Monats außerhalb von `coverage` sind „keine Daten“, nie 0.
@@ -52,7 +55,12 @@ ihren Stundensätzen und Zuschlagsprozenten (TASK-058/059, Rechenkern TASK-065).
   - `offen` → Lohnschätzung bleibt bei Plan; Ist als „vorläufig“ daneben; Lücken aus `status`
     (`openSessions`, `daysWithWarnings`) als Liste („2 Sitzungen ohne Gehen“).
   - `no-data`, nicht erreichbar oder nicht eingerichtet → nur Plan, Ist „offen“/„keine Daten“,
-    **nie 0 h**. `minutes: null` bei einer Person → „keine Daten“ für diese Person.
+    **nie 0 h**. `persons` nennt jede Person, die die Zeiterfassung kennt; `minutes: null` bei
+    einer Person (kein Vertrag in Kraft) → „keine Daten“ für diese Person.
+  - **Offene Tage:** Solange ein Monat Tage ohne fertigen Eintrag hat (z. B. Gehen vergessen), sind
+    `minutes.worked` und `minutes.balanceDelta` `null` und `minutes.openDays` (ganze Zahl) nennt
+    die Zahl der offenen Tage. Dann ist Ist „offen (n Tage)“, nie 0; `soll`, `absence` und
+    `buckets` sind immer Zahlen.
 - **Zuordnung der Fenster** (Kern `lohn.core.js`, keine zweite Rechnung). Die Bucket-Ids, Fenster
   und Bedingungen stehen im Vertrag §4 (Netto-Minuten, halboffene Intervalle, Ortszeit
   Europe/Berlin; die Werte sind dort datierte Konfiguration, die Verwaltung übernimmt die Minuten,
@@ -74,7 +82,7 @@ ihren Stundensätzen und Zuschlagsprozenten (TASK-058/059, Rechenkern TASK-065).
 
 - **Soll** kommt weiter aus den Vertragsständen der Verwaltung (TASK-056); `minutes.soll`/
   `minutes.balanceDelta` der Zeiterfassung werden nur zur Kontrolle angezeigt, wenn sie abweichen.
-  `minutes.worked` sind die Ist-Netto-Minuten.
+  `minutes.worked` sind die Ist-Netto-Minuten (`null` bei offenen Tagen, siehe oben).
 - **Abwesenheit:** `minutes.absence` hat die Schlüssel `urlaub`, `feiertag`, `sonstiges_bezahlt`
   (angerechnete Soll-Minuten, keine § 3b-Minuten); angezeigt als „Urlaub“, „Feiertag“, „sonstige
   bezahlte Abwesenheit“. Ohne den Scope `absences-health:read` - den die Verwaltung **nie**
@@ -97,8 +105,10 @@ ihren Stundensätzen und Zuschlagsprozenten (TASK-058/059, Rechenkern TASK-065).
       `no-data` und `minutes: null` → „keine Daten“, nie 0; unbekannte Bucket-Id ignoriert;
       fehlendes Fenster → Zuschlag „offen“.
 - [ ] Integrationstests gegen eine **gemockte Zeiterfassung** (Fixtures aus den kopierten
-      Testvektoren, Stand `1.0.0-draft.2`: `status` `offen`/`abgeschlossen`/`no-data`, `summary`
-      mit `closeHash`, eine Person mit `minutes: null`, `coverage` nur bis Monatsmitte): Schnappschuss
+      Testvektoren, Stand `1.0.0`: `abgeschlossen` mit `closeHash`, `no-data` mit `persons: []`
+      für einen Monat vor dem Start und in der Zukunft, `400 bad_request` für einen ungültigen
+      Monat; dazu eigene synthetische Ergänzungen: `offen` mit `openDays > 0` und
+      `worked: null`, eine Person mit `minutes: null`, `coverage` nur bis Monatsmitte): Schnappschuss
       bei `abgeschlossen`, danach Zeiterfassung nicht erreichbar → Werte aus dem Schnappschuss; neuer
       `closeHash` → neuer Schnappschuss + Audit ohne Zahlen; Tage nach `coverage.to` → „keine
       Daten“; `schema: "zeiterfassung-monatssumme/v2"` → abgelehnt, Plan bleibt; eine

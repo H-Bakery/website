@@ -16,7 +16,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-05
+updated: 2026-12-09
 ---
 
 # Personalsteuerung F1 - Zeiterfassung anbinden (Contract v1 Reader)
@@ -34,17 +34,18 @@ Die Verwaltung **liest** nur, über den versionierten Vertrag
 `../zeiterfassung/docs/integration/contract-v1.md`. Keine gemeinsame Datenbank, keine Importe über
 die Grenze, kein zweiter Server im Monorepo.
 
-**Zielversion:** Der Reader richtet sich nach Vertrag **v1, Stand Entwurf `1.0.0-draft.2`**
-(Änderungen dort in `docs/integration/CHANGELOG.md`). Pfad `/api/integration/v1`; jede Antwort
-trägt `schema` mit Hauptversion (`…/v1`). Zusätzliche Felder sind nicht brechend und werden
-ignoriert; eine **unbekannte Hauptversion** (z. B. `zeiterfassung-zeiten/v2`) lehnt der Reader ab
-(Status `error`, keine Daten übernommen). Ändert sich der Entwurf vor der Umsetzung noch einmal,
-wird diese Aufgabe nachgezogen.
+**Zielversion:** Der Reader richtet sich nach Vertrag **v1, Stand `1.0.0`** (in der Zeiterfassung
+umgesetzt am 05.12.2026, dort TASK-029; `1.0.1` vom 09.12.2026 ist nur ein Fix: Stempel zählen
+minutengenau, alle Dauern sind ganze Minuten). Änderungen stehen dort in
+`docs/integration/CHANGELOG.md`. Pfad `/api/integration/v1`; jede Antwort trägt `schema` mit
+Hauptversion (`…/v1`). Zusätzliche Felder sind nicht brechend und werden ignoriert; eine
+**unbekannte Hauptversion** (z. B. `zeiterfassung-zeiten/v2`) lehnt der Reader ab (Status
+`error`, keine Daten übernommen).
 
 Diese Aufgabe ersetzt die frühere „Stechuhr an der PIN-Station“ (`time_entries`, Stations-Route,
 Nachtrag in der Verwaltung) - das alles entfällt hier.
 
-**Voraussetzung:** Der Vertrag v1 ist in der Zeiterfassung umgesetzt (dort Meilenstein M6) und die
+**Voraussetzung (erfüllt):** Der Vertrag v1 ist in der Zeiterfassung umgesetzt und die
 Testvektoren `packages/contract/vectors/integration-v1/*.json` liegen vor. Offene Frage **P17**
 (Personalstamm) blockiert diese Aufgabe nicht: bis zur Entscheidung trägt der Inhaber die Zuordnung
 `externalRef = "bakery-employee:<id>"` in der Zeiterfassung von Hand ein.
@@ -70,25 +71,36 @@ Testvektoren `packages/contract/vectors/integration-v1/*.json` liegen vor. Offen
     außerhalb von `coverage` ist „keine Daten“, nie 0.
   - `parseEnvelope(body, expectedSchema)`: prüft die Hülle des Vertrags - Erfolg
     `{ success: true, schema, coverage, data }` (bei Listen zusätzlich `nextCursor`, `hasMore`),
-    Fehler `{ success: false, error, message }`. `coverage` ist in **jeder** Erfolgsantwort Pflicht
-    (fehlt sie → ungültige Antwort, `error`). `schema` mit anderer Hauptversion als erwartet →
+    Fehler `{ success: false, error, message }`. `coverage` ist in jeder Erfolgsantwort Pflicht,
+    **außer bei `/health`** (Schema `zeiterfassung-health/v1`, die einzige Antwort ohne
+    `coverage`); fehlt sie sonst → ungültige Antwort, `error`. `schema` mit anderer Hauptversion als erwartet →
     `unsupported_version`; unbekannte Felder werden ignoriert.
   - **Keine** Zuschlags- oder ArbZG-Rechnung aus den Rohzeiten: die Ist-Zuschläge rechnet die
     Zeiterfassung (`months/{month}/summary`, TASK-074) - „jede Formel genau einmal“.
 - **Abruf-Dienst** `zeiterfassung-sync.service.ts` nach dem Muster der vorhandenen Timer
   (`setInterval` + `unref`, `start()`/`stop()`/`idle()` wie `hq-snapshots.service.ts`), alle
   10 Minuten (Parameter `ZEITERFASSUNG_POLL_MS`, Vorgabe 600000):
-  - `GET /time-entries?since=<cursor>&limit=500` mit `Authorization: Bearer …`; Seiten folgen,
-    solange `hasMore` (dann sofort mit `nextCursor` als `since`); erster Abruf ohne Cursor.
+  - `GET /time-entries?since=<cursor>&limit=500` mit `Authorization: Bearer …` (`limit` 1-500,
+    Vorgabe der Gegenseite 100); Seiten folgen, solange `hasMore` (dann sofort mit `nextCursor`
+    als `since`); erster Abruf ohne Cursor und ohne `from` (alles von Anfang an; `from` gilt laut
+    Vertrag nur beim ersten Aufruf, spätere Revisionen älterer Sitzungen kommen ohnehin über
+    `since`).
   - Seite, neuer Cursor (`nextCursor`) und `coverage` werden **in einer Transaktion** gespeichert -
     bricht der Abruf ab, bleibt der alte Cursor, die nächste Runde wiederholt die Seite (upsert,
     keine Doppel). `coverage` wird aus jeder Erfolgsantwort übernommen.
   - Fehler nach dem Code im Feld `error` der Fehlerhülle `{ success: false, error, message }`, nicht
     nur nach dem HTTP-Status (beide 400er unterscheiden sich nur im Code):
-    - `invalid_cursor` (400) → Cursor verwerfen und von vorn lesen (upsert bleibt richtig).
+    - `invalid_cursor` (400; unbekannter oder „zukünftiger“ Cursor, z. B. nach einer
+      Wiederherstellung der Zeiterfassung) → Cursor verwerfen und in derselben Runde einmal von
+      vorn lesen (upsert bleibt richtig).
     - `bad_request` (400) → Status `error` (Fehler auf unserer Seite), Cursor bleibt, kein Neustart.
-    - `unauthorized` (401) / `forbidden` (403) → Status `error` mit „Die Zeiterfassung lehnt den
-      Zugang ab - bitte den Token prüfen.“, kein erneuter Versuch bis zur nächsten Runde.
+    - `unauthorized` (401, Token fehlt/ungültig) → „Die Zeiterfassung lehnt den Zugangsschlüssel
+      ab - bitte den Token prüfen.“; `forbidden` (403, Scope fehlt **oder** die Box steht nicht in
+      `ZE_INTEGRATION_ALLOWED_CIDRS` der Zeiterfassung - der Netz-Check läuft vor dem Token, auch
+      für `/health`) → „Die Zeiterfassung verweigert den Zugriff - Berechtigung des Tokens und
+      freigegebenes Netz prüfen.“. Beides Status `error`, kein erneuter Versuch bis zur nächsten
+      Runde.
+    - `not_found` (404, nur unbekannter Pfad - also falsche `ZEITERFASSUNG_URL`) → Status `error`.
     - `rate_limited` (429), `internal` (500), Netzfehler, Zeitüberschreitung (Vorgabe 10 s) →
       Status `error`, alte Daten bleiben, Cursor bleibt.
     - Die deutsche `message` der Gegenseite wird nicht angezeigt und nicht gespeichert; gespeichert
@@ -96,8 +108,11 @@ Testvektoren `packages/contract/vectors/integration-v1/*.json` liegen vor. Offen
   - Unbekannte Felder und unbekannte `warnings`-Codes werden ignoriert; `schema` muss
     `zeiterfassung-zeiten/v1` sein. Eine andere Hauptversion (oder fehlendes `schema`) → `error`
     „Unbekannte Version der Zeiterfassung.“, nichts wird übernommen, Cursor bleibt.
-  - Optional beim Start: `GET /health` (ohne Token) - `data.contract` muss mit `1.` beginnen,
-    sonst ebenfalls „Unbekannte Version der Zeiterfassung.“
+  - Optional beim Start: `GET /health` (ohne Token, aber auch hier gilt der Netz-Check) -
+    `data.contract` muss mit `1.` beginnen, sonst ebenfalls „Unbekannte Version der
+    Zeiterfassung.“
+  - `id` und `personId` sind undurchsichtige Zeichenketten (keine Annahme über Präfixe); Zeiten
+    kommen minutengenau (seit `1.0.1`), `breakMinutes`/`netMinutes` sind ganze Zahlen.
 - **Migration** (additiv, nur Lesekopie, keine Erfassung):
   - `ze_work_sessions`: `id` (ZE-`id`, Text), `revision`, `employee_id` (nullable, aus
     `personRef`), `ze_person_id`, `work_date`, `start_at`, `end_at` (ISO mit Offset, wie geliefert),
@@ -150,13 +165,15 @@ wenn P17 so entschieden wird.
       `error`, Daten und Cursor bleiben; `schema: "zeiterfassung-zeiten/v2"` → `error`, nichts
       übernommen; ohne `ZEITERFASSUNG_URL`/`_TOKEN` → `no-config`, kein Request.
 - [ ] Fixtures: die Testvektoren der Zeiterfassung (`packages/contract/vectors/integration-v1/*.json`,
-      Stand `1.0.0-draft.2`) als **Kopie** unter den Fixtures der API (kein Import über die
+      Stand `1.0.0`, unverändert) als **Kopie** unter den Fixtures der API (kein Import über die
       Repo-Grenze), nur erfundene Personen (z. B. „Vera Beispiel“, „Max Muster“), erfundene ids und
-      Zeiten. Sie enthalten mindestens: eine Seite mit `coverage`, `nextCursor` und `hasMore`; eine
+      Zeiten. Was die Vektoren nicht abdecken, ergänzen eigene synthetische Fixtures im selben
+      Format. Zusammen enthalten sie mindestens: eine Seite mit `coverage`, `nextCursor` und `hasMore`; eine
       Antwort mit `coverage: null`; eine Revision 2 derselben `id` und einen Eintrag mit
       `deleted: true`; eine Schicht über Mitternacht (`workDate` = Tag des Beginns); `personRef: null`;
       Fehlerhüllen `{ success: false, error, message }` für `invalid_cursor`, `bad_request`,
-      `unauthorized`, `forbidden`, `rate_limited`; ein `schema` mit fremder Hauptversion.
+      `unauthorized`, `forbidden` (Scope und Netz), `rate_limited`; `/health` ohne `coverage`; ein
+      `schema` mit fremder Hauptversion.
 - [ ] Routen-Tests: `GET …/ist` ohne Konfiguration und für einen Monat außerhalb `coverage` →
       `no-data` (nie `0`); Person ohne Zuordnung erscheint in `unmatchedPersons`, nicht bei einem
       Mitarbeiter; 401 ohne Anmeldung, 403 für andere Rollen und an der Station.
