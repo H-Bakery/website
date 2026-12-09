@@ -125,6 +125,14 @@ export function createDienstplanRouter(
     '/employees/:id/contracts/:contractId',
     handle((req) => service.deleteContract(req))
   )
+  router.put(
+    '/employees/:id/benefit-overrides/:month',
+    handle((req) => service.writeBenefitOverride(req))
+  )
+  router.delete(
+    '/employees/:id/benefit-overrides/:month',
+    handle((req) => service.writeBenefitOverride(req))
+  )
   router.get(
     '/employees/:id/entitlements',
     handle((req) => service.listEntitlements(req))

@@ -48,6 +48,7 @@ const {
   hourlyRateAt,
   monthlyAllowanceCents,
   monthWindowMinutes,
+  monthBenefits,
   minimumWageWarnings,
   minimumWageCheck,
 } = require('./lohn.core')
@@ -1747,19 +1748,11 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
 }
 
 /**
- * Minijob-Prüfung eines Monats: liegen die geplanten Lohnkosten des ganzen
- * Monats einschließlich beitragspflichtiger Zuschläge über der Jahresgrenze?
- * Genau die Grenze ist noch
- * in Ordnung.
- *   `{ status: 'ok' | 'over' | 'no-wage' | 'no-exit' | 'no-limit', limitCents,
- *      plannedCostCents, overCents }`
- *   'no-wage'  Stunden geplant, Stundenlohn offen - Prüfung offen
- *   'no-exit'  Monatszulage offen, Austrittsdatum fehlt - Prüfung offen
- *   'no-surcharges' beitragspflichtige Zuschläge offen - Prüfung offen
- *   'no-limit' Grenze für das Jahr nicht hinterlegt - Prüfung offen
- *   Mit Vertragshistorie reicht ein beschäftigter Tag mit Minijob. Es zählen
- *   nur Schichten unter einem Minijob-Vertrag und deren `minijobSvLiableCents`.
- *   Ohne Minijob liefert der Aufruf dann null.
+ * Minijob-Prüfung des ganzen Monats einschließlich beitragspflichtiger
+ * Zuschläge und Sachbezüge. Genau die Grenze ist noch in Ordnung.
+ * Ein beschäftigter Tag mit Minijob-Vertrag genügt, damit die Prüfung läuft.
+ * Der Schichtlohn und die Zuschläge zählen für diese Tage, die Sachbezüge
+ * nach ihrer Zuordnung in `monthBenefits`. Ohne Minijob liefert der Aufruf null.
  */
 function minijobCheck(cost, year, input) {
   if (input) {
@@ -1800,19 +1793,47 @@ function minijobCheck(cost, year, input) {
   }
   const limitCents = minijobLimitCents(year)
   const surchargeCents = input ? input.minijobSvLiableCents : 0
-  const plannedCostCents =
-    cost.amountCents === null || surchargeCents == null
+  const { meal, benefit } = input?.benefits ?? {}
+  const mealCents = meal ? meal.minijobCents : 0
+  const voucherCents = benefit ? benefit.minijobCents : 0
+  const voucherVariants = voucherCents === null ? benefit?.variants : undefined
+  const baseCents =
+    cost.amountCents === null || surchargeCents == null || mealCents === null
       ? null
-      : cost.amountCents + surchargeCents
-  const base = { limitCents, plannedCostCents, overCents: null }
+      : cost.amountCents + surchargeCents + mealCents
+  const outcome = (additionalCents) => {
+    const plannedCostCents =
+      baseCents === null || additionalCents === null
+        ? null
+        : baseCents + additionalCents
+    const overCents =
+      limitCents !== null &&
+      plannedCostCents !== null &&
+      plannedCostCents > limitCents
+        ? plannedCostCents - limitCents
+        : null
+    return { limitCents, plannedCostCents, overCents }
+  }
+  const base = outcome(voucherCents)
   if (limitCents === null) return { ...base, status: 'no-limit' }
   if (cost.monthlyAllowanceCents === null) return { ...base, status: 'no-exit' }
   if (cost.amountCents === null) return { ...base, status: 'no-wage' }
   if (surchargeCents == null) return { ...base, status: 'no-surcharges' }
-  if (plannedCostCents > limitCents) {
-    return { ...base, status: 'over', overCents: plannedCostCents - limitCents }
+  if (base.plannedCostCents === null) {
+    return {
+      ...base,
+      status: 'open-benefit',
+      ...(baseCents === null || !voucherVariants
+        ? {}
+        : {
+            variants: {
+              ifFree: outcome(voucherVariants.ifFree.minijobCents),
+              ifTaxable: outcome(voucherVariants.ifTaxable.minijobCents),
+            },
+          }),
+    }
   }
-  return { ...base, status: 'ok' }
+  return { ...base, status: base.overCents === null ? 'ok' : 'over' }
 }
 
 /**
@@ -1890,6 +1911,12 @@ function monthHours(input) {
     profiles: input.surchargeProfiles,
     wages,
   })
+  const benefits = monthBenefits(
+    month,
+    employee,
+    wages,
+    employee.benefitOverride
+  )
   return {
     ...counted,
     phase,
@@ -1905,12 +1932,15 @@ function monthHours(input) {
       full: fullCost,
     },
     surcharges,
+    benefits,
+    benefitOverride: employee.benefitOverride ?? null,
     minijob: minijobCheck(fullCost, month.from.slice(0, 4), {
       employee,
       wages,
       month,
       shifts: input.shifts,
       minijobSvLiableCents,
+      benefits,
     }),
   }
 }
@@ -2081,9 +2111,13 @@ function hoursOverview(input) {
         count: minijobs.length,
         overCount: minijobs.filter((m) => m.minijob.status === 'over').length,
         openCount: minijobs.filter((m) =>
-          ['no-wage', 'no-exit', 'no-limit', 'no-surcharges'].includes(
-            m.minijob.status
-          )
+          [
+            'no-wage',
+            'no-exit',
+            'no-limit',
+            'no-surcharges',
+            'open-benefit',
+          ].includes(m.minijob.status)
         ).length,
         limitCents: minijobLimitCents(periods.month.from.slice(0, 4)),
       },

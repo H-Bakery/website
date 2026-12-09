@@ -1620,6 +1620,11 @@ describe('Vertragsstände', () => {
         surchargeProfileId: null,
         minimumWage: { status: 'ok', limitCents: 1390, warning: null },
         employmentConfirmed: false,
+        meals: { breakfast: false, lunch: false, dinner: false },
+        benefitCents: null,
+        benefitKind: null,
+        benefitConfirmed: false,
+        benefitWarnings: [],
       },
     ])
     const updated = {
@@ -3717,5 +3722,294 @@ describe('Zuschlagsprofile und Monatsprognose (TASK-059)', () => {
         },
       ],
     })
+  })
+})
+
+describe('Sachbezug je Vertragsstand', () => {
+  const base = '/api/dienstplan'
+  const january = '2027-01'
+  const hoursPath = `${base}/hours?month=${january}`
+  const overridesPath = (id: number, month = january) =>
+    `${base}/employees/${id}/benefit-overrides/${month}`
+
+  it('schützt Monatsabweichungen und Stunden mit der persönlichen Inhaber-Sitzung', async () => {
+    for (const [headers, status, code] of [
+      [{}, 401, 'unauthorized'],
+      [tokens['verkauf'], 403, 'forbidden'],
+      [ownerStation, 403, 'personal_session_required'],
+    ] as const) {
+      const client = request(server)
+      for (const call of [
+        client.get(hoursPath),
+        client.put(overridesPath(1)).send({ mealCents: 0 }),
+        client.delete(overridesPath(1)),
+      ]) {
+        const response = await call
+          .set(headers)
+          .expect(status)
+          .expect('Cache-Control', 'no-store')
+        expect(response.body).toMatchObject({
+          error: code,
+          message: expect.any(String),
+        })
+      }
+    }
+  })
+
+  it('speichert Vertragswerte, warnt bei Gehaltsumwandlung und hält Werte aus dem Audit', async () => {
+    const id = await employee({
+      displayName: 'Bernd Muster',
+      area: 'buero',
+      entryDate: '2027-01-01',
+      employmentType: 'minijob',
+      hourlyWageCents: 1725,
+    })
+    const contracts = `${base}/employees/${id}/contracts`
+    const initial = (await as().get(contracts).expect(200)).body.data[0]
+    for (const fields of [
+      { meals: { breakfast: 'ja' } },
+      { meals: { supper: true } },
+      { benefitCents: -1 },
+      { benefitCents: 100.5 },
+      { benefitCents: '5000' },
+      { benefitCents: 5000 },
+      { benefitKind: 'gutschein' },
+      { benefitConfirmed: true },
+      { benefitCents: 5000, benefitKind: 'unbekannt' },
+      { benefitConfirmed: 'ja' },
+    ]) {
+      const response = await as()
+        .post(contracts, { validFrom: '2027-01-16', ...fields })
+        .expect(400)
+      expect(response.body).toMatchObject({
+        error: expect.any(String),
+        message: expect.any(String),
+      })
+    }
+    const created = await as()
+      .post(contracts, {
+        validFrom: '2027-01-16',
+        employmentType: 'minijob',
+        hourlyWageCents: 1590,
+        meals: { breakfast: true },
+        benefit_cents: 5000,
+        benefit_kind: 'gutschein',
+        benefit_confirmed: true,
+      })
+      .expect(201)
+      .expect('Cache-Control', 'no-store')
+    const warning = {
+      code: 'salary_conversion',
+      message: 'Gehaltsumwandlung - der Gutschein wäre steuerpflichtig',
+    }
+    expect(created.body).toMatchObject({
+      data: {
+        meals: { breakfast: true, lunch: false, dinner: false },
+        benefitCents: 5000,
+        benefitConfirmed: true,
+        benefitKind: 'gutschein',
+        benefitWarnings: [warning],
+      },
+      warnings: [warning],
+    })
+    const changed = await as()
+      .patch(`${contracts}/${created.body.data.id}`, {
+        meals: { dinner: true },
+        benefitCents: 4965,
+      })
+      .expect(200)
+    expect(changed.body.data).toMatchObject({
+      meals: { breakfast: true, lunch: false, dinner: true },
+      benefitCents: 4965,
+      benefitConfirmed: false,
+    })
+    await as()
+      .patch(`${base}/employees/${id}`, {
+        validFrom: '2027-02-01',
+        weeklyHours: 9,
+      })
+      .expect(200)
+    const carried = (await as().get(contracts).expect(200)).body.data.find(
+      (stand: { validFrom: string }) => stand.validFrom === '2027-02-01'
+    )
+    expect(carried).toMatchObject({
+      weeklyHours: 9,
+      meals: { breakfast: true, lunch: false, dinner: true },
+      benefitCents: 4965,
+      benefitKind: 'gutschein',
+      benefitConfirmed: false,
+    })
+    const cleared = await as()
+      .patch(`${contracts}/${created.body.data.id}`, {
+        meals: null,
+        benefitCents: null,
+      })
+      .expect(200)
+    expect(cleared.body.data).toMatchObject({
+      meals: initial.meals,
+      benefitCents: null,
+      benefitConfirmed: false,
+      benefitKind: null,
+    })
+    const events = await api.sequelize.query<{ action: string; data: string }>(
+      `SELECT action, data FROM audit_log WHERE entity = 'employee_contract' AND entity_id = :id ORDER BY id`,
+      { replacements: { id: String(id) }, type: QueryTypes.SELECT }
+    )
+    expect(
+      events.map(({ action, data }) => [action, JSON.parse(data)])
+    ).toEqual([
+      ['create', { validFrom: '2027-01-01' }],
+      ['create', { validFrom: '2027-01-16' }],
+      ['update', { validFrom: '2027-01-16' }],
+      ['create', { validFrom: '2027-02-01' }],
+      ['update', { validFrom: '2027-01-16' }],
+    ])
+  })
+
+  it('liefert beide Gutscheinvarianten mit den Beiträgen für die Monatsabrechnung', async () => {
+    const id = await employee({
+      displayName: 'Mia Test',
+      area: 'buero',
+      entryDate: '2027-01-01',
+      employmentType: 'minijob',
+      benefitCents: 4800,
+      benefitKind: 'gutschein',
+    })
+    const { body } = await as().get(hoursPath).expect(200)
+    const { month } = body.data.rows.find(
+      (row: { employeeId: number }) => row.employeeId === id
+    )
+    expect(month.benefits.benefit).toMatchObject({
+      status: 'open',
+      variants: {
+        ifFree: {
+          grossCents: 4800,
+          taxableCents: 0,
+          svLiableCents: 0,
+          minijobCents: 0,
+          payoutDeductionCents: 4800,
+        },
+        ifTaxable: {
+          grossCents: 4800,
+          taxableCents: 4800,
+          svLiableCents: 4800,
+          minijobCents: 4800,
+          payoutDeductionCents: 4800,
+        },
+      },
+    })
+    expect(month.minijob).toMatchObject({
+      status: 'open-benefit',
+      variants: {
+        ifFree: { plannedCostCents: 0 },
+        ifTaxable: { plannedCostCents: 4800 },
+      },
+    })
+  })
+
+  it('verwendet Monatsabweichungen vor Vertragswerten, lädt sie ins Profil und protokolliert nur den Monat', async () => {
+    const id = await employee({
+      displayName: 'Vera Beispiel',
+      area: 'buero',
+      entryDate: '2027-01-01',
+      employmentType: 'minijob',
+      hourlyWageCents: 1625,
+      meals: { breakfast: true },
+      benefitCents: 5000,
+      benefitKind: 'gutschein',
+      benefitConfirmed: true,
+    })
+    const readMonth = async (month = january) =>
+      (
+        await as()
+          .get(`${base}/hours?month=${month}`)
+          .expect(200)
+          .expect('Cache-Control', 'no-store')
+      ).body.data.rows.find(
+        (row: { employeeId: number }) => row.employeeId === id
+      ).month
+    expect(await readMonth()).toMatchObject({
+      benefits: {
+        meal: { amountCents: 7300 },
+        benefit: { amountCents: 5000, status: 'free' },
+      },
+      benefitOverride: null,
+      minijob: { status: 'ok', plannedCostCents: 7300 },
+    })
+    const url = overridesPath(id)
+    for (const [endpoint, body] of [
+      [overridesPath(id, '2027-13'), { mealCents: 0 }],
+      [url, {}],
+      [url, { mealCents: -1 }],
+      [url, { benefitCents: 5000.5 }],
+    ] as const) {
+      const response = await as().put(endpoint, body).expect(400)
+      expect(response.body).toMatchObject({
+        error: expect.any(String),
+        message: expect.any(String),
+      })
+    }
+    await as().put(overridesPath(999999), { mealCents: 0 }).expect(404)
+    await as()
+      .put(url, { mealCents: 0, benefitCents: 5001 })
+      .expect(200)
+      .expect('Cache-Control', 'no-store')
+    expect(await readMonth()).toMatchObject({
+      benefits: {
+        meal: { amountCents: 0 },
+        benefit: {
+          amountCents: 5001,
+          status: 'taxable',
+          warnings: [{ code: 'benefit_limit_exceeded' }],
+        },
+      },
+      benefitOverride: { mealCents: 0, benefitCents: 5001 },
+      minijob: { status: 'ok', plannedCostCents: 5001 },
+    })
+    // Dieselbe PUT-Anfrage ist wiederholbar; danach ersetzt ein Feld die gesamte Abweichung.
+    await as().put(url, { mealCents: 0, benefitCents: 5001 }).expect(200)
+    await as().put(url, { mealCents: 435 }).expect(200)
+    expect(await readMonth()).toMatchObject({
+      benefits: {
+        meal: { amountCents: 435 },
+        benefit: { amountCents: 5000, status: 'free' },
+      },
+      benefitOverride: { mealCents: 435, benefitCents: null },
+    })
+    const previousToday = today
+    try {
+      today = '2027-01-17'
+      const profile = await as().get(`${base}/employees/${id}`).expect(200)
+      expect(profile.body.data.hours.month.benefitOverride).toEqual({
+        mealCents: 435,
+        benefitCents: null,
+      })
+    } finally {
+      today = previousToday
+    }
+    expect(await readMonth('2028-01')).toMatchObject({
+      benefits: {
+        meal: { status: 'no-config', amountCents: null },
+        benefit: { status: 'no-config', amountCents: 5000 },
+      },
+      benefitOverride: null,
+    })
+    await as().delete(url).expect(200)
+    await as().delete(url).expect(200)
+    expect(await readMonth()).toMatchObject({
+      benefits: { meal: { amountCents: 7300 } },
+      benefitOverride: null,
+    })
+    const events = await api.sequelize.query<{ action: string; data: string }>(
+      `SELECT action, data FROM audit_log WHERE entity = 'employee_benefit_override' AND entity_id = :id ORDER BY id`,
+      { replacements: { id: String(id) }, type: QueryTypes.SELECT }
+    )
+    expect(
+      events.map(({ action, data }) => [action, JSON.parse(data)])
+    ).toEqual([
+      ['create', { month: january }],
+      ['update', { month: january }],
+      ['delete', { month: january }],
+    ])
   })
 })

@@ -22,6 +22,7 @@ export type HoursInfoKey =
   | 'grundlohn'
   | 'verantwortung'
   | 'fairness'
+  | 'sachbezug'
 
 export interface HoursInfo {
   title: string
@@ -81,6 +82,15 @@ export function hoursInfo(
         paragraphs: [
           'Ordne die Stufe im Vertragsstand zu. Eine neue Zulage gilt ab ihrem Datum für alle mit dieser Stufe.',
           'Eine Stundenzulage erhöht den Stundensatz. Eine Monatszulage steht als eigener Posten in den Lohnkosten und wird nach Kalendertagen anteilig berechnet.',
+        ],
+      }
+    case 'sachbezug':
+      return {
+        title: 'Sachbezug für den Monat',
+        paragraphs: [
+          'Wähle die Mahlzeiten aus, die die Person regelmäßig bekommt. Die App nimmt den amtlichen Wert. Darauf fallen Steuern und Sozialabgaben an.',
+          'Trag einen Gutschein oder eine andere Sache mit dem Monatsbetrag ein. Für die Steuerfreiheit gelten eine Monatsgrenze und weitere Bedingungen. Lass sie vom Steuerberater prüfen und setz dann die Bestätigung.',
+          'Wenn du in einem Monat andere Beträge gewährst, ändere sie unter „Stunden & Lohn“. Sachbezüge stehen auf der Abrechnung und werden vor der Auszahlung abgezogen.',
         ],
       }
     case 'fairness':
@@ -163,8 +173,8 @@ export function hoursInfo(
         title: 'Minijob-Grenze',
         paragraphs: [
           limit,
-          'Die App prüft den geplanten Verdienst des ganzen Monats einschließlich beitragspflichtiger Zuschläge an Tagen mit Minijob-Vertrag. Genau die Grenze ist noch in Ordnung.',
-          'Bei offenen Lohnangaben oder Zuschlägen bleibt die Prüfung „offen“.',
+          'Die App prüft den geplanten Verdienst des ganzen Monats einschließlich beitragspflichtiger Zuschläge und Sachbezüge mit Minijob-Vertrag. Genau die Grenze ist noch in Ordnung.',
+          'Bei offenen Lohnangaben, Zuschlägen oder Sachbezügen bleibt die Prüfung „offen“.',
         ],
       }
     }

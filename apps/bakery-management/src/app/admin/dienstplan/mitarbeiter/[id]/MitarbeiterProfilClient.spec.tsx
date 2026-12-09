@@ -890,6 +890,46 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     )
   })
 
+  it('speichert Mahlzeiten und einen bestätigten Gutschein und zeigt den Hinweis zur Gehaltsumwandlung', async () => {
+    const warning = {
+      code: 'salary_conversion',
+      message: 'Gehaltsumwandlung - der Gutschein wäre steuerpflichtig',
+    }
+    api.createContract.mockResolvedValue({ data: FUTURE, warnings: [warning] })
+    renderProfile()
+    fireEvent.click(await screen.findByRole('button', { name: 'Neuer Stand' }))
+    const d = dialog()
+    fireEvent.click(d.getByRole('checkbox', { name: 'Frühstück' }))
+    fireEvent.click(d.getByRole('checkbox', { name: 'Abendessen' }))
+    const amount = d.getByLabelText(
+      'Gutschein oder sonstiger Sachbezug pro Monat (€)'
+    )
+    fireEvent.change(amount, { target: { value: '50,00' } })
+    expect(d.getByRole('button', { name: 'Speichern' })).toBeDisabled()
+    fireEvent.mouseDown(d.getByRole('combobox', { name: 'Sachbezugsart' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Gutschein' }))
+    const confirmation = d.getByRole('switch', {
+      name: 'Bedingungen vom Steuerberater bestätigt',
+    })
+    fireEvent.click(confirmation)
+    fireEvent.change(amount, { target: { value: '47,50' } })
+    expect(confirmation).not.toBeChecked()
+    fireEvent.click(confirmation)
+    fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() =>
+      expect(api.createContract).toHaveBeenCalledWith(
+        3,
+        expect.objectContaining({
+          meals: { breakfast: true, lunch: false, dinner: true },
+          benefitCents: 4750,
+          benefitKind: 'gutschein',
+          benefitConfirmed: true,
+        })
+      )
+    )
+    expect(await screen.findByText(`Hinweis: ${warning.message}`)).toBeVisible()
+  })
+
   it('speichert Grundlohn und Stufe im Vertragsstand und zeigt die Warnung an', async () => {
     api.listResponsibilityLevels.mockResolvedValue([
       { id: 8, name: 'Leitung Muster', versions: [] },
@@ -1001,7 +1041,9 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
         target: { value: '22' },
       })
       fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
-      expect(d.getByRole('switch', { name: /Steuerberater/ })).toBeDisabled()
+      expect(
+        d.getByRole('switch', { name: 'Art vom Steuerberater bestätigt' })
+      ).toBeDisabled()
       await waitFor(() =>
         expect(api.updateContract).toHaveBeenCalledWith(3, CURRENT.id, {
           weeklyHours: 22,
@@ -1086,7 +1128,9 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
       target: { value: '2025-03-02' },
     })
     expect(d.getByLabelText(/Wochenstunden/)).toHaveValue('20')
-    expect(d.getByRole('switch', { name: /Steuerberater/ })).toBeChecked()
+    expect(
+      d.getByRole('switch', { name: 'Art vom Steuerberater bestätigt' })
+    ).toBeChecked()
     fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
     expect(await screen.findByText(`Hinweis: ${warning.message}`)).toBeVisible()
     expect(api.updateContract).toHaveBeenCalledWith(

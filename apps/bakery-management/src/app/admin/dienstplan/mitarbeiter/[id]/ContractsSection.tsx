@@ -141,6 +141,15 @@ export default function ContractsSection({
                 <Box sx={{ minWidth: 0 }}>
                   <Typography variant="body2">{description}</Typography>
                   <MinimumWageNote check={contract.minimumWage} />
+                  {contract.benefitWarnings?.map(({ code, message }) => (
+                    <Typography
+                      key={code}
+                      variant="body2"
+                      color="text.secondary"
+                    >
+                      {message}
+                    </Typography>
+                  ))}
                   {(contract.current || contract.employmentConfirmed) && (
                     <Stack
                       direction="row"

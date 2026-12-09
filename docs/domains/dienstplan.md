@@ -232,7 +232,7 @@ die Lohnkosten der Person für den Zeitraum offen. Bei Lohnwechseln
 bewertet die API die Monatsüberstunden mit dem Lohn am Monatsletzten und kennzeichnet das
 Ergebnis mit `pay.wageChangedInMonth`. Ein beschäftigter Tag mit Minijob-Stand löst die
 Minijob-Prüfung für den Monat aus. Sie verwendet den Schichtlohn, die anteilige
-Monatszulage und die beitragspflichtigen Zuschläge der Tage mit Minijob-Stand.
+Monatszulage sowie die beitragspflichtigen Zuschläge und Sachbezüge mit Minijob-Stand.
 
 Die Stammdaten in der API zeigen den heute auf der Box gültigen Stand. Vertragsänderungen
 brauchen ein Gültigkeitsdatum oder eine ausdrücklich als Korrektur gesendete Änderung.
@@ -380,6 +380,21 @@ zwischen 22 und 5 Uhr, erscheint der Prüfhinweis zum Ausgleich für Nachtarbeit
 vertraglich gezahlten 40-%-Regel für 0–4 Uhr und Schichtbeginn nach oder um 0 Uhr weist die
 Ansicht auf die teilweise Steuerfreiheit hin. Für Urlaub oder Feiertage ohne geplante
 Arbeit entstehen keine Zuschläge.
+
+### Sachbezüge (umgesetzt mit TASK-060)
+
+Im Vertragsstand wählst du Frühstück, Mittag- und Abendessen und erfasst bei Bedarf den
+monatlichen Gutschein oder sonstigen Sachbezug. Setz die Bestätigung, sobald der Steuerberater
+die Bedingungen geprüft hat. Die App weist beim Speichern darauf hin, wenn zur gleichen Zeit
+der Stundensatz sinkt und der Sachbezug eingeführt oder erhöht wird.
+
+**Stunden & Lohn** zeigt Verpflegung und Gutschein für den ganzen Monat in der Spalte
+**Sachbezug**. Öffne die Stunden einer Person, um eine **Monatsabweichung** einzutragen,
+zu bearbeiten oder zu löschen. So bleiben Person, Monat und berechneter Wert beim Bearbeiten
+sichtbar. Ein leeres Feld verwendet den berechneten Wert. Trag `0` ein, wenn im Monat nichts
+gewährt wurde. Die Minijob-Prüfung berücksichtigt beitragspflichtige Sachbezüge. Bei offener
+Steuerfreiheit zeigt sie beide Varianten. Die Rechenregeln stehen in der
+[Personalsteuerung](personalsteuerung.md#54-sachbezug-verpflegung-amtlicher-wert-und-gutschein-50--freigrenze).
 
 ## Oberfläche
 
