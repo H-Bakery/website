@@ -19,9 +19,9 @@ describe('dienstplanInfo - Erklärtexte der Stunden', () => {
         hoursInfo('minijob', { minijobLimitCents: limit, year }).paragraphs[0]
       )
     expect(text(60300)).toBe(
-      'Ein Minijob darf im Monat höchstens 603,00 € verdienen (Stand 2026; die Grenze hängt am Mindestlohn).'
+      'Die Monatsgrenze beträgt 603,00 € (Stand 2026). Sie hängt am Mindestlohn.'
     )
-    expect(text(63300, '2027')).toContain('633,00 € verdienen (Stand 2027')
+    expect(text(63300, '2027')).toContain('633,00 € (Stand 2027')
     expect(text(null, '2031')).toBe(
       'Für 2031 ist noch keine Minijob-Grenze hinterlegt - dann prüft die App nicht.'
     )

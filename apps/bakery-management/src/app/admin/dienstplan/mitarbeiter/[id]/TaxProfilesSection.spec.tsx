@@ -97,7 +97,9 @@ it('legt einen neuen Stand mit Datumsschnellwahl und offenen Angaben an', async 
 
   fireEvent.click(dialog.getByRole('button', { name: 'heute' }))
   fireEvent.change(
-    dialog.getByRole('textbox', { name: 'Anderer Minijob pro Monat (€)' }),
+    dialog.getByRole('textbox', {
+      name: 'Verdienst aus anderem Minijob (€/Monat)',
+    }),
     {
       target: { value: '612,35' },
     }
@@ -141,7 +143,7 @@ it('meldet einen inzwischen angelegten Stand und lädt den Verlauf neu', async (
   const dialog = within(screen.getByRole('dialog'))
   fireEvent.click(dialog.getByRole('button', { name: 'heute' }))
   const field = dialog.getByRole('textbox', {
-    name: 'Anderer Minijob pro Monat (€)',
+    name: 'Verdienst aus anderem Minijob (€/Monat)',
   })
   fireEvent.change(field, { target: { value: '612,35' } })
   jest

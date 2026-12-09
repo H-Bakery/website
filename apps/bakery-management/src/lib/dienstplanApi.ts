@@ -653,7 +653,7 @@ export interface WageCost {
 
 /**
  * Minijob-Grenze des Monats (`minijobCheck`): geplante Lohnkosten des ganzen
- * Monats einschließlich beitragspflichtiger Zuschläge gegen die Jahresgrenze.
+ * Monats einschließlich beitragspflichtiger Zuschläge gegen die Monatsgrenze.
  */
 interface MinijobAmounts {
   limitCents: number | null
@@ -676,6 +676,23 @@ export interface MinijobCheck extends MinijobAmounts {
     | 'no-surcharges'
     | 'open-benefit'
   variants?: { ifFree: MinijobVariant; ifTaxable: MinijobVariant }
+}
+
+export interface MinijobYearForecast {
+  year: number
+  totalCents: number | null
+  limitCents: number | null
+  overLimit: boolean | null
+  monthsOver: number
+  otherMinijobTotalCents: number | null
+  months: {
+    month: string
+    source: 'ist-plan' | 'plan' | 'vertrag'
+    earningsCents: number | null
+    otherMinijobCents: number | null
+    status: 'ok' | 'over' | 'offen' | 'no-config'
+    openReason?: 'no-contract' | 'no-shifts'
+  }[]
 }
 
 /**
@@ -733,6 +750,7 @@ export interface HoursOverviewRow {
   /** Die Woche - nur ein Richtwert; bezahlt wird der Monat. */
   week?: PeriodHours
   month: MonthHours
+  minijobYearForecast?: MinijobYearForecast | null
 }
 
 /**
@@ -788,7 +806,11 @@ export interface EmployeeProfile {
    * Plan und Soll in der laufenden Woche und im laufenden Monat (bis heute,
    * dazu der ganze Monat), je mit der geschätzten Überstundenbezahlung.
    */
-  hours: { week: PeriodHours; month: MonthHours }
+  hours: {
+    week: PeriodHours
+    month: MonthHours
+    minijobYearForecast?: MinijobYearForecast | null
+  }
   closedWeekdays: ClosedWeekdays
 }
 
@@ -1668,8 +1690,29 @@ function minijobStatusText(check: MinijobCheck, year?: string): string {
   }
 }
 
-export function minijobText(check: MinijobCheck, year?: string): string {
-  const parts = [minijobStatusText(check, year)]
+export function minijobMonthWarning(
+  forecast?: MinijobYearForecast | null
+): string | null {
+  if (forecast?.overLimit !== false) return null
+  const comparison =
+    forecast.totalCents === forecast.limitCents
+      ? 'genau an der Grenze'
+      : 'noch darunter'
+  const incomplete = forecast.months.some(
+    ({ otherMinijobCents }) => otherMinijobCents === null
+  )
+  return `Monat über der Grenze - im Jahresschnitt ${comparison}${
+    incomplete ? ' (nach den bekannten Angaben)' : ''
+  }`
+}
+
+export function minijobText(
+  check: MinijobCheck,
+  year?: string,
+  forecast?: MinijobYearForecast | null
+): string {
+  const warning = check.status === 'over' ? minijobMonthWarning(forecast) : null
+  const parts = [warning ?? minijobStatusText(check, year)]
   if (check.otherMinijobCents == null) {
     parts.push('weitere Beschäftigung nicht angegeben')
   } else {

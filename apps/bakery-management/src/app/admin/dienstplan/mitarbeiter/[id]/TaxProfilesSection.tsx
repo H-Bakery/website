@@ -101,7 +101,9 @@ function summary(profile: EmployeeTaxProfile) {
       if (typeof value === 'boolean')
         return [`${title} ${value ? 'ja' : 'nein'}`]
       if (typeof value === 'number' && fields[field] === 'cents') {
-        return [`${title.replace(' (€)', '')} ${formatCents(value)}`]
+        return [
+          `${title.replace(/ \(€(?:\/Monat)?\)$/, '')} ${formatCents(value)}`,
+        ]
       }
       return [`${title} ${inputValue(field, value)}`]
     })

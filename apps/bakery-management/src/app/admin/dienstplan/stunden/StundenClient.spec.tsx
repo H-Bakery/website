@@ -497,59 +497,127 @@ it('öffnet Monatsdetails und den Weg ins Mitarbeiterprofil', async () => {
   )
 })
 
-it('Minijob über der Grenze: Hinweis über der Tabelle, in der Zeile und in der Schublade', async () => {
-  api.fetchHoursOverview.mockImplementation(async (period) => {
-    const base = overview(period)
-    return {
-      ...base,
-      rows: base.rows.map((r) =>
-        r.employeeId === 4
-          ? {
-              ...r,
-              month: {
-                ...r.month,
-                minijob: {
-                  status: 'over' as const,
-                  limitCents: 60300,
-                  plannedCostCents: 61500,
-                  otherMinijobCents: null,
-                  totalCents: 61500,
-                  overCents: 1200,
-                  remainingCents: 0,
+it.each([
+  ['ohne Jahresprognose', false, false],
+  ['mit vollständigen Angaben', true, false],
+  ['mit offenem Nebenverdienst', true, true],
+])(
+  'zeigt die monatliche Minijob-Warnung %s',
+  async (_label, withForecast, incomplete) => {
+    const forecast: dienstplanApi.MinijobYearForecast = {
+      year: 2026,
+      totalCents: 680000,
+      limitCents: 723600,
+      overLimit: false,
+      monthsOver: 3,
+      otherMinijobTotalCents: 90000,
+      months: [
+        {
+          month: '2026-10',
+          source: 'ist-plan',
+          earningsCents: 312000,
+          otherMinijobCents: incomplete ? null : 0,
+          status: 'over',
+        },
+        {
+          month: '2026-11',
+          source: 'plan',
+          earningsCents: 61500,
+          otherMinijobCents: 0,
+          status: 'over',
+        },
+        {
+          month: '2026-12',
+          source: 'vertrag',
+          earningsCents: 306500,
+          otherMinijobCents: 90000,
+          status: 'over',
+        },
+      ],
+    }
+    api.fetchHoursOverview.mockImplementation(async (period) => {
+      const base = overview(period)
+      return {
+        ...base,
+        rows: base.rows.map((r) =>
+          r.employeeId === 4
+            ? {
+                ...r,
+                minijobYearForecast: withForecast ? forecast : null,
+                month: {
+                  ...r.month,
+                  minijob: {
+                    status: 'over' as const,
+                    limitCents: 60300,
+                    plannedCostCents: 61500,
+                    otherMinijobCents: 0,
+                    totalCents: 61500,
+                    overCents: 1200,
+                    remainingCents: 0,
+                  },
                 },
-              },
-            }
-          : r
-      ),
-      totals: {
-        ...base.totals,
-        month: {
-          ...base.totals.month,
-          minijob: {
-            count: 1,
-            overCount: 1,
-            openCount: 0,
-            limitCents: 60300,
+              }
+            : r
+        ),
+        totals: {
+          ...base.totals,
+          month: {
+            ...base.totals.month,
+            minijob: {
+              count: 1,
+              overCount: 1,
+              openCount: 0,
+              limitCents: 60300,
+            },
           },
         },
-      },
+      }
+    })
+    renderHours()
+    const notice = await screen.findByTestId('minijob-notice')
+    const qualifier = 'nach den bekannten Angaben'
+    const yearHint = `Monat über der Grenze - im Jahresschnitt noch darunter${
+      incomplete ? ` (${qualifier})` : ''
+    }`
+    expect(notice).toHaveTextContent(
+      withForecast ? yearHint : 'Über der Minijob-Grenze (603,00 € im Monat'
+    )
+    expect(notice).toHaveTextContent('Max Muster')
+    if (!incomplete) expect(notice).not.toHaveTextContent(qualifier)
+    const line = screen.getByTestId('overview-minijob-4')
+    expect(line).toHaveAttribute('data-status', 'over')
+    expect(line).toHaveTextContent(
+      withForecast ? yearHint : 'über der Minijob-Grenze (603,00 €) um 12,00 €'
+    )
+    if (withForecast) {
+      expect(
+        screen.getByText('6.800,00 € von 7.236,00 € (Prognose)')
+      ).toBeVisible()
+      expect(
+        screen.getByText(/Mehr als zwei Monate.*Steuerberater klären/)
+      ).toBeVisible()
+      expect(
+        screen.queryByText('Über der Minijob-Jahresgrenze.')
+      ).not.toBeInTheDocument()
+      fireEvent.click(screen.getByText('Monatswerte für Max Muster'))
+      const table = within(
+        screen.getByRole('table', {
+          name: 'Minijob-Monatswerte 2026 für Max Muster',
+        })
+      )
+      expect(table.getByText('Plan (vergangen)')).toBeVisible()
+      expect(table.getByText('Plan')).toBeVisible()
+      const december = within(table.getByRole('row', { name: /Dezember/ }))
+      expect(december.getByText('nach Vertrag')).toBeVisible()
+      expect(december.getByText('900,00 €')).toBeVisible()
     }
-  })
-  renderHours()
-  const notice = await screen.findByTestId('minijob-notice')
-  expect(notice).toHaveTextContent('Über der Minijob-Grenze (603,00 € im Monat')
-  expect(notice).toHaveTextContent('Max Muster')
-  const line = screen.getByTestId('overview-minijob-4')
-  expect(line).toHaveAttribute('data-status', 'over')
-  expect(line).toHaveTextContent(
-    'über der Minijob-Grenze (603,00 €) um 12,00 €'
-  )
-  fireEvent.click(screen.getByTestId('hours-open-4'))
-  const drawer = within(await screen.findByTestId('hours-drawer'))
-  expect(drawer.getByTestId('drawer-minijob')).toHaveTextContent(
-    'über der Minijob-Grenze'
-  )
-})
+    fireEvent.click(screen.getByTestId('hours-open-4'))
+    const drawer = within(await screen.findByTestId('hours-drawer'))
+    expect(drawer.getByTestId('drawer-minijob')).toHaveTextContent(
+      withForecast ? yearHint : 'über der Minijob-Grenze'
+    )
+  }
+)
 
 it('zeigt eine offene Minijob-Prüfung bei fehlenden Zuschlagsbeträgen an', async () => {
   const base = overview({ month: '2026-11' })
@@ -614,7 +682,7 @@ it('Info-Knopf erklärt die Minijob-Grenze mit dem Wert aus der API', async () =
   const popover = await screen.findByRole('dialog', {
     name: 'Minijob-Grenze',
   })
-  expect(popover).toHaveTextContent('höchstens 633,00 € verdienen')
+  expect(popover).toHaveTextContent('Die Monatsgrenze beträgt 633,00 €')
   expect(popover).toHaveTextContent('Stand 2026')
   expect(popover).toHaveTextContent(
     'geplanten Verdienst des ganzen Monats einschließlich beitragspflichtiger Zuschläge'
@@ -645,7 +713,7 @@ it('„So rechnet die App“: eingeklappt, aufgeklappt alle Regeln', async () =>
   expect(box).toHaveTextContent('Zwischen den Monaten wird nichts übertragen')
   expect(box).toHaveTextContent('Ohne Zuschläge')
   expect(box).toHaveTextContent('keine Lohnabrechnung')
-  expect(box).toHaveTextContent('höchstens 603,00 € verdienen (Stand 2026')
+  expect(box).toHaveTextContent('Die Monatsgrenze beträgt 603,00 € (Stand 2026')
   // Info-Knopf an der Kennzahl: dieselben Texte
   fireEvent.click(
     within(screen.getByTestId('total-pay-month')).getByRole('button', {

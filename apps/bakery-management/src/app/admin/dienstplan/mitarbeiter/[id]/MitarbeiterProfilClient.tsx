@@ -85,6 +85,7 @@ import {
 import ContractsSection from './ContractsSection'
 import TrainingsSection from './TrainingsSection'
 import TaxProfilesSection from './TaxProfilesSection'
+import { MinijobYearForecast } from '../../MinijobYearForecast'
 import AbsenceDialog, {
   useFullScreenDialog,
   useSubmit,
@@ -502,6 +503,14 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
         description="Geplante Schichten neben dem Soll aus den Wochenstunden; Urlaub und abwesend mindern das Soll, Ruhetag und Feiertage zählen nicht. Bezahlt wird der Monat: bis heute, Minusstunden einer Woche gleichen Überstunden einer anderen aus; die Woche ist nur ein Richtwert. Bezahlung und Lohnkosten geschätzt (× Stundenlohn), ohne Zuschläge."
       >
         <HoursView hours={profile.hours} />
+        {profile.hours.minijobYearForecast && (
+          <Box sx={{ mt: 2 }}>
+            <MinijobYearForecast
+              forecast={profile.hours.minijobYearForecast}
+              defaultOpen
+            />
+          </Box>
+        )}
       </PageSection>
 
       <PageSection
@@ -959,7 +968,11 @@ function HoursView({ hours }: { hours: EmployeeProfile['hours'] }) {
             </>
           }
           hint="geplanter Minijob-Verdienst des ganzen Monats"
-          value={minijobText(month.minijob, month.from.slice(0, 4))}
+          value={minijobText(
+            month.minijob,
+            month.from.slice(0, 4),
+            hours.minijobYearForecast
+          )}
           testId="minijob"
         />
       )}

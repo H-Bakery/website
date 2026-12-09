@@ -14,6 +14,7 @@ export type HoursInfoKey =
   | 'schaetzung'
   | 'lohnkosten'
   | 'minijob'
+  | 'minijobJahr'
   | 'woche'
   | 'gueltigAb'
   | 'monatsletzter'
@@ -111,9 +112,9 @@ const TAX_PROFILE_INFO: Record<
     ],
   },
   otherMinijobCents: {
-    title: 'Anderer Minijob pro Monat (€)',
+    title: 'Verdienst aus anderem Minijob (€/Monat)',
     paragraphs: [
-      'Trag den voraussichtlichen Monatsverdienst bei einem anderen Arbeitgeber ein. Wenn es keinen weiteren Minijob gibt, trag 0 ein. Ändert sich der Betrag je nach Saison, leg einen neuen Stand an.',
+      'Frag die Person nach dem voraussichtlichen Monatsverdienst beim anderen Arbeitgeber. Die App rechnet beide Verdienste zusammen. Wenn es keinen weiteren Minijob gibt, trag 0 ein. Ändert sich der Betrag je nach Saison, leg einen neuen Stand an.',
     ],
   },
 }
@@ -143,6 +144,7 @@ export const HOURS_INFO_ORDER: HoursInfoKey[] = [
   'schaetzung',
   'lohnkosten',
   'minijob',
+  'minijobJahr',
 ]
 
 export function hoursInfo(
@@ -261,9 +263,9 @@ export function hoursInfo(
     case 'minijob': {
       const limit =
         ctx && ctx.minijobLimitCents !== null
-          ? `Ein Minijob darf im Monat höchstens ${formatCents(
+          ? `Die Monatsgrenze beträgt ${formatCents(
               ctx.minijobLimitCents
-            )} verdienen (Stand ${ctx.year}; die Grenze hängt am Mindestlohn).`
+            )} (Stand ${ctx.year}). Sie hängt am Mindestlohn.`
           : `Für ${
               ctx?.year ?? 'dieses Jahr'
             } ist noch keine Minijob-Grenze hinterlegt - dann prüft die App nicht.`
@@ -276,5 +278,16 @@ export function hoursInfo(
         ],
       }
     }
+    case 'minijobJahr':
+      return {
+        title: 'Minijob-Grenze im Jahr',
+        paragraphs: [
+          'Die App addiert den voraussichtlichen Verdienst im Kalenderjahr und vergleicht ihn mit der zwölffachen Monatsgrenze. Es zählen Tage mit Minijob-Vertrag während der Beschäftigung.',
+          'Bei Minijob-Schichten zählt der Plan. „Plan (vergangen)“ zeigt den Dienstplan für einen bereits abgelaufenen Monat. Ohne Minijob-Schichten bleiben vergangene Monate offen. Ab dem laufenden Monat rechnet die App in diesem Fall nach Vertrag mit Wochenstunden × 13 ÷ 3 × Stundensatz. Bei Änderungen gewichtet sie die Beträge nach Kalendertagen.',
+          'Fehlt an einem Beschäftigungstag der Vertragsstand, bleiben der Monat und die Jahressumme offen.',
+          'Bei Schichten übernimmt die App den Monatsverdienst aus der Lohnschätzung. Darin zählen auch bezahlte Abwesenheiten, Feiertagslohn, die Überstundenwahl und beitragspflichtige Zuschläge. Monatszulagen und beitragspflichtige Sachbezüge zählen in beiden Berechnungen. Ist ein anderer Minijob angegeben, zählt sein Verdienst mit.',
+          'Kläre die Einordnung und Überschreitungen mit dem Steuerberater.',
+        ],
+      }
   }
 }

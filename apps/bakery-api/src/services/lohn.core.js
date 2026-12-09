@@ -1492,9 +1492,15 @@ function monthWindowMinutes({
   const warnings = []
   const byDate = new Map()
   const nightWithoutSurcharge = []
+  const firstPossibleShift = addDays(month.from, -1)
   let missingProfile = false
   for (const shift of shifts) {
-    if (shift.employeeId !== employee.id) continue
+    if (
+      shift.employeeId !== employee.id ||
+      shift.date < firstPossibleShift ||
+      shift.date > month.to
+    )
+      continue
     const worked = shiftSegments(shift, getDayInfo)
     const nightMinutes = worked.reduce(
       (sum, part) => sum + (part.arbzgNight ? part.minutes : 0),
@@ -1516,7 +1522,9 @@ function monthWindowMinutes({
         byDate.set(date, {
           rules,
           profileMissing: profileId != null && !profile,
-          minijob: terms?.employmentType === 'minijob',
+          minijob:
+            terms?.employmentType === 'minijob' &&
+            withinEmployment(date, employee.entryDate, employee.exitDate),
           base: surchargeBaseAt(employee, date, wages),
         })
       }

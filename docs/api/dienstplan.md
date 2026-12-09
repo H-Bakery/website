@@ -49,7 +49,7 @@ people only.
 | `GET /api/dienstplan/zeiterfassung/status`                       | TASK-073: `{ status, error, message, lastAttemptAt, lastSuccessAt, failingSince, coverage, unmatchedPersons }` - see below                             |
 | `GET /api/dienstplan/ist?monat=JJJJ-MM`                          | TASK-073: actual work sessions per employee and day from the Zeiterfassung, `no-data` without config/data - see below                                  |
 
-The profile's `hours` is `{ week, month }`: the current week (Mon-Sun) as `plannedHours` (below)
+The profile's `hours` is `{ week, month, minijobYearForecast }`: the current week (Mon-Sun) as `plannedHours` (below)
 plus `pay` (`overtimePay`), and the current month (Berlin today) as `monthHours` (through today,
 whole month in `full`, wage costs, Minijob check), independent of `year`.
 
@@ -57,7 +57,7 @@ whole month in `full`, wage costs, Minijob check), independent of `year`.
 week rule); `month=JJJJ-MM` → only the month (`periods.week: null`). Exactly one of them, years
 2000-2100 (else 400 `invalid_period`); `area` one of the areas or `alle` (else 400 `invalid_area`)
 filters rows and totals. Employees as in the calendar (active + inactive with entries in the
-range). Each row `{ employeeId, hourlyWageCents, week?, month }`: `week` = `plannedHours` + `pay`
+range). Each row `{ employeeId, hourlyWageCents, week?, month, minijobYearForecast }`: `week` = `plannedHours` + `pay`
 (indicative only), `month` = `monthHours` (below); `totals.week|month` from `hoursOverview`. The
 service passes `today` (`this.today()`, the box's date) into the core.
 
@@ -194,6 +194,39 @@ Stand beim Löschen ergibt 404 (`employee_not_found` bzw. `tax_profile_not_found
 Migration `20270713000000-steuer-sv-merkmale.js` legt `employee_tax_profiles` ohne Startdaten an.
 Der Primärschlüssel besteht aus `employee_id` und `valid_from`. Beim Löschen einer Person durch
 die Datenbank greift `ON DELETE CASCADE`.
+
+## Minijob-Jahresprognose (TASK-079)
+
+`GET /api/dienstplan/hours` liefert `rows[].minijobYearForecast` für das Kalenderjahr des
+abgefragten Monats. Bei einer Wochenabfrage gilt das Jahr des Donnerstags. Im Profil
+(`GET /api/dienstplan/employees/:id`) steht die Prognose des laufenden Kalenderjahrs (Berlin)
+in `hours.minijobYearForecast`. Beide Routen sind nur mit persönlicher Inhabersitzung zugänglich
+und antworten mit `Cache-Control: no-store`.
+
+Die Prognose ist `null`, wenn an keinem beschäftigten Tag des Jahres ein Minijob-Stand gilt.
+Andernfalls enthält sie folgende Felder.
+
+| Feld                     | Inhalt                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `year`                   | Kalenderjahr                                                                                                             |
+| `months[]`               | Gewertete Monate in Reihenfolge, je `{ month, source, earningsCents, otherMinijobCents, status }`                        |
+| `totalCents`             | Summe der Monatsverdienste einschließlich des bekannten anderen Verdiensts. `null`, wenn ein gewerteter Monat offen ist. |
+| `limitCents`             | Zwölffache Monatsgrenze aus den Lohnparametern. `null`, wenn die Grenze fehlt.                                           |
+| `overLimit`              | Ob der Jahresverdienst die Jahresgrenze überschreitet. `null`, wenn Verdienst oder Grenze offen ist.                     |
+| `monthsOver`             | Anzahl der Monate mit bekannter Überschreitung der Monatsgrenze                                                          |
+| `otherMinijobTotalCents` | Summe der angegebenen anderen Monatsverdienste. `null`, wenn jede Angabe fehlt.                                          |
+
+`month` ist `JJJJ-MM`. Die Quelle `ist-plan` steht für Schichten an Minijob-Tagen eines
+vergangenen Monats, `plan` für die übrige Schichtplanung, `vertrag` für die tageweise
+Vertragsprognose ohne Minijob-Schichten ab dem laufenden Monat. Fehlen in einem vergangenen
+Monat Minijob-Schichten, lautet die Quelle `plan` mit `openReason: 'no-shifts'`. Fehlt an
+einem Beschäftigungstag der Vertragsstand, liefert die API für den Monat
+`openReason: 'no-contract'`. In beiden Fällen sind Monats- und Jahressumme offen.
+`earningsCents` entspricht bei Minijob-Schichten dem Wert `full.checks.minijob.totalCents`
+der Lohnschätzung, einschließlich bezahlter Abwesenheiten, Feiertagslohn und Überstundenwahl.
+`earningsCents` enthält den bekannten anderen Minijob bereits. Dessen Betrag bleibt bei
+fehlender Angabe als `otherMinijobCents: null` sichtbar. Der Monatsstatus lautet `ok` oder `over`, bei
+offenem Verdienst `offen` und bei bekanntem Verdienst ohne Grenzwert `no-config`.
 
 ## Vertragsstände (TASK-056)
 

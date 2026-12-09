@@ -1,7 +1,7 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 09.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064) und E1 (TASK-070) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
-Aufgaben TASK-056 bis TASK-076 stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
+**Stand 09.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), E1 (TASK-070) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
+Die Aufgaben stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
 Überstunden und Lohnkosten, Minijob-Grenze) und auf seinen Reitern **Plan · Stunden & Lohn ·
@@ -620,7 +620,22 @@ offen ist. Eine fehlende Auswahl ergibt keinen Sachbezug.
   Monatsende bzw. am früheren Austrittstag. Die Anzeige nennt den anderen Verdienst gesondert
   und zeigt, wie viel Spielraum nach dem geplanten Verdienst bei uns bleibt. Ohne Angabe prüft
   sie unseren Teil und meldet „weitere Beschäftigung nicht angegeben“. Saisonale Beträge sind
-  zwei Stände mit „gültig ab“ im Jahr. Die Jahresprognose folgt mit TASK-079.
+  Stände mit „gültig ab“. Dieselben Stände gelten für die Jahresprognose.
+- **Minijob-Jahresprognose (umgesetzt mit TASK-079):** Der Dienstplan vergleicht den erwarteten
+  Verdienst aller Monate mit Minijob-Stand im Kalenderjahr mit der zwölffachen Monatsgrenze
+  aus den Jahresparametern. Bei Minijob-Schichten verwendet er den Monatsverdienst aus der
+  Lohnschätzung (TASK-065) einschließlich bezahlter Abwesenheiten, Feiertagslohn und Monatswahl
+  für Überstunden.
+  Ohne Minijob-Schichten bleiben vergangene Monate offen. Ab dem laufenden Monat schätzt er
+  in diesem Fall nach Vertrag (Wochenstunden × 13 ÷ 3 × Stundensatz, tageweise gewichtet).
+  Beitragsfreie Zuschläge bleiben außen vor. Monatszulagen, beitragspflichtige Sachbezüge und
+  der angegebene Nebenverdienst zählen mit. Bei unbekanntem Nebenverdienst gilt der
+  Monatshinweis „nach den bekannten Angaben“. Fehlt an einem Beschäftigungstag der
+  Vertragsstand, für die Rechnung der Stundensatz oder beim Vertragswert die Wochenstundenzahl,
+  bleibt auch die Jahressumme offen. Mehr als zwei Monate über der
+  Monatsgrenze sollen mit dem Steuerberater geklärt werden. Der Prognosezeitraum ist
+  vorläufig das Kalenderjahr.
+  [Offene Frage P25](../offene-fragen.md#personalsteuerung)
 - **Saisonale Stunden** (z. B. Oktober-März 10 h/Woche, März-Oktober 2 h/Woche, erfunden) sind
   zwei Vertragsstände je Jahr (4.1, TASK-056) - kein eigenes Modell.
 - **Aushilfe** heißt in der App künftig ausdrücklich „kurzfristige Beschäftigung“ (höchstens drei

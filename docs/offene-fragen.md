@@ -345,6 +345,10 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     Beschäftigungstag des Monats. Die Minijob-Grenzprüfung betrachtet weiterhin die Tage mit
     Minijob-Stand. Mit dem Steuerberater abgleichen.
 
+25. **P25 Zeitraum der Minijob-Jahresprognose (TASK-079).** Soll die Auswertung in der App
+    nach Kalenderjahr laufen oder braucht der Steuerberater einen anderen Startmonat? Bis
+    zur Rückmeldung gilt Januar bis Dezember. Überschreitungen bewertet der Steuerberater.
+
 ## TASK-081 - Produktinfo für den Verkauf
 
 1. **Zutaten aus dem Rezept:** Sollen die am Produkt verknüpften Rezepte die Quelle für die
