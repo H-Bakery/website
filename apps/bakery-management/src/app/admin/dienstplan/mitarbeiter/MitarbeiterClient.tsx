@@ -24,6 +24,7 @@ import {
   formatDays,
   groupByArea,
   type Employee,
+  type WithWarnings,
   type EmployeeFilter,
 } from '../../../../lib/dienstplanApi'
 import {
@@ -33,6 +34,7 @@ import {
   PageSection,
 } from '../../../../components/layout'
 import { DienstplanPageLayout } from '../DienstplanPageLayout'
+import WageSettingsPanel from './WageSettingsPanel'
 import EmployeeDialog, { ColorDot, messageOf } from './EmployeeDialog'
 
 const FILTER_LABELS: Record<EmployeeFilter, string> = {
@@ -72,7 +74,9 @@ export default function MitarbeiterClient() {
   // Ohne geladene Liste steht nur der Fehler da - nie „Noch keine
   // Mitarbeiter“, als gäbe es keine (Muster wie Benutzer).
   const [loadError, setLoadError] = React.useState<string | null>(null)
-  const [created, setCreated] = React.useState<Employee | null>(null)
+  const [created, setCreated] = React.useState<WithWarnings<Employee> | null>(
+    null
+  )
   const [dialogOpen, setDialogOpen] = React.useState(false)
 
   const reload = React.useCallback(async () => {
@@ -116,12 +120,12 @@ export default function MitarbeiterClient() {
       )}
       {created && (
         <Alert
-          severity="success"
+          severity={created.warnings.length > 0 ? 'warning' : 'success'}
           onClose={() => setCreated(null)}
           action={
             <Button
               component={Link}
-              href={profileHref(created.id)}
+              href={profileHref(created.data.id)}
               color="inherit"
               size="small"
             >
@@ -129,8 +133,11 @@ export default function MitarbeiterClient() {
             </Button>
           }
         >
-          {created.displayName} angelegt. Im Profil den Urlaubsanspruch
+          {created.data.displayName} angelegt. Im Profil den Urlaubsanspruch
           eintragen.
+          {created.warnings.map((warning) => (
+            <Box key={warning.code}>Hinweis: {warning.message}</Box>
+          ))}
         </Alert>
       )}
 
@@ -232,15 +239,16 @@ export default function MitarbeiterClient() {
               </PageSection>
             ))
           )}
+          <WageSettingsPanel employees={shown} onChange={() => void reload()} />
         </>
       )}
 
       {dialogOpen && (
         <EmployeeDialog
           onClose={() => setDialogOpen(false)}
-          onDone={(employee) => {
+          onDone={(employee, warnings) => {
             setDialogOpen(false)
-            setCreated(employee)
+            setCreated({ data: employee, warnings })
             void reload()
           }}
         />

@@ -38,6 +38,7 @@ import {
   updateEmployee,
   wageToInput,
   type Area,
+  type DienstplanWarning,
   type Employee,
   type EmployeeContract,
   type EmployeeInput,
@@ -99,14 +100,16 @@ export default function EmployeeDialog({
   employee,
   contracts = [],
   today = todayIso(),
+  leaving = false,
   onClose,
   onDone,
 }: {
   employee?: Employee
   contracts?: readonly EmployeeContract[]
   today?: string
+  leaving?: boolean
   onClose: () => void
-  onDone: (employee: Employee) => void
+  onDone: (employee: Employee, warnings: DienstplanWarning[]) => void
 }) {
   const theme = useTheme()
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'))
@@ -118,7 +121,7 @@ export default function EmployeeDialog({
     EmploymentType | ''
   >(employee?.employmentType ?? '')
   const [hours, setHours] = React.useState(numberToInput(employee?.weeklyHours))
-  const [wage, setWage] = React.useState(wageToInput(employee?.hourlyWageCents))
+  const [draftWage, setWage] = React.useState<string>()
   const [entryDate, setEntryDate] = React.useState(employee?.entryDate ?? '')
   const [exitDate, setExitDate] = React.useState(employee?.exitDate ?? '')
   const [color, setColor] = React.useState<string | null>(
@@ -156,14 +159,7 @@ export default function EmployeeDialog({
 
   const weeklyHours = parseHoursInput(hours)
   const hoursInvalid = Number.isNaN(weeklyHours)
-  const hourlyWageCents = parseWageInput(wage)
-  const wageInvalid = Number.isNaN(hourlyWageCents)
   const exitBeforeEntry = !!entryDate && !!exitDate && exitDate < entryDate
-  const terms = {
-    employmentType: employmentType || null,
-    weeklyHours: hoursInvalid ? null : weeklyHours,
-    hourlyWageCents: wageInvalid ? null : hourlyWageCents,
-  }
   const input: EmployeeInput = {
     displayName: displayName.trim(),
     area,
@@ -177,6 +173,28 @@ export default function EmployeeDialog({
   const showContractOptions = !!employee && contractTouched
   const datedChange = contractMode === 'date'
   const base = datedChange ? contractAt(contracts, validFrom) : employee ?? null
+  const currentWageMode = employee?.wageComparison?.wageMode
+  const editingDatedTerms = showContractOptions && datedChange
+  const followsBaseRate =
+    (editingDatedTerms
+      ? contractAt(contracts, validFrom)?.wageMode
+      : currentWageMode) === 'grundlohn'
+  const wage =
+    draftWage ??
+    wageToInput(
+      currentWageMode === 'grundlohn' && editingDatedTerms
+        ? base?.hourlyWageCents
+        : employee?.hourlyWageCents
+    )
+  const hourlyWageCents = parseWageInput(wage)
+  const wageInvalid = Number.isNaN(hourlyWageCents)
+  const terms = {
+    employmentType: employmentType || null,
+    weeklyHours: hoursInvalid ? null : weeklyHours,
+    ...(!followsBaseRate && {
+      hourlyWageCents: wageInvalid ? null : hourlyWageCents,
+    }),
+  }
   const contractChanges = showContractOptions
     ? datedChange && !base
       ? terms
@@ -186,12 +204,14 @@ export default function EmployeeDialog({
   const changes = {
     ...(employee && employeeChanges(employee, input)),
     ...contractChanges,
+    ...(leaving && { active: false }),
   }
   const invalid =
     !displayName.trim() ||
     hoursInvalid ||
-    wageInvalid ||
+    (!followsBaseRate && wageInvalid) ||
     exitBeforeEntry ||
+    (leaving && !exitDate) ||
     (showContractOptions && datedChange && !isIsoDate(validFrom)) ||
     (!!employee && Object.keys(changes).length === 0)
 
@@ -202,17 +222,16 @@ export default function EmployeeDialog({
     setError(null)
     setDateError(null)
     try {
-      onDone(
-        employee
-          ? await updateEmployee(employee.id, {
-              ...changes,
-              ...(contractChanged &&
-                (contractMode === 'correction'
-                  ? { correction: true }
-                  : { validFrom })),
-            })
-          : await createEmployee({ ...input, ...terms })
-      )
+      const { data, warnings } = employee
+        ? await updateEmployee(employee.id, {
+            ...changes,
+            ...(contractChanged &&
+              (contractMode === 'correction'
+                ? { correction: true }
+                : { validFrom })),
+          })
+        : await createEmployee({ ...input, ...terms })
+      onDone(data, warnings)
     } catch (err) {
       const message = messageOf(err, 'Speichern fehlgeschlagen.')
       if (
@@ -250,7 +269,9 @@ export default function EmployeeDialog({
       >
         <DialogTitle>
           {employee
-            ? `${employee.displayName} bearbeiten`
+            ? leaving
+              ? `${employee.displayName} als ausgeschieden markieren`
+              : `${employee.displayName} bearbeiten`
             : 'Neuer Mitarbeiter'}
         </DialogTitle>
         <DialogContent>
@@ -321,19 +342,20 @@ export default function EmployeeDialog({
             </Stack>
             <TextField
               label="Stundenlohn brutto (€, optional)"
-              disabled={busy}
-              value={wage}
+              disabled={busy || followsBaseRate}
+              value={followsBaseRate ? '' : wage}
               onChange={(e) => {
                 setWage(e.target.value)
                 setContractTouched(true)
               }}
               inputProps={{ inputMode: 'decimal' }}
-              placeholder="z. B. 13,90"
-              error={wageInvalid}
+              error={!followsBaseRate && wageInvalid}
               helperText={
-                wageInvalid
-                  ? 'Ein Betrag von 0,01 bis 999,99 € (z. B. 13,90).'
-                  : 'Nur für die geschätzte Überstundenbezahlung im Dienstplan - nur du siehst ihn. Leer = offen.'
+                followsBaseRate
+                  ? 'Folgt der Grundlohn-Tabelle. Das Lohnmodell änderst du im Vertragsstand.'
+                  : wageInvalid
+                  ? 'Ein Betrag von 0,01 bis 999,99 €.'
+                  : 'Nur du siehst den eigenen Lohn. Leer = offen.'
               }
             />
             {showContractOptions && (
@@ -415,8 +437,13 @@ export default function EmployeeDialog({
                 onChange={(e) => setExitDate(e.target.value)}
                 InputLabelProps={{ shrink: true }}
                 error={exitBeforeEntry}
+                required={leaving}
                 helperText={
-                  exitBeforeEntry ? 'Liegt vor dem Eintritt.' : 'optional'
+                  exitBeforeEntry
+                    ? 'Liegt vor dem Eintritt.'
+                    : leaving
+                    ? 'Für das Ausscheiden mit Monatszulage erforderlich.'
+                    : 'optional'
                 }
                 fullWidth
               />

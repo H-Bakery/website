@@ -703,6 +703,9 @@ Jede Nacht um 23:30 (`bakery-backup.timer`; Backbeginn ist 02:00):
    sonntags zusätzlich `restic check`
 5. `backup/last-success` – der Health-Check meldet, wenn es älter als 36 h ist
 
+Das verschlüsselte restic-Backup enthält mit der SQLite-Datenbank auch Grundlöhne,
+Verantwortungszulagen und deren Gültigkeitsverläufe.
+
 **Solange das Off-site-Ziel fehlt (Q4, `RESTIC_REPOSITORY` in `ops.env` leer):** die Schritte 1–2
 laufen jede Nacht, dann endet `bakery-backup.service` mit Exit 11 und steht in `systemctl
 --failed` – das ist gewollt, das Log nennt Q4 und die lokale Kopie. Der Health-Check prüft

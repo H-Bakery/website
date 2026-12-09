@@ -128,4 +128,8 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270501000000-zeiterfassung-lesekopie.js',
     module: require('../../migrations/20270501000000-zeiterfassung-lesekopie.js'),
   },
+  {
+    name: '20270710000000-grundlohn-stufen.js',
+    module: require('../../migrations/20270710000000-grundlohn-stufen.js'),
+  },
 ]

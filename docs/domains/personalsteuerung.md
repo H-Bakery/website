@@ -1,6 +1,6 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 09.12.2026 – C1 gebaut (TASK-061).** Die übrigen Teile sind hier als Konzept beschrieben.
+**Stand 09.12.2026 – C1 (TASK-061) und B1 (TASK-058) gebaut.** Die übrigen Teile sind hier als Konzept beschrieben.
 Aufgaben TASK-056 bis TASK-076 stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
@@ -211,14 +211,20 @@ Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derse
   rückwirkend - die Seite sagt, welche Monate sich dadurch ändern).
 - **Audit:** „Vertragsstand ab 01.02.2027 angelegt/geändert/gelöscht“ - nie die Werte.
 
-### 4.2 Grundlohn und Verantwortung - `wage_rates`, `responsibility_levels`
+### 4.2 Grundlohn und Verantwortung (umgesetzt mit TASK-058)
 
 - **Grundlohn-Tabelle** (`wage_rates`: `valid_from`, `hourly_cents`): ein Brutto-Stundenlohn für
   alle, mit Verlauf (Beispiel, erfunden: ab 01.01.2027 15,00 €). Wer `wage_mode = grundlohn` hat,
   bekommt automatisch den neuen Satz ab seinem Datum.
-- **Verantwortungsstufen** (`responsibility_levels`: Name, `valid_from`, Zulage als `cents_per_hour`
-  oder `cents_per_month`; Beispiel: „Schichtleitung Verkauf +1,00 €/h“, „Backstubenleitung
-  +2,00 €/h“). Ein Stand verweist auf eine Stufe.
+- **Verantwortungsstufen** (`responsibility_levels`: Name) haben eine dauerhafte ID.
+  Der Vertragsstand verweist auf diese ID. In `responsibility_level_rates` steht je Stufe
+  und `valid_from` genau eine Zulage in `cents_per_hour` oder `cents_per_month`. Eine neue Zeile
+  wirkt ab dem Datum für alle zugeordneten Vertragsstände. Eine Stufe mit Vertragsbezug lässt
+  sich nicht löschen. Vor dem ersten Zulagensatz greift noch keine Zulage.
+- **Einführung:** Die Lohntabellen starten leer. Bestehende Stände behalten `individuell` und
+  ihren eigenen Lohn. Im Reiter „Mitarbeiter“ verwaltest du Grundlohn und Zulagen. Die
+  Zuordnung erfolgt im Vertragsstand. Ohne gültigen Grundlohn bleibt der Stundensatz eines
+  Grundlohn-Vertrags offen.
 - **Stundensatz einer Person** = Grundlohn (oder individueller Lohn) + Zulage je Stunde. Eine
   Zulage je Monat verteilt sich nicht auf Stunden, sie steht als eigener Posten im Brutto.
 - **Fairness-Ansicht:** je Person Stundensatz, Abstand zum Grundlohn, Stufe; `individuell` ist
@@ -226,7 +232,8 @@ Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derse
 - **Mindestlohn-Prüfung:** Grundlohn bzw. individueller Lohn unter dem Mindestlohn des Tages ist
   ein deutlicher **Prüfhinweis** in der Übersicht („unter Mindestlohn 2027: 14,60 € - prüfen“).
   Kein Urteil: manche Zulagen und Sonn-/Feiertagszuschläge können auf den Mindestlohn
-  angerechnet werden (BAG 5 AZR 431/16); die App rechnet vorsichtig nur Grundlohn.
+  angerechnet werden (BAG 5 AZR 431/16). Die App vergleicht den vertraglichen Basislohn.
+  Für ein Jahr ohne Jahreswert steht „Mindestlohn nicht hinterlegt“.
 
 ### 4.3 Zuschlagsregeln - `surcharge_profiles`, `surcharge_rules`
 
@@ -365,6 +372,14 @@ ausgezahlt oder abgefeiert werden; meist werden sie ausgezahlt.
 ## 5. Lohnmodell
 
 ### 5.1 Brutto eines Monats (geschätzt)
+
+**Umgesetzt mit TASK-058:** Der Dienstplan bewertet Schichtminuten mit dem am Kalendertag
+gültigen Stundenlohn einschließlich Stundenzulage. Bei einem Wechsel verwendet die
+Überstunden-Schätzung den Satz am Monatsletzten. Die Monatszulage steht gesondert in den
+geschätzten Lohnkosten. Dazu summiert der Kern die je Kalendertag gültigen Monatsbeträge
+innerhalb von Beschäftigung und zugeordnetem Vertragsstand. Er teilt die Summe durch
+die Anzahl aller Kalendertage des Monats und rundet auf Cent. Bis heute zählt der Anteil der
+Tage bis einschließlich heute. Die Minijob-Prüfung zählt den Anteil der Tage mit Minijob-Stand.
 
 Je Person und Monat, aus Plan-Stunden (später Ist, Abschnitt 9) und dem je Tag gültigen
 Vertragsstand:
@@ -519,7 +534,8 @@ Bank vergleicht deshalb Auszahlung, nie Netto.
   nach Abschnitt 3.3 für das jeweilige Entgelt. Der Faktor F stammt aus den Jahresparametern.
   Bei einer regulär versicherungspflichtigen Beschäftigung gilt auch in Monaten mit
   niedrigerem Entgelt die reguläre Berechnung.
-- **Mindestlohn:** siehe 4.2. Die Jahreswerte stehen in den Parametern.
+- **Mindestlohn (umgesetzt mit TASK-058):** Der Prüfhinweis aus 4.2 verwendet die Jahreswerte
+  aus `lohn-parameter.core.js` gemäß [§ 1 MiLoV5](https://www.gesetze-im-internet.de/milov5/__1.html).
 - **Nachtarbeit nach dem ArbZG:** Für Bäckereien ist Nachtzeit 22-5 Uhr, Nachtarbeit mehr als
   zwei Stunden davon. **Nachtarbeitnehmer** im Sinn von § 2 Abs. 5 ArbZG (normalerweise
   Nachtarbeit in Wechselschicht oder an mindestens 48 Tagen im Jahr) haben Anspruch auf bezahlte

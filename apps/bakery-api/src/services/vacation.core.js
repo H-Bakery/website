@@ -32,6 +32,23 @@
 'use strict'
 
 const { MINIJOB_LIMIT_CENTS } = require('./lohn-parameter.core')
+const {
+  isValidDate,
+  addDays,
+  listDates,
+  withinEmployment,
+} = require('./dienstplan-datum.core')
+const {
+  contractAt,
+  termsAt,
+  MAX_HOURLY_WAGE_CENTS,
+  isWageCents,
+  knownWage,
+  hourlyRateAt,
+  monthlyAllowanceCents,
+  minimumWageWarnings,
+  minimumWageCheck,
+} = require('./lohn.core')
 const { normalizeClosedWeekdays } = require('./targets.core')
 const { openingHoursForWeekday } = require('./opening-hours.core')
 const {
@@ -90,28 +107,15 @@ const HALF_DAYS = { '12-24': 'Heiligabend', '12-31': 'Silvester' }
 /** Bis zu diesem Tag (MM-DD) des Folgejahres gilt der Übertrag. */
 const CARRYOVER_DEADLINE = '03-31'
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/
 
 // ============================================================================
 // DATUM
 // ============================================================================
 
-function isValidDate(value) {
-  if (typeof value !== 'string' || !DATE_RE.test(value)) return false
-  const d = new Date(`${value}T00:00:00Z`)
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value
-}
-
 function isoWeekday(date) {
   const day = new Date(`${date}T12:00:00Z`).getUTCDay()
   return day === 0 ? 7 : day
-}
-
-function addDays(date, n) {
-  const d = new Date(`${date}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + n)
-  return d.toISOString().slice(0, 10)
 }
 
 /** `YYYY-MM-DD` um n Monate verschieben (Tag wird auf den Monat gekappt). */
@@ -131,13 +135,6 @@ function daysInclusive(from, to) {
   const a = Date.parse(`${from}T12:00:00Z`)
   const b = Date.parse(`${to}T12:00:00Z`)
   return Math.round((b - a) / 86400000) + 1
-}
-
-function listDates(from, to) {
-  const out = []
-  if (!isValidDate(from) || !isValidDate(to) || from > to) return out
-  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d)
-  return out
 }
 
 function maxDate(a, b) {
@@ -973,20 +970,6 @@ function calendarDays(
 // STUNDEN (Plan und Soll)
 // ============================================================================
 
-/** Der jüngste Stand, der am Datum schon gilt, unabhängig von der Reihenfolge. */
-function contractAt(contracts, date) {
-  let current = null
-  for (const contract of contracts || []) {
-    if (
-      contract.validFrom <= date &&
-      (!current || contract.validFrom > current.validFrom)
-    ) {
-      current = contract
-    }
-  }
-  return current
-}
-
 /** Änderungen gegenüber dem Vortag, einschließlich eines Wechsels am Monatsersten. */
 function contractChangeInMonth(contracts, { from, to }) {
   const change = { hours: false, wage: false, type: false, dates: [] }
@@ -996,7 +979,10 @@ function contractChangeInMonth(contracts, { from, to }) {
     const previous = contractAt(contracts, addDays(date, -1))
     if (!previous) continue
     const hours = contract.weeklyHours !== previous.weeklyHours
-    const wage = contract.hourlyWageCents !== previous.hourlyWageCents
+    const wage =
+      contract.hourlyWageCents !== previous.hourlyWageCents ||
+      contract.wageMode !== previous.wageMode ||
+      contract.responsibilityLevelId !== previous.responsibilityLevelId
     const type = contract.employmentType !== previous.employmentType
     if (hours || wage || type) {
       change.hours ||= hours
@@ -1006,11 +992,6 @@ function contractChangeInMonth(contracts, { from, to }) {
     }
   }
   return change.dates.length ? { ...change, dates: change.dates.sort() } : null
-}
-
-/** Ohne Historie gelten die bisherigen Eingabefelder; eine leere Historie ist offen. */
-function termsAt(employee, date) {
-  return employee.contracts ? contractAt(employee.contracts, date) : employee
 }
 
 function contractNumber(value) {
@@ -1236,13 +1217,6 @@ function hoursByEmployee(
 // ÜBERSTUNDEN (geschätzt) - Stunden der Woche und des Monats mit Stundenlohn
 // ============================================================================
 
-/**
- * Höchster Stundenlohn in Cent (999,99 €) - Schutz vor Tippfehlern, keine
- * Lohnregel. Der Stundenlohn ist Personendaten (D13): SQLite der Box, nur
- * Inhaber, nie in hq und nie im Audit-Log.
- */
-const MAX_HOURLY_WAGE_CENTS = 99999
-
 /** Woche (Mo-So) um `date`. */
 function weekOf(date) {
   const from = addDays(date, 1 - isoWeekday(date))
@@ -1265,27 +1239,17 @@ function weekMonth(date) {
   return monthOf(addDays(weekOf(date).from, 3))
 }
 
-function isWageCents(value) {
-  return Number.isInteger(value) && value >= 1 && value <= MAX_HOURLY_WAGE_CENTS
+function hourlyWageAt(employee, date, wages) {
+  return hourlyRateAt(employee, date, wages)
 }
 
-function knownWage(value) {
-  return isWageCents(value) ? value : null
-}
-
-function hourlyWageAt(employee, date) {
-  return knownWage(termsAt(employee, date)?.hourlyWageCents)
-}
-
-function wageChangedInPeriod(contracts, from, to) {
-  const first = contractAt(contracts, from)
-  const wages = new Set(first ? [knownWage(first.hourlyWageCents)] : [])
-  for (const contract of contracts) {
-    if (contract.validFrom > from && contract.validFrom <= to) {
-      wages.add(knownWage(contract.hourlyWageCents))
-    }
-  }
-  return wages.size > 1
+function wageChangedInPeriod(employee, from, to, wages) {
+  const rates = new Set(
+    listDates(from, to)
+      .filter((date) => termsAt(employee, date))
+      .map((date) => hourlyWageAt(employee, date, wages))
+  )
+  return rates.size > 1
 }
 
 /**
@@ -1309,15 +1273,15 @@ function wageChangedInPeriod(contracts, from, to) {
  *                 („Stundenlohn offen“), nie 0
  *   'ok'          Betrag = round(Überstunden-Minuten × Cent ÷ 60)
  */
-function overtimePay(hours, hourlyWageCents, employee, month) {
+function overtimePay(hours, hourlyWageCents, employee, month, wages) {
   const wage = employee?.contracts
-    ? hourlyWageAt(employee, month?.to ?? hours?.to)
+    ? hourlyWageAt(employee, month?.to ?? hours?.to, wages)
     : knownWage(hourlyWageCents)
   const base = { hourlyWageCents: wage }
   if (
     month &&
     employee?.contracts &&
-    wageChangedInPeriod(employee.contracts, month.from, month.to)
+    wageChangedInPeriod(employee, month.from, month.to, wages)
   ) {
     base.wageChangedInMonth = true
   }
@@ -1395,14 +1359,14 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
   let centMinutes = wage === null ? 0 : plannedMinutes * wage
   let missingWage = plannedMinutes > 0 && wage === null
   if (input?.employee.contracts) {
-    const { employee, shifts, from, to } = input
+    const { employee, shifts, from, to, wages } = input
     const rates = new Set()
     centMinutes = 0
     missingWage = false
     const days =
       input.shiftDays ?? shiftDaysInPeriod(employee.id, shifts, from, to)
     for (const day of days) {
-      const dayWage = hourlyWageAt(employee, day.date)
+      const dayWage = hourlyWageAt(employee, day.date, wages)
       if (dayWage === null) {
         missingWage = true
         break
@@ -1412,16 +1376,22 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
     }
     wage =
       rates.size === 0
-        ? hourlyWageAt(employee, to)
+        ? hourlyWageAt(employee, to, wages)
         : rates.size === 1
         ? [...rates][0]
         : null
   }
+  const allowance = input?.monthlyAllowanceCents
+  const missingExit = allowance === null
   return {
-    status: missingWage ? 'no-wage' : 'ok',
+    ...(missingExit || allowance ? { monthlyAllowanceCents: allowance } : {}),
+    status: missingWage || missingExit ? 'no-wage' : 'ok',
     plannedMinutes,
     hourlyWageCents: missingWage ? null : wage,
-    amountCents: missingWage ? null : Math.round(centMinutes / 60),
+    amountCents:
+      missingWage || missingExit
+        ? null
+        : Math.round(centMinutes / 60) + (allowance ?? 0),
   }
 }
 
@@ -1429,9 +1399,10 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
  * Minijob-Prüfung eines Monats: liegen die geplanten Lohnkosten des ganzen
  * Monats (`wageCost`) über der Grenze des Jahres? Genau die Grenze ist noch
  * in Ordnung.
- *   `{ status: 'ok' | 'over' | 'no-wage' | 'no-limit', limitCents,
+ *   `{ status: 'ok' | 'over' | 'no-wage' | 'no-exit' | 'no-limit', limitCents,
  *      plannedCostCents, overCents }`
  *   'no-wage'  Stunden geplant, Stundenlohn offen - Prüfung offen
+ *   'no-exit'  Monatszulage offen, Austrittsdatum fehlt - Prüfung offen
  *   'no-limit' Grenze für das Jahr nicht hinterlegt - Prüfung offen
  *   Mit `input: { employee, month, shifts }` und Vertragshistorie reicht
  *   ein beschäftigter Tag mit Minijob. Es zählen nur Schichten unter
@@ -1439,7 +1410,7 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
  */
 function minijobCheck(cost, year, input) {
   if (input) {
-    const { employee, month, shifts } = input
+    const { employee, month, shifts, wages } = input
     if (employee.contracts) {
       if (
         !listDates(month.from, month.to).some(
@@ -1462,6 +1433,14 @@ function minijobCheck(cost, year, input) {
       cost = wageCost(minutes, null, {
         employee,
         shiftDays: minijobDays,
+        wages,
+        monthlyAllowanceCents: monthlyAllowanceCents(
+          employee,
+          month,
+          wages,
+          month.to,
+          'minijob'
+        ),
         ...month,
       })
     } else if (employee.employmentType !== 'minijob') return null
@@ -1470,6 +1449,7 @@ function minijobCheck(cost, year, input) {
   const plannedCostCents = cost.amountCents
   const base = { limitCents, plannedCostCents, overCents: null }
   if (limitCents === null) return { ...base, status: 'no-limit' }
+  if (cost.monthlyAllowanceCents === null) return { ...base, status: 'no-exit' }
   if (plannedCostCents === null) return { ...base, status: 'no-wage' }
   if (plannedCostCents > limitCents) {
     return { ...base, status: 'over', overCents: plannedCostCents - limitCents }
@@ -1507,7 +1487,7 @@ function minijobCheck(cost, year, input) {
  *   contractChange Vertragsänderungen des ganzen Monats oder `null`
  */
 function monthHours(input) {
-  const { month, today, employee } = input
+  const { month, today, employee, wages } = input
   const phase = monthPhase(month, today)
   const common = {
     employee,
@@ -1520,7 +1500,7 @@ function monthHours(input) {
     phase === 'current'
       ? plannedHours({ from: month.from, to: today, ...common })
       : full
-  const wage = hourlyWageAt(employee, month.to)
+  const wage = hourlyWageAt(employee, month.to, wages)
   const pay =
     phase === 'future'
       ? {
@@ -1529,13 +1509,20 @@ function monthHours(input) {
           hourlyWageCents: wage,
           amountCents: null,
         }
-      : overtimePay(counted, wage, employee, month)
+      : overtimePay(counted, wage, employee, month, wages)
   const cost = (hours) =>
     wageCost(hours.plannedMinutes, wage, {
       employee,
       shifts: input.shifts,
       from: hours.from,
       to: hours.to,
+      wages,
+      monthlyAllowanceCents: monthlyAllowanceCents(
+        employee,
+        month,
+        wages,
+        hours.to
+      ),
     })
   const fullCost = cost(full)
   return {
@@ -1545,12 +1532,16 @@ function monthHours(input) {
     full,
     pay,
     contractChange: contractChangeInMonth(employee.contracts, month),
+    minimumWageWarnings: minimumWageWarnings(employee, month, wages),
+    minimumWageConfigured:
+      minimumWageCheck(null, month.from).status !== 'no-config',
     wageCost: {
       toDate: phase === 'future' ? null : cost(counted),
       full: fullCost,
     },
     minijob: minijobCheck(fullCost, month.from.slice(0, 4), {
       employee,
+      wages,
       month,
       shifts: input.shifts,
     }),
@@ -1653,7 +1644,11 @@ function hoursOverview(input) {
     closedWeekdays: input.closedWeekdays,
   }
   const rows = (input.employees || []).map((employee) => {
-    const wage = hourlyWageAt(employee, input.today || periods.week?.to)
+    const wage = hourlyWageAt(
+      employee,
+      input.today || periods.week?.to,
+      input.wages
+    )
     const row = { employeeId: employee.id, hourlyWageCents: wage }
     if (periods.week) {
       const hours = plannedHours({
@@ -1662,12 +1657,21 @@ function hoursOverview(input) {
         employee,
         ...common,
       })
-      row.week = { ...hours, pay: overtimePay(hours, wage, employee) }
+      row.week = {
+        ...hours,
+        pay: overtimePay(hours, wage, employee, undefined, input.wages),
+        minimumWageWarnings: minimumWageWarnings(
+          employee,
+          periods.week,
+          input.wages
+        ),
+      }
     }
     if (periods.month) {
       row.month = monthHours({
         month: periods.month,
         today: input.today,
+        wages: input.wages,
         employee,
         ...common,
       })
@@ -1708,22 +1712,14 @@ function hoursOverview(input) {
       minijob: {
         count: minijobs.length,
         overCount: minijobs.filter((m) => m.minijob.status === 'over').length,
-        openCount: minijobs.filter(
-          (m) =>
-            m.minijob.status === 'no-wage' || m.minijob.status === 'no-limit'
+        openCount: minijobs.filter((m) =>
+          ['no-wage', 'no-exit', 'no-limit'].includes(m.minijob.status)
         ).length,
         limitCents: minijobLimitCents(periods.month.from.slice(0, 4)),
       },
     }
   }
   return { rows, totals }
-}
-
-/** Liegt `date` in der Beschäftigungszeit (Eintritt/Austritt, je optional)? */
-function withinEmployment(date, entryDate, exitDate) {
-  if (isValidDate(entryDate) && date < entryDate) return false
-  if (isValidDate(exitDate) && date > exitDate) return false
-  return true
 }
 
 module.exports = {

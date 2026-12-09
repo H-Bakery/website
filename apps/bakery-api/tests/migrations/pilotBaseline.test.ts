@@ -61,7 +61,10 @@ const LEGACY: MigrationEntry[] = LEGACY_NAMES.map((name) => ({
 
 const CONTRACTS = '20270420000000-employee-contracts.js'
 const ZEITERFASSUNG = '20270501000000-zeiterfassung-lesekopie.js'
-const beforeContracts = MIGRATIONS.filter((m) => m.name !== CONTRACTS)
+const GRUNDLOHN = '20270710000000-grundlohn-stufen.js'
+const beforeContracts = MIGRATIONS.filter(
+  (m) => m.name !== CONTRACTS && m.name !== GRUNDLOHN
+)
 const quiet = { log: () => undefined }
 
 async function freshDb(): Promise<Sequelize> {
@@ -120,6 +123,7 @@ describe('pilot baseline on a fresh database', () => {
       '20270410000000-voice-usage.js',
       CONTRACTS,
       ZEITERFASSUNG,
+      GRUNDLOHN,
     ])
   })
 
@@ -138,6 +142,9 @@ describe('pilot baseline on a fresh database', () => {
         'employee_contracts',
         'ze_work_sessions',
         'ze_sync_state',
+        'wage_rates',
+        'responsibility_levels',
+        'responsibility_level_rates',
         'SequelizeMeta',
       ].sort()
     )
@@ -669,6 +676,10 @@ describe('pilot baseline down()', () => {
   it('drops every baseline table (after B7 and B3 auth are undone)', async () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, quiet)
+    await MIGRATIONS.find((m) => m.name === GRUNDLOHN)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
     await MIGRATIONS.find((m) => m.name === ZEITERFASSUNG)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize

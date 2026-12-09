@@ -69,7 +69,12 @@ import {
 import { ColorDot } from './mitarbeiter/EmployeeDialog'
 import { profileHref } from './mitarbeiter/MitarbeiterClient'
 import { AreaGroupRow } from './calendarParts'
-import { HowItWorks, InfoButton, MonthEndWageLabel } from './HoursInfo'
+import {
+  HowItWorks,
+  InfoButton,
+  MonthEndWageLabel,
+  PeriodMinimumWageNotes,
+} from './HoursInfo'
 import type {
   HoursInfoContext,
   HoursInfoKey,
@@ -163,6 +168,10 @@ function openWages(count: number): string | null {
   return count > 0 ? `${count} × Stundenlohn offen` : null
 }
 
+function openWageCosts(count: number): string | null {
+  return count > 0 ? `${count} × Lohnkosten offen` : null
+}
+
 /**
  * Kennzahlen des Monats - die Zahl, die bezahlt wird: Plan (bis heute),
  * Überstunden netto, Lohnkosten und im laufenden Monat der ganze Monat.
@@ -206,7 +215,7 @@ function monthFigures(overview: HoursOverview): KeyFigure[] {
         'lohnkosten'
       ),
       value: totalWageCostText(cost),
-      hint: ['geschätzt: Plan × Stundenlohn', openWages(cost.missingWageCount)]
+      hint: ['geschätzt nach Plan', openWageCosts(cost.missingWageCount)]
         .filter(Boolean)
         .join(' · '),
       tone: cost.missingWageCount > 0 ? 'warning' : 'default',
@@ -220,7 +229,7 @@ function monthFigures(overview: HoursOverview): KeyFigure[] {
       hint: [
         targetHint(t.full.targetMinutes, t.full.noTargetCount),
         `Lohnkosten (geschätzt) ${totalWageCostText(t.wageCost.full)}`,
-        openWages(t.wageCost.full.missingWageCount),
+        openWageCosts(t.wageCost.full.missingWageCount),
       ]
         .filter(Boolean)
         .join(' · '),
@@ -400,7 +409,7 @@ function MinijobNotice({ overview }: { overview: HoursOverview }) {
       {t.openCount > 0 && (
         <Box component="span" sx={{ display: 'block' }}>
           Minijob-Grenze nicht prüfbar (Stundenlohn oder Grenze offen):{' '}
-          {names(['no-wage', 'no-limit'])}.
+          {names(['no-wage', 'no-exit', 'no-limit'])}.
         </Box>
       )}
     </Alert>
@@ -755,6 +764,7 @@ function OverviewRow({
         <TableCell component="th" scope="row">
           {name}
           {changeChip}
+          <PeriodMinimumWageNotes period={month} />
         </TableCell>
         {HOURS_COLUMNS.map(({ key }) => (
           <TableCell key={key} align="right">
@@ -778,6 +788,7 @@ function OverviewRow({
     >
       {name}
       {changeChip}
+      <PeriodMinimumWageNotes period={month} />
       <Box
         component="dl"
         sx={{
@@ -961,6 +972,7 @@ export function HoursDrawer({
                       {rangeText(overview.periods.week)}
                       {spanningNote(overview)}
                     </Typography>
+                    <PeriodMinimumWageNotes period={row.week} />
                     <PeriodDetails hours={row.week} />
                   </Box>
                   <FigureGroup
@@ -990,11 +1002,18 @@ export function HoursDrawer({
               <Box>
                 <Button
                   component={Link}
-                  href={profileHref(employee.id)}
+                  href={
+                    row.hourlyWageCents === null &&
+                    employee.wageComparison?.wageMode === 'grundlohn'
+                      ? '/admin/dienstplan/mitarbeiter#grundlohn-und-stufen'
+                      : profileHref(employee.id)
+                  }
                   variant="outlined"
                 >
                   {row.hourlyWageCents === null
-                    ? 'Stundenlohn im Profil eintragen'
+                    ? employee.wageComparison?.wageMode === 'grundlohn'
+                      ? 'Grundlohn hinterlegen'
+                      : 'Stundenlohn im Profil eintragen'
                     : 'Zum Profil'}
                 </Button>
               </Box>
@@ -1067,9 +1086,10 @@ export function MonthDetails({
         component="h4"
         sx={{ display: 'block', mt: 1.5, fontWeight: 600 }}
       >
-        Lohnkosten (geschätzt, Plan × Stundenlohn)
+        Lohnkosten (geschätzt)
         <InfoButton info="lohnkosten" />
       </Typography>
+      <PeriodMinimumWageNotes period={month} />
       <DrawerList>
         {month.wageCost.toDate && current && (
           <DrawerRow
@@ -1085,6 +1105,16 @@ export function MonthDetails({
           value={wageCostText(month.wageCost.full)}
           testId={current ? 'drawer-cost-full' : 'drawer-cost'}
         />
+        {month.wageCost.full.monthlyAllowanceCents !== undefined && (
+          <DrawerRow
+            label="Verantwortungszulage · ganzer Monat"
+            value={
+              month.wageCost.full.monthlyAllowanceCents === null
+                ? 'offen'
+                : formatCents(month.wageCost.full.monthlyAllowanceCents)
+            }
+          />
+        )}
         {month.minijob && (
           <DrawerRow
             label={withInfo('Minijob-Grenze', 'minijob', {

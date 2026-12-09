@@ -305,7 +305,7 @@ it('zeigt Monatsstunden, geschätzte Bezahlung und Lohnkosten je Person', async 
   const cost = screen.getByTestId('total-cost-month')
   expect(cost).toHaveTextContent('Lohnkosten November bis heute')
   expect(cost).toHaveTextContent('mind. 1.702,75 €')
-  expect(cost).toHaveTextContent('1 × Stundenlohn offen')
+  expect(cost).toHaveTextContent('1 × Lohnkosten offen')
   const full = screen.getByTestId('total-full-month')
   expect(full).toHaveTextContent('316:40 h')
   expect(full).toHaveTextContent('Soll 283:20 h (ohne 1 offen)')

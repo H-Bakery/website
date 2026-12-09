@@ -16,6 +16,9 @@
  *                                          contract changes take `validFrom` or `correction: true`
  *   GET/POST /employees/:id/contracts      Vertragsstände listed by date or created
  *   PATCH/DELETE /employees/:id/contracts/:contractId  change or delete a contract
+ *   GET/POST /wage-rates, PATCH/DELETE /wage-rates/:id
+ *   GET/POST /responsibility-levels, PATCH/DELETE /responsibility-levels/:id
+ *   POST /responsibility-levels/:id/rates, PATCH/DELETE …/rates/:rateId
  *   GET    /employees/:id/entitlements     entitlement rows, newest year first
  *   PUT    /employees/:id/entitlements/:year  { entitlementDays, carryoverDays } (null = offen)
  *   GET    /shift-templates                POST /shift-templates, PATCH/DELETE /shift-templates/:id
@@ -125,6 +128,52 @@ export function createDienstplanRouter(
   router.put(
     '/employees/:id/entitlements/:year',
     handle((req) => service.putEntitlement(req))
+  )
+
+  router.get(
+    '/wage-rates',
+    handle(() => service.listWageRates())
+  )
+  router.post(
+    '/wage-rates',
+    handle((req) => service.writeWageRate(req, 'create'))
+  )
+  router.patch(
+    '/wage-rates/:id',
+    handle((req) => service.writeWageRate(req, 'update'))
+  )
+  router.delete(
+    '/wage-rates/:id',
+    handle((req) => service.writeWageRate(req, 'delete'))
+  )
+
+  router.get(
+    '/responsibility-levels',
+    handle(() => service.listResponsibilityLevels())
+  )
+  router.post(
+    '/responsibility-levels',
+    handle((req) => service.writeResponsibilityLevel(req, 'create'))
+  )
+  router.patch(
+    '/responsibility-levels/:id',
+    handle((req) => service.writeResponsibilityLevel(req, 'update'))
+  )
+  router.delete(
+    '/responsibility-levels/:id',
+    handle((req) => service.writeResponsibilityLevel(req, 'delete'))
+  )
+  router.post(
+    '/responsibility-levels/:id/rates',
+    handle((req) => service.writeResponsibilityLevelRate(req, 'create'))
+  )
+  router.patch(
+    '/responsibility-levels/:id/rates/:rateId',
+    handle((req) => service.writeResponsibilityLevelRate(req, 'update'))
+  )
+  router.delete(
+    '/responsibility-levels/:id/rates/:rateId',
+    handle((req) => service.writeResponsibilityLevelRate(req, 'delete'))
   )
 
   router.get(

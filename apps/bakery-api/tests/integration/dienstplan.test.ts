@@ -12,8 +12,9 @@ import { createServer } from 'http'
 import * as os from 'os'
 import * as path from 'path'
 import request from 'supertest'
+import { QueryTypes } from 'sequelize'
 
-import { AuditLog } from '../../src/models'
+import { AuditLog, Employee } from '../../src/models'
 import { bearer, createUser, login, sessionFor } from '../helpers/auth'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
 
@@ -1589,6 +1590,8 @@ describe('Vertragsstände', () => {
         validTo: null,
         current: true,
         wageMode: 'individuell',
+        responsibilityLevelId: null,
+        minimumWage: { status: 'ok', limitCents: 1390, warning: null },
         employmentConfirmed: false,
       },
     ])
@@ -2440,4 +2443,408 @@ describe('Schichten über Mitternacht (TASK-075)', () => {
       { from: '05:30', to: '13:30', employeeIds: [] },
     ])
   })
+})
+
+describe('Grundlohn und Verantwortungsstufen', () => {
+  const base = '/api/dienstplan'
+  const wages = `${base}/wage-rates`
+  const levels = `${base}/responsibility-levels`
+
+  afterEach(() => {
+    today = TODAY
+  })
+
+  it.each([
+    ['get', wages],
+    ['post', wages],
+    ['patch', `${wages}/1`],
+    ['delete', `${wages}/1`],
+    ['get', levels],
+    ['post', levels],
+    ['patch', `${levels}/1`],
+    ['delete', `${levels}/1`],
+    ['post', `${levels}/1/rates`],
+    ['patch', `${levels}/1/rates/1`],
+    ['delete', `${levels}/1/rates/1`],
+  ] as const)('schützt %s %s auch an der PIN-Station', async (method, url) => {
+    await request(server)
+      [method](url)
+      .expect(401)
+      .expect('Cache-Control', 'no-store')
+    await request(server)[method](url).set(tokens['verkauf']).expect(403)
+    const pin = await request(server)[method](url).set(ownerStation).expect(403)
+    expect(pin.body).toMatchObject({
+      error: 'personal_session_required',
+      message: expect.any(String),
+    })
+  })
+
+  it('verwaltet Grundlohn und Stufen mit Verlauf, offenen Löhnen, Mindestlohn-Hinweisen und Audit ohne Werte', async () => {
+    today = '2027-08-14'
+    expect(
+      (await as().get(wages).expect(200).expect('Cache-Control', 'no-store'))
+        .body.data
+    ).toEqual([])
+    expect(
+      (await as().get(levels).expect(200).expect('Cache-Control', 'no-store'))
+        .body.data
+    ).toEqual([])
+    const invalid = async (result: PromiseLike<{ body: unknown }>) =>
+      expect((await result).body).toMatchObject({
+        error: expect.any(String),
+        message: expect.any(String),
+      })
+
+    await invalid(
+      as()
+        .post(wages, { validFrom: '2027-02-30', hourlyCents: 1500 })
+        .expect(400)
+    )
+    await invalid(
+      as()
+        .post(wages, { validFrom: '2027-01-01', hourlyCents: 14.5 })
+        .expect(400)
+    )
+    const low = await as()
+      .post(wages, { validFrom: '2027-01-01', hourlyCents: 1400 })
+      .expect(201)
+    expect(low.body.warnings).toEqual([
+      {
+        code: 'below_minimum_wage',
+        message: expect.stringContaining('14,60 €'),
+      },
+    ])
+    const level = await as().post(levels, { name: 'Stufe Muster' }).expect(201)
+    const levelPath = `${levels}/${level.body.data.id}`
+    const ratePath = `${levelPath}/rates`
+    await invalid(as().post(levels, { name: '  ' }).expect(400))
+    await invalid(
+      as()
+        .post(ratePath, {
+          validFrom: '2027-01-01',
+          centsPerHour: 100,
+          centsPerMonth: 10000,
+        })
+        .expect(400)
+    )
+    await invalid(as().post(ratePath, { validFrom: '2027-01-01' }).expect(400))
+    const january = await as()
+      .post(ratePath, { validFrom: '2027-01-01', centsPerHour: 100 })
+      .expect(201)
+    const july = await as()
+      .post(ratePath, { validFrom: '2027-07-01', centsPerHour: 200 })
+      .expect(201)
+    await invalid(
+      as()
+        .post(ratePath, { validFrom: '2027-07-01', centsPerHour: 300 })
+        .expect(400)
+    )
+    await as()
+      .patch(`${ratePath}/${july.body.data.id}`, { centsPerHour: 125 })
+      .expect(200)
+    await as().patch(levelPath, { name: 'Leitung Muster' }).expect(200)
+    expect((await as().get(levels).expect(200)).body.data).toEqual([
+      expect.objectContaining({
+        name: 'Leitung Muster',
+        versions: [
+          expect.objectContaining({ centsPerHour: 100, centsPerMonth: null }),
+          expect.objectContaining({ centsPerHour: 125, centsPerMonth: null }),
+        ],
+      }),
+    ])
+
+    const bernd = await employee({
+      displayName: 'Bernd Muster',
+      area: 'buero',
+      entryDate: '2027-01-01',
+      weeklyHours: 0,
+    })
+    const contracts = `${base}/employees/${bernd}/contracts`
+    const current = (await as().get(contracts).expect(200)).body.data[0]
+    await invalid(
+      as()
+        .patch(`${contracts}/${current.id}`, { wageMode: 'falsch' })
+        .expect(400)
+    )
+    await invalid(
+      as()
+        .patch(`${contracts}/${current.id}`, { responsibilityLevelId: 54321 })
+        .expect(400)
+    )
+    const changed = await as()
+      .patch(`${contracts}/${current.id}`, {
+        wage_mode: 'grundlohn',
+        responsibility_level_id: level.body.data.id,
+        hourly_wage_cents: 'irrelevant',
+      })
+      .expect(200)
+    expect(changed.body.data).toMatchObject({
+      hourlyWageCents: null,
+      wageMode: 'grundlohn',
+      responsibilityLevelId: level.body.data.id,
+    })
+    expect(changed.body.warnings[0].code).toBe('below_minimum_wage')
+    expect((await as().delete(levelPath).expect(409)).body).toMatchObject({
+      error: 'responsibility_level_in_use',
+      message: expect.stringContaining('Vertragsstand'),
+    })
+    await as()
+      .patch(`${wages}/${low.body.data.id}`, { hourlyCents: 1500 })
+      .expect(200)
+    const later = await as()
+      .post(wages, { validFrom: '2027-07-01', hourlyCents: 1550 })
+      .expect(201)
+    await invalid(
+      as()
+        .post(wages, { validFrom: '2027-07-01', hourlyCents: 1510 })
+        .expect(400)
+    )
+    const vera = await employee({
+      displayName: 'Vera Beispiel',
+      area: 'buero',
+      entryDate: '2027-01-01',
+      hourlyWageCents: 1600,
+    })
+    const veraContracts = `${base}/employees/${vera}/contracts`
+    const future = await as()
+      .post(veraContracts, { validFrom: '2028-01-01', hourlyWageCents: 1234 })
+      .expect(201)
+    expect(future.body).not.toHaveProperty('warnings')
+    expect(future.body.data.minimumWage.status).toBe('no-config')
+
+    const comparisons = (await as().get(`${base}/employees`).expect(200)).body
+      .data
+    expect(
+      comparisons.find((e: { id: number }) => e.id === bernd).wageComparison
+    ).toMatchObject({
+      hourlyRateCents: 1675,
+      differenceCents: 125,
+      wageMode: 'grundlohn',
+      responsibilityLevelId: level.body.data.id,
+    })
+    expect(
+      comparisons.find((e: { id: number }) => e.id === vera).wageComparison
+    ).toMatchObject({
+      hourlyRateCents: 1600,
+      differenceCents: 50,
+      wageMode: 'individuell',
+    })
+    await as()
+      .post(`${base}/shifts`, {
+        employeeId: bernd,
+        date: '2027-06-30',
+        startTime: '22:00',
+        endTime: '01:00',
+      })
+      .expect(201)
+    const month = async (key: string) =>
+      (
+        await as().get(`${base}/hours?month=${key}`).expect(200)
+      ).body.data.rows.find(
+        (row: { employeeId: number }) => row.employeeId === bernd
+      ).month
+    expect((await month('2027-06')).wageCost.full.amountCents).toBe(3200)
+    expect((await month('2027-07')).wageCost.full.amountCents).toBe(1675)
+    expect((await month('2027-07')).pay.hourlyWageCents).toBe(1675)
+
+    const disposable = await as()
+      .post(levels, { name: 'Muster auf Zeit' })
+      .expect(201)
+    const disposablePath = `${levels}/${disposable.body.data.id}`
+    const monthly = await as()
+      .post(`${disposablePath}/rates`, {
+        validFrom: '2027-06-01',
+        centsPerMonth: 10000,
+      })
+      .expect(201)
+    const mia = await employee({
+      displayName: 'Mia Test',
+      area: 'buero',
+      entryDate: '2027-06-16',
+      wageMode: 'grundlohn',
+      responsibilityLevelId: disposable.body.data.id,
+    })
+    const june = (
+      await as().get(`${base}/hours?month=2027-06`).expect(200)
+    ).body.data.rows.find(
+      (row: { employeeId: number }) => row.employeeId === mia
+    ).month
+    expect(june.wageCost.full).toMatchObject({
+      monthlyAllowanceCents: 5000,
+      amountCents: 5000,
+    })
+    const miaContracts = `${base}/employees/${mia}/contracts`
+    const miaStand = (await as().get(miaContracts).expect(200)).body.data[0]
+    await as()
+      .patch(`${miaContracts}/${miaStand.id}`, { responsibilityLevelId: null })
+      .expect(200)
+    await as()
+      .delete(`${disposablePath}/rates/${monthly.body.data.id}`)
+      .expect(200)
+    await as().delete(disposablePath).expect(200)
+
+    await as().delete(`${wages}/${later.body.data.id}`).expect(200)
+    await as().delete(`${wages}/${low.body.data.id}`).expect(200)
+    expect((await month('2027-07')).wageCost.full).toMatchObject({
+      status: 'no-wage',
+      amountCents: null,
+    })
+    await as().delete(`${ratePath}/${january.body.data.id}`).expect(200)
+
+    const logs = await api.sequelize.query<{
+      entity: string
+      action: string
+      data: string | null
+    }>(
+      `SELECT entity, action, data FROM audit_log
+       WHERE entity IN ('wage_rate', 'responsibility_level', 'responsibility_level_rate')
+          OR (entity = 'employee_contract' AND entity_id = :bernd)
+       ORDER BY id`,
+      { replacements: { bernd: String(bernd) }, type: QueryTypes.SELECT }
+    )
+    for (const entity of [
+      'wage_rate',
+      'responsibility_level',
+      'responsibility_level_rate',
+    ]) {
+      expect(
+        logs.filter((log) => log.entity === entity).map((log) => log.action)
+      ).toEqual(expect.arrayContaining(['create', 'update', 'delete']))
+    }
+    expect(
+      logs.filter((log) => log.entity === 'employee_contract')
+    ).toHaveLength(2)
+    for (const log of logs) {
+      expect(log.data === null ? null : JSON.parse(log.data)).toEqual(
+        log.entity === 'responsibility_level'
+          ? null
+          : { validFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }
+      )
+    }
+  })
+  it('zählt die anteilige Monatszulage nach Austritt ohne Schichten oder Abwesenheiten in der Übersicht', async () => {
+    today = '2027-06-20'
+    const level = await as()
+      .post(levels, { name: 'Monatszulage Beispiel' })
+      .expect(201)
+    const levelId = level.body.data.id
+    await as()
+      .post(`${levels}/${levelId}/rates`, {
+        validFrom: '2027-06-01',
+        centsPerMonth: 10000,
+      })
+      .expect(201)
+    const overviewPath = `${base}/hours?month=2027-06&area=buero`
+    const baseline = (await as().get(overviewPath).expect(200)).body.data
+    const input = {
+      displayName: 'Nora Beispiel',
+      area: 'buero',
+      entryDate: '2027-06-01',
+      hourlyWageCents: 1600,
+      responsibilityLevelId: levelId,
+    }
+    await as()
+      .post(`${base}/employees`, { ...input, active: false })
+      .expect(400)
+      .expect(({ body }) => expect(body.error).toBe('exit_date_required'))
+    const id = await employee(input)
+    const employeePath = `${base}/employees/${id}`
+    await as()
+      .patch(employeePath, { active: false })
+      .expect(400)
+      .expect(({ body }) => expect(body.error).toBe('exit_date_required'))
+    await as().patch(employeePath, { exitDate: '2027-06-15' }).expect(200)
+    const before = (await as().get(overviewPath).expect(200)).body.data
+
+    await as().patch(employeePath, { active: false }).expect(200)
+    const profile = (await as().get(employeePath).expect(200)).body.data
+    const june = (await as().get(overviewPath).expect(200)).body.data
+    const row = june.rows.find(
+      (row: { employeeId: number }) => row.employeeId === id
+    )
+    expect(row.month.wageCost).toEqual(profile.hours.month.wageCost)
+    expect(row.month.wageCost.full).toMatchObject({
+      plannedMinutes: 0,
+      monthlyAllowanceCents: 5000,
+      amountCents: 5000,
+    })
+    expect(june.totals.month.wageCost).toEqual(before.totals.month.wageCost)
+    expect(june.totals.month.wageCost.full.amountCents).toBeGreaterThanOrEqual(
+      5000
+    )
+
+    const july = (
+      await as().get(`${base}/hours?month=2027-07&area=buero`).expect(200)
+    ).body.data
+    expect(july.rows).not.toContainEqual(
+      expect.objectContaining({ employeeId: id })
+    )
+  })
+
+  it.each([true, false])(
+    'hält die Monatszulage bei fehlendem Austritt offen (Audit-Zeitpunkt: %s)',
+    async (withAudit) => {
+      today = '2027-07-12'
+      const level = await as()
+        .post(levels, { name: `Altbestand ${withAudit ? 'Probe' : 'Muster'}` })
+        .expect(201)
+      const levelId = level.body.data.id
+      await as()
+        .post(`${levels}/${levelId}/rates`, {
+          validFrom: '2027-06-01',
+          centsPerMonth: 10000,
+        })
+        .expect(201)
+      const id = await employee({
+        displayName: 'Jana Test',
+        area: 'buero',
+        entryDate: '2027-06-01',
+        hourlyWageCents: 1600,
+        responsibilityLevelId: levelId,
+        employmentType: 'minijob',
+      })
+      await Employee.update({ active: false }, { where: { id } })
+      if (withAudit) {
+        // In Berlin ist bei diesem Audit-Zeitpunkt bereits der 1. Juni.
+        await AuditLog.create({
+          entity: 'employee',
+          action: 'deactivate',
+          entityId: String(id),
+          userId: null,
+          createdAt: new Date('2027-05-31T22:30:00Z'),
+        })
+      }
+
+      const getMonth = async (month: string) => {
+        const overview = (
+          await as().get(`${base}/hours?month=${month}&area=buero`).expect(200)
+        ).body.data
+        return {
+          row: overview.rows.find(
+            (row: { employeeId: number }) => row.employeeId === id
+          ).month,
+          total: overview.totals.month.wageCost.full,
+        }
+      }
+      const june = await getMonth('2027-06')
+      expect(june.row.wageCost.full.monthlyAllowanceCents).toBe(
+        withAudit ? 10000 : null
+      )
+
+      const profile = (await as().get(`${base}/employees/${id}`).expect(200))
+        .body.data
+      const july = await getMonth('2027-07')
+      expect(july.row.wageCost).toEqual(profile.hours.month.wageCost)
+      expect(july.row.wageCost.full).toMatchObject({
+        monthlyAllowanceCents: null,
+        amountCents: null,
+        status: 'no-wage',
+      })
+      expect(july.row.minijob).toMatchObject({
+        status: 'no-exit',
+        plannedCostCents: null,
+      })
+      expect(july.total.missingWageCount).toBeGreaterThanOrEqual(1)
+    }
+  )
 })

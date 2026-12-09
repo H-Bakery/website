@@ -23,6 +23,7 @@ const {
   FACTOR_SCALE,
   SV_DAYS_PER_MONTH,
 } = require('./lohn-parameter.core')
+const { listDates, withinEmployment } = require('./dienstplan-datum.core')
 
 const RATE_SCALE = BigInt(100 * RATE_UNITS_PER_PERCENT)
 
@@ -568,4 +569,194 @@ function employerCost({
   }
 }
 
-module.exports = { socialInsurance, employerCost }
+// ============================================================================
+// STUNDENSATZ, ZULAGEN, MINDESTLOHN (TASK-058)
+// ============================================================================
+
+/**
+ * Höchster Stundenlohn in Cent (999,99 €) - Schutz vor Tippfehlern, keine
+ * Lohnregel. Der Stundenlohn ist Personendaten (D13): SQLite der Box, nur
+ * Inhaber, nie in hq und nie im Audit-Log.
+ */
+const MAX_HOURLY_WAGE_CENTS = 99999
+
+function isWageCents(value) {
+  return Number.isInteger(value) && value >= 1 && value <= MAX_HOURLY_WAGE_CENTS
+}
+
+function knownWage(value) {
+  return isWageCents(value) ? value : null
+}
+
+/** Der jüngste Stand, der am Datum schon gilt, unabhängig von der Reihenfolge. */
+function contractAt(contracts, date) {
+  let current = null
+  for (const contract of contracts || []) {
+    if (
+      contract.validFrom <= date &&
+      (!current || contract.validFrom > current.validFrom)
+    ) {
+      current = contract
+    }
+  }
+  return current
+}
+
+/** Ohne Historie gelten die bisherigen Eingabefelder; eine leere Historie ist offen. */
+function termsAt(employee, date) {
+  return employee.contracts ? contractAt(employee.contracts, date) : employee
+}
+
+function baseRateAt(terms, date, wages) {
+  if (terms?.wageMode === 'grundlohn') {
+    return knownWage(contractAt(wages?.wageRates, date)?.hourlyCents)
+  }
+  return knownWage(terms?.hourlyWageCents)
+}
+
+function responsibilityAt(terms, date, wages) {
+  if (terms?.responsibilityLevelId == null) return null
+  const level = wages?.levels?.find(
+    (row) => row.id === terms.responsibilityLevelId
+  )
+  return contractAt(level?.versions, date)
+}
+
+function hourlyRateAt(employee, date, wages) {
+  const terms = termsAt(employee, date)
+  const base = baseRateAt(terms, date, wages)
+  return base === null
+    ? null
+    : base + (responsibilityAt(terms, date, wages)?.centsPerHour ?? 0)
+}
+
+/** Ein Monatsbetrag kann sich an einem Vertrags- oder Zulagenbeginn ändern. */
+function hasMonthlyAllowanceFrom(employee, from, wages) {
+  const start =
+    employee.entryDate && employee.entryDate > from ? employee.entryDate : from
+  const dates = [
+    start,
+    ...(employee.contracts ?? []).map((contract) => contract.validFrom),
+    ...wages.levels.flatMap((level) =>
+      (level.versions ?? []).map((rate) => rate.validFrom)
+    ),
+  ]
+  return dates.some(
+    (date) =>
+      date >= start &&
+      responsibilityAt(termsAt(employee, date), date, wages)?.centsPerMonth > 0
+  )
+}
+
+/** Monatszulagen taggenau gewichten und erst die Summe auf Cent runden. */
+function monthlyAllowanceCents(
+  employee,
+  month,
+  wages,
+  to = month.to,
+  employmentType
+) {
+  if (!wages?.levels?.length) return 0
+  const dates = listDates(month.from, month.to)
+  let sum = 0
+  for (const date of dates) {
+    if (
+      date > to ||
+      !withinEmployment(date, employee.entryDate, employee.exitDate)
+    )
+      continue
+    const terms = termsAt(employee, date)
+    if (employmentType && terms?.employmentType !== employmentType) continue
+    sum += responsibilityAt(terms, date, wages)?.centsPerMonth ?? 0
+  }
+  if (
+    sum > 0 &&
+    employee.active === false &&
+    !employee.exitDate &&
+    (!employee.deactivatedOn ||
+      month.from.slice(0, 7) > employee.deactivatedOn.slice(0, 7))
+  )
+    return null
+  return dates.length ? Math.round(sum / dates.length) : 0
+}
+
+const euros = new Intl.NumberFormat('de-DE', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+function minimumWageCheck(baseCents, date) {
+  const year = date.slice(0, 4)
+  const limitCents =
+    lohnParameter(Number(year))?.mindestlohn?.hourlyCents ?? null
+  if (limitCents === null)
+    return { status: 'no-config', limitCents, warning: null }
+  if (baseCents === null)
+    return { status: 'no-wage', limitCents, warning: null }
+  if (baseCents >= limitCents)
+    return { status: 'ok', limitCents, warning: null }
+  return {
+    status: 'below',
+    limitCents,
+    warning: {
+      code: 'below_minimum_wage',
+      message: `unter Mindestlohn ${year}: ${euros.format(
+        limitCents / 100
+      )} € - prüfen`,
+    },
+  }
+}
+
+function minimumWageAt(terms, date, wages) {
+  return minimumWageCheck(baseRateAt(terms, date, wages), date)
+}
+
+function minimumWageWarnings(employee, period, wages) {
+  const warnings = new Map()
+  for (const date of listDates(period.from, period.to)) {
+    const year = date.slice(0, 4)
+    if (
+      warnings.has(year) ||
+      !withinEmployment(date, employee.entryDate, employee.exitDate)
+    )
+      continue
+    const check = minimumWageAt(termsAt(employee, date), date, wages)
+    if (check.warning) warnings.set(year, { ...check.warning, date })
+  }
+  return [...warnings.values()]
+}
+
+function wageComparisonAt(employee, date, wages) {
+  const employed = withinEmployment(date, employee.entryDate, employee.exitDate)
+  const terms = employed ? termsAt(employee, date) : null
+  const hourlyRateCents = employed ? hourlyRateAt(employee, date, wages) : null
+  const reference = baseRateAt({ wageMode: 'grundlohn' }, date, wages)
+  return {
+    hourlyRateCents,
+    differenceCents:
+      hourlyRateCents === null || reference === null
+        ? null
+        : hourlyRateCents - reference,
+    wageMode: terms?.wageMode ?? (terms ? 'individuell' : null),
+    responsibilityLevelId: terms?.responsibilityLevelId ?? null,
+    minimumWage: minimumWageAt(terms, date, wages),
+  }
+}
+
+module.exports = {
+  socialInsurance,
+  employerCost,
+  MAX_HOURLY_WAGE_CENTS,
+  isWageCents,
+  knownWage,
+  contractAt,
+  termsAt,
+  baseRateAt,
+  hourlyRateAt,
+  hasMonthlyAllowanceFrom,
+  monthlyAllowanceCents,
+  minimumWageCheck,
+  minimumWageAt,
+  minimumWageWarnings,
+  wageComparisonAt,
+}

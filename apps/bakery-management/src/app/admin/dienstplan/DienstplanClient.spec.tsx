@@ -1373,6 +1373,51 @@ describe('Dienstplan - Stundendetails aus dem Plan', () => {
     ).toHaveAttribute('href', '/admin/dienstplan/mitarbeiter/4')
   })
 
+  it('zeigt die Mindestlohnwarnung im Wochenabschnitt am Jahreswechsel', async () => {
+    const bounds = { week: '2026-12-28' }
+    const data = overview(bounds)
+    const weekRange = { from: bounds.week, to: '2027-01-03' }
+    const monthRange = { from: '2026-12-01', to: '2026-12-31' }
+    api.fetchCalendar.mockImplementation(async (range) => calendarFor(range))
+    const warning = {
+      date: '2027-01-01',
+      code: 'below_minimum_wage',
+      message: 'unter Mindestlohn 2027: 14,60 € - prüfen',
+    }
+    api.fetchHoursOverview.mockResolvedValue({
+      ...data,
+      today: '2026-12-31',
+      periods: { week: weekRange, month: monthRange },
+      rows: data.rows.map((row) =>
+        row.employeeId === 4 && row.week
+          ? {
+              ...row,
+              hourlyWageCents: 1400,
+              week: {
+                ...row.week,
+                ...weekRange,
+                minimumWageWarnings: [warning],
+              },
+            }
+          : row
+      ),
+    })
+    renderCalendar({ ...bounds, area: 'backstube' })
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Stunden von Max Muster: Details',
+      })
+    )
+    const drawer = within(await screen.findByTestId('hours-drawer'))
+    const week = within(await drawer.findByTestId('drawer-week'))
+    expect(week.getByText(`01.01.2027 · ${warning.message}`)).toBeVisible()
+    expect(
+      within(drawer.getByTestId('drawer-month')).queryByText(
+        /unter Mindestlohn/
+      )
+    ).not.toBeInTheDocument()
+  })
+
   it('lädt den Wochenrichtwert beim Aufklappen mit Summen und Personen außerhalb des Rasters', async () => {
     const user = userEvent.setup()
     const base = overview()

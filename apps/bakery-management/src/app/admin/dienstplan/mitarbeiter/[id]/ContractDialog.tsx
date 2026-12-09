@@ -24,6 +24,7 @@ import {
   updateContract,
   formatDateDe,
   isIsoDate,
+  listResponsibilityLevels,
   numberToInput,
   parseHoursInput,
   parseWageInput,
@@ -33,8 +34,11 @@ import {
   type Employee,
   type EmployeeContract,
   type EmploymentType,
+  type ResponsibilityLevel,
+  type WageMode,
 } from '../../../../../lib/dienstplanApi'
 import { formatMonthTitle } from '../../../../../lib/dienstplanCalendar'
+import { InfoButton } from '../../HoursInfo'
 import { useFullScreenDialog } from '../../AbsenceDialog'
 import { messageOf } from '../EmployeeDialog'
 import {
@@ -68,6 +72,25 @@ export default function ContractDialog({
   )
   const [draftType, setDraftType] = React.useState<EmploymentType | ''>()
   const [draftHours, setDraftHours] = React.useState<string>()
+  const [draftMode, setDraftMode] = React.useState<WageMode>()
+  const [draftLevel, setDraftLevel] = React.useState<number | null>()
+  const [levels, setLevels] = React.useState<ResponsibilityLevel[]>()
+  const [levelError, setLevelError] = React.useState(false)
+  const [levelRetry, setLevelRetry] = React.useState(0)
+  React.useEffect(() => {
+    let cancelled = false
+    listResponsibilityLevels().then(
+      (rows) => {
+        if (!cancelled) setLevels(rows)
+      },
+      () => {
+        if (!cancelled) setLevelError(true)
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [levelRetry])
   const [draftWage, setDraftWage] = React.useState<string>()
   const [confirmation, setConfirmation] = React.useState<{
     type: EmploymentType | ''
@@ -83,6 +106,11 @@ export default function ContractDialog({
   const source = contract ?? contractAt(contracts, validFrom)
   const employmentType = draftType ?? source?.employmentType ?? ''
   const hours = draftHours ?? numberToInput(source?.weeklyHours)
+  const wageMode = draftMode ?? source?.wageMode ?? 'individuell'
+  const responsibilityLevelId =
+    draftLevel === undefined
+      ? source?.responsibilityLevelId ?? null
+      : draftLevel
   const wage = draftWage ?? wageToInput(source?.hourlyWageCents)
   const employmentConfirmed =
     !!employmentType &&
@@ -90,7 +118,7 @@ export default function ContractDialog({
       ? confirmation.confirmed
       : employmentType === source?.employmentType && source.employmentConfirmed)
   const weeklyHours = parseHoursInput(hours)
-  const hourlyWageCents = parseWageInput(wage)
+  const hourlyWageCents = wageMode === 'grundlohn' ? null : parseWageInput(wage)
   const hoursInvalid = Number.isNaN(weeklyHours)
   const wageInvalid = Number.isNaN(hourlyWageCents)
   const invalid = !isIsoDate(validFrom) || hoursInvalid || wageInvalid
@@ -104,6 +132,8 @@ export default function ContractDialog({
       employmentType: employmentType || null,
       weeklyHours,
       hourlyWageCents,
+      wageMode,
+      responsibilityLevelId,
       employmentConfirmed,
     }
     try {
@@ -210,19 +240,86 @@ export default function ContractDialog({
                 hoursInvalid ? 'Eine Zahl von 0 bis 60.' : 'Leer = offen.'
               }
             />
-            <TextField
-              label="Stundenlohn brutto (€)"
-              disabled={busy}
-              value={wage}
-              onChange={(event) => setDraftWage(event.target.value)}
-              inputProps={{ inputMode: 'decimal' }}
-              error={wageInvalid}
-              helperText={
-                wageInvalid
-                  ? 'Ein Betrag von 0,01 bis 999,99 €.'
-                  : 'Leer = offen.'
-              }
-            />
+            <Stack direction="row" spacing={1} alignItems="center">
+              <TextField
+                select
+                fullWidth
+                label="Lohnmodell"
+                value={wageMode}
+                disabled={busy}
+                onChange={(event) =>
+                  setDraftMode(event.target.value as WageMode)
+                }
+              >
+                <MenuItem value="grundlohn">Grundlohn</MenuItem>
+                <MenuItem value="individuell">Eigener Lohn</MenuItem>
+              </TextField>
+              <InfoButton info="grundlohn" />
+            </Stack>
+            {wageMode === 'individuell' && (
+              <TextField
+                label="Stundenlohn brutto (€)"
+                disabled={busy}
+                value={wage}
+                onChange={(event) => setDraftWage(event.target.value)}
+                inputProps={{ inputMode: 'decimal' }}
+                error={wageInvalid}
+                helperText={
+                  wageInvalid
+                    ? 'Ein Betrag von 0,01 bis 999,99 €.'
+                    : 'Leer = offen.'
+                }
+              />
+            )}
+            <Stack direction="row" spacing={1} alignItems="center">
+              <TextField
+                select
+                fullWidth
+                label="Verantwortungsstufe"
+                value={responsibilityLevelId ?? ''}
+                disabled={busy || !levels}
+                onChange={(event) =>
+                  setDraftLevel(
+                    event.target.value === ''
+                      ? null
+                      : Number(event.target.value)
+                  )
+                }
+                helperText={
+                  !levels && !levelError ? 'Stufen werden geladen …' : undefined
+                }
+              >
+                <MenuItem value="">Keine Stufe</MenuItem>
+                {!levels && responsibilityLevelId != null && (
+                  <MenuItem value={responsibilityLevelId}>
+                    Zugeordnete Stufe
+                  </MenuItem>
+                )}
+                {levels?.map((level) => (
+                  <MenuItem key={level.id} value={level.id}>
+                    {level.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <InfoButton info="verantwortung" />
+            </Stack>
+            {levelError && (
+              <Alert
+                severity="warning"
+                action={
+                  <Button
+                    onClick={() => {
+                      setLevelError(false)
+                      setLevelRetry((value) => value + 1)
+                    }}
+                  >
+                    Erneut laden
+                  </Button>
+                }
+              >
+                Die Verantwortungsstufen konnten nicht geladen werden.
+              </Alert>
+            )}
             <Box>
               <FormControlLabel
                 disabled={busy || !employmentType}

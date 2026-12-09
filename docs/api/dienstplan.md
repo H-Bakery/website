@@ -88,7 +88,8 @@ Mitarbeiterliste, Profil, Kalender und Stundenübersicht liefern `weeklyHours`,
 verwendet Ein- und Austrittsdaten.
 
 Ein Stand enthält `id`, `employeeId`, `validFrom`, `validTo`, `current`, `employmentType`,
-`weeklyHours`, `hourlyWageCents`, `wageMode` und `employmentConfirmed`. `validTo` ist der
+`weeklyHours`, `hourlyWageCents`, `wageMode`, `responsibilityLevelId`, `employmentConfirmed`
+und `minimumWage` (Prüfung am Datum `validFrom`). `validTo` ist der
 Tag vor dem nächsten Stand oder `null`, `current` kennzeichnet den am Box-Datum gültigen Stand.
 Die Vertragsrouten brauchen eine persönliche Inhabersitzung und liefern
 `Cache-Control: no-store`.
@@ -123,7 +124,12 @@ an der Bestätigung zählen dabei nicht.
   Ändert sich die Beschäftigungsart ohne mitgesendete Bestätigung, wird sie auf `false`
   gesetzt. `true` bei offener Beschäftigungsart ergibt HTTP 400 (`validation_failed`). Das gilt
   auch für datierte Änderungen und Korrekturen im Personen-PATCH.
-  `wageMode` ist `individuell`. Beim Bearbeiten sind alle Eingabefelder optional.
+  Vorgabe für `wageMode` ist `individuell`. Für `grundlohn` speichert die API
+  `hourlyWageCents: null` und ignoriert den mitgesendeten eigenen Betrag.
+  `responsibilityLevelId` ist eine vorhandene Stufen-ID oder `null`. Eine unbekannte Stufe
+  ergibt HTTP 400 `unknown_responsibility_level`. Beim Bearbeiten sind alle Eingabefelder
+  optional. Die API akzeptiert auch `wage_mode`, `hourly_wage_cents` und `responsibility_level_id`
+  als alternative Feldnamen für Schreibzugriffe auf Verträge und Personen.
 - **Warnungen.** Rückt beim Verschieben oder Löschen eines Standes der erste Stand nach hinten
   und liegen davor Schichten, gelingt die Änderung mit
   `warnings: [{ code: 'shifts_before_first_contract', message }]`.
@@ -167,6 +173,68 @@ ihren Lohnsatz. Beim Schreiben eines Vertragsstands oder beim Anlegen einer Pers
 alten Spalten als Spiegel des heutigen Stands aktualisiert. Beim Datumswechsel kann der
 Spiegel bis zum nächsten Schreibvorgang veraltet sein. Beim Rückbau bleibt nur der heute
 in Berlin gültige Stand erhalten. Fehlt er, werden die alten Vertragswerte auf `NULL` gesetzt.
+
+## Grundlohn und Verantwortungsstufen (TASK-058)
+
+Alle Routen unter `/api/dienstplan` erfordern eine persönliche Inhabersitzung
+und antworten mit `Cache-Control: no-store`. Ohne Sitzung folgt 401, für andere
+Rollen und an der PIN-Station 403.
+
+| Methode und Pfad relativ zu `/api/dienstplan`                                             | Eingabe oder Antwort                                                                                                         |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `GET /wage-rates`                                                                         | Liste `{ id, validFrom, hourlyCents, minimumWage }`, aufsteigend nach Datum                                                  |
+| `POST /wage-rates`, `PATCH /wage-rates/:id`                                               | `{ validFrom, hourlyCents }`                                                                                                 |
+| `DELETE /wage-rates/:id`                                                                  | `{ id, deleted: true }`                                                                                                      |
+| `GET /responsibility-levels`                                                              | Liste `{ id, name, versions }`. Jede Version enthält `{ id, responsibilityLevelId, validFrom, centsPerHour, centsPerMonth }` |
+| `POST /responsibility-levels`, `PATCH /responsibility-levels/:id`                         | `{ name }` (bis 80 Zeichen)                                                                                                  |
+| `DELETE /responsibility-levels/:id`                                                       | `{ id, deleted: true }` (einschließlich Zulagenverlauf)                                                                      |
+| `POST /responsibility-levels/:id/rates`, `PATCH /responsibility-levels/:id/rates/:rateId` | `{ validFrom, centsPerHour, centsPerMonth }`. Genau ein Betrag, das andere Feld ist leer (`null`)                            |
+| `DELETE /responsibility-levels/:id/rates/:rateId`                                         | `{ id, deleted: true }`                                                                                                      |
+
+Beim Anlegen gilt HTTP 201, beim Lesen, Ändern und Löschen 200. PATCH für einen Satz übernimmt
+ausgelassene Felder. Beim Wechsel der Zulagenart setzt der Aufrufer den vorherigen Betrag
+ausdrücklich auf `null`. `validFrom` ist ein Kalendertag im Format JJJJ-MM-TT, beim Grundlohn
+global eindeutig und bei Zulagen je Stufe eindeutig. Beträge sind positive ganze Cent,
+je Stunde bis 99999 und je Monat bis 9999999. Ungültige oder doppelte Eingaben ergeben
+400 `validation_failed`. Fehlende Ressourcen ergeben 404. Ein Vertragsstand mit Bezug
+zur Stufe verhindert deren Löschung mit 409 `responsibility_level_in_use`.
+
+Die Stammdaten liefern `wageComparison` für das Box-Datum mit `hourlyRateCents`,
+`differenceCents`, `wageMode`, `responsibilityLevelId` und `minimumWage`. Der Abstand ist
+der effektive Stundensatz abzüglich des allgemeinen Grundlohns. Ein fehlender Satz oder
+Vergleich bleibt `null`. `hourlyWageCents` in den Stammdaten und Vertragsständen ist der
+gespeicherte eigene Lohn.
+
+`minimumWage` enthält `{ status, limitCents, warning }`. Mögliche Status sind `ok`, `below`,
+`no-wage` und `no-config` (kein Wert für das Jahr). `warning` ist bei einem Lohn unter der
+Grenze `{ code: 'below_minimum_wage', message }`, sonst `null`. Die Prüfung verwendet den
+Basislohn vor Zulagen. Der Schreibzugriff gelingt mit dem Prüfhinweis in `warnings`.
+Die Stundenübersicht liefert zusätzlich in `week` und `month` jeweils
+`minimumWageWarnings` mit dem ersten betroffenen Datum je Jahr. Für den gewählten Monat
+kennzeichnet `minimumWageConfigured`, ob ein gesetzlicher Jahreswert hinterlegt ist.
+
+Die Stundenberechnungen erhalten Grundlohntabelle und Stufenverlauf vom Dienstplan-Service.
+`lohn.core.js` bestimmt den tagesgültigen Satz und die Monatszulage. `wageCost.full` und
+`wageCost.toDate` führen eine anteilige Monatszulage bei positivem Betrag als
+`monthlyAllowanceCents`. Sie ist in den Lohnkosten enthalten. Pro Kalendertag zählt der
+Anteil der Monatszulage, der durch Beschäftigung, Vertragsstand und Zulagenverlauf gedeckt
+ist. Die Summe wird auf Cent gerundet. Bei einem geplanten Arbeitsabschnitt ohne gültigen
+Stundensatz bleiben die Gesamtkosten offen.
+
+`GET /hours` berücksichtigt ausgeschiedene Personen mit Monatszulage auch ohne
+Schicht oder Abwesenheit. Beim Deaktivieren mit einer seit Monatsbeginn anfallenden
+oder künftigen Monatszulage ist das Austrittsdatum erforderlich (400
+`exit_date_required`). Das gilt auch beim Anlegen einer bereits ausgeschiedenen Person. Bei ausgeschiedenen Altfällen ohne Austritt ist
+`monthlyAllowanceCents: null` ab dem Monat nach der protokollierten Deaktivierung
+das Signal für einen offenen Betrag. Ohne Audit-Zeitpunkt gilt es für alle
+betroffenen Monate. Die Gesamtkosten der Person sind dann ebenfalls offen, die
+Minijob-Prüfung meldet bei hinterlegter Grenze `no-exit`.
+
+Die additive Migration `20270710000000-grundlohn-stufen.js` legt `wage_rates`,
+`responsibility_levels`, `responsibility_level_rates` und den optionalen Fremdschlüssel
+`employee_contracts.responsibility_level_id` an. Ihr Rückbau entfernt diese Daten und
+setzt Grundlohn-Verträge auf `individuell` mit offenem Stundenlohn. Bestehende eigene Löhne
+bleiben beim Rückbau erhalten.
 
 ## Ist-Zeiten aus der Zeiterfassung (TASK-073)
 
@@ -395,6 +463,10 @@ Stammdatenänderungen die geänderten Felder (`{ from, to }`). Für Notiz und An
 dort nur `noteChanged` bzw. `nameChanged`. Für `employee_contract` (Vertragsstand angelegt/geändert/gelöscht)
 gelten `create`, `update` und `delete`, mit der Mitarbeiter-ID als `entityId` und ausschließlich
 `{ validFrom }` als `data` - nie Wochenstunden, Beschäftigungsart oder Lohn.
+Für `wage_rate`, `responsibility_level` und `responsibility_level_rate` gelten
+`create`, `update` und `delete`. Die Datensätze verwenden ihre eigene ID als
+`entityId`. `data` enthält bei Grundlohn und Zulage ausschließlich `{ validFrom }`,
+bei Stufen ist es `null`.
 Ein PATCH oder PUT mit den aktuellen Werten gibt den Datensatz ohne Schreibvorgang oder
 Audit-Eintrag zurück. Ändert sich an einer Schicht nur die Notiz oder bleibt sie unverändert,
 liefert die Antwort weiterhin ihren Pausenhinweis, falls die Pause zu kurz ist. Die Prüfungen
@@ -425,3 +497,7 @@ month view, configuration - over the copied contract vectors in
 `tests/unit/contracts.core.test.js` prüft die tageweise Berechnung. Die Vertragsrouten und der
 Datumswechsel sind in `tests/integration/dienstplan.test.ts` abgedeckt.
 `tests/migrations/employeeContracts.test.ts` prüft Übernahme und Rückbau mit synthetischen Daten.
+
+`tests/unit/lohnStundensatzCore.test.js`, `tests/migrations/grundlohnStufen.test.ts` und
+der Grundlohn-Block in `tests/integration/dienstplan.test.ts` decken Verlauf, Lohnkosten,
+Mindestlohn, Rückbau, Zugriff und Audit ab.

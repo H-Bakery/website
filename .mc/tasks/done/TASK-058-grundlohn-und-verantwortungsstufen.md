@@ -2,7 +2,7 @@
 id: TASK-058
 title: Personalsteuerung B1 - Grundlohn-Tabelle und Verantwortungsstufen
 slug: grundlohn-und-verantwortungsstufen
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -16,7 +16,7 @@ depends_on:
   - TASK-056
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Personalsteuerung B1 - Grundlohn-Tabelle und Verantwortungsstufen
@@ -38,8 +38,8 @@ bis er Werte einträgt - kein Beispielwert in der Box.
   = Grundlohn bzw. individueller Lohn + Zulage je Stunde am Tag; Zulage je Monat als eigener
   Posten, anteilig bei Ein-/Austritt im Monat (Kalendertage).
 - **Mindestlohn-Prüfung** mit den Jahreswerten aus `lohn-parameter.core.js` (TASK-061; bis dahin
-  eine Konstante dort anlegen): Grundlohn/individueller Lohn unter Mindestlohn = Fehler
-  `below_minimum_wage` in der Antwort; Jahr ohne Wert prüft nicht („nicht hinterlegt“).
+  eine Konstante dort anlegen): Grundlohn/individueller Lohn unter Mindestlohn ergibt den Prüfhinweis
+  `below_minimum_wage` in der Antwort und kann gespeichert werden; Jahr ohne Wert prüft nicht („nicht hinterlegt“).
 - API: `GET/POST/PATCH/DELETE /api/dienstplan/wage-rates`, `…/responsibility-levels`; Lohnkosten
   und Überstunden nutzen den Stundensatz aus Grundlohn + Zulage.
 - Oberfläche: „Grundlohn & Stufen“ im Reiter „Mitarbeiter“ (Tabelle mit Verlauf, anlegen,
@@ -49,9 +49,21 @@ bis er Werte einträgt - kein Beispielwert in der Box.
 
 ## Abnahme
 
-- [ ] Test: Grundlohn 15,00 € ab 01.01., 15,50 € ab 01.07. (erfunden) → Bernd mit `grundlohn` hat
+- [x] Test: Grundlohn 15,00 € ab 01.01., 15,50 € ab 01.07. (erfunden) → Bernd mit `grundlohn` hat
       ab Juli 15,50 €; Vera `individuell` bleibt.
-- [ ] Test: Stufe +1,00 €/h ergibt Stundensatz 16,00 €; Stufe 100 €/Monat bei Eintritt am 16.
+- [x] Test: Stufe +1,00 €/h ergibt Stundensatz 16,00 €; Stufe 100 €/Monat bei Eintritt am 16.
       eines 30-Tage-Monats = 50 €.
-- [ ] Test: Lohn unter dem Mindestlohn des Jahres → Fehlerhinweis; Jahr ohne Mindestlohn → keiner.
-- [ ] Integrationstests der Routen; Jest der Oberfläche; nur erfundene Werte.
+- [x] Test: Lohn unter dem Mindestlohn des Jahres → Fehlerhinweis; Jahr ohne Mindestlohn → keiner.
+- [x] Integrationstests der Routen; Jest der Oberfläche; nur erfundene Werte.
+
+## Ergebnis
+
+- Grundlohn und Stundenzulagen gelten ab ihrem jeweiligen Datum. Der Vertragsstand verweist
+  auf eine feste Stufen-ID mit eigenem Zulagenverlauf. Monatszulagen werden nach
+  Beschäftigung und gültiger Stufe kalendertaggenau anteilig gerechnet.
+- Der Rechenkern `lohn.core.js` liefert die Sätze für Lohnkosten und Überstunden.
+  Die Mindestlohn-Prüfung verwendet die Jahreswerte aus § 1 MiLoV5.
+- Unter „Mitarbeiter“ stehen die Tabellen und die Fairness-Liste. Lohnmodell und Stufe werden
+  im Vertragsstand gepflegt. Die Tabellen beginnen leer.
+- P1/P2 bleiben wie in `docs/offene-fragen.md` festgehalten. Der allgemeine Grundlohn gilt für
+  entsprechend ausgewählte Stände. Bei einer neuen Zulage ist „Je Stunde“ vorausgewählt.
