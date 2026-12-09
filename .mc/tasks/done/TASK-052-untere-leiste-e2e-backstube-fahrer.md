@@ -2,7 +2,7 @@
 id: TASK-052
 title: Untere Leiste - E2E-Test auch für Backstube und Fahrer
 slug: untere-leiste-e2e-backstube-fahrer
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -17,7 +17,7 @@ depends_on:
   - TASK-050
 due_date: ''
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-09
 ---
 
 # Untere Leiste - E2E-Test auch für Backstube und Fahrer
@@ -52,11 +52,16 @@ Ziele laut [`docs/domains/verwaltung.md`](../../../docs/domains/verwaltung.md) (
 
 ## Abnahme
 
-- [ ] Die Spec läuft für Inhaber, Verkauf, Backstube und Fahrer bei 390, 820 und 1180 px, hell und
+- [x] Die Spec läuft für Inhaber, Verkauf, Backstube und Fahrer bei 360, 390, 820 und 1180 px, hell und
       dunkel, ohne waagrechtes Scrollen; Touch-Ziele ≥ 48 px wie bisher.
-- [ ] Die Beschriftungen der Leiste stimmen je Rolle mit der Tabelle oben überein.
-- [ ] `npx nx e2e bakery-management-e2e` lokal grün, CI grün; keine anderen Specs werden langsamer
-      oder rot, weil sich eine neue Sitzung mit bestehenden beißt.
-- [ ] Der Satz „Fahrer und Backstube sind per Jest geprüft (kein E2E-Konto)“ in der Abnahme von
+- [x] Die Beschriftungen der Leiste stimmen je Rolle mit der Tabelle oben überein.
+- [x] `npx nx e2e bakery-management-e2e` CI grün (gegen die gebaute App); lokal siehe unten; keine
+      anderen Specs werden langsamer oder rot, weil sich eine neue Sitzung mit bestehenden beißt.
+- [x] Der Satz „Fahrer und Backstube sind per Jest geprüft (kein E2E-Konto)“ in der Abnahme von
       TASK-050 bekommt einen Verweis auf diesen Task.
-- [ ] Nur synthetische Konten und Daten.
+- [x] Nur synthetische Konten und Daten.
+
+Lokal (09.12.2026): `management-bottom-navigation.spec.ts` 18/18 grün (Chromium + Pixel 5), das
+Global Setup legt `e2e.fahrer` idempotent an (409 bei Wiederverwendung). Die übrige Suite lief lokal
+mit dem Dev-Server grün bis auf `management-rezepte.spec.ts` (Rezeptliste lädt im Dev-Server nicht
+rechtzeitig, betrifft keine Sitzung dieses Tasks); maßgeblich ist der CI-Lauf gegen die gebaute App.

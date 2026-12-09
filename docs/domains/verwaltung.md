@@ -126,6 +126,10 @@ Der Verkauf sieht den Backzettel ohne Reiterleiste. Im Druck sind die Reiter aus
 erscheint dort nur bei persönlicher Anmeldung einer Rolle, die `/admin` öffnen darf - an der
 PIN-Station nicht.
 
+Die [E2E-Suite](../testing/e2e.md) prüft die untere Leiste und das Menü für Inhaber, Verkauf,
+Backstube und Fahrer in Hell und Dunkel. Für die Backstube öffnet der Test **Backzettel** in der
+Verwaltung, für den Fahrer die **Abholliste**.
+
 ### Navigation pflegen
 
 - **Gruppen, Einträge und Beschriftungen** stehen in `NAV_GROUPS` und `MANAGEMENT_NAVIGATION`
