@@ -109,18 +109,34 @@ der Lohnsteuer folgt mit dem PAP des jeweiligen Jahres (TASK-062/063).
 | AN-Bemessung                       | OG/(OG−G)·(AE−G)                          | gleich                                                                                                 | § 20 Abs. 2a SGB IV                                                                                                                                                                                                                                                                                                                |
 | Faktor F                           | 0,6619                                    | Offen bis zur amtlichen Bekanntgabe durch das BMAS. Für 2027 liefert der Übergangsbereich `no-config`. | [BMAS vom 25.11.2025, BAnz AT 18.12.2025 B5](https://www.bundesanzeiger.de/pub/publication/tEVvKJtcxc4VdUgfyAg/content/tEVvKJtcxc4VdUgfyAg/BAnz%20AT%2018.12.2025%20B5.pdf), [DRV-Übergangsbereichsrechner](https://www.deutsche-rentenversicherung.de/SharedDocs/Online-Tools/DE/Rechner/Uebergangsbereichsrechner_download.html) |
 
-Im Übergangsbereich ergibt sich der Gesamtbeitrag je Zweig aus der gerundeten Hälfte
-auf die Gesamtbemessung BE, anschließend verdoppelt. Der Arbeitnehmeranteil verwendet die
-reduzierte AN-Bemessung. Der Arbeitgeber trägt die Differenz. Der Kinderlosenzuschlag zählt
-allein zum AN-Anteil und wird auf BE berechnet. Der Kinderabschlag nutzt die AN-Bemessung.
-Bei schwankendem versicherungspflichtigem Monatsentgelt bis zur Minijob-Grenze gilt
-BE = AE × F. Der Arbeitgeber trägt den Gesamtbeitrag, die Arbeitnehmerin gegebenenfalls den
-Kinderlosenzuschlag. [§ 2 BVV](https://www.gesetze-im-internet.de/beitrvv/BJNR113800006.html),
-[Gemeinsames Rundschreiben vom 20.12.2022](https://www.deutsche-rentenversicherung.de/SharedDocs/Downloads/DE/Fachliteratur_Kommentare_Gesetzestexte/summa_summarum/rundschreiben/2022/beschaeftigungen_im_uebergangsbereich_20_12_2022.pdf),
+Maßgeblich für die Einstufung als Midijob ist der bestätigte Vertragsstand mit dem
+regelmäßigen Entgelt (Abschnitt 5.5). In einem bestätigten Midijob ab dem ersten Cent
+über der Minijob-Grenze bis zur Obergrenze gilt die reduzierte Bemessung aus der Tabelle.
+Der Gesamtbeitrag je Zweig ergibt sich aus der gerundeten Hälfte auf BE, anschließend
+verdoppelt. Der Arbeitnehmeranteil verwendet die reduzierte AN-Bemessung. Der Arbeitgeber
+trägt die Differenz. Allgemeiner KV-Beitrag und KV-Zusatzbeitrag werden jeweils separat
+berechnet und gerundet. Der Kinderlosenzuschlag zählt allein zum AN-Anteil und wird auf BE
+berechnet. Der Kinderabschlag nutzt die AN-Bemessung.
+
+In einem bestätigten Midijob mit Entgelt bis zur Minijob-Grenze gilt BE = AE × F.
+Der Arbeitgeber trägt den Gesamtbeitrag, die Arbeitnehmerin gegebenenfalls den
+Kinderlosenzuschlag. Oberhalb der Übergangsgrenze gelten reguläre Beiträge. Im Teilmonat
+wird für den Midijob zunächst das anteilige Entgelt auf den vollen Monat hochgerechnet
+und auf Cent gerundet. Die daraus ermittelten Monatsbemessungen BE und AN-BE werden auf
+Cent gerundet, dann mit den SV-Tagen anteilig zurückgerechnet und erneut gerundet.
+[§ 2 BVV](https://www.gesetze-im-internet.de/beitrvv/BJNR113800006.html),
+[Gemeinsames Rundschreiben vom 20.12.2022, Abschnitte 4.3.2.5 und 4.3.3, Beispiel 6](https://www.deutsche-rentenversicherung.de/SharedDocs/Downloads/DE/Fachliteratur_Kommentare_Gesetzestexte/summa_summarum/rundschreiben/2022/beschaeftigungen_im_uebergangsbereich_20_12_2022.pdf),
 [GKV-Spitzenverband, Hinweise zur Pflegeversicherung vom 31.03.2025](https://www.gkv-spitzenverband.de/media/dokumente/pflegeversicherung/grundprinzipien/2025-03-31_GH_Beitragssatzdifferenzierung_sPV.pdf).
 
 Im gewerblichen Minijob fällt die KV-Pauschale für gesetzlich Versicherte an. Bei RV-Pflicht
-gilt eine Mindestbemessung von 175 €. [§ 163 Abs. 8 SGB VI](https://www.gesetze-im-internet.de/sgb_6/__163.html)
+gilt im vollen Monat eine Mindestbemessung von 175 €. Im Teilmonat wird sie mit den SV-Tagen
+anteilig berechnet und auf Cent gerundet. Ab der Mindestbemessung wird der AN-Eigenanteil
+mit 3,6 % des Entgelts separat gerundet. Darunter ergibt er sich aus dem gerundeten
+Mindestbeitrag abzüglich des gerundeten AG-Anteils auf das tatsächliche Entgelt.
+Die Pauschsteuer bemisst sich nach dem sozialversicherungsrechtlichen Arbeitsentgelt.
+[§ 163 Abs. 8 SGB VI](https://www.gesetze-im-internet.de/sgb_6/__163.html),
+[Geringfügigkeits-Richtlinien 2026, C 3.2.1 und Beispiel 29](https://www.minijob-zentrale.de/SharedDocs/Downloads/DE/Rundschreiben/Geringfuegigkeitsrichtlinien-2026.pdf?__blob=publicationFile),
+[R 40a.2 LStR](https://lsth.bundesfinanzministerium.de/lsth/2026/A-Einkommensteuergesetz/VI-Steuererhebung-36-47/2-Steuerabzug-vom-Arbeitslohn-Lohnsteuer-38-42g/Paragraf-40a/inhalt.html).
 
 ### 3.4 Zuschläge, Sachbezug, Mindestlohn, Arbeitszeit
 
@@ -499,12 +515,10 @@ Bank vergleicht deshalb Auszahlung, nie Netto.
   Arbeitgeber zahlt Pauschalen (KV, RV, Pauschsteuer, Umlagen; die KV-Pauschale steigt 2027
   von 13 % auf 17,5 % und folgt künftig dem Ø-Zusatzbeitrag), Beschäftigte den RV-Eigenanteil,
   wenn nicht befreit.
-- **Midijob (Übergangsbereich):** Brutto zwischen Minijob-Grenze und 2.000 €: reduzierte
-  Beitragsbemessung nach § 20 Abs. 2a SGB IV (Formeln in 3.3): die Arbeitnehmerin zahlt ihre halben
-  Sätze auf die reduzierte AN-Bemessung, der Arbeitgeber den Gesamtbeitrag auf BE minus den
-  AN-Anteil. Der Faktor F wird ab 2027 anders berechnet (BStabG) - er steht je Jahr in den
-  Parametern, nie im Code hergeleitet. Die Formel greift für das jeweilige Monatsentgelt einer als
-  Midijob bzw. sozialversicherungspflichtig bestätigten Beschäftigung.
+- **Midijob (Übergangsbereich):** In einem bestätigten Midijob gilt die Beitragsberechnung
+  nach Abschnitt 3.3 für das jeweilige Entgelt. Der Faktor F stammt aus den Jahresparametern.
+  Bei einer regulär versicherungspflichtigen Beschäftigung gilt auch in Monaten mit
+  niedrigerem Entgelt die reguläre Berechnung.
 - **Mindestlohn:** siehe 4.2. Die Jahreswerte stehen in den Parametern.
 - **Nachtarbeit nach dem ArbZG:** Für Bäckereien ist Nachtzeit 22-5 Uhr, Nachtarbeit mehr als
   zwei Stunden davon. **Nachtarbeitnehmer** im Sinn von § 2 Abs. 5 ArbZG (normalerweise
@@ -568,24 +582,30 @@ Wie bei allen Formeln (CLAUDE.md): **genau einmal**, dependency-freies CommonJS 
 
 - `socialInsurance({ year, svGrossCents, employment, profile, svDays, params })` liefert
   Bemessungsgrundlagen sowie AN- und AG-Anteile je Zweig in Cent. TASK-065 ordnet dem
-  Dienstplan `vollzeit`/`teilzeit` → `versicherungspflichtig`, `minijob` → `minijob`
-  und `aushilfe` → `kurzfristig` zu. Die optionalen Profilfelder sind die SV-Merkmale
-  aus Abschnitt 4.4 in camelCase. `svDays` ist für Teilmonate auf 1 bis 30 begrenzt
-  (Vorgabe 30). Der Parameter-Override dient amtlichen Vergleichsfällen in den Tests.
-- Der Kern rundet je Anteil kaufmännisch auf den Cent. Regulär gilt die anteilige BBG
-  je Zweig. Im Übergangsbereich wird aus dem anteiligen Entgelt das Monatsentgelt
-  bestimmt und die errechnete Bemessung auf den Teilmonat zurückgerechnet.
-- `employerCost(input)` nimmt zusätzlich `grossCents`, bei Minijob `taxGrossCents`
-  (Vorgabe: SV-Brutto) und optional `levyRates: { u1, u2 }` in Prozent. Es liefert das
-  Gesamtbrutto inklusive AG-SV, Umlagen und gegebenenfalls Minijob-Pauschsteuer.
-  Die Umlagen verwenden die RV-Bemessung, beim Minijob das tatsächliche Entgelt.
+  Dienstplan `vollzeit`/`teilzeit` → `versicherungspflichtig` bzw. `midijob` laut
+  bestätigtem Vertragsstand, `minijob` → `minijob` und `aushilfe` → `kurzfristig` zu.
+  Der Faktor F wird nur benötigt, wenn bei `midijob` das Monatsentgelt die Obergrenze
+  des Übergangsbereichs nicht übersteigt. `svDays` umfasst 1 bis 30 Tage (Vorgabe 30).
+  Der Parameter-Override dient amtlichen Vergleichsfällen in den Tests.
+- KV-Anteile im gesetzlichen Beitragsverfahren sind je Seite in `kvParts: { allgemein, zusatz }`
+  aufgeschlüsselt. `kv` enthält die Summe der beiden gerundeten Beiträge, beim Minijob
+  die Pauschale des Arbeitgebers.
+- `employerCost(input)` nimmt zusätzlich `grossCents` und optional `levyRates: { u1, u2 }`
+  in Prozent. Es liefert das Gesamtbrutto inklusive AG-SV, Umlagen und gegebenenfalls
+  Minijob-Pauschsteuer. Die Umlagen verwenden die RV-Bemessung. Im Minijob verwenden
+  Umlagen und Pauschsteuer das tatsächliche SV-Entgelt (`svGrossCents`).
   Mit den allgemeinen U1/U2-Vorgaben erscheint „Umlagesatz geschätzt“. Bei
   offenen Umlagen bleibt der Einzelbetrag `null`, `missing` nennt die offenen
   Positionen und `minimum: true` kennzeichnet die Summe der bekannten Beträge.
-- Fehlen PV-Merkmale, bleiben AN-PV und AN-Summe offen. Die AG-Anteile sind verfügbar.
-  Kurzfristige Beschäftigungen und privat Versicherte mit versicherungspflichtiger
-  Beschäftigung liefern `unsupported`. Für privat versicherte Minijobber entfällt
-  die KV-Pauschale.
+- Die optionalen Profilfelder entsprechen Abschnitt 4.4 in camelCase. Der Aufrufer
+  liefert die fertigen PV-Merkmale. Der Kinderlosenzuschlag gilt frühestens ab dem Folgemonat
+  nach Vollendung des 23. Lebensjahres. Kinder zählen bis einschließlich des Monats, in dem
+  sie 25 werden. Fehlen PV-Merkmale, bleiben AN-PV und AN-Summe offen, die AG-Anteile sind
+  verfügbar. [§ 55 Abs. 3 SGB XI](https://www.gesetze-im-internet.de/sgb_11/__55.html).
+- Kurzfristige Beschäftigungen sowie privat Versicherte in regulärer Beschäftigung oder im
+  Midijob liefern `unsupported`. Im Minijob entfällt die KV-Pauschale bei privater Versicherung.
+  Fehlen Angaben, erscheinen die Annahmen zur gesetzlichen KV und zur RV-Pflicht unter
+  `assumptions`. Die RV-Mindestbemessung für mehrere Beschäftigungen ist nicht unterstützt.
 - Die Typen, Status und Ergebnisfelder stehen in der [JSDoc von `lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js).
   Die BG-Schätzung aus dem Beitragsbescheid folgt in TASK-065. Für die spätere Netto-Schätzung
   werden `netCents` und `payoutCents` getrennt ausgewiesen (Auszahlung = Netto − Sachbezüge − Abzüge).

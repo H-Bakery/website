@@ -58,9 +58,10 @@ const common = {
     // § 55 Abs. 1 SGB XI, § 1 PBAV 2025 — https://www.gesetze-im-internet.de/pbav_2025/__1.html
     pvRate: 3600,
     // § 55 Abs. 3 SGB XI — https://www.gesetze-im-internet.de/sgb_11/__55.html
-    // Ab Vollendung des 23. Lebensjahres, vom Aufrufer als pvChildless übergeben.
+    // Ab dem Folgemonat nach Vollendung des 23. Lebensjahres, als pvChildless übergeben.
     pvChildlessRate: 600,
-    // Je Kind ab dem zweiten bis zum fünften Kind unter 25 (§ 55 Abs. 3 Satz 4 SGB XI).
+    // Je Kind ab dem zweiten bis zum fünften, bis einschließlich des Monats des 25. Geburtstags
+    // (§ 55 Abs. 3 Satz 4 SGB XI).
     // GKV-Spitzenverband, Grundsätzliche Hinweise vom 31.03.2025, Abschnitte 3.2 und 3.3.
     // https://www.gkv-spitzenverband.de/media/dokumente/pflegeversicherung/grundprinzipien/2025-03-31_GH_Beitragssatzdifferenzierung_sPV.pdf
     pvDiscountPerChildRate: 250,

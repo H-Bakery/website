@@ -28,15 +28,18 @@ const RATE_SCALE = BigInt(100 * RATE_UNITS_PER_PERCENT)
 
 /**
  * @typedef {NonNullable<ReturnType<typeof lohnParameter>>} PayrollParameters
- * @typedef {'kv' | 'rv' | 'av' | 'pv'} Branch
- * @typedef {Record<Branch, number>} BranchAmounts
+ * @typedef {{kv: number, rv: number, av: number, pv: number}} BranchAmounts
+ * @typedef {{kvGeneral: number, kvAdditional: number, rv: number, av: number, pv: number}} StatutoryRates
+ * @typedef {{allgemein: number, zusatz: number}} KvParts
  * @typedef {{surcharge: number, discount: number}} PvAdjustments
- * @typedef {'versicherungspflichtig' | 'minijob' | 'kurzfristig'} Employment
+ * @typedef {'versicherungspflichtig' | 'midijob' | 'minijob' | 'kurzfristig'} Employment
  * @typedef {object} InsuranceProfile
  * @property {'gesetzlich' | 'privat'} [healthInsurance]
  * @property {number | string | null} [kvAdditionalRate] Prozent, bis zu drei Nachkommastellen
- * @property {boolean} [pvChildless] Ob der Kinderlosenzuschlag gilt, inklusive Altersgrenze
- * @property {number} [pvChildrenUnder25] Anzahl, einschließlich 0 bei keinem Kind unter 25
+ * @property {boolean} [pvChildless] Fertiges Merkmal vom Aufrufer. Der Kinderlosenzuschlag gilt
+ * frühestens ab dem Folgemonat nach Vollendung des 23. Lebensjahres (§ 55 Abs. 3 SGB XI).
+ * @property {number} [pvChildrenUnder25] Fertige Anzahl vom Aufrufer, ggf. 0. Kinder zählen
+ * bis einschließlich des Monats, in dem sie 25 werden (§ 55 Abs. 3 SGB XI).
  * @property {boolean} [rvExemptMinijob]
  * @property {boolean} [minijobFlatTax] Vorgabe: pauschal
  *
@@ -56,8 +59,10 @@ const RATE_SCALE = BigInt(100 * RATE_UNITS_PER_PERCENT)
  * @property {number} [employeeTransitionCents] Reduzierte AN-Bemessung im Übergangsbereich
  * @property {number} [employeeMinijobRvCents] RV-Mindestbemessung berücksichtigt, bei Befreiung 0
  *
- * @typedef {BranchAmounts & {total: number}} EmployerShares
- * @typedef {{kv: number, rv: number, av: number, pv: number | null, total: number | null}} EmployeeShares
+ * KV im gesetzlichen Beitragsverfahren: kvParts enthält den allgemeinen Beitrag
+ * und den Zusatzbeitrag getrennt. kv ist die Summe. Beim Minijob enthält kv die Pauschale.
+ * @typedef {BranchAmounts & {total: number, kvParts?: KvParts}} EmployerShares
+ * @typedef {{kv: number, rv: number, av: number, pv: number | null, total: number | null, kvParts?: KvParts}} EmployeeShares
  *
  * @typedef {object} InsuranceContext
  * @property {number} year
@@ -76,6 +81,14 @@ const RATE_SCALE = BigInt(100 * RATE_UNITS_PER_PERCENT)
 /** @param {bigint} numerator @param {bigint} denominator */
 function roundRatio(numerator, denominator) {
   return Number((numerator + denominator / 2n) / denominator)
+}
+
+/** @param {number} monthlyCents @param {number} svDays */
+function prorateMonthlyCents(monthlyCents, svDays) {
+  return roundRatio(
+    BigInt(monthlyCents) * BigInt(svDays),
+    BigInt(SV_DAYS_PER_MONTH)
+  )
 }
 
 /** @param {number} cents @param {number} rate */
@@ -130,10 +143,17 @@ function pvAdjustments(profile, sv) {
   return { surcharge: 0, discount: sv.pvDiscountPerChildRate * discounts }
 }
 
-// Minijob (§ 249b SGB V, §§ 163, 168 und 172 SGB VI).
-/** @param {number} cents @param {InsuranceProfile} profile @param {PayrollParameters} params */
-function minijobShares(cents, profile, params) {
+/**
+ * Minijob (§ 249b SGB V, §§ 163, 168 und 172 SGB VI, § 2 Abs. 1 BVV,
+ * Geringfügigkeits-Richtlinien 2026 C 3.2.1, Beispiel 29).
+ * @param {number} cents
+ * @param {number} svDays
+ * @param {InsuranceProfile} profile
+ * @param {PayrollParameters} params
+ */
+function minijobShares(cents, svDays, profile, params) {
   const { minijob, sv } = params
+  const minimum = prorateMonthlyCents(minijob.rvMinimumBaseCents, svDays)
   const bases = {
     kvCents: profile.healthInsurance === 'privat' ? 0 : cents,
     rvCents: cents,
@@ -141,7 +161,7 @@ function minijobShares(cents, profile, params) {
     pvCents: 0,
     employeeMinijobRvCents: profile.rvExemptMinijob
       ? 0
-      : Math.max(cents, minijob.rvMinimumBaseCents),
+      : Math.max(cents, minimum),
   }
   const ag = withTotal({
     kv: contribution(bases.kvCents, minijob.kvEmployerRate),
@@ -149,9 +169,13 @@ function minijobShares(cents, profile, params) {
     av: 0,
     pv: 0,
   })
-  const rv = profile.rvExemptMinijob
-    ? 0
-    : contribution(bases.employeeMinijobRvCents, sv.rvRate) - ag.rv
+  let rv = 0
+  if (!profile.rvExemptMinijob) {
+    rv =
+      cents < minimum
+        ? contribution(minimum, sv.rvRate) - ag.rv
+        : contribution(cents, minijob.rvEmployeeRate)
+  }
   return { bases, ag, an: withTotal({ kv: 0, rv, av: 0, pv: 0 }) }
 }
 
@@ -165,13 +189,7 @@ function minijobShares(cents, profile, params) {
 function regularBases(cents, svDays, sv) {
   /** @param {number} monthlyCeiling */
   const limit = (monthlyCeiling) =>
-    Math.min(
-      cents,
-      roundRatio(
-        BigInt(monthlyCeiling) * BigInt(svDays),
-        BigInt(SV_DAYS_PER_MONTH)
-      )
-    )
+    Math.min(cents, prorateMonthlyCents(monthlyCeiling, svDays))
   const rvCents = limit(sv.rvAvMonthlyCeilingCents)
   return {
     kvCents: limit(sv.kvMonthlyCeilingCents),
@@ -182,17 +200,17 @@ function regularBases(cents, svDays, sv) {
 }
 
 // § 20 Abs. 2a SGB IV, § 2 Abs. 2 BVV, GR 4.3.2.1 / 4.3.2.5 / 4.3.3.2.
-// AE wird für einen Teilmonat als Bruch auf den vollen Monat hochgerechnet.
-// Die Division durch 30 bildet zusammen mit dem Zähler die anteilige BE.
+// GR-Beispiel 6: Auf die gerundeten Monatsbemessungen folgt die anteilige
+// Berechnung und Rundung für die SV-Tage des Abrechnungszeitraums.
 /**
- * @param {number} cents
+ * @param {number} monthlyCents Auf den vollen Monat hochgerechnetes, gerundetes Entgelt
  * @param {number} svDays
  * @param {PayrollParameters['uebergangsbereich']} limits
  * @param {number} factorF
  * @returns {ContributionBases}
  */
 function transitionBases(
-  cents,
+  monthlyCents,
   svDays,
   { lowerLimitCents, upperLimitCents },
   factorF
@@ -201,23 +219,24 @@ function transitionBases(
   const og = BigInt(upperLimitCents)
   const factor = BigInt(factorF)
   const scale = BigInt(FACTOR_SCALE)
-  const fullDays = BigInt(SV_DAYS_PER_MONTH)
-  const days = BigInt(svDays)
-  const excess = BigInt(cents) * fullDays - g * days
+  const monthlyPay = BigInt(monthlyCents)
+  const excess = monthlyPay - g
   let be
   let anBe
   if (excess <= 0n) {
-    be = roundRatio(BigInt(cents) * factor, scale)
+    be = roundRatio(monthlyPay * factor, scale)
     anBe = 0
   } else {
     const spread = og - g
-    // BE = F·G + ((OG − F·G)/(OG − G))·(AE − G), danach anteilig kürzen.
+    // BE = F·G + ((OG − F·G)/(OG − G))·(AE − G).
     be = roundRatio(
-      factor * g * days * spread + (og * scale - factor * g) * excess,
-      fullDays * spread * scale
+      factor * g * spread + (og * scale - factor * g) * excess,
+      spread * scale
     )
-    anBe = roundRatio(og * excess, fullDays * spread)
+    anBe = roundRatio(og * excess, spread)
   }
+  be = prorateMonthlyCents(be, svDays)
+  anBe = prorateMonthlyCents(anBe, svDays)
   return {
     kvCents: be,
     rvCents: be,
@@ -231,24 +250,38 @@ function transitionBases(
 // des AN-Anteils (GKV-Hinweise vom 31.03.2025, Abschnitt 3.3).
 /**
  * @param {ContributionBases} bases
- * @param {BranchAmounts} rates
+ * @param {StatutoryRates} rates
  * @param {PvAdjustments | null} adjustments
  */
 function statutoryShares(bases, rates, adjustments) {
   const employeeBase = bases.employeeTransitionCents
-  const an = { kv: 0, rv: 0, av: 0, pv: 0 }
-  const ag = { ...an }
-  for (const branch of /** @type {const} */ (['kv', 'rv', 'av', 'pv'])) {
-    const half = contribution(bases[`${branch}Cents`], rates[branch], 2n)
-    an[branch] =
-      employeeBase === undefined
-        ? half
-        : contribution(employeeBase, rates[branch], 2n)
-    ag[branch] = employeeBase === undefined ? half : 2 * half - an[branch]
+  /** @param {number} base @param {number} rate */
+  const shares = (base, rate) => {
+    const half = contribution(base, rate, 2n)
+    if (employeeBase === undefined) return { an: half, ag: half }
+    const an = contribution(employeeBase, rate, 2n)
+    return { an, ag: 2 * half - an }
   }
 
-  if (!adjustments)
-    return { ag: withTotal(ag), an: { ...an, pv: null, total: null } }
+  // GR 4.3.3.1: allgemeiner KV-Beitrag und Zusatzbeitrag werden einzeln gerundet.
+  const general = shares(bases.kvCents, rates.kvGeneral)
+  const additional = shares(bases.kvCents, rates.kvAdditional)
+  const an = { kv: general.an + additional.an, rv: 0, av: 0, pv: 0 }
+  const ag = { kv: general.ag + additional.ag, rv: 0, av: 0, pv: 0 }
+  for (const branch of /** @type {const} */ (['rv', 'av', 'pv'])) {
+    const branchShares = shares(bases[`${branch}Cents`], rates[branch])
+    an[branch] = branchShares.an
+    ag[branch] = branchShares.ag
+  }
+  const employer = {
+    ...withTotal(ag),
+    kvParts: { allgemein: general.ag, zusatz: additional.ag },
+  }
+  const kvParts = { allgemein: general.an, zusatz: additional.an }
+
+  if (!adjustments) {
+    return { ag: employer, an: { ...an, pv: null, total: null, kvParts } }
+  }
   if (employeeBase === undefined) {
     const rate = Math.max(
       0,
@@ -261,15 +294,17 @@ function statutoryShares(bases, rates, adjustments) {
     an.pv = Math.max(0, an.pv + surcharge - discount)
   }
 
-  return { ag: withTotal(ag), an: withTotal(an) }
+  return { ag: employer, an: { ...withTotal(an), kvParts } }
 }
 
 /**
  * Schätzt die Beiträge je Zweig in ganzen Cent. Dienstplan-Zuordnung für
- * TASK-065: vollzeit/teilzeit → versicherungspflichtig, minijob → minijob,
- * aushilfe → kurzfristig. Die Beschäftigungsart kommt vom Aufrufer.
- * Bei Versicherungspflicht wird der Übergangsbereich anhand des auf den
- * vollen Monat umgerechneten Entgelts berechnet (gegebenenfalls unter G).
+ * TASK-065: vollzeit/teilzeit → versicherungspflichtig bzw. midijob laut
+ * bestätigtem Vertragsstand, minijob → minijob, aushilfe → kurzfristig.
+ * Bei midijob bestimmt das auf den vollen Monat umgerechnete Entgelt die
+ * Beitragsberechnung. Oberhalb der Übergangsgrenze gelten reguläre Beiträge.
+ * versicherungspflichtig verwendet immer die reguläre Berechnung.
+ * Die RV-Mindestbemessung bei mehreren Beschäftigungen wird nicht unterstützt.
  * Die PV-Hälften gelten für einen Beschäftigungsort außerhalb Sachsens.
  * Bei fehlenden PV-Merkmalen sind AN-PV und AN-Summe offen; ein ausdrücklich
  * geltender Kinderlosenzuschlag genügt als Angabe. Bei no-config/unsupported
@@ -312,7 +347,7 @@ function socialInsurance({
   }
   const insuranceProfile = profile ?? {}
   if (
-    employment === 'versicherungspflichtig' &&
+    (employment === 'versicherungspflichtig' || employment === 'midijob') &&
     insuranceProfile.healthInsurance === 'privat'
   ) {
     return {
@@ -331,14 +366,24 @@ function socialInsurance({
     )
   }
   if (employment === 'minijob') {
+    if (insuranceProfile.healthInsurance == null) {
+      context.assumptions.push(
+        'Gesetzliche Krankenversicherung im Minijob angenommen.'
+      )
+    }
+    if (insuranceProfile.rvExemptMinijob == null) {
+      context.assumptions.push(
+        'Rentenversicherungspflicht im Minijob angenommen.'
+      )
+    }
     return {
       ...context,
       status: 'ok',
       kind: 'minijob',
-      ...minijobShares(svGrossCents, insuranceProfile, params),
+      ...minijobShares(svGrossCents, svDays, insuranceProfile, params),
     }
   }
-  if (employment !== 'versicherungspflichtig') {
+  if (employment !== 'versicherungspflichtig' && employment !== 'midijob') {
     return {
       ...context,
       status: 'unsupported',
@@ -349,11 +394,18 @@ function socialInsurance({
   }
 
   const { sv, uebergangsbereich } = params
-  const inTransition =
-    BigInt(svGrossCents) * BigInt(SV_DAYS_PER_MONTH) <=
-    BigInt(uebergangsbereich.upperLimitCents) * BigInt(svDays)
+  const monthlyCents =
+    employment === 'midijob'
+      ? roundRatio(
+          BigInt(svGrossCents) * BigInt(SV_DAYS_PER_MONTH),
+          BigInt(svDays)
+        )
+      : null
   let bases
-  if (inTransition) {
+  if (
+    monthlyCents !== null &&
+    monthlyCents <= uebergangsbereich.upperLimitCents
+  ) {
     const { factorF } = uebergangsbereich
     if (factorF === null) {
       return {
@@ -363,7 +415,7 @@ function socialInsurance({
         missing: ['faktor-f'],
       }
     }
-    bases = transitionBases(svGrossCents, svDays, uebergangsbereich, factorF)
+    bases = transitionBases(monthlyCents, svDays, uebergangsbereich, factorF)
   } else {
     bases = regularBases(svGrossCents, svDays, sv)
   }
@@ -372,11 +424,11 @@ function socialInsurance({
   if (kvAdditional == null)
     context.assumptions.push('Durchschnittlicher KV-Zusatzbeitrag verwendet.')
   const rates = {
-    kv:
-      sv.kvGeneralRate +
-      (kvAdditional == null
+    kvGeneral: sv.kvGeneralRate,
+    kvAdditional:
+      kvAdditional == null
         ? sv.kvAverageAdditionalRate
-        : percentToRate(kvAdditional)),
+        : percentToRate(kvAdditional),
     rv: sv.rvRate,
     av: sv.avRate,
     pv: sv.pvRate,
@@ -391,14 +443,17 @@ function socialInsurance({
   return {
     ...context,
     status: 'ok',
-    kind: inTransition ? 'uebergangsbereich' : 'regulaer',
+    kind:
+      bases.employeeTransitionCents === undefined
+        ? 'regulaer'
+        : 'uebergangsbereich',
     bases,
     ...statutoryShares(bases, rates, adjustments),
   }
 }
 
 /**
- * @typedef {InsuranceInput & {grossCents: number, taxGrossCents?: number,
+ * @typedef {InsuranceInput & {grossCents: number,
  *   levyRates?: {u1?: number | string | null, u2?: number | string | null}}} EmployerCostInput
  * @typedef {{baseCents: number, u1: number | null, u2: number | null, insolvency: number}} Levies
  * @typedef {InsuranceContext & {grossCents: number, sv: InsuranceEstimate,
@@ -414,7 +469,7 @@ function socialInsurance({
  * offen. Sind Umlagen offen, ist totalCents der bekannte Mindestbetrag und
  * missing nennt die offenen Kostenpositionen. Die AN-Merkmale stehen in
  * sv.missing. Kann SV insgesamt nicht berechnet werden, ist totalCents null.
- * taxGrossCents ist die Bemessung der Pauschsteuer (Vorgabe: svGrossCents).
+ * Die Minijob-Pauschsteuer verwendet das SV-Entgelt (R 40a.2 LStR).
  * Die BG-Schätzung folgt in TASK-065.
  * @param {EmployerCostInput} input
  * @returns {EmployerCostEstimate | EmployerCostUnavailable}
@@ -423,7 +478,6 @@ function employerCost({
   year,
   grossCents,
   svGrossCents,
-  taxGrossCents = svGrossCents,
   employment,
   profile,
   svDays,
@@ -489,8 +543,7 @@ function employerCost({
 
   let flatTaxCents = 0
   if (minijob && profile?.minijobFlatTax !== false) {
-    requireCents(taxGrossCents, 'Das Steuerbrutto')
-    flatTaxCents = contribution(taxGrossCents, minijobRates.flatTaxRate)
+    flatTaxCents = contribution(svGrossCents, minijobRates.flatTaxRate)
   }
 
   return {

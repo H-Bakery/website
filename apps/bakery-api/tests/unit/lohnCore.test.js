@@ -6,15 +6,21 @@ const {
   lohnParameter,
   PLANNED_CHANGES_NOTE,
 } = require('../../src/services/lohn-parameter.core')
-const { drv, gkv } = require('../fixtures/lohn-amtliche-beispiele.json')
+const {
+  drv,
+  gkv,
+  grExample6,
+} = require('../fixtures/lohn-amtliche-beispiele.json')
 
 const regular = { employment: 'versicherungspflichtig' }
+const midijob = { employment: 'midijob' }
 const minijob = { employment: 'minijob' }
 const parent = { pvChildless: false, pvChildrenUnder25: 0 }
 
 describe.each([2026, 2027])('Sozialversicherung %i', (year) => {
   test.each([
-    // 3.200 € × 8,75 / 9,3 / 1,3 / 1,8 % = 280 / 297,60 / 41,60 / 57,60 €.
+    // 3.200 € × 7,3 % + 3.200 € × 1,45 % = 233,60 € + 46,40 € KV.
+    // RV 297,60 €, AV 41,60 €, PV regulär 57,60 € (jeweils der halbe Satz).
     ['ohne Abschlag', parent, 5760, 67680],
     // Nur AN: 3.200 € × 2,4 % (kinderlos ab 23), 1,55 % (2) bzw. 1,3 % (3).
     ['kinderlos ab 23', { pvChildless: true }, 7680, 69600],
@@ -69,15 +75,57 @@ describe.each([2026, 2027])('Sozialversicherung %i', (year) => {
   })
 
   it('rundet genau einen halben Cent auf beiden Seiten auf', () => {
-    // 327.720 Cent × 8,75 % = 28.675,5 Cent; binär mit 0,0875 ergibt sich ein Wert knapp darunter.
+    // 229.000 Cent × 1,45 % = 3.320,5 Cent; binär mit 1,45/100 ergibt sich ein Wert knapp darunter.
+    // Allgemeiner Beitrag: 229.000 Cent × 7,3 % = 16.717 Cent.
     const result = socialInsurance({
       ...regular,
       year,
-      svGrossCents: 327720,
+      svGrossCents: 229000,
       profile: parent,
     })
-    expect(result.ag.kv).toBe(28676)
-    expect(result.an.kv).toBe(28676)
+    const shares = { kv: 20038, kvParts: { allgemein: 16717, zusatz: 3321 } }
+    expect(result.ag).toMatchObject(shares)
+    expect(result.an).toMatchObject(shares)
+  })
+
+  it('berechnet bei regelmäßig 2.400 € auch einen Monat mit 1.500 € regulär', () => {
+    // Die bestätigte Einstufung bleibt regulär. 1.500 € × 7,3 % und × 1,45 % ergeben 109,50 € und 21,75 € KV.
+    const shares = {
+      kv: 13125,
+      kvParts: { allgemein: 10950, zusatz: 2175 },
+      rv: 13950,
+      av: 1950,
+      pv: 2700,
+      total: 31725,
+    }
+    expect(
+      socialInsurance({
+        ...regular,
+        year,
+        svGrossCents: 150000,
+        profile: parent,
+      })
+    ).toMatchObject({
+      status: 'ok',
+      kind: 'regulaer',
+      bases: { rvCents: 150000 },
+      ag: shares,
+      an: shares,
+      missing: [],
+    })
+  })
+
+  it('rundet die beiden KV-Beiträge vor dem Addieren', () => {
+    // 150.006 Cent × 7,3 % = 10.950,438 Cent, × 1,45 % = 2.175,087 Cent.
+    const shares = { kv: 13125, kvParts: { allgemein: 10950, zusatz: 2175 } }
+    const result = socialInsurance({
+      ...regular,
+      year,
+      svGrossCents: 150006,
+      profile: parent,
+    })
+    expect(result.ag).toMatchObject(shares)
+    expect(result.an).toMatchObject(shares)
   })
 
   it('verwendet einen eigenen Zusatzbeitrag von 0 % und lässt unbekannte PV-Merkmale offen', () => {
@@ -100,7 +148,7 @@ describe.each([2026, 2027])('Sozialversicherung %i', (year) => {
   test.each([false, true])(
     'berechnet den gewerblichen Minijob bei RV-Befreiung %s',
     (rvExemptMinijob) => {
-      // 500 € × 13 % bzw. 17,5 % KV = 65 € bzw. 87,50 €; RV: 75 € AG, 93 − 75 = 18 € AN.
+      // 500 € × 13 % bzw. 17,5 % KV = 65 € bzw. 87,50 €; RV: 75 € AG (15 %), 18 € AN (3,6 %).
       const kv = year === 2026 ? 6500 : 8750
       const agTotal = year === 2026 ? 14000 : 16250
       const rv = rvExemptMinijob ? 0 : 1800
@@ -109,17 +157,60 @@ describe.each([2026, 2027])('Sozialversicherung %i', (year) => {
           ...minijob,
           year,
           svGrossCents: 50000,
-          profile: { rvExemptMinijob },
+          profile: { healthInsurance: 'gesetzlich', rvExemptMinijob },
         })
       ).toMatchObject({
         status: 'ok',
         kind: 'minijob',
         ag: { kv, rv: 7500, av: 0, pv: 0, total: agTotal },
         an: { kv: 0, rv, av: 0, pv: 0, total: rv },
+        assumptions: [],
         missing: [],
       })
     }
   )
+
+  it('nennt die Annahmen bei fehlenden Minijob-Merkmalen', () => {
+    // 500 € × 13 % bzw. 17,5 % KV und 500 € × 3,6 % AN-RV.
+    expect(
+      socialInsurance({ ...minijob, year, svGrossCents: 50000 })
+    ).toMatchObject({
+      status: 'ok',
+      ag: { kv: year === 2026 ? 6500 : 8750 },
+      an: { rv: 1800 },
+      assumptions: [
+        'Gesetzliche Krankenversicherung im Minijob angenommen.',
+        'Rentenversicherungspflicht im Minijob angenommen.',
+      ],
+    })
+  })
+
+  it('rundet den AN-RV-Eigenanteil oberhalb der Mindestbemessung separat', () => {
+    // 175,03 € × 3,6 % = 6,30108 € → 6,30 €; AG: 175,03 € × 15 % → 26,25 €.
+    expect(
+      socialInsurance({ ...minijob, year, svGrossCents: 17503 })
+    ).toMatchObject({
+      bases: { employeeMinijobRvCents: 17503 },
+      an: { rv: 630 },
+      ag: { rv: 2625 },
+    })
+  })
+
+  it('berücksichtigt die anteilige RV-Mindestbemessung bei einem Minijob im Teilmonat', () => {
+    // 175 € × 20/30 → 116,67 €; bei 100 €: 21,70 € Mindestbeitrag − 15 € AG = 6,70 € AN.
+    const input = { ...minijob, year, svDays: 20 }
+    expect(socialInsurance({ ...input, svGrossCents: 10000 })).toMatchObject({
+      bases: { rvCents: 10000, employeeMinijobRvCents: 11667 },
+      an: { rv: 670 },
+      ag: { rv: 1500 },
+    })
+    // 120 € liegen über der anteiligen Mindestbemessung. AN: 120 € × 3,6 % = 4,32 €.
+    expect(socialInsurance({ ...input, svGrossCents: 12000 })).toMatchObject({
+      bases: { rvCents: 12000, employeeMinijobRvCents: 12000 },
+      an: { rv: 432 },
+      ag: { rv: 1800 },
+    })
+  })
 
   test.each([false, true])(
     'berechnet privaten Minijob unter 175 € bei RV-Befreiung %s',
@@ -149,7 +240,7 @@ describe.each([2026, 2027])('Sozialversicherung %i', (year) => {
 
 describe('Beitragsbemessungsgrenzen', () => {
   test.each([
-    // 2026: 5.812,50 € × 8,75 % bzw. 1,8 % = 508,59 € / 104,63 €.
+    // 2026: 5.812,50 € × 7,3 % bzw. 1,45 % → 424,31 € + 84,28 € KV; × 1,8 % → 104,63 € PV.
     // 8.450 € × 9,3 % bzw. 1,3 % = 785,85 € / 109,85 €.
     [
       2026,
@@ -158,14 +249,14 @@ describe('Beitragsbemessungsgrenzen', () => {
       845000,
       { kv: 50859, pv: 10463, rv: 78585, av: 10985, total: 150892 },
     ],
-    // 2027: 6.375 € × 8,75 % = 557,81 €; 6.075 € × 1,8 % = 109,35 €.
+    // 2027: 6.375 € × 7,3 % bzw. 1,45 % → 465,38 € + 92,44 € KV; 6.075 € × 1,8 % → 109,35 € PV.
     // 8.850 € × 9,3 % bzw. 1,3 % = 823,05 € / 115,05 €.
     [
       2027,
       637500,
       607500,
       885000,
-      { kv: 55781, pv: 10935, rv: 82305, av: 11505, total: 160526 },
+      { kv: 55782, pv: 10935, rv: 82305, av: 11505, total: 160527 },
     ],
   ])(
     'begrenzt alle Zweige bei hohem Entgelt %i',
@@ -225,9 +316,9 @@ describe('Beitragsbemessungsgrenzen', () => {
 })
 
 describe('Übergangsbereich', () => {
-  const insurance = { ...regular, year: 2026 }
+  const insurance = { ...midijob, year: 2026 }
 
-  it('berechnet Entgelt unter und genau auf der Geringfügigkeitsgrenze bei Versicherungspflicht', () => {
+  it('berechnet Entgelt im bestätigten Midijob bis zur Geringfügigkeitsgrenze', () => {
     // 500 € × 0,6619 = 330,95 € BE, 603 € × 0,6619 = 399,13 € BE.
     // AG trägt je Zweig den doppelten gerundeten Halbanteil; AN nur 0,6 % × BE.
     const profile = { pvChildless: true }
@@ -242,11 +333,19 @@ describe('Übergangsbereich', () => {
       ag: { kv: 5792, rv: 6156, av: 860, pv: 1192, total: 14000 },
       an: { kv: 0, rv: 0, av: 0, pv: 199, total: 199 },
     })
+    // 399,13 € × 7,3 % → 29,14 €, × 1,45 % → 5,79 €. Verdoppelt sind das 69,86 € AG-KV.
     const at = socialInsurance({ ...insurance, svGrossCents: 60300, profile })
     expect(at).toMatchObject({
       kind: 'uebergangsbereich',
       bases: { rvCents: 39913, employeeTransitionCents: 0 },
-      ag: { kv: 6984, rv: 7424, av: 1038, pv: 1436, total: 16882 },
+      ag: {
+        kv: 6986,
+        kvParts: { allgemein: 5828, zusatz: 1158 },
+        rv: 7424,
+        av: 1038,
+        pv: 1436,
+        total: 16884,
+      },
       an: { kv: 0, rv: 0, av: 0, pv: 239, total: 239 },
     })
   })
@@ -259,7 +358,14 @@ describe('Übergangsbereich', () => {
     ).toMatchObject({
       kind: 'uebergangsbereich',
       bases: { rvCents: 39914, employeeTransitionCents: 1 },
-      ag: { kv: 6984, rv: 7424, av: 1038, pv: 1436, total: 16882 },
+      ag: {
+        kv: 6986,
+        kvParts: { allgemein: 5828, zusatz: 1158 },
+        rv: 7424,
+        av: 1038,
+        pv: 1436,
+        total: 16884,
+      },
       an: { kv: 0, rv: 0, av: 0, pv: 0, total: 0 },
     })
   })
@@ -276,8 +382,22 @@ describe('Übergangsbereich', () => {
     ).toMatchObject({
       kind: 'uebergangsbereich',
       bases: { rvCents: 119956, employeeTransitionCents: 100000 },
-      ag: { kv: 12242, rv: 13012, av: 1818, pv: 2518, total: 29590 },
-      an: { kv: 8750, rv: 9300, av: 1300, pv: 1300, total: 20650 },
+      ag: {
+        kv: 12242,
+        kvParts: { allgemein: 10214, zusatz: 2028 },
+        rv: 13012,
+        av: 1818,
+        pv: 2518,
+        total: 29590,
+      },
+      an: {
+        kv: 8750,
+        kvParts: { allgemein: 7300, zusatz: 1450 },
+        rv: 9300,
+        av: 1300,
+        pv: 1300,
+        total: 20650,
+      },
     })
   })
 
@@ -302,9 +422,9 @@ describe('Übergangsbereich', () => {
     })
   })
 
-  it('rundet die Bemessungsgrundlagen im Teilmonat erst nach der Rückrechnung', () => {
-    // 310,43 € × 30/13 → AE 716,376923… €, daraus BE 529,048536… €, AN-BE 162,314850… €.
-    // × 13/30 ergibt 229,254365… € bzw. 70,336435… €, gerundet 229,25 € bzw. 70,34 €.
+  it('rundet Monatsentgelt, Monatsbemessungen und anteilige Bemessungen auf Cent', () => {
+    // 310,43 € × 30/13 → AE 716,38 €, daraus BE 529,05 €, AN-BE 162,32 €.
+    // × 13/30 und auf Cent gerundet: 229,26 € und 70,34 €.
     expect(
       socialInsurance({
         ...insurance,
@@ -314,7 +434,7 @@ describe('Übergangsbereich', () => {
       })
     ).toMatchObject({
       kind: 'uebergangsbereich',
-      bases: { rvCents: 22925, employeeTransitionCents: 7034 },
+      bases: { rvCents: 22926, employeeTransitionCents: 7034 },
     })
   })
 
@@ -348,12 +468,39 @@ describe('Übergangsbereich', () => {
     expect(withoutDiscount.an.pv - result.an.pv).toBe(discountCents)
   })
 
-  test.each([63300, 63301, 130150, 200000])(
+  it('entspricht dem amtlichen Teilmonat aus Beispiel 6 des Gemeinsamen Rundschreibens', () => {
+    const {
+      input,
+      monthlyGrossCents,
+      expectedMonthlyBases,
+      expectedPartialBases,
+    } = grExample6
+    const params = { ...lohnParameter(2026), ...grExample6.params }
+    expect(
+      socialInsurance({
+        ...input,
+        params,
+        svDays: 30,
+        svGrossCents: monthlyGrossCents,
+      })
+    ).toMatchObject({
+      status: 'ok',
+      kind: 'uebergangsbereich',
+      bases: expectedMonthlyBases,
+    })
+    expect(socialInsurance({ ...input, params })).toMatchObject({
+      status: 'ok',
+      kind: 'uebergangsbereich',
+      bases: expectedPartialBases,
+    })
+  })
+
+  test.each([63300, 63301, 150000, 200000])(
     'lässt 2027 bei %i Cent den Faktor F offen',
     (svGrossCents) => {
       expect(
         socialInsurance({
-          ...regular,
+          ...midijob,
           year: 2027,
           svGrossCents,
           profile: parent,
@@ -366,6 +513,21 @@ describe('Übergangsbereich', () => {
       })
     }
   )
+  it('rechnet einen Midijob 2027 oberhalb der Übergangsgrenze regulär', () => {
+    expect(
+      socialInsurance({
+        ...midijob,
+        year: 2027,
+        svGrossCents: 200001,
+        profile: parent,
+      })
+    ).toMatchObject({
+      status: 'ok',
+      kind: 'regulaer',
+      bases: { rvCents: 200001 },
+      missing: [],
+    })
+  })
 })
 
 describe('Fehlende Parameter und Beschäftigungsarten', () => {
@@ -384,25 +546,28 @@ describe('Fehlende Parameter und Beschäftigungsarten', () => {
     expect(result).not.toHaveProperty('ag')
   })
 
-  it('meldet privat Versicherte mit Versicherungspflicht und kurzfristig Beschäftigte', () => {
-    const input = { year: 2026, svGrossCents: 320000 }
-    expect(
-      socialInsurance({
-        ...input,
-        ...regular,
-        profile: { healthInsurance: 'privat' },
+  test.each([regular, midijob])(
+    'meldet privat Versicherte mit Beschäftigungsart $employment und kurzfristig Beschäftigte',
+    (employment) => {
+      const input = { year: 2026, svGrossCents: 150000 }
+      expect(
+        socialInsurance({
+          ...input,
+          ...employment,
+          profile: { healthInsurance: 'privat' },
+        })
+      ).toMatchObject({
+        status: 'unsupported',
+        message: expect.stringContaining('privat Versicherte'),
       })
-    ).toMatchObject({
-      status: 'unsupported',
-      message: expect.stringContaining('privat Versicherte'),
-    })
-    expect(
-      socialInsurance({ ...input, employment: 'kurzfristig' })
-    ).toMatchObject({
-      status: 'unsupported',
-      message: expect.stringContaining('kurzfristige Beschäftigungen'),
-    })
-  })
+      expect(
+        socialInsurance({ ...input, employment: 'kurzfristig' })
+      ).toMatchObject({
+        status: 'unsupported',
+        message: expect.stringContaining('kurzfristige Beschäftigungen'),
+      })
+    }
+  )
 })
 
 describe('Arbeitgeberkosten', () => {
@@ -431,6 +596,7 @@ describe('Arbeitgeberkosten', () => {
     expect(
       employerCost({
         ...input,
+        ...midijob,
         year: 2026,
         grossCents: 130150,
         svGrossCents: 130150,
@@ -490,26 +656,25 @@ describe('Arbeitgeberkosten', () => {
     })
   })
 
-  it('nutzt im Minijob das tatsächliche SV-Entgelt für Umlagen und das Steuerbrutto für die Pauschsteuer', () => {
+  it('nutzt das tatsächliche SV-Entgelt für Minijob-Umlagen und die Pauschsteuer', () => {
     const job = {
       ...minijob,
       grossCents: 52000,
       svGrossCents: 50000,
-      taxGrossCents: 51000,
     }
     // Umlagen 2026: 500 € × 0,8 / 0,22 / 0,15 % = 4 / 1,10 / 0,75 €.
-    // Pauschsteuer: 510 € × 2 % = 10,20 €. 520 € + 140 € AG + 5,85 € Umlagen + 10,20 €.
+    // Pauschsteuer: 500 € × 2 % = 10 €. 520 € + 140 € AG + 5,85 € Umlagen + 10 €.
     expect(employerCost({ ...job, year: 2026 })).toMatchObject({
       levies: { baseCents: 50000, u1: 400, u2: 110, insolvency: 75 },
-      flatTaxCents: 1020,
-      totalCents: 67605,
+      flatTaxCents: 1000,
+      totalCents: 67585,
       minimum: false,
     })
-    // 2027: 520 € + 162,50 € AG + 0,75 € Insolvenzgeld + 10,20 € Pauschsteuer.
+    // 2027: 520 € + 162,50 € AG + 0,75 € Insolvenzgeld + 10 € Pauschsteuer.
     expect(employerCost({ ...job, year: 2027 })).toMatchObject({
       levies: { baseCents: 50000, u1: null, u2: null, insolvency: 75 },
-      flatTaxCents: 1020,
-      totalCents: 69345,
+      flatTaxCents: 1000,
+      totalCents: 69325,
       minimum: true,
       missing: ['u1', 'u2'],
     })

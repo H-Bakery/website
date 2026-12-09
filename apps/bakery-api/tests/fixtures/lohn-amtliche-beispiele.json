@@ -6,7 +6,7 @@
     "payrollMonth": "2026-03",
     "input": {
       "year": 2026,
-      "employment": "versicherungspflichtig",
+      "employment": "midijob",
       "svGrossCents": 65000,
       "profile": { "kvAdditionalRate": 2.69, "pvChildless": true }
     },
@@ -28,7 +28,7 @@
     "section": "3.3, Seiten 12–13",
     "input": {
       "year": 2025,
-      "employment": "versicherungspflichtig",
+      "employment": "midijob",
       "svGrossCents": 95000,
       "profile": { "pvChildless": false, "pvChildrenUnder25": 2 }
     },
@@ -46,6 +46,34 @@
       "discountCents": 136,
       "ag": { "pv": 1956 },
       "an": { "pv": 846 }
+    }
+  },
+  "grExample6": {
+    "source": "https://www.deutsche-rentenversicherung.de/SharedDocs/Downloads/DE/Fachliteratur_Kommentare_Gesetzestexte/summa_summarum/rundschreiben/2022/beschaeftigungen_im_uebergangsbereich_20_12_2022.pdf",
+    "published": "2022-12-20",
+    "section": "Beispiel 6 zu 4.3.2.5, Seite 42",
+    "employmentEnd": "2023-11-12",
+    "input": {
+      "year": 2023,
+      "employment": "midijob",
+      "svGrossCents": 26000,
+      "svDays": 12
+    },
+    "monthlyGrossCents": 65000,
+    "params": {
+      "uebergangsbereich": {
+        "factorF": 6922,
+        "lowerLimitCents": 52001,
+        "upperLimitCents": 200000
+      }
+    },
+    "expectedMonthlyBases": {
+      "rvCents": 50400,
+      "employeeTransitionCents": 17568
+    },
+    "expectedPartialBases": {
+      "rvCents": 20160,
+      "employeeTransitionCents": 7027
     }
   }
 }
