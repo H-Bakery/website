@@ -156,7 +156,7 @@ export async function fetchStats(
 
 /** Dateiname des CSV-Exports, wenn der Server keinen nennt. */
 export function reportCsvFileName(range: { from: string; to: string }): string {
-  return `partner-report-${range.from}-bis-${range.to}.csv`
+  return `backschrank-${range.from}-bis-${range.to}.csv`
 }
 
 /**

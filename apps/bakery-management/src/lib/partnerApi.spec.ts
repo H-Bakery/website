@@ -44,9 +44,10 @@ describe('partnerApi (F4)', () => {
 
   it('downloadReportCsv lädt mit Token (getBlob) und speichert unter dem Servernamen', async () => {
     const blob = { size: 3 } as unknown as Blob
+    const filename = 'backschrank-testmarkt-2026-01-05-bis-2026-01-11.csv'
     apiClient.getBlob.mockResolvedValue({
       blob,
-      filename: 'partner-1.csv',
+      filename,
       contentType: 'text/csv',
     })
     const save = jest.fn()
@@ -54,7 +55,7 @@ describe('partnerApi (F4)', () => {
     expect(apiClient.getBlob).toHaveBeenCalledWith(
       '/api/partners/1/report.csv?from=2026-01-05&to=2026-01-11'
     )
-    expect(save).toHaveBeenCalledWith(blob, 'partner-1.csv')
+    expect(save).toHaveBeenCalledWith(blob, filename)
   })
 
   it('downloadReportCsv nimmt ohne Content-Disposition den eigenen Namen', async () => {
@@ -71,7 +72,7 @@ describe('partnerApi (F4)', () => {
       reportCsvFileName(range)
     )
     expect(reportCsvFileName(range)).toBe(
-      'partner-report-2026-01-05-bis-2026-01-11.csv'
+      'backschrank-2026-01-05-bis-2026-01-11.csv'
     )
   })
 

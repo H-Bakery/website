@@ -628,7 +628,7 @@
       "body": "{}",
       "status": 200,
       "contentType": "text/csv; charset=utf-8",
-      "contentDisposition": "attachment; filename=\"partner-report-testmarkt-paritaet-2026-03-03-bis-2026-03-04.csv\"",
+      "contentDisposition": "attachment; filename=\"backschrank-testmarkt-paritaet-2026-03-03-bis-2026-03-04.csv\"",
       "text": "﻿Partner-Report\r\nPartner;Testmarkt Parität\r\nAbrechnungsmodell;Festkauf\r\nZeitraum;2026-03-03 bis 2026-03-04\r\n\r\nJe Produkt\r\nProdukt;Einzelpreis;Geliefert;Verkauft;Retoure;Offen;Abverkaufsquote;Umsatz;Ungezählt;Abweichung\r\nKornbrot 500g;2,50;15;8;2;0;53,3%;20,00;0;1\r\nMusterweck;0,45;30;20;4;0;66,7%;9,00;0;0\r\n\r\nJe Geschäftstag\r\nDatum;Wochentag;Status;Besuche;Geliefert;Verkauft;Retoure;Offen;Abverkaufsquote;Umsatz;Ungezählt;Abweichung\r\n2026-03-03;Di;abgeschlossen;3;45;28;6;0;62,2%;29,00;0;1\r\n\r\nGesamt\r\nGeliefert;45\r\nVerkauft;28\r\nRetoure;6\r\nOffen (ohne Abholung);0\r\nAbverkaufsquote;62,2%\r\nUmsatz;29,00\r\nRetourenwert;6,80\r\nUngezählt;0\r\nAbweichung;1"
     },
     {

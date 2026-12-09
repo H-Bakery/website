@@ -64,9 +64,12 @@ gelöscht.' }`, template `PUT` → 200 (also on create). Errors via `sendError` 
   templates on read; `from > to` is 400; PATCH with `visitAt` alone keeps the business day; an
   unknown `settlementModel` is 400; the template item checks and the limits above (the mock
   truncated/dropped and had no limits - the contract suite only sends valid input there).
-- The management app downloads the CSV through `apiClient.getBlob()` with the Bearer token
-  (`downloadReportCsv()` in `apps/bakery-management/src/lib/partnerApi.ts`); a plain link would
-  get 401.
+- **CSV-Export:** `GET /api/partners/:id/report.csv` nennt in `Content-Disposition` den Dateinamen
+  `backschrank-<slug>-<von>-bis-<bis>.csv` (ohne Slug die Partner-ID, eine fehlende Datumsgrenze als
+  `gesamt`; TASK-053, vorher `partner-report-…`). Die Verwaltung lädt die Datei über
+  `apiClient.getBlob()` mit dem Bearer-Token (`downloadReportCsv()` in
+  `apps/bakery-management/src/lib/partnerApi.ts`) - ein schlichter Link bekäme 401 - und nimmt
+  `backschrank-<von>-bis-<bis>.csv`, wenn der Server keinen Namen nennt.
 
 ## `import-partners` CLI
 

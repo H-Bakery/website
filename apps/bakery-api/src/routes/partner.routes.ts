@@ -1476,7 +1476,7 @@ export function createPartnerRouter(
         settlementModel: partner.settlementModel,
       })
 
-      const filename = `partner-report-${partner.slug || partner.id}-${
+      const filename = `backschrank-${partner.slug || partner.id}-${
         range.from || 'gesamt'
       }-bis-${range.to || 'gesamt'}.csv`
 
