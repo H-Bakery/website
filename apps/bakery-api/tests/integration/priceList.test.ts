@@ -57,6 +57,7 @@ beforeAll(async () => {
     'category: teilchen',
     'price: 1.3',
     'available: false',
+    'vegan: true',
   ])
   invalidateCatalogue(productsDir)
   api = await createTestApp({
@@ -86,12 +87,13 @@ function expectError(res: request.Response, status: number, error: string) {
 
 describe('roles', () => {
   const urls = ['/api/price-list', '/api/price-list/export.csv']
+  const shopUrls = [...urls, '/api/price-list?products=kornbrot-500g']
 
-  it.each(urls)('GET %s: 401 without a session', async (url) => {
+  it.each(shopUrls)('GET %s: 401 without a session', async (url) => {
     expectError(await request(api.app).get(url), 401, 'unauthorized')
   })
 
-  it.each(urls)(
+  it.each(shopUrls)(
     'GET %s: inhaber and verkauf get the shop list',
     async (url) => {
       expect((await get('inhaber', url)).status).toBe(200)
@@ -99,7 +101,7 @@ describe('roles', () => {
     }
   )
 
-  it.each(urls)('GET %s: backstube and fahrer do not', async (url) => {
+  it.each(shopUrls)('GET %s: backstube and fahrer do not', async (url) => {
     expectError(await get('backstube', url), 403, 'forbidden')
     expectError(await get('fahrer', url), 403, 'forbidden')
   })
@@ -161,6 +163,8 @@ describe('GET /api/price-list', () => {
     expect(teilchen.rows[0]).toMatchObject({
       name: 'Testgebäck pausiert',
       unavailable: true,
+      vegan: true,
+      variants: [expect.objectContaining({ vegan: true })],
     })
   })
 
@@ -187,6 +191,69 @@ describe('GET /api/price-list', () => {
     expect(res.body.data).toMatchObject({ status: 'no-data', categories: [] })
   })
 
+  it('filters individual products and their price warnings within the categories', async () => {
+    const res = await get(
+      'verkauf',
+      '/api/price-list?categories=brot,teilchen&products=kornbrot-500g,musterweck,ohnepreis'
+    )
+    expect(res.status).toBe(200)
+    expect(res.body.data.counts).toMatchObject({
+      listed: 1,
+      rows: 1,
+      noPrice: 1,
+    })
+    expect(res.body.data.categories[0].rows[0].variants).toEqual([
+      expect.objectContaining({ productId: 'kornbrot-500g', vegan: null }),
+    ])
+    expect(res.body.data.omitted.noPrice).toEqual([
+      expect.objectContaining({ id: 'ohnepreis' }),
+    ])
+  })
+
+  it('shows a selected unavailable product only with includeUnavailable', async () => {
+    const hidden = await get('verkauf', '/api/price-list?products=ausverkauft')
+    expect(hidden.status).toBe(200)
+    expect(hidden.body.data).toMatchObject({
+      status: 'no-data',
+      categories: [],
+    })
+
+    const shown = await get(
+      'verkauf',
+      '/api/price-list?products=ausverkauft&includeUnavailable=1'
+    )
+    expect(shown.status).toBe(200)
+    expect(shown.body.data.categories[0].rows[0]).toMatchObject({
+      unavailable: true,
+      vegan: true,
+      variants: [expect.objectContaining({ productId: 'ausverkauft' })],
+    })
+  })
+
+  it('rejects a product selection for the partner list', async () => {
+    expectError(
+      await get(
+        'inhaber',
+        '/api/price-list?audience=partner&partnerId=1&products=kornbrot-500g'
+      ),
+      400,
+      'invalid_products'
+    )
+  })
+
+  it.each(['', 'unbekannt'])(
+    'keeps an explicit product selection empty (%s)',
+    async (ids) => {
+      const res = await get('verkauf', `/api/price-list?products=${ids}`)
+      expect(res.status).toBe(200)
+      expect(res.body.data).toMatchObject({
+        status: 'no-data',
+        categories: [],
+        omitted: { noPrice: [] },
+      })
+    }
+  )
+
   it('rejects bad input with a German message', async () => {
     expectError(
       await get('inhaber', '/api/price-list?audience=alle'),
@@ -202,6 +269,11 @@ describe('GET /api/price-list', () => {
       await get('inhaber', '/api/price-list?categories=a&categories=b'),
       400,
       'invalid_categories'
+    )
+    expectError(
+      await get('inhaber', '/api/price-list?products=a&products=b'),
+      400,
+      'invalid_products'
     )
   })
 

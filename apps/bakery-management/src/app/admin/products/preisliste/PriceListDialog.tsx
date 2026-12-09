@@ -30,10 +30,13 @@ import { fetchPartners } from '../../../../lib/partnerApi'
 import type { Partner } from '../../../../lib/partnerTypes'
 import {
   downloadPriceListCsv,
+  fetchPriceList,
   priceListHref,
   type PriceListAudience,
   type PriceListCategoryOption,
+  type PriceListDoc,
   type PriceListOptions,
+  type PriceListOutput,
 } from '../../../../lib/priceListApi'
 import { TOUCH_MEDIA } from '../../../../lib/muiTheme'
 import { errorText } from '../../partners/errorText'
@@ -49,6 +52,7 @@ export interface PriceListDialogProps {
   pendingCount?: number
   /** Vorbelegung (Druckseite: „Optionen ändern“). */
   initial?: PriceListOptions
+  initialOutput?: PriceListOutput
 }
 
 type PartnerState =
@@ -61,6 +65,11 @@ const CHIP_SX = {
   fontVariantNumeric: 'tabular-nums',
   [TOUCH_MEDIA]: { height: 44, borderRadius: 22, px: 0.5 },
 } as const
+const TOUCH_SX = { [TOUCH_MEDIA]: { minHeight: 44, minWidth: 44 } } as const
+
+type CatalogueState =
+  | { includeUnavailable: boolean; doc: PriceListDoc }
+  | { includeUnavailable: boolean; message: string }
 
 /**
  * „Preisliste erstellen“: Umfang (ganzes Sortiment oder Kategorien),
@@ -75,6 +84,7 @@ export default function PriceListDialog({
   canPartner,
   pendingCount = 0,
   initial,
+  initialOutput = 'liste',
 }: PriceListDialogProps) {
   const router = useRouter()
   const [audience, setAudience] = useState<PriceListAudience>(
@@ -84,12 +94,18 @@ export default function PriceListDialog({
     initial?.partnerId ?? null
   )
   const [selected, setSelected] = useState<string[]>(initial?.categories ?? [])
+  const [output, setOutput] = useState(initialOutput)
+  const [products, setProducts] = useState<string[] | null>(
+    initial?.products ?? null
+  )
   const [validFrom, setValidFrom] = useState(initial?.validFrom ?? '')
   const [includeUnavailable, setIncludeUnavailable] = useState(
     initial?.includeUnavailable ?? false
   )
   const [allergens, setAllergens] = useState(initial?.allergens ?? false)
   const [partners, setPartners] = useState<PartnerState>({ phase: 'idle' })
+  const [catalogue, setCatalogue] = useState<CatalogueState | null>(null)
+  const [catalogueAttempt, setCatalogueAttempt] = useState(0)
   const [csv, setCsv] = useState<
     { phase: 'idle' } | { phase: 'busy' } | { phase: 'error'; message: string }
   >({ phase: 'idle' })
@@ -124,22 +140,83 @@ export default function PriceListDialog({
       })
   }, [needPartners])
 
+  const signs = audience === 'laden' && output === 'schilder'
+  useEffect(() => {
+    if (!open || !signs) return
+    let active = true
+    setCatalogue(null)
+    fetchPriceList({ audience: 'laden', includeUnavailable })
+      .then((doc) => {
+        if (active) setCatalogue({ includeUnavailable, doc })
+      })
+      .catch((err) => {
+        if (active) {
+          setCatalogue({
+            includeUnavailable,
+            message: errorText(
+              err,
+              'Die Produkte konnten nicht geladen werden.'
+            ),
+          })
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [open, signs, includeUnavailable, catalogueAttempt])
+
+  const currentCatalogue =
+    catalogue?.includeUnavailable === includeUnavailable ? catalogue : null
+  const doc =
+    currentCatalogue && 'doc' in currentCatalogue ? currentCatalogue.doc : null
+  const inCategory = (key: string) =>
+    selected.length === 0 || selected.includes(key)
+  const choices = doc
+    ? [
+        ...doc.categories
+          .filter(({ key }) => inCategory(key))
+          .flatMap(({ rows }) =>
+            rows.flatMap(({ variants }) =>
+              variants.map(({ productId, fullName }) => ({
+                id: productId,
+                name: fullName,
+              }))
+            )
+          ),
+        ...doc.omitted.noPrice
+          .filter(({ category }) => inCategory(category))
+          .map(({ id, name }) => ({
+            id,
+            name: `${name} (Preis offen)`,
+          })),
+      ]
+    : []
+  const productIds = choices.map(({ id }) => id)
+  const selectedIds =
+    products === null
+      ? productIds
+      : productIds.filter((id) => products.includes(id))
   const options: PriceListOptions = {
     audience,
     partnerId: audience === 'partner' ? partnerId : null,
     categories: selected.length > 0 ? selected : null,
+    ...(signs && products !== null ? { products: selectedIds } : {}),
     validFrom: validFrom || null,
     includeUnavailable,
     allergens,
   }
-  const ready = audience === 'laden' || partnerId !== null
+  const ready = signs
+    ? selectedIds.length > 0
+    : audience === 'laden' || partnerId !== null
 
-  const toggle = (key: string) =>
+  const toggle = (key: string) => {
+    setProducts(null)
     setSelected((current) =>
       current.includes(key)
         ? current.filter((k) => k !== key)
         : [...current, key]
     )
+  }
 
   const download = async () => {
     setCsv({ phase: 'busy' })
@@ -180,12 +257,12 @@ export default function PriceListDialog({
               >
                 <FormControlLabel
                   value="laden"
-                  control={<Radio />}
+                  control={<Radio sx={TOUCH_SX} />}
                   label="Laden und Kunden"
                 />
                 <FormControlLabel
                   value="partner"
-                  control={<Radio />}
+                  control={<Radio sx={TOUCH_SX} />}
                   label="Verkaufspartner"
                 />
               </RadioGroup>
@@ -230,6 +307,31 @@ export default function PriceListDialog({
             </Stack>
           )}
 
+          {audience === 'laden' && (
+            <FormControl>
+              <FormLabel id="price-list-output">Ausgabe</FormLabel>
+              <RadioGroup
+                row
+                aria-labelledby="price-list-output"
+                value={output}
+                onChange={(event) =>
+                  setOutput(event.target.value as PriceListOutput)
+                }
+              >
+                <FormControlLabel
+                  value="liste"
+                  control={<Radio sx={TOUCH_SX} />}
+                  label="Liste"
+                />
+                <FormControlLabel
+                  value="schilder"
+                  control={<Radio sx={TOUCH_SX} />}
+                  label="Schilder"
+                />
+              </RadioGroup>
+            </FormControl>
+          )}
+
           <FormControl component="fieldset">
             <FormLabel component="legend">Welche Kategorien?</FormLabel>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
@@ -243,7 +345,10 @@ export default function PriceListDialog({
                 aria-pressed={selected.length === 0}
                 color={selected.length === 0 ? 'primary' : 'default'}
                 variant={selected.length === 0 ? 'filled' : 'outlined'}
-                onClick={() => setSelected([])}
+                onClick={() => {
+                  setSelected([])
+                  setProducts(null)
+                }}
                 label="Alle"
                 sx={CHIP_SX}
               />
@@ -265,13 +370,93 @@ export default function PriceListDialog({
             </Box>
           </FormControl>
 
+          {signs && (
+            <FormControl component="fieldset">
+              <FormLabel component="legend">Welche Produkte?</FormLabel>
+              {!currentCatalogue && (
+                <Typography role="status" variant="body2">
+                  Produkte werden geladen …
+                </Typography>
+              )}
+              {currentCatalogue && 'message' in currentCatalogue && (
+                <Alert
+                  severity="error"
+                  action={
+                    <Button
+                      color="inherit"
+                      onClick={() =>
+                        setCatalogueAttempt((attempt) => attempt + 1)
+                      }
+                    >
+                      Erneut laden
+                    </Button>
+                  }
+                >
+                  {currentCatalogue.message}
+                </Alert>
+              )}
+              {doc &&
+                (choices.length === 0 ? (
+                  <Typography variant="body2">
+                    Für diese Kategorien sind keine Produkte verfügbar.
+                  </Typography>
+                ) : (
+                  <>
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          sx={TOUCH_SX}
+                          checked={selectedIds.length === choices.length}
+                          indeterminate={
+                            selectedIds.length > 0 &&
+                            selectedIds.length < choices.length
+                          }
+                          onChange={(event) =>
+                            setProducts(event.target.checked ? null : [])
+                          }
+                        />
+                      }
+                      label="Alle Produkte der gewählten Kategorien"
+                    />
+                    <Stack sx={{ maxHeight: 240, overflowY: 'auto', pl: 2 }}>
+                      {choices.map(({ id, name }) => (
+                        <FormControlLabel
+                          key={id}
+                          control={
+                            <Checkbox
+                              sx={TOUCH_SX}
+                              checked={selectedIds.includes(id)}
+                              onChange={(event) =>
+                                setProducts(
+                                  event.target.checked
+                                    ? [...selectedIds, id]
+                                    : selectedIds.filter(
+                                        (selectedId) => selectedId !== id
+                                      )
+                                )
+                              }
+                            />
+                          }
+                          label={name}
+                        />
+                      ))}
+                    </Stack>
+                  </>
+                ))}
+            </FormControl>
+          )}
+
           <TextField
             type="date"
             label="Gültig ab (optional)"
             value={validFrom}
             onChange={(event) => setValidFrom(event.target.value)}
             InputLabelProps={{ shrink: true }}
-            helperText="Steht im Kopf der Liste. „Stand“ ist immer das heutige Datum."
+            helperText={
+              signs
+                ? 'Steht auf jedem Schild. „Stand“ ist immer das heutige Datum.'
+                : 'Steht im Kopf der Liste. „Stand“ ist immer das heutige Datum.'
+            }
             sx={{ maxWidth: 280 }}
           />
 
@@ -279,6 +464,7 @@ export default function PriceListDialog({
             <FormControlLabel
               control={
                 <Checkbox
+                  sx={TOUCH_SX}
                   checked={allergens}
                   onChange={(event) => setAllergens(event.target.checked)}
                 />
@@ -288,6 +474,7 @@ export default function PriceListDialog({
             <FormControlLabel
               control={
                 <Checkbox
+                  sx={TOUCH_SX}
                   checked={includeUnavailable}
                   onChange={(event) =>
                     setIncludeUnavailable(event.target.checked)
@@ -316,27 +503,29 @@ export default function PriceListDialog({
           Abbrechen
         </Button>
         <Box sx={{ flex: 1 }} />
-        <Button
-          variant="outlined"
-          startIcon={
-            csv.phase === 'busy' ? (
-              <CircularProgress size={18} color="inherit" />
-            ) : (
-              <DownloadIcon />
-            )
-          }
-          disabled={!ready || csv.phase === 'busy'}
-          onClick={download}
-        >
-          CSV (Excel)
-        </Button>
+        {!signs && (
+          <Button
+            variant="outlined"
+            startIcon={
+              csv.phase === 'busy' ? (
+                <CircularProgress size={18} color="inherit" />
+              ) : (
+                <DownloadIcon />
+              )
+            }
+            disabled={!ready || csv.phase === 'busy'}
+            onClick={download}
+          >
+            CSV (Excel)
+          </Button>
+        )}
         <Button
           variant="contained"
           startIcon={<PrintIcon />}
           disabled={!ready}
           onClick={() => {
             onClose()
-            router.push(priceListHref(options))
+            router.push(priceListHref(options, output))
           }}
         >
           Ansehen und drucken

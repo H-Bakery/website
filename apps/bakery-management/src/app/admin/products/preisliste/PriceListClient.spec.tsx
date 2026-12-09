@@ -37,10 +37,14 @@ const mockCsv = downloadPriceListCsv as jest.MockedFunction<
 
 const LADEN = { audience: 'laden' as const }
 
-function renderPage(options = LADEN, role: 'inhaber' | 'verkauf' = 'inhaber') {
+function renderPage(
+  options = LADEN,
+  role: 'inhaber' | 'verkauf' = 'inhaber',
+  output?: React.ComponentProps<typeof PriceListClient>['output']
+) {
   return renderWithTheme(
     <WithSession value={fakeSession({ role })}>
-      <PriceListClient options={options} />
+      <PriceListClient options={options} output={output} />
     </WithSession>
   )
 }
@@ -80,6 +84,19 @@ describe('PriceListClient (admin/products/preisliste)', () => {
     expect(screen.getByTestId('price-list-sheet')).not.toHaveTextContent(
       'Probeplunder'
     )
+  })
+
+  it('nennt Produkte ohne Preis bei Schildern nur im Bildschirmbereich', async () => {
+    mockFetch.mockResolvedValue(syntheticPriceList())
+    renderPage(LADEN, 'verkauf', 'schilder')
+    const open = await screen.findByTestId('price-open')
+    expect(open).toHaveTextContent('Preis offen: 1 Produkt ohne Schild')
+    expect(open).toHaveTextContent('Probeplunder')
+    expect(screen.getByTestId('price-list-screen')).toContainElement(open)
+    expect(screen.getAllByRole('article')).toHaveLength(7)
+    expect(
+      screen.queryByRole('heading', { name: 'Probeplunder' })
+    ).not.toBeInTheDocument()
   })
 
   it('blendet die Bedienung im Druck aus, das Blatt nicht', async () => {

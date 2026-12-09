@@ -9,6 +9,7 @@ import { apiClient } from '@bakery/shared/data-access'
 import { saveBlob } from './partnerApi'
 
 export type PriceListAudience = 'laden' | 'partner'
+export type PriceListOutput = 'liste' | 'schilder'
 
 /** Was im Dialog gewählt wird - und als Query an API und Druckseite geht. */
 export interface PriceListOptions {
@@ -17,6 +18,8 @@ export interface PriceListOptions {
   partnerId?: number | null
   /** Kategorie-Schlüssel; leer/`null` = ganzes Sortiment. */
   categories?: string[] | null
+  /** Produkt-Slugs im Laden; fehlt = alle, [] = keine. */
+  products?: string[] | null
   /** `YYYY-MM-DD` oder leer. */
   validFrom?: string | null
   includeUnavailable?: boolean
@@ -36,6 +39,7 @@ export interface PriceListVariant {
   priceText: string
   unavailable: boolean
   seasonal: boolean
+  vegan: boolean | null
   /** „saisonal“, „derzeit nicht erhältlich“ oder leer. */
   note: string
 }
@@ -45,6 +49,8 @@ export interface PriceListRow {
   name: string
   seasonal: boolean
   unavailable: boolean
+  /** Gemeinsame Angabe der Varianten; gemischt oder offen = null. */
+  vegan: boolean | null
   /** `null`, wenn die Liste ohne Allergene erstellt wurde. */
   allergens: { declared: boolean; text: string | null; partial: boolean } | null
   variants: PriceListVariant[]
@@ -119,6 +125,9 @@ export function priceListQuery(options: PriceListOptions): string {
   if (options.categories && options.categories.length > 0) {
     params.set('categories', options.categories.join(','))
   }
+  if (options.audience === 'laden' && options.products) {
+    params.set('products', options.products.join(','))
+  }
   if (options.validFrom) params.set('validFrom', options.validFrom)
   if (options.includeUnavailable) params.set('includeUnavailable', '1')
   if (options.allergens) params.set('allergens', '1')
@@ -127,8 +136,15 @@ export function priceListQuery(options: PriceListOptions): string {
 }
 
 /** Adresse der Druckansicht mit denselben Optionen. */
-export function priceListHref(options: PriceListOptions): string {
-  return `/admin/products/preisliste${priceListQuery(options)}`
+export function priceListHref(
+  options: PriceListOptions,
+  output: PriceListOutput = 'liste'
+): string {
+  const path =
+    output === 'schilder' && options.audience === 'laden'
+      ? '/admin/products/preisliste/schilder'
+      : '/admin/products/preisliste'
+  return `${path}${priceListQuery(options)}`
 }
 
 type Query = Record<string, string | string[] | undefined>
@@ -145,10 +161,19 @@ export function priceListOptionsFromQuery(query: Query): PriceListOptions {
     .map((c) => c.trim())
     .filter(Boolean)
   const validFrom = one('validFrom') ?? ''
+  const products = one('products')
   return {
     audience: one('audience') === 'partner' ? 'partner' : 'laden',
     partnerId: Number.isInteger(partnerId) && partnerId > 0 ? partnerId : null,
     categories: categories.length > 0 ? categories : null,
+    ...(products !== undefined && one('audience') !== 'partner'
+      ? {
+          products: products
+            .split(',')
+            .map((id) => id.trim())
+            .filter(Boolean),
+        }
+      : {}),
     validFrom: /^\d{4}-\d{2}-\d{2}$/.test(validFrom) ? validFrom : null,
     includeUnavailable: one('includeUnavailable') === '1',
     allergens: one('allergens') === '1',

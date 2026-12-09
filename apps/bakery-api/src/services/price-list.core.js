@@ -22,6 +22,7 @@
  */
 
 const { csvCell } = require('./partner-stats.core')
+const { veganDeclaration } = require('./hq-products.core')
 
 /** Reihenfolge der Kategorien auf der Liste (wie `hq/products/_template.md`). */
 const CATEGORY_ORDER = Object.freeze([
@@ -262,6 +263,7 @@ function buildRows(products, options) {
       priceText: formatPrice(product.price),
       unavailable: product.available === false,
       seasonal: product.seasonal === true,
+      vegan: veganDeclaration(product.vegan),
       allergenKeys: allergenKeys(product),
       order: numericId(product),
     }
@@ -289,6 +291,9 @@ function buildRows(products, options) {
       order: Math.min(...variants.map((v) => v.order)),
       seasonal: variants.every((v) => v.seasonal),
       unavailable: variants.every((v) => v.unavailable),
+      vegan: variants.every((v) => v.vegan === variants[0].vegan)
+        ? variants[0].vegan
+        : null,
       allergens,
       variants: variants.map((v) => ({
         productId: v.productId,
@@ -301,6 +306,7 @@ function buildRows(products, options) {
         priceText: v.priceText,
         unavailable: v.unavailable,
         seasonal: v.seasonal,
+        vegan: v.vegan,
         note: variantNote(v),
       })),
     })
@@ -358,6 +364,7 @@ function assortmentFilter(assortment) {
  * @param {object} [options]
  * @param {'laden'|'partner'} [options.audience]
  * @param {string[]|null} [options.categories]  nur diese Kategorien (Schlüssel)
+ * @param {string[]|null} [options.products]  nur diese Produkt-IDs (Slugs); [] = leere Auswahl
  * @param {string|null} [options.validFrom]  `YYYY-MM-DD` oder leer
  * @param {string} [options.today]  `YYYY-MM-DD` - „Stand“
  * @param {boolean} [options.includeUnavailable]
@@ -381,6 +388,9 @@ function buildPriceList(products, options = {}) {
       ? new Set(options.categories.map(String))
       : null
   const inAssortment = assortmentFilter(options.assortment)
+  const wantedProducts = Array.isArray(options.products)
+    ? new Set(options.products.map(String))
+    : null
 
   const scope = (Array.isArray(products) ? products : []).filter(
     (p) => p && p.id && p.name && (!inAssortment || inAssortment(p))
@@ -407,6 +417,7 @@ function buildPriceList(products, options = {}) {
   for (const p of scope) {
     const key = String(p.category ?? '')
     if (wanted && !wanted.has(key)) continue
+    if (wantedProducts && !wantedProducts.has(String(p.id))) continue
     if (p.available === false && !includeUnavailable) {
       hiddenUnavailable += 1
       continue
@@ -430,7 +441,7 @@ function buildPriceList(products, options = {}) {
           p.name
         }: Preis mit mehr als zwei Nachkommastellen (${formatAmount(
           price
-        )} €) - steht ungerundet auf der Liste.`,
+        )} €). Der Preis wird ungerundet ausgegeben.`,
       })
     }
     const list = listed.get(key)

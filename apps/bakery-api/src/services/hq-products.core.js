@@ -354,6 +354,7 @@ module.exports = {
   sortProducts,
   stripHeading,
   toHqProduct,
+  veganDeclaration,
   managedFields,
   writeResponse,
 }

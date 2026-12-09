@@ -24,6 +24,7 @@ const KEEP = [
   '/admin/products/roggenbrot-beispiel',
   '/admin/products/info',
   '/admin/products/info/drucken',
+  '/admin/products/preisliste/schilder',
   '/admin/delivery/preorders',
   '/admin/delivery/preorders/new',
   '/admin/delivery/preorders/backliste',
