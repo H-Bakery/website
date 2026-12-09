@@ -1,0 +1,18 @@
+{
+  "name": "15-forbidden-network",
+  "description": "Aufrufer außerhalb ZE_INTEGRATION_ALLOWED_CIDRS → 403",
+  "request": {
+    "method": "GET",
+    "path": "/api/integration/v1/months/2026-11/status",
+    "token": "voll",
+    "from": "outside"
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "success": false,
+      "error": "forbidden",
+      "message": "Zugriff nur aus dem freigegebenen Netz."
+    }
+  }
+}

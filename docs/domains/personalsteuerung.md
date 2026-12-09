@@ -818,7 +818,8 @@ Monat eine **Stundenmeldung** - Druck/PDF und CSV:
     die Zeiterfassung Daten hat. Ist die Zeiterfassung nicht eingerichtet oder nicht erreichbar,
     meldet sie `coverage: null` oder liegt ein Tag außerhalb von `coverage`, zeigt die Verwaltung
     `no-data` / „offen“ - **nie 0 h**.
-    TASK-073.
+    TASK-073 (umgesetzt 09.12.2026: Lesekopie, `GET /api/dienstplan/zeiterfassung/status` und
+    `…/ist?monat=`, Statuszeile in „Stunden & Lohn“; Einrichtung im Runbook §3.6).
 - **Ist statt Plan:** Ist ein Monat in der Zeiterfassung abgeschlossen, rechnet die Lohnschätzung
   mit den Ist-Minuten je Zuschlagsfenster aus der Monatssumme (die Zeiterfassung rechnet sie; die
   Verwaltung rechnet sie nicht aus Rohzeiten nach) und „Stunden & Lohn“ zeigt Plan ↔ Ist. Sätze und
@@ -892,7 +893,7 @@ Jede Aufgabe ist klein (S = bis ein Tag, M = zwei bis drei Tage), einzeln testba
 | **E Abgleich**    | TASK-070 Abrechnung des Steuerberaters von Hand erfassen    | M     | 055          |
 |                   | TASK-071 Abgleich Plan ↔ Abrechnung ↔ Bank                  | M     | 065, 070     |
 |                   | TASK-072 Import Lohnjournal (CSV, dann PDF)                 | M     | 070, P8      |
-| **F Ist-Stunden** | TASK-073 Zeiterfassung anbinden (Contract v1 Reader)        | M     | ZE v1        |
+| **F Ist-Stunden** | TASK-073 Zeiterfassung anbinden (umgesetzt)                 | M     | ZE v1        |
 |                   | TASK-074 Ist aus der Zeiterfassung statt Plan, Plan ↔ Ist   | M     | 073, 065     |
 |                   | TASK-076 Monatliche Stundenmeldung an den Steuerberater     | M     | 059          |
 | **Mitternacht**   | TASK-075 Schichten über Mitternacht (Schichtteil umgesetzt) | M     | P4           |

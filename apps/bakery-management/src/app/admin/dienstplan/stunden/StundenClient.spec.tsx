@@ -25,6 +25,7 @@ jest.mock('../../../../lib/backzettelFormat', () => ({
 jest.mock('../../../../lib/dienstplanApi', () => ({
   ...jest.requireActual('../../../../lib/dienstplanApi'),
   fetchHoursOverview: jest.fn(),
+  fetchZeiterfassungStatus: jest.fn(),
 }))
 const api = jest.mocked(dienstplanApi)
 
@@ -54,6 +55,16 @@ beforeEach(() => {
   api.fetchHoursOverview
     .mockReset()
     .mockImplementation(async (period) => overview(period))
+  api.fetchZeiterfassungStatus.mockReset().mockResolvedValue({
+    status: 'no-config',
+    error: null,
+    message: null,
+    lastAttemptAt: null,
+    lastSuccessAt: null,
+    failingSince: null,
+    coverage: null,
+    unmatchedPersons: { count: 0, personIds: [] },
+  })
 })
 
 it('liest Monat und Bereich aus der URL, markiert den Reiter und wechselt den Filter', async () => {

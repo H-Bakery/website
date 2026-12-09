@@ -15,6 +15,7 @@ import {
   loadConfig,
   loadHqConfig,
   loadHqSyncConfig,
+  loadZeiterfassungConfig,
 } from './config/env'
 import { openDatabase } from './db/database'
 import { runMigrations } from './db/migrate'
@@ -25,6 +26,7 @@ import { defaultProductsDir } from './services/hq-catalogue'
 import { createGitHubTokenProvider } from './services/github-token'
 import { HqEditsSync } from './services/hq-edits-sync.service'
 import { HqSnapshotWriter } from './services/hq-snapshots.service'
+import { ZeiterfassungSync } from './services/zeiterfassung-sync.service'
 
 /** How long shutdown waits for running requests before cutting them. */
 export const SHUTDOWN_DEADLINE_MS = 10_000
@@ -113,6 +115,18 @@ export async function startServer(
   )
   await edits.init()
 
+  // TASK-073: read copy of the Zeiterfassung, polled every 10 min (unref'd
+  // timer, stopped on close). Without ZEITERFASSUNG_URL/_TOKEN: no-config,
+  // no request. The token never reaches a log line.
+  const zeConfig = loadZeiterfassungConfig()
+  for (const warning of zeConfig.warnings) console.warn(`[WARN] ${warning}`)
+  const zeiterfassung = new ZeiterfassungSync({
+    url: zeConfig.url,
+    token: zeConfig.token,
+    pollMs: zeConfig.pollMs,
+    timeoutMs: zeConfig.timeoutMs,
+  })
+
   const app = createApp({
     hqProducts: { productsDir: hqProductsDir, writeDir: hqWriteDir },
     hqSync: { edits, snapshots },
@@ -121,6 +135,7 @@ export async function startServer(
     trustProxy: config.trustProxy,
     hq: { reportsDir: config.hqReportsDir, financeDir: config.hqFinanceDir },
     publicCatalogue: config.publicCatalogue,
+    zeiterfassung,
   })
   if (config.publicCatalogue) {
     console.log('[INFO] PUBLIC_CATALOGUE: GET /api/products without a session')
@@ -154,6 +169,7 @@ export async function startServer(
   }
   edits.start()
   snapshots.start()
+  zeiterfassung.start()
   // W4: catch up Backzettel deltas missed while no master data was loadable
   // (or written by the CLI import) - in the background, never fatal.
   const reconcile = app.locals['reconcileBackzettelDeltas'] as
@@ -197,6 +213,8 @@ export async function startServer(
         .then(() => {
           edits.stop()
           snapshots.stop()
+          zeiterfassung.stop()
+          return zeiterfassung.idle()
         })
         .then(() => sequelize.close())
         .then(() => undefined)

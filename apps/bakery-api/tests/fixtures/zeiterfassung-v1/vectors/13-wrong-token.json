@@ -1,0 +1,18 @@
+{
+  "name": "13-wrong-token",
+  "description": "Falscher Zugangsschlüssel → 401",
+  "request": {
+    "method": "GET",
+    "path": "/api/integration/v1/months/2026-11/status",
+    "token": "falsch",
+    "from": "lan"
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "success": false,
+      "error": "unauthorized",
+      "message": "Zugangsschlüssel fehlt oder ist ungültig."
+    }
+  }
+}

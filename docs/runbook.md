@@ -299,6 +299,56 @@ UStG); liegengebliebene Entwürfe verlieren im nächtlichen Lauf Name und Anschr
   gesicherter Datenbank und `INVOICES_ALLOW_DROP=1` wird trotzdem gelöscht. Ein Rollback des
   Releases (§4.1) braucht das nicht: ältere Releases lassen die Tabellen einfach unbenutzt.
 
+**Zeiterfassung (TASK-073).** Die Verwaltung erfasst keine Arbeitszeit; sie **liest** die
+Ist-Zeiten alle 10 Minuten aus der eigenständigen Zeiterfassung (eigener Dienst, eigenes Gerät
+oder als Übergang ein eigener Dienst auf derselben Box) über deren Integrationsvertrag v1
+([api/dienstplan.md](api/dienstplan.md#ist-zeiten-aus-der-zeiterfassung-task-073)). Ohne
+Einrichtung läuft alles normal weiter; „Stunden & Lohn“ zeigt dann „Zeiterfassung: nicht
+eingerichtet“ und die Ist-Zeiten sind „keine Daten“, nie 0 h.
+
+1. **Token anlegen - in der Zeiterfassung**, nicht hier: dort als Inhaber (Rolle `inhaber`, eigene
+   Anmeldung) unter „Einstellungen“ → „Verwaltungssystem“ einen neuen Zugangsschlüssel anlegen
+   (Bezeichnung „Verwaltung“). **Nur** „Arbeitszeiten (Sitzungen)“ (`time-entries:read`) und
+   „Monatsstatus und Monatssummen“ (`months:read`) anhaken. „Personenliste“ (`employees:read`) ist
+   vorbelegt und wird nicht gebraucht - abwählen. **Nie** „Krank getrennt ausweisen“
+   (`absences-health:read`) - die Verwaltung speichert keine Gesundheitsdaten. Der Schlüssel
+   (`ze_int_…`, 50 Zeichen) wird **nur einmal** angezeigt: direkt in Schritt 3 kopieren, nirgends
+   sonst ablegen (kein Chat, keine Datei im Repo).
+2. **Netz freigeben - in der Zeiterfassung:** die Adresse, von der die Box anfragt, muss in deren
+   `ZE_INTEGRATION_ALLOWED_CIDRS` liegen (Vorgabe: das LAN). Läuft die Zeiterfassung auf derselben
+   Box und wird über `127.0.0.1` angesprochen, muss `127.0.0.1/32` darin stehen. Sonst antwortet
+   sie `403` und die Statuszeile meldet „verweigert den Zugriff - Berechtigung des Tokens und
+   freigegebenes Netz prüfen“.
+3. **Auf der Box eintragen** und die API neu starten (kein Rebuild nötig):
+
+   ```bash
+   sudoedit /etc/bakery/bakery.env
+   #   ZEITERFASSUNG_URL=http://<host>:<port>/api/integration/v1
+   #   ZEITERFASSUNG_TOKEN=ze_int_...
+   sudo systemctl restart bakery-api
+   journalctl -u bakery-api --since '-2 min' | grep -i zeiterfassung
+   ```
+
+   Erwartet: `[zeiterfassung] Abruf alle 600 s von http://…` und kurz danach
+   `[zeiterfassung] Abruf in Ordnung`. Der Token steht nie im Journal. Fehlt eine der beiden
+   Zeilen oder hat der Token nicht das Format `ze_int_…`, meldet das Journal das ohne Abruf und
+   die Statuszeile zeigt „nicht erreichbar“ mit dem Grund.
+
+4. **Prüfen:** als Inhaber „Dienstplan → Stunden & Lohn“ öffnen: „Zeiterfassung: verbunden, Stand
+   HH:MM“. Steht dort „In der Zeiterfassung ohne Zuordnung: n Personen“, in der Zeiterfassung bei
+   diesen Personen `externalRef` auf `bakery-employee:<Nr.>` setzen (die Nummer ist die
+   Mitarbeiter-Nummer der Verwaltung, sichtbar in der Adresse des Profils
+   `/admin/dienstplan/mitarbeiter/<Nr.>`); die nächste Runde ordnet sie zu.
+
+**Token wechseln** (z. B. jährlich, oder sofort, wenn er irgendwo sichtbar war): in der
+Zeiterfassung einen neuen Schlüssel mit denselben zwei Berechtigungen anlegen, in `bakery.env` ersetzen,
+`sudo systemctl restart bakery-api`, Statuszeile prüfen - erst dann den alten Schlüssel in der
+Zeiterfassung widerrufen. Ein widerrufener oder falscher Schlüssel zeigt „lehnt den
+Zugangsschlüssel ab - bitte den Token prüfen“; die schon gelesenen Zeiten bleiben stehen.
+**Abschalten:** beide Zeilen leeren und die API neu starten - die Lesekopie bleibt in der
+Datenbank (wird nach zwei Jahren gelöscht), es wird nichts mehr abgerufen. Über reines HTTP im LAN
+schützt den Token nur die WLAN-Verschlüsselung (Vertrag, „Transport and auth“).
+
 **Spracheingabe für Rest am Abend (TASK-048/049).** Vor der Pilotfreigabe:
 
 - [ ] HTTPS gemäß §3.7 einrichten. Beide Caddy-Profile erlauben den Mikrofonzugriff für dieselbe Origin. Die Aufnahme braucht einen sicheren Browserkontext mit HTTPS.

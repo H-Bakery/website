@@ -1,0 +1,27 @@
+{
+  "name": "09-month-future-summary",
+  "description": "Zukünftiger Monat → 200 no-data, persons []",
+  "request": {
+    "method": "GET",
+    "path": "/api/integration/v1/months/2027-03/summary",
+    "token": "voll",
+    "from": "lan"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "schema": "zeiterfassung-monatssumme/v1",
+      "coverage": {
+        "from": "2026-11-02",
+        "to": "2026-12-05"
+      },
+      "data": {
+        "month": "2027-03",
+        "status": "no-data",
+        "closeHash": null,
+        "persons": []
+      }
+    }
+  }
+}

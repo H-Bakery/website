@@ -1,0 +1,70 @@
+{
+  "name": "03-time-entries-from-date",
+  "description": "Start ab Datum (from), nur Sitzungen ab dem 30.11.",
+  "request": {
+    "method": "GET",
+    "path": "/api/integration/v1/time-entries?from=2026-11-30&limit=500",
+    "token": "voll",
+    "from": "lan"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "schema": "zeiterfassung-zeiten/v1",
+      "coverage": {
+        "from": "2026-11-02",
+        "to": "2026-12-05"
+      },
+      "data": [
+        {
+          "id": "<id>",
+          "personId": "<id>",
+          "personRef": "bakery-employee:7",
+          "workDate": "2026-11-30",
+          "startAt": "2026-11-30T03:00:00+01:00",
+          "endAt": "2026-11-30T11:30:00+01:00",
+          "status": "abgeschlossen",
+          "breaks": [
+            {
+              "startAt": "2026-11-30T07:00:00+01:00",
+              "endAt": "2026-11-30T07:30:00+01:00"
+            }
+          ],
+          "breakMinutes": 30,
+          "netMinutes": 480,
+          "sources": ["terminal"],
+          "corrected": false,
+          "timeQuality": "ntp",
+          "warnings": [],
+          "monthClosed": true,
+          "revision": 1,
+          "deleted": false,
+          "updatedAt": "2026-12-05T10:00:00+01:00"
+        },
+        {
+          "id": "<id>",
+          "personId": "<id>",
+          "personRef": null,
+          "workDate": "2026-11-30",
+          "startAt": "2026-11-30T06:00:00+01:00",
+          "endAt": "2026-11-30T10:00:00+01:00",
+          "status": "abgeschlossen",
+          "breaks": [],
+          "breakMinutes": 0,
+          "netMinutes": 240,
+          "sources": ["terminal"],
+          "corrected": false,
+          "timeQuality": "ntp",
+          "warnings": [],
+          "monthClosed": true,
+          "revision": 1,
+          "deleted": false,
+          "updatedAt": "2026-12-05T10:00:00+01:00"
+        }
+      ],
+      "nextCursor": "c_NDQ",
+      "hasMore": false
+    }
+  }
+}
