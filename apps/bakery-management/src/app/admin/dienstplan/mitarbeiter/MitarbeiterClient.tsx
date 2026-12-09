@@ -35,6 +35,7 @@ import {
 } from '../../../../components/layout'
 import { DienstplanPageLayout } from '../DienstplanPageLayout'
 import WageSettingsPanel from './WageSettingsPanel'
+import SurchargeProfilesPanel from './SurchargeProfilesPanel'
 import EmployeeDialog, { ColorDot, messageOf } from './EmployeeDialog'
 
 const FILTER_LABELS: Record<EmployeeFilter, string> = {
@@ -240,6 +241,7 @@ export default function MitarbeiterClient() {
             ))
           )}
           <WageSettingsPanel employees={shown} onChange={() => void reload()} />
+          <SurchargeProfilesPanel />
         </>
       )}
 

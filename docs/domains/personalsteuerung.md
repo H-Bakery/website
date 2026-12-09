@@ -1,6 +1,6 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 09.12.2026 – C1 (TASK-061) und B1 (TASK-058) gebaut.** Die übrigen Teile sind hier als Konzept beschrieben.
+**Stand 09.12.2026 – C1 (TASK-061), B1 (TASK-058) und B2 (TASK-059) gebaut.** Die übrigen Teile sind hier als Konzept beschrieben.
 Aufgaben TASK-056 bis TASK-076 stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
@@ -35,15 +35,15 @@ nur in der SQLite der Box (D13), nie hier und nie in `hq`.
 
 ## 2. Ausgangslage (was es schon gibt)
 
-| Was             | Heute (`vacation.core.js`, `dienstplan.service.ts`)                                                                                                                    |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stammdaten      | `employees`: `employment_type` (vollzeit, teilzeit, minijob, aushilfe), `weekly_hours`, `hourly_wage_cents`, Ein-/Austritt - **je ein aktueller Wert, ohne Verlauf**   |
-| Schichten       | Beginn, Ende, Pause (Minuten, **ohne Uhrzeit**); seit TASK-075 auch **über Mitternacht** (Ende vor Beginn = Folgetag), jede Minute zählt an ihrem Kalendertag          |
-| Stunden         | Plan = Σ Schichten, Soll = Wochenstunden ÷ offene Wochentage je Öffnungstag, Differenz, Monat bis heute                                                                |
-| Geld            | geschätzte Überstundenbezahlung (Plan − Soll im Monat × Stundenlohn), Lohnkosten = Plan × Stundenlohn (**brutto, ohne Arbeitgeberanteile**), keine Zuschläge           |
-| Minijob         | Warnung, wenn die geplanten Lohnkosten des Monats über `MINIJOB_LIMIT_CENTS` liegen (2026: 603 €, 2027: 633 €)                                                         |
-| Bank (Finanzen) | Kategorien aus hq `config/categories.json`: `personal/loehne` (Löhne & Gehälter), `personal/sozialversicherung`, `personal/berufsgenossenschaft`, `steuern/lohnsteuer` |
-| Zugriff         | nur `inhaber` mit persönlicher Sitzung; Personendaten nur in der SQLite der Box (D13); keine Steuer-ID, IBAN, Gesundheitsdaten                                         |
+| Was             | Heute (`vacation.core.js`, `dienstplan.service.ts`)                                                                                                                                |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stammdaten      | `employees`: `employment_type` (vollzeit, teilzeit, minijob, aushilfe), `weekly_hours`, `hourly_wage_cents`, Ein-/Austritt - **je ein aktueller Wert, ohne Verlauf**               |
+| Schichten       | Beginn, Ende, Pause (Minuten, **ohne Uhrzeit**); seit TASK-075 auch **über Mitternacht** (Ende vor Beginn = Folgetag), jede Minute zählt an ihrem Kalendertag                      |
+| Stunden         | Plan = Σ Schichten, Soll = Wochenstunden ÷ offene Wochentage je Öffnungstag, Differenz, Monat bis heute                                                                            |
+| Geld            | geschätzte Überstundenbezahlung (Plan − Soll im Monat × Stundenlohn), Lohnkosten = Plan × Stundenlohn (**brutto, ohne Arbeitgeberanteile**), separate Zuschlagsprognose (TASK-059) |
+| Minijob         | Warnung, wenn die geplanten Lohnkosten des Monats über `MINIJOB_LIMIT_CENTS` liegen (2026: 603 €, 2027: 633 €)                                                                     |
+| Bank (Finanzen) | Kategorien aus hq `config/categories.json`: `personal/loehne` (Löhne & Gehälter), `personal/sozialversicherung`, `personal/berufsgenossenschaft`, `steuern/lohnsteuer`             |
+| Zugriff         | nur `inhaber` mit persönlicher Sitzung; Personendaten nur in der SQLite der Box (D13); keine Steuer-ID, IBAN, Gesundheitsdaten                                                     |
 
 **Das Problem mit dem Verlauf:** Soll, Überstunden, Lohnkosten und Minijob-Prüfung lesen für
 jeden Tag den **heutigen** Wert. Wer Vera ab Februar von 20 auf 25 Wochenstunden setzt, ändert
@@ -235,15 +235,23 @@ Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derse
   angerechnet werden (BAG 5 AZR 431/16). Die App vergleicht den vertraglichen Basislohn.
   Für ein Jahr ohne Jahreswert steht „Mindestlohn nicht hinterlegt“.
 
-### 4.3 Zuschlagsregeln - `surcharge_profiles`, `surcharge_rules`
+### 4.3 Zuschlagsregeln (umgesetzt mit TASK-059)
 
-Ein Profil („Backstube Nacht“) hat Regeln mit `valid_from`:
+Ein Profil in `surcharge_profiles` hat datierte Regeln in `surcharge_rules`. Der
+Vertragsstand referenziert es über `surcharge_profile_id`.
 
-| Feld                   | Beispiel (erfunden)                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------ |
-| `kind`                 | `nacht`, `sonntag`, `feiertag`, `feiertag_hoch` (25./26.12., 1.5., 24.12. ab 14 Uhr) |
-| `from_time`, `to_time` | 20:00-06:00 (für `nacht`; über Mitternacht erlaubt), leer = ganzer Tag               |
-| `percent`              | 25                                                                                   |
+| Feld                             | Inhalt                                                                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `kind`                           | `nacht`, `nacht_0_4`, `sonntag`, `feiertag`, `feiertag_hoch`                                                               |
+| `from_time`, `to_time`           | Ortszeit, z. B. 20:00–06:00. Ein leeres Ende, ein leerer Anfang oder gleiche Uhrzeiten stehen für ein ganztägiges Fenster. |
+| `percent`                        | Vertraglicher Zuschlag in Prozent mit bis zu zwei Nachkommastellen. 0 % beendet den Zuschlag dieser Regelart.              |
+| `valid_from`                     | Gültig ab diesem Kalendertag. Pro Regelart gilt die jüngste Regel am Datum der gearbeiteten Minute.                        |
+| `requires_start_before_midnight` | Wenn aktiviert, greift die Regel nur in Zeitabschnitten am Kalendertag nach Schichtbeginn.                                 |
+
+Eine Regeländerung ergänzt Zeilen mit späterem Datum als dem letzten Regelstand. Der
+bisherige Verlauf bleibt erhalten. Der Vorschlag für ein neues Profil kommt aus den
+Jahresparametern und wird erst mit der Bestätigung des Inhabers gespeichert. Vertragsstände
+erhalten ein Profil durch ausdrückliche Auswahl.
 
 **Nachtzuschlag (P3):** Der Inhaber sagte am 03.12.2026 „ja, nach Arbeitszeitgesetz“. Der
 Abgleich eines echten Gehaltszettels mit den Schichtzeiten (04.12.2026) zeigt aber: die
@@ -255,10 +263,11 @@ Regel änderbar - mit Inhaber/Steuerberater bestätigen. Zwei Fenster, zwei Zwec
 - **§ 3b EStG 20-6 Uhr** (0-4 Uhr bei Beginn vor 0 Uhr): bis zu welchem Satz der Zuschlag steuer-
   und beitragsfrei ist - das Fenster, das die Abrechnung tatsächlich nutzt;
 - **§ 2 Abs. 3 ArbZG 22-5 Uhr**: wer **Nachtarbeitnehmer** ist (mehr als 2 h davon, regelmäßig) und
-  damit Anspruch auf Zuschlag oder freie Tage hat (§ 6 Abs. 5 ArbZG, Prüfhinweis in 5.5). Ein Profil braucht
-  deshalb auch eine Regel „40 % von 0-4 Uhr, nur bei Beginn vor 0 Uhr“ (`kind` `nacht_0_4`, Bedingung
-  `requires_start_before_midnight`); fehlt der Beginn vor Mitternacht, ist der 40-%-Teil über dem
-  steuerfreien Satz steuer- und beitragspflichtig (5.3).
+  damit Anspruch auf Zuschlag oder freie Tage hat (§ 6 Abs. 5 ArbZG, Prüfhinweis in 5.5). Der Vorschlag enthält
+  auch die Regel „40 % von 0–4 Uhr, nur bei Beginn vor 0 Uhr“ (`nacht_0_4`).
+  Mit dieser Bedingung greift bei späterem Beginn die normale Nachtregel. Ist die Bedingung
+  im Vertrag ausgeschaltet, kann das Profil weiterhin 40 % zahlen. Der Anteil über dem
+  steuerfreien Satz bleibt dann steuer- und beitragspflichtig (5.3).
 
 **Sonntagszuschlag:** Ein zweiter echter Gehaltszettel zeigt „So-Zuschlag 50 % frei“ als eigene
 Zeile - Sonntag **50 %** wird gezahlt (steuer- und beitragsfrei nach § 3b EStG / § 1 SvEV).
@@ -418,19 +427,21 @@ Für jede Schicht rechnet der Kern die Minuten je Zeitfenster aus Beginn und End
 3. **Tag bestimmen:** Sonntag aus dem Datum; Feiertag aus `vacation.core.js` (Saarland), die Art
    des Tages aus dem Kalender der Bäckerei (`kalender.core.js`). Eine Sonderöffnung am Feiertag
    ist trotzdem Feiertagsarbeit.
-4. **Über Mitternacht:** Seit TASK-075 (12/2026) gibt es Schichten über Mitternacht;
-   `shiftWorkIntervals` in `vacation.core.js` liefert die Abschnitte je Kalendertag mit
-   Ortszeit (Pause in der Mitte, wie in Schritt 1) und `startedPreviousDay` - TASK-059 schneidet
-   darauf die Fenster und braucht keine eigene Teilung. P4 (Antwort 03.12.2026):
-   Die Backstube beginnt meist um 2:00, von Freitag auf Samstag um bzw. kurz vor 0 Uhr. Ein echter
-   Gehaltszettel enthält einen **Nachtzuschlag 40 %** (etwa die Stunden 0-4 Uhr der
-   Freitagsschichten); steuerfrei ist er nur bei Arbeitsbeginn vor 0 Uhr - ein Beginn vor
-   Mitternacht ist also wahrscheinlich (beim Inhaber/Steuerberater bestätigen). Damit ist TASK-075
-   **voraussichtlich nötig** (Ende < Beginn = Folgetag; angezeigt am Starttag, für Lohn,
-   Monat, Vertragsstand und Sonn-/Feiertag aber an Mitternacht geteilt - jede Minute zählt an
-   ihrem Kalendertag). Erst dann greift der 40-%-Satz für
-   0-4 Uhr („wenn die Arbeit vor 0 Uhr aufgenommen wurde“) und die Regel, dass Sonntags- und
-   Feiertagszuschläge auch für 0-4 Uhr des Folgetags gelten.
+4. **Über Mitternacht:** `shiftSegments` in `lohn.core.js` nutzt `shiftWorkIntervals` aus
+   TASK-075. Dieser Kern liefert die Abschnitte je Kalendertag in Ortszeit mit mittiger Pause
+   und `startedPreviousDay`. Ein Fenster wie 20:00–06:00 greift am Abend und am Morgen.
+   Der Nacht-Bucket mit 40 % ersetzt den mit 25 %. Nacht kann mit genau einem Sonntags- oder
+   Feiertags-Bucket zusammenfallen. Bei Überschneidungen hat der besondere Feiertag Vorrang
+   vor dem Feiertag, der Feiertag vor dem Sonntag. Bei Beginn vor Mitternacht verlängert
+   sich das Sonn- oder Feiertagsfenster bis 04:00 Uhr des Folgetags. Die Prognose wendet
+   diese Verlängerung auch vertraglich an, sofern das Zeitfenster der Regel die Minute
+   einschließt. Die Vorgabe ist beim Inhaber und Steuerberater zu bestätigen.
+
+Die Plan-Buckets aus `shiftWindowMinutes` und `monthWindowMinutes` verwenden dieselben
+Schlüssel wie der Zeiterfassungsvertrag § 4. `arbzg_night` verwendet 22–5 Uhr. Der
+Saarland-Kalender der Verwaltung bestimmt die Feiertage für den Plan. Die Zeiterfassung
+verwendet derzeit Rheinland-Pfalz. Die Abweichung ist unter
+[Offene Fragen](../offene-fragen.md#personalsteuerung) festgehalten.
 
 **Beispiel (erfunden):** Bernd, Samstag 02:00-10:00, 30 min Pause (05:45-06:15), Grundlohn 15,00 €,
 Profil „Backstube Nacht“ 25 % von 20-6 Uhr (Vorgabe, 4.3).
@@ -452,11 +463,17 @@ der Regel, nicht die ArbZG-Nachtzeit.
   zusammen nicht (es gilt nur der Feiertagssatz).
 - Basis ist der **Grundlohn im Sinn von § 3b Abs. 2 EStG und R 3b LStR**: der laufende
   Arbeitslohn für die regelmäßige Arbeitszeit, auf eine Stunde umgerechnet - also Grundlohn +
-  Zulage je Stunde **plus** regelmäßige Monatszulagen ÷ regelmäßige Monatsstunden, **höchstens 50 €/h**
-  für die Steuer und **höchstens 25 €/h** für die Beitragsfreiheit in der SV. (Entwurf 2027:
-  75 €/h für Sonn- und Feiertagszuschläge - für eine Bäckerei ohne Wirkung, die Grenze steht
-  trotzdem je Jahr und Art in den Parametern.)
-- Der Kern führt drei Beträge getrennt: **vertraglich**, **steuerfrei**, **beitragsfrei**. Liegt der
+  Zulage je Stunde plus regelmäßige Monatszulagen geteilt durch die Monatsstunden
+  (Wochenstunden × 13/3). Der Kern begrenzt die Basis auf 50 €/h für die Steuer und auf
+  25 €/h für die Beitragsfreiheit. Die Grenzwerte kommen aus den Jahresparametern.
+  [Amtliches Lohnsteuer-Handbuch § 3b und R 3b](https://lsth.bundesfinanzministerium.de/lsth/2026/A-Einkommensteuergesetz/II-Einkommen-2-24b/2-Steuerfreie-Einnahmen-3-3c/Paragraf-3b/inhalt.html),
+  [§ 1 SvEV](https://www.gesetze-im-internet.de/svev/__1.html).
+- Der Kern gibt **vertraglich**, **steuerfrei**, **beitragsfrei**, **steuerpflichtig** und
+  **beitragspflichtig** getrennt aus. Er addiert die Teilbeträge und rundet jeden
+  Ergebnisposten kaufmännisch auf Cent. Bei fehlenden Wochenstunden basiert die
+  Prognose allein auf dem Stundensatz und weist darauf hin. Bei fehlendem Profil
+  oder Stundensatz bleiben betroffene Beträge offen. Fehlen die Jahresparameter,
+  bleiben die Steuer- und SV-Teile mit `no-config` offen. Liegt der
   Grundlohn über 25 €/h, ist ein Teil des steuerfreien Zuschlags beitragspflichtig und zählt dann
   auch zum Minijob-Verdienst; darunter zählen steuerfreie Zuschläge weder zum SV-Brutto noch zum
   Minijob-Verdienst.
@@ -558,7 +575,7 @@ Wie bei allen Formeln (CLAUDE.md): **genau einmal**, dependency-freies CommonJS 
 | `vacation.core.js` (besteht)                                                          | Soll/Plan je Tag, künftig mit dem gültigen Vertragsstand (`contractAt`). Re-exportiert `MINIJOB_LIMIT_CENTS` aus `lohn-parameter.core.js`.                                                                                 |
 | [`lohn-parameter.core.js`](../../apps/bakery-api/src/services/lohn-parameter.core.js) | Gebaut. `lohnParameter(year)` liefert tief eingefrorene Jahresparameter (Abschnitt 3) oder `null`. Geldbeträge stehen in Cent, Beitragssätze in Tausendstel Prozent und der Faktor F in Zehntausendsteln.                  |
 | `lohnsteuer-2026.core.js`, `lohnsteuer-2027.core.js`                                  | Lohnsteuer, Solidaritätszuschlag und Bemessungsgrundlage der Kirchensteuer nach dem **Programmablaufplan (PAP)** des BMF für das Jahr - aus dem XML-Pseudocode des BMF erzeugt, Ganzzahl-/Dezimalrechnung ohne Fremdpaket. |
-| [`lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js)                     | Gebaut sind `socialInsurance(input)` und `employerCost(input)` (Abschnitt 6.3). Vorgesehen sind Brutto-Aufbau, Zuschläge, Netto, Brutto aus Netto und Szenario-Vergleich.                                                  |
+| [`lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js)                     | Gebaut sind Sozialversicherung und Arbeitgeberkosten (6.3) sowie Zuschlagsfenster und Aufteilung (5.2/5.3). Vorgesehen sind der gemeinsame Brutto-Aufbau, Netto, Brutto aus Netto und Szenario-Vergleich.                  |
 
 ### 6.2 Lohnsteuer nach dem PAP
 
@@ -950,15 +967,14 @@ TASK-063 erst, wenn der **endgültige** PAP 2027 samt XML veröffentlicht ist (S
 nur Entwurf, XML fehlt) - bis dahin rechnet 2027 „Lohnsteuer offen“, Brutto, SV und
 Arbeitgeberkosten stehen trotzdem da.
 TASK-075: der Schichtteil (Schichten über Mitternacht, jede Minute an ihrem Kalendertag) ist
-vorgezogen und gebaut (12/2026, Nachtschichten ab Januar 2027 vor 0 Uhr); Zeitfenster und
-Zuschläge über beide Tage kommen mit TASK-059 auf `shiftWorkIntervals`.
+vorgezogen und gebaut (12/2026, Nachtschichten ab Januar 2027 vor 0 Uhr). TASK-059 nutzt
+`shiftWorkIntervals` für Zeitfenster und Zuschläge über beide Tage.
 
 **Ergänzung 04.12.2026 - Stundenmeldung zuerst:** TASK-076 bringt sofort etwas (fehlende
 Zuschläge, Abschnitt 8.5) und kommt deshalb direkt nach TASK-059, **vor** dem großen Rechenkern:
-A → TASK-059 → TASK-076 → C → TASK-070 → übriges B (058, 060, ggf. 075) → 065 → D → 071 → 072 → F.
-TASK-059 zieht dafür vor TASK-058; den Stundensatz für die Zuschlagsbeträge nimmt es bis dahin aus
-dem Vertragsstand (TASK-056). Voraussetzung für die Meldung: die Backstube wird im Dienstplan
-geplant (heute hat sie keine Schichten).
+TASK-059 ist umgesetzt und verwendet den Stundensatz aus TASK-058. TASK-076 kann die
+Plan-Buckets aus diesem Kern verwenden. Voraussetzung für die Meldung sind geplante Schichten
+der Backstube.
 
 ## 12. Nicht-Ziele
 

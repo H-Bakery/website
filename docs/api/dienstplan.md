@@ -305,6 +305,56 @@ Die additive Migration `20270710000000-grundlohn-stufen.js` legt `wage_rates`,
 setzt Grundlohn-Verträge auf `individuell` mit offenem Stundenlohn. Bestehende eigene Löhne
 bleiben beim Rückbau erhalten.
 
+## Zuschlagsprofile und Planprognose (TASK-059)
+
+Die Routen erfordern eine persönliche Inhabersitzung und antworten mit
+`Cache-Control: no-store`. Ohne Sitzung folgt 401, für andere Rollen und PIN-Sitzungen 403.
+
+| Methode und Pfad relativ zu `/api/dienstplan`           | Eingabe oder Antwort                                                                                                |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `GET /surcharge-profiles`                               | Liste der Profile `{ id, name, rules }` mit vollständigem Regelverlauf                                              |
+| `GET /surcharge-profiles/:id`                           | Ein Profil mit Regelverlauf                                                                                         |
+| `GET /surcharge-profiles/proposal?validFrom=JJJJ-MM-TT` | `{ validFrom, status, rules }`. Datum standardmäßig Box-Datum, `rules: null` bei `status: 'no-config'`              |
+| `POST /surcharge-profiles`                              | `{ name, rules }` mit mindestens einer Regel, HTTP 201                                                              |
+| `PATCH /surcharge-profiles/:id`                         | Optional `name` und neue `rules`. Jede neue Regel gilt ab einem Datum nach dem letzten vorhandenen Regelstand.      |
+| `DELETE /surcharge-profiles/:id`                        | Profil samt Regelverlauf löschen, `{ id, deleted: true }`. Mit Vertragsverweis HTTP 409 `surcharge_profile_in_use`. |
+
+Eine Regel enthält `{ kind, fromTime, toTime, percent, validFrom, requiresStartBeforeMidnight }`.
+Ausgaben enthalten zusätzlich `id` und `profileId`. `kind` ist `nacht`, `nacht_0_4`,
+`sonntag`, `feiertag` oder `feiertag_hoch`. Die Zeitgrenzen sind `HH:MM` oder leer. Sobald
+eine Grenze leer ist oder beide Grenzen gleich sind, gilt ein ganztägiges Fenster.
+`percent` ist eine Zahl von 0 bis 999,99 mit höchstens zwei Nachkommastellen.
+`validFrom` ist ein Kalendertag (`JJJJ-MM-TT`). Je Profil, Art und Datum ist eine Regel
+möglich. `requiresStartBeforeMidnight` ist standardmäßig `false`.
+Ungültige Eingaben ergeben HTTP 400 mit `error` und deutscher `message`. Fehlende Profile
+ergeben HTTP 404. Der Audit-Eintrag für ein Profil enthält Aktion und ID ohne Regelwerte.
+
+Die Vertragsendpunkte akzeptieren `surchargeProfileId` bzw. `surcharge_profile_id`. Mit
+`null` löst der Inhaber die Zuordnung. Ohne Feld behält ein bearbeiteter Vertragsstand seinen
+bisherigen Wert. Ein unbekanntes Profil ergibt HTTP 400 `unknown_surcharge_profile`.
+
+`GET /hours` ergänzt je Beschäftigtem `rows[].month.surcharges` für den ganzen Monat.
+Die Prognose (`projected: true`) zählt ausschließlich Plan-Schichten nach Kalendertag und
+zieht die mittige Pause ab. `minutes` enthält dieselben Bucket-Schlüssel wie § 4 des
+Zeiterfassungsvertrags:
+
+- `estg_night_25`, `estg_night_40`
+- `estg_sunday_50`, `estg_holiday_125`, `estg_holiday_150`
+- `arbzg_night` als Prüfhinweis, unabhängig von Profil und Jahresparametern
+
+`ruleMinutes` zählt separat die Minuten mit bezahltem Satz je vertraglicher Regelart.
+Die Geldposten in Cent heißen `contractualCents`, `taxFreeCents`, `svFreeCents`,
+`taxableCents` und `svLiableCents`. Jeder Posten wird separat gerundet. Bei
+`contractStatus: 'no-profile'` oder `'no-wage'` sind betroffene Werte `null`. Fehlen
+die Jahresparameter, bleiben die steuerlichen Minuten und die Steuer- und SV-Posten
+`null` mit `taxStatus: 'no-config'`. `hourlyOnly: true` kennzeichnet Zuschläge, für
+die bei fehlenden Wochenstunden der Stundensatz allein verwendet wurde. `warnings`
+liefert Prüfhinweise mit `code`, `date`, `shiftId` und deutscher `message`.
+
+Die Berechnung und die eigenständig nutzbaren Plan-Buckets stehen in `lohn.core.js`.
+Die additive Migration `20270711000000-zuschlagsregeln.js` ergänzt die beiden Profiltabellen
+und `employee_contracts.surcharge_profile_id`. Bestehende Vertragsstände starten mit `null`.
+
 ## Ist-Zeiten aus der Zeiterfassung (TASK-073)
 
 The Verwaltung records no working time. The standalone Zeiterfassung (`../zeiterfassung`, own

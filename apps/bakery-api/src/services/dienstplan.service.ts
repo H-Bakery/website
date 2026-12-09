@@ -38,6 +38,8 @@ import {
   ResponsibilityLevel,
   ResponsibilityLevelRate,
   WageRate,
+  SurchargeProfile,
+  SurchargeRule,
   getSequelize,
   Shift,
   ShiftBatch,
@@ -126,7 +128,10 @@ type ContractInput = Partial<
   ContractFields &
     Pick<
       EmployeeContract,
-      'employmentConfirmed' | 'wageMode' | 'responsibilityLevelId'
+      | 'employmentConfirmed'
+      | 'wageMode'
+      | 'responsibilityLevelId'
+      | 'surchargeProfileId'
     >
 >
 
@@ -203,6 +208,7 @@ function plainContract(contract: EmployeeContract) {
     ...contractValues(contract),
     wageMode: contract.wageMode,
     responsibilityLevelId: contract.responsibilityLevelId,
+    surchargeProfileId: contract.surchargeProfileId ?? null,
     employmentConfirmed: Boolean(contract.employmentConfirmed),
   }
 }
@@ -440,6 +446,7 @@ function bodyOf(req: Request): Record<string, unknown> {
 const contractAliases = {
   wageMode: 'wage_mode',
   responsibilityLevelId: 'responsibility_level_id',
+  surchargeProfileId: 'surcharge_profile_id',
   hourlyWageCents: 'hourly_wage_cents',
 } as const
 
@@ -470,6 +477,12 @@ function contractInput(
     'Verantwortungsstufe',
     { nullable: true }
   )
+  const surchargeProfileId = idField(
+    body,
+    'surchargeProfileId',
+    'Zuschlagsprofil',
+    { nullable: true }
+  )
   const followBaseRate = (wageMode ?? base?.wageMode) === 'grundlohn'
   const result = core.checkContractFields({
     employmentType: body['employmentType'],
@@ -484,6 +497,7 @@ function contractInput(
     ...result.fields,
     ...(wageMode === undefined ? {} : { wageMode }),
     ...(responsibilityLevelId === undefined ? {} : { responsibilityLevelId }),
+    ...(surchargeProfileId === undefined ? {} : { surchargeProfileId }),
   }
 }
 
@@ -726,6 +740,84 @@ function loadLevels(transaction?: Transaction) {
     order: [
       ['name', 'ASC'],
       ['versions', 'validFrom', 'ASC'],
+    ],
+    transaction,
+    logging: false,
+  })
+}
+
+function surchargeProfileNotFound(): never {
+  throw new DienstplanError(
+    404,
+    'surcharge_profile_not_found',
+    'Zuschlagsprofil nicht gefunden.'
+  )
+}
+
+function surchargeRuleInput(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    invalid('Jede Zuschlagsregel muss ein JSON-Objekt sein.')
+  }
+  const body = raw as Plain
+  const time = (field: string) => {
+    const value = body[field]
+    if (value == null || value === '') return null
+    if (!core.isValidTime(value)) {
+      invalid('Uhrzeiten im Zuschlagsfenster bitte als HH:MM angeben.')
+    }
+    return value as string
+  }
+  const percent = body['percent']
+  if (
+    typeof percent !== 'number' ||
+    !/^\d{1,3}(\.\d{1,2})?$/.test(String(percent))
+  ) {
+    invalid(
+      'Der Zuschlag muss zwischen 0 und 999,99 Prozent liegen und darf höchstens zwei Nachkommastellen haben.'
+    )
+  }
+  const requiresStartBeforeMidnight = body['requiresStartBeforeMidnight']
+  if (
+    requiresStartBeforeMidnight !== undefined &&
+    typeof requiresStartBeforeMidnight !== 'boolean'
+  ) {
+    invalid('„Nur bei Beginn vor 0 Uhr“ muss wahr oder falsch sein.')
+  }
+  return {
+    kind: oneOf(body, 'kind', 'Zuschlagsart', lohn.SURCHARGE_KINDS, {
+      required: true,
+    }) as string,
+    fromTime: time('fromTime'),
+    toTime: time('toTime'),
+    validFrom: dateField(body, 'validFrom', '„Gültig ab“', {
+      required: true,
+    }) as string,
+    percent,
+    requiresStartBeforeMidnight: requiresStartBeforeMidnight === true,
+  }
+}
+
+function surchargeRuleInputs(raw: unknown, required: boolean) {
+  if (raw === undefined && !required) return []
+  if (!Array.isArray(raw) || (required && raw.length === 0)) {
+    invalid('Bitte mindestens eine Zuschlagsregel angeben.')
+  }
+  const rules = raw.map(surchargeRuleInput)
+  const keys = new Set(rules.map((rule) => `${rule.kind}:${rule.validFrom}`))
+  if (keys.size !== rules.length) {
+    invalid('Je Zuschlagsart und Datum ist nur eine Regel möglich.')
+  }
+  return rules
+}
+
+function loadSurchargeProfiles(transaction?: Transaction, id?: number) {
+  return SurchargeProfile.findAll({
+    ...(id === undefined ? {} : { where: { id } }),
+    include: ['rules'],
+    order: [
+      ['name', 'ASC'],
+      ['rules', 'validFrom', 'ASC'],
+      ['rules', 'id', 'ASC'],
     ],
     transaction,
     logging: false,
@@ -1173,6 +1265,7 @@ export class DienstplanService {
                   ...contractValues(base),
                   wageMode: base?.wageMode,
                   responsibilityLevelId: base?.responsibilityLevelId,
+                  surchargeProfileId: base?.surchargeProfileId,
                   employmentConfirmed: base?.employmentConfirmed,
                   ...edits,
                 },
@@ -1241,6 +1334,92 @@ export class DienstplanService {
   }
 
   // ------------------------------------------------------- Grundlohn und Stufen
+
+  async listSurchargeProfiles(req: Request): Promise<ServiceResult> {
+    const raw = req.params['id']
+    const id =
+      raw === undefined ? undefined : pathId(raw, surchargeProfileNotFound)
+    const rows = await loadSurchargeProfiles(undefined, id)
+    if (id === undefined) return { data: rows }
+    if (!rows.length) surchargeProfileNotFound()
+    return { data: rows[0] }
+  }
+
+  async surchargeProposal(req: Request): Promise<ServiceResult> {
+    const date =
+      dateField(req.query, 'validFrom', '„Gültig ab“') ?? this.today()
+    const rules = lohn.proposedSurchargeRules(date)
+    return {
+      data: { validFrom: date, status: rules ? 'ok' : 'no-config', rules },
+    }
+  }
+
+  async writeSurchargeProfile(
+    req: Request,
+    action: 'create' | 'update' | 'delete'
+  ): Promise<ServiceResult> {
+    return getSequelize().transaction(async (transaction) => {
+      const options = { transaction, logging: false }
+      const id =
+        action === 'create'
+          ? undefined
+          : pathId(req.params['id'], surchargeProfileNotFound)
+      const row =
+        id === undefined
+          ? undefined
+          : (await loadSurchargeProfiles(transaction, id))[0]
+      if (id !== undefined && !row) surchargeProfileNotFound()
+      if (action === 'delete' && row) {
+        try {
+          await row.destroy(options)
+        } catch (error) {
+          if (!(error instanceof ForeignKeyConstraintError)) throw error
+          throw new DienstplanError(
+            409,
+            'surcharge_profile_in_use',
+            'Das Zuschlagsprofil wird in einem Vertragsstand verwendet.'
+          )
+        }
+        await audit(req, 'delete', 'surcharge_profile', row.id, {}, options)
+        return { data: { id: row.id, deleted: true } }
+      }
+
+      const body = bodyOf(req)
+      const name = text(body, 'name', 'Name des Zuschlagsprofils', MAX_NAME, {
+        required: action === 'create' || has(body, 'name'),
+      })
+      const rules = surchargeRuleInputs(body['rules'], action === 'create')
+      const latest = row?.rules?.at(-1)?.validFrom
+      if (latest && rules.some((rule) => rule.validFrom <= latest)) {
+        invalid(
+          'Neue Zuschlagsregeln brauchen ein Datum nach dem letzten Regelstand.'
+        )
+      }
+
+      const renamed = name !== undefined && name !== row?.name
+      let profile: SurchargeProfile
+      try {
+        profile =
+          row ??
+          (await SurchargeProfile.create({ name: name as string }, options))
+        if (row && renamed) await row.update({ name }, options)
+      } catch (error) {
+        if (!(error instanceof UniqueConstraintError)) throw error
+        invalid('Diesen Namen gibt es bereits.')
+      }
+      if (rules.length) {
+        await SurchargeRule.bulkCreate(
+          rules.map((rule) => ({ ...rule, profileId: profile.id })),
+          options
+        )
+      }
+      if (!row || rules.length || renamed) {
+        await audit(req, action, 'surcharge_profile', profile.id, {}, options)
+      }
+      const [data] = await loadSurchargeProfiles(transaction, profile.id)
+      return { status: action === 'create' ? 201 : 200, data }
+    })
+  }
 
   async listWageRates(): Promise<ServiceResult> {
     const rows = await WageRate.findAll({
@@ -1515,6 +1694,15 @@ export class DienstplanService {
       invalid(
         'Diese Verantwortungsstufe gibt es nicht.',
         'unknown_responsibility_level'
+      )
+    }
+    if (
+      fields.surchargeProfileId != null &&
+      !(await SurchargeProfile.findByPk(fields.surchargeProfileId, options))
+    ) {
+      invalid(
+        'Dieses Zuschlagsprofil gibt es nicht.',
+        'unknown_surcharge_profile'
       )
     }
     const contract = existing
@@ -3000,18 +3188,20 @@ export class DienstplanService {
       .sort()
       .reverse()[0]
     const closed = this.closedWeekdays()
-    const [employees, fetchedShifts, absences, wages] = await Promise.all([
-      // Die Lohnhistorien werden einmal für die gesamte Ansicht geladen.
-      Employee.findAll({ include: ['contracts'] }),
-      // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag.
-      Shift.findAll({
-        where: { date: { [Op.between]: [core.addDays(from, -1), to] } },
-      }),
-      Absence.findAll({
-        where: { startDate: { [Op.lte]: to }, endDate: { [Op.gte]: from } },
-      }),
-      loadWages(),
-    ])
+    const [employees, fetchedShifts, absences, wages, profiles] =
+      await Promise.all([
+        // Die Lohnhistorien werden einmal für die gesamte Ansicht geladen.
+        Employee.findAll({ include: ['contracts'] }),
+        // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag.
+        Shift.findAll({
+          where: { date: { [Op.between]: [core.addDays(from, -1), to] } },
+        }),
+        Absence.findAll({
+          where: { startDate: { [Op.lte]: to }, endDate: { [Op.gte]: from } },
+        }),
+        loadWages(),
+        loadSurchargeProfiles(),
+      ])
     const shifts = shiftsFrom(fetchedShifts, from)
     const inArea = employees.filter(
       (e) => !area || area === 'alle' || e.area === area
@@ -3032,17 +3222,28 @@ export class DienstplanService {
     const plainEmployees = shown.map((e) =>
       plainEmployee(e, today, undefined, wages)
     )
+    const people = shown.map((employee) =>
+      employeeForHours(employee, today, deactivated.get(employee.id))
+    )
+    const plannedShifts = shifts.map(plainShift)
     const overview = core.hoursOverview({
       periods,
       today,
       wages,
-      employees: shown.map((e) =>
-        employeeForHours(e, today, deactivated.get(e.id))
-      ),
-      shifts: shifts.map(plainShift),
+      employees: people,
+      shifts: plannedShifts,
       absences: absences.map(absenceShape),
       closedWeekdays: closed.weekdays,
     })
+    for (const [index, employee] of people.entries()) {
+      overview.rows[index].month.surcharges = lohn.monthWindowMinutes({
+        employee,
+        shifts: plannedShifts,
+        month: periods.month,
+        profiles,
+        wages,
+      })
+    }
     return {
       data: {
         today,

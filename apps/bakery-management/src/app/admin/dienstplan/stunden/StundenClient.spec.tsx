@@ -333,7 +333,7 @@ it('beschriftet die Werte in der Tabelle einzeln und nennt den gewerteten Zeitra
   const table = within(
     await screen.findByRole('table', { name: 'Stunden und Lohn je Person' })
   )
-  expect(table.getAllByRole('columnheader')).toHaveLength(8)
+  expect(table.getAllByRole('columnheader')).toHaveLength(9)
   for (const label of [
     'Plan',
     'Soll',
@@ -389,6 +389,7 @@ it('zeigt auf Tabletbreite Karten mit beschrifteten Stunden, Schätzungen und Mi
       'Differenz',
       'Überstunden (geschätzt)',
       'Lohnkosten (geschätzt) bis heute (10.11.)',
+      'Zuschläge (geschätzt) Prognose · ganzer Monat',
       'Ganzer Monat',
       'Minijob',
     ]
@@ -691,3 +692,106 @@ it.each([358, 1100])(
     )
   }
 )
+
+it('zeigt die Zuschlagsprognose, Nachtarbeitshinweise und getrennte Beträge', async () => {
+  const surcharge: dienstplanApi.MonthSurcharges = {
+    projected: true,
+    contractStatus: 'ok',
+    taxStatus: 'ok',
+    hourlyOnly: true,
+    contractualCents: 1688,
+    taxFreeCents: 1406,
+    svFreeCents: 1200,
+    taxableCents: 281,
+    svLiableCents: 488,
+    minutes: {
+      estg_night_25: 225,
+      estg_night_40: 0,
+      estg_sunday_50: 0,
+      estg_holiday_125: 0,
+      estg_holiday_150: 0,
+      arbzg_night: 180,
+    },
+    ruleMinutes: {
+      nacht: 0,
+      nacht_0_4: 225,
+      sonntag: 0,
+      feiertag: 0,
+      feiertag_hoch: 0,
+    },
+    warnings: [
+      {
+        code: 'night_start_not_before_midnight',
+        shiftId: 16,
+        date: '2026-11-07',
+        message:
+          'Beginn vor 0 Uhr nicht erfasst - 40 % nur teilweise steuerfrei',
+      },
+    ],
+  }
+  api.fetchHoursOverview.mockImplementation(async (period) => {
+    const base = overview(period)
+    return {
+      ...base,
+      rows: base.rows.map((row) => ({
+        ...row,
+        month: {
+          ...row.month,
+          surcharges:
+            row.employeeId === 3
+              ? surcharge
+              : {
+                  ...surcharge,
+                  contractStatus: 'no-profile',
+                  taxStatus: 'no-profile',
+                  hourlyOnly: false,
+                  contractualCents: null,
+                  taxFreeCents: null,
+                  svFreeCents: null,
+                  taxableCents: null,
+                  svLiableCents: null,
+                  ruleMinutes: {
+                    nacht: null,
+                    nacht_0_4: null,
+                    sonntag: null,
+                    feiertag: null,
+                    feiertag_hoch: null,
+                  },
+                  warnings: [
+                    {
+                      code: 'night_work_without_profile',
+                      shiftId: 17,
+                      date: '2026-11-07',
+                      message:
+                        'Ausgleich für Nachtarbeit geregelt? Zuschlag oder freie Tage (§ 6 Abs. 5 ArbZG)',
+                    },
+                  ],
+                },
+        },
+      })),
+    }
+  })
+  renderHours({ month: '2026-11' }, 1200)
+  expect(
+    await screen.findByRole('columnheader', {
+      name: /Zuschläge \(geschätzt\).*Prognose/,
+    })
+  ).toBeVisible()
+  expect(screen.getByTestId('overview-surcharges-3')).toHaveTextContent(
+    '16,88 €'
+  )
+  expect(screen.getByTestId('overview-surcharges-3')).toHaveTextContent(
+    surcharge.warnings[0].message
+  )
+  expect(screen.getByTestId('overview-surcharges-4')).toHaveTextContent(
+    'Ausgleich für Nachtarbeit geregelt?'
+  )
+  fireEvent.click(screen.getByTestId('hours-open-3'))
+  const details = within(await screen.findByTestId('drawer-month'))
+  expect(details.getByText('Steuerfrei')).toBeVisible()
+  expect(details.getByText('Beitragsfrei')).toBeVisible()
+  expect(details.getByText('Steuerpflichtig')).toBeVisible()
+  expect(details.getByText('Beitragspflichtig')).toBeVisible()
+  expect(details.getByText('2,81 €')).toBeVisible()
+  expect(details.getByText(/allein auf dem Stundensatz/)).toBeVisible()
+})

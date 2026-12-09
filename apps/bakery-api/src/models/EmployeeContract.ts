@@ -17,6 +17,7 @@ export class EmployeeContract extends Model<
   declare employmentType: CreationOptional<string | null>
   declare weeklyHours: CreationOptional<number | null>
   declare wageMode: CreationOptional<'individuell' | 'grundlohn'>
+  declare surchargeProfileId: CreationOptional<number | null>
   declare responsibilityLevelId: CreationOptional<number | null>
   declare hourlyWageCents: CreationOptional<number | null>
   declare employmentConfirmed: CreationOptional<boolean>
@@ -36,6 +37,7 @@ export class EmployeeContract extends Model<
           allowNull: false,
           defaultValue: 'individuell',
         },
+        surchargeProfileId: { type: DataTypes.INTEGER, allowNull: true },
         responsibilityLevelId: { type: DataTypes.INTEGER, allowNull: true },
         hourlyWageCents: { type: DataTypes.INTEGER, allowNull: true },
         employmentConfirmed: {

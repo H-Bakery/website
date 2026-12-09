@@ -498,12 +498,13 @@ export function HoursOverviewSection({
 const PEOPLE_LABEL = 'Stunden und Lohn je Person'
 
 const HOURS_COLUMNS = [
-  { key: 'wage', label: 'Stundenlohn', width: '11%' },
+  { key: 'wage', label: 'Stundenlohn', width: '10%' },
   { key: 'plan', label: 'Plan', width: '8%' },
   { key: 'target', label: 'Soll', width: '9%' },
   { key: 'diff', label: 'Differenz', width: '9%' },
-  { key: 'pay', label: 'Überstunden (geschätzt)', width: '13%' },
-  { key: 'cost', label: 'Lohnkosten (geschätzt)', width: '13%' },
+  { key: 'pay', label: 'Überstunden (geschätzt)', width: '12%' },
+  { key: 'cost', label: 'Lohnkosten (geschätzt)', width: '12%' },
+  { key: 'surcharges', label: 'Zuschläge (geschätzt)', width: '14%' },
 ] as const
 
 function OverviewTable({
@@ -582,7 +583,7 @@ function OverviewTable({
                     color="text.secondary"
                     display="block"
                   >
-                    {basis}
+                    {key === 'surcharges' ? 'Prognose · ganzer Monat' : basis}
                   </Typography>
                 )}
               </TableCell>
@@ -736,6 +737,23 @@ function OverviewRow({
           {pay.wageChangedInMonth && <MonthEndWageLabel />}
         </Box>
       ),
+      surcharges: (
+        <Box data-testid={`overview-surcharges-${id}`}>
+          {surchargeTotal(month.surcharges)}
+          {month.surcharges?.warnings.map(
+            ({ code, date, shiftId, message }) => (
+              <Typography
+                key={`${code}-${shiftId}`}
+                component="div"
+                variant="caption"
+                color="text.secondary"
+              >
+                {formatDateDe(date)} · {message}
+              </Typography>
+            )
+          )}
+        </Box>
+      ),
       cost: (
         <span data-testid={`overview-cost-${id}`}>
           {wageCostText(mainCost)}
@@ -808,6 +826,12 @@ function OverviewRow({
           <React.Fragment key={key}>
             <dt>
               {label}
+              {key === 'surcharges' && (
+                <Box component="span" sx={{ display: 'block' }}>
+                  {' '}
+                  Prognose · ganzer Monat
+                </Box>
+              )}
               {(key === 'plan' || key === 'target' || key === 'cost') && (
                 <Typography variant="caption" display="block">
                   {' '}
@@ -1033,6 +1057,69 @@ export function HoursDrawer({
  * Der Monat einer Person in Details: der gewertete Zeitraum (bis heute bzw.
  * ganzer Monat) mit Überstunden, der ganze Monat, Lohnkosten, Minijob.
  */
+function surchargeTotal(surcharges: MonthHours['surcharges']) {
+  if (!surcharges) return 'offen'
+  if (surcharges.contractStatus === 'no-profile') return 'offen · Profil fehlt'
+  if (surcharges.contractStatus === 'no-wage')
+    return 'offen · Stundenlohn fehlt'
+  return surcharges.contractualCents === null
+    ? 'offen'
+    : formatCents(surcharges.contractualCents)
+}
+
+function SurchargeDetails({ month }: { month: MonthHours }) {
+  const surcharge = month.surcharges
+  if (!surcharge) return null
+  const amounts = [
+    ['Steuerfrei', surcharge.taxFreeCents],
+    ['Beitragsfrei', surcharge.svFreeCents],
+    ['Steuerpflichtig', surcharge.taxableCents],
+    ['Beitragspflichtig', surcharge.svLiableCents],
+  ] as const
+  return (
+    <>
+      <Typography
+        variant="caption"
+        component="h4"
+        sx={{ mt: 1.5, fontWeight: 600 }}
+      >
+        Zuschläge (geschätzt) · Prognose für den ganzen Monat
+      </Typography>
+      <DrawerList>
+        <DrawerRow label="Vertraglich" value={surchargeTotal(surcharge)} />
+        {amounts.map(([label, cents]) => (
+          <DrawerRow
+            key={label}
+            label={label}
+            value={cents === null ? 'offen' : formatCents(cents)}
+          />
+        ))}
+      </DrawerList>
+      {surcharge.taxStatus === 'no-config' && (
+        <Typography variant="caption" component="div">
+          Steuer- und Beitragsparameter für {month.from.slice(0, 4)} fehlen.
+        </Typography>
+      )}
+      {surcharge.hourlyOnly && (
+        <Typography variant="caption" component="div">
+          Bei fehlenden Wochenstunden basiert der Zuschlag allein auf dem
+          Stundensatz.
+        </Typography>
+      )}
+      {surcharge.warnings.map(({ code, date, shiftId, message }) => (
+        <Typography
+          key={`${code}-${shiftId}`}
+          variant="caption"
+          component="div"
+          color="text.secondary"
+        >
+          {formatDateDe(date)} · {message}
+        </Typography>
+      ))}
+    </>
+  )
+}
+
 export function MonthDetails({
   month,
   title,
@@ -1054,6 +1141,7 @@ export function MonthDetails({
           : ' - wird bezahlt (netto im Monat)'}
       </Typography>
       <PeriodDetails hours={month} />
+      <SurchargeDetails month={month} />
       {current && (
         <>
           <Typography

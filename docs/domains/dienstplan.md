@@ -100,10 +100,9 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
   Montag, Ruhetag; Mo 23:00-05:00 → Dienstag, kein Hinweis); Hinweis „abwesend“: beide Tage.
   Gerechnet wird nach der **Wanduhr** (zeitzonenfrei wie bisher): 23:00-05:00 sind auch in der
   Nacht der Zeitumstellung 6 h (Ende März real 5 h, Ende Oktober 7 h) - die echte Zeit kommt mit
-  der Zeiterfassung (TASK-073). Zuschläge (Nacht 25 %/40 %, Sonntag ab 0 Uhr) rechnet TASK-059; dafür liefert
-  `shiftWorkIntervals` die Abschnitte je Tag mit Ortszeit und `startedPreviousDay` (Beginn vor
-  0 Uhr). Ein
-  Bereichswechsel lässt die Schichten stehen. **„Verkauf besetzt“ und die Besetzung zählen nur
+  der Zeiterfassung (TASK-073). Seit TASK-059 nutzt die Zuschlagsprognose
+  die Ortszeit-Abschnitte je Tag aus `shiftWorkIntervals` mitsamt `startedPreviousDay`
+  (Beginn vor 0 Uhr). Ein Bereichswechsel lässt die Schichten stehen. **„Verkauf besetzt“ und die Besetzung zählen nur
   den Verkauf**; in die Stunden der Person gehen alle ihre Schichten ein. Schichtvorlagen (z. B.
   „Früh 6-12“) füllen die Zeiten vor; sie bleiben je Schicht änderbar. Gepflegt werden die
   Vorlagen über „Schichtvorlagen“ im Kopf des Kalenders (anlegen, ändern, löschen); ändern oder
@@ -161,9 +160,12 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
     Monats bis heute), Bezahlung = das × Stundenlohn. Die **Woche** zeigt ihre eigene Differenz und
     eine Bezahlung nur als **Richtwert**; die Summe, auf die man schaut, ist der Monat (so
     beschriftet). **Kein Übertrag zwischen Monaten** (offen).
-  - **Zuschläge:** keine (Nacht, Sonntag, Feiertag) - weiter offen. Konzept für Zuschläge,
-    Netto-Schätzung und Abgleich mit Abrechnung und Bank stehen im
-    [Konzept zur Personalsteuerung](personalsteuerung.md).
+  - **Zuschläge (geschätzt)** zeigt die Planprognose für den ganzen Monat. Die Monatsdetails
+    nennen den vertraglichen, steuerfreien, beitragsfreien, steuerpflichtigen und beitragspflichtigen
+    Betrag. Stundenlohn und Monatszulage gelten am Kalendertag der Minute. Bei fehlenden
+    Wochenstunden weist die Ansicht auf die Berechnung allein mit dem Stundensatz hin.
+    Lohnkosten und die bisherige Minijob-Prüfung basieren weiterhin auf Stundenlohn und
+    Monatszulage. Die gemeinsame Brutto- und SV-Prognose folgt mit TASK-065.
   - **Lohnkosten (geschätzt)** = Plan-Stunden × Stundensatz plus anteilige Monatszulage
     (brutto, ohne Arbeitgeberanteile) je Person für den Monat: bis heute und ganzer Monat geplant, dazu die
     Summe. Ohne Lohn bei geplanten Stunden „Stundenlohn offen“ (nie 0 €), die Summe dann
@@ -315,6 +317,21 @@ Schicht dauerhaft und schützt sie bei der Rücknahme. Das gilt auch, wenn die u
 Werte später wiederhergestellt werden. Die Rückmeldung nennt die erhaltenen Schichten.
 Bis diese Rückmeldung vorliegt, sind alle Rücknahme-Schaltflächen gesperrt.
 Bereits einzeln gelöschte Schichten werden bei der Rücknahme übergangen.
+
+### Zuschlagsprofile (umgesetzt mit TASK-059)
+
+Unter **Mitarbeiter › Zuschlagsprofile** legst du ein Profil an. Der Vorschlag umfasst Nacht
+20–6 Uhr, erhöhte Nacht 0–4 Uhr bei Beginn vor Mitternacht, Sonntag und beide Feiertagsarten.
+Prüfe die Regeln und bestätige das Speichern. Im **Vertragsstand** wählst du das Profil je
+Person und ab welchem Datum es gilt. Neuere Regelstände wirken ab ihrem Datum. Alte
+Regelstände bleiben im Profil sichtbar. Ein Profil mit einem Vertragsverweis lässt sich
+erst löschen, wenn alle Verweise gelöst sind.
+
+Arbeitet jemand ohne wirksames Zuschlagsprofil in einer Schicht mehr als zwei Stunden
+zwischen 22 und 5 Uhr, erscheint der Prüfhinweis zum Ausgleich für Nachtarbeit. Bei einer
+vertraglich gezahlten 40-%-Regel für 0–4 Uhr und Schichtbeginn nach oder um 0 Uhr weist die
+Ansicht auf die teilweise Steuerfreiheit hin. Für Urlaub oder Feiertage ohne geplante
+Arbeit entstehen keine Zuschläge.
 
 ## Oberfläche
 
