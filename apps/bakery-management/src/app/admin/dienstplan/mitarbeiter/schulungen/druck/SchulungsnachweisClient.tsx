@@ -59,8 +59,15 @@ function TrainingSheet({ today, employees }: TrainingOverview) {
           <h2>
             {employee.displayName} · {AREA_LABELS[employee.area]}
           </h2>
-          {employee.obligations.length > 0 ? (
-            <table aria-label={`Pflichtschulungen für ${employee.displayName}`}>
+          {!employee.required && (
+            <p>Für diesen Bereich sind keine Pflichtschulungen hinterlegt.</p>
+          )}
+          {employee.obligations.length > 0 && (
+            <table
+              aria-label={`${
+                employee.required ? 'Pflichtschulungen' : 'Fälligkeiten'
+              } für ${employee.displayName}`}
+            >
               <thead>
                 <tr>
                   <th scope="col">Art</th>
@@ -80,8 +87,6 @@ function TrainingSheet({ today, employees }: TrainingOverview) {
                 ))}
               </tbody>
             </table>
-          ) : (
-            <p>Für diesen Bereich sind keine Pflichtschulungen hinterlegt.</p>
           )}
           {employee.warnings.map(({ code, message }) => (
             <p key={code}>{message}</p>

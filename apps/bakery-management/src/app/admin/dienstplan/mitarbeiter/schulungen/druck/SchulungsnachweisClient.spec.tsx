@@ -82,4 +82,13 @@ it('zeigt im Nachweis alle aktiven Personen samt Pflichtstatus und erfassten Sch
   expect(sheet.getByText('Fällig', { exact: true })).toBeVisible()
   expect(sheet.getByText('Offen', { exact: true })).toBeVisible()
   expect(sheet.getByText('10.01.2025 · IfSG-Erstbelehrung')).toBeVisible()
+  // Nur im Büro (keine Pflicht) steht der Hinweis, und es gibt keine Pflichttabelle.
+  expect(
+    sheet.getAllByText(
+      'Für diesen Bereich sind keine Pflichtschulungen hinterlegt.'
+    )
+  ).toHaveLength(1)
+  expect(
+    sheet.queryByRole('table', { name: 'Pflichtschulungen für Toni Test' })
+  ).not.toBeInTheDocument()
 })

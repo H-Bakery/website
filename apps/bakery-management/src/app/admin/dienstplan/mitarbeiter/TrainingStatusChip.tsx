@@ -24,7 +24,9 @@ export default function TrainingStatusChip({
     <Chip
       component="span"
       size="small"
-      variant="outlined"
+      // Gefüllt: Text in `contrastText` auf `*.main` (Kontrast auch auf
+      // Fokus-/Hover-Hintergrund der Zeile); „offen“ bleibt neutral umrandet.
+      variant={state === 'offen' ? 'outlined' : 'filled'}
       color={COLORS[state]}
       label={summary ? `Schulung ${label.toLocaleLowerCase('de-DE')}` : label}
     />

@@ -79,7 +79,7 @@ export default function TrainingDialog({
               disabled={busy}
             >
               {Object.entries(TRAINING_KIND_LABELS).map(([value, label]) => (
-                <MenuItem key={value} value={value}>
+                <MenuItem key={value} value={value} sx={{ minHeight: 44 }}>
                   {label}
                 </MenuItem>
               ))}
