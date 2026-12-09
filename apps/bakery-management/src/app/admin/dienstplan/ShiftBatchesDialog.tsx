@@ -14,19 +14,21 @@ import {
 import {
   fetchShiftBatches,
   formatDateDe,
-  undoShiftBatch,
   type ShiftBatch,
-  type ShiftBatchUndo,
 } from '../../../lib/dienstplanApi'
 import { ErrorState, LoadingState } from '../../../components/layout'
-import { useFullScreenDialog, useSubmit } from './AbsenceDialog'
+import { useFullScreenDialog } from './AbsenceDialog'
 
 export default function ShiftBatchesDialog({
   onClose,
   onUndo,
+  undoing,
+  undoError,
 }: {
   onClose: () => void
-  onUndo: (result: ShiftBatchUndo) => void
+  onUndo: (batchId: number) => void
+  undoing: boolean
+  undoError: string | null
 }) {
   const fullScreen = useFullScreenDialog()
   const [batches, setBatches] = React.useState<ShiftBatch[] | null>(null)
@@ -51,13 +53,14 @@ export default function ShiftBatchesDialog({
   return (
     <Dialog
       open
-      onClose={onClose}
+      onClose={undoing ? undefined : onClose}
       fullWidth
       maxWidth="sm"
       fullScreen={fullScreen}
     >
       <DialogTitle>Letzte Wiederholungen</DialogTitle>
       <DialogContent>
+        {undoError && <Alert severity="error">{undoError}</Alert>}
         {loadError ? (
           <ErrorState
             message="Die Wiederholungen konnten nicht geladen werden."
@@ -77,13 +80,20 @@ export default function ShiftBatchesDialog({
             sx={{ listStyle: 'none', p: 0, m: 0 }}
           >
             {batches.map((batch) => (
-              <BatchRow key={batch.id} batch={batch} onUndo={onUndo} />
+              <BatchRow
+                key={batch.id}
+                batch={batch}
+                onUndo={onUndo}
+                undoing={undoing}
+              />
             ))}
           </Stack>
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Schließen</Button>
+        <Button disabled={undoing} onClick={onClose}>
+          Schließen
+        </Button>
       </DialogActions>
     </Dialog>
   )
@@ -92,14 +102,12 @@ export default function ShiftBatchesDialog({
 function BatchRow({
   batch,
   onUndo,
+  undoing,
 }: {
   batch: ShiftBatch
-  onUndo: (result: ShiftBatchUndo) => void
+  onUndo: (batchId: number) => void
+  undoing: boolean
 }) {
-  const { busy, error, submit } = useSubmit(
-    () => undoShiftBatch(batch.id),
-    onUndo
-  )
   const period = `${formatDateDe(batch.from)} – ${formatDateDe(batch.to)}`
   return (
     <Box component="li" sx={{ borderBottom: 1, borderColor: 'divider', pb: 1 }}>
@@ -112,13 +120,12 @@ function BatchRow({
         <Button
           size="small"
           aria-label={`Wiederholung ${period} rückgängig machen`}
-          disabled={busy}
-          onClick={() => void submit()}
+          disabled={undoing}
+          onClick={() => onUndo(batch.id)}
         >
           Rückgängig
         </Button>
       )}
-      {error && <Alert severity="error">{error}</Alert>}
     </Box>
   )
 }

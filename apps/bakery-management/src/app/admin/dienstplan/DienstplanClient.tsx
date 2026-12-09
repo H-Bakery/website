@@ -340,6 +340,10 @@ export default function DienstplanClient({
   const [repeatOpen, setRepeatOpen] = React.useState(false)
   const [batchesOpen, setBatchesOpen] = React.useState(false)
   const [undoing, setUndoing] = React.useState(false)
+  const [batchUndoError, setBatchUndoError] = React.useState<string | null>(
+    null
+  )
+  const undoInFlight = React.useRef(false)
   const [cellMenu, setCellMenu] = React.useState<CellMenu | null>(null)
   const [hoursFor, setHoursFor] = React.useState<number | null>(null)
   const [openHoursWeek, setOpenHoursWeek] = React.useState<string | null>(null)
@@ -524,18 +528,23 @@ export default function DienstplanClient({
     )
   }
 
-  const undoLatest = async (batchId: number) => {
+  const undoBatch = async (batchId: number) => {
+    if (undoInFlight.current) return
+    undoInFlight.current = true
     setUndoing(true)
+    const setUndoError = batchesOpen ? setBatchUndoError : setError
+    setUndoError(null)
     try {
       undoDone(await undoShiftBatch(batchId))
     } catch (err) {
-      setError(
+      setUndoError(
         messageOf(
           err,
           'Die Wiederholung konnte nicht rückgängig gemacht werden.'
         )
       )
     } finally {
+      undoInFlight.current = false
       setUndoing(false)
     }
   }
@@ -753,7 +762,11 @@ export default function DienstplanClient({
           <Button
             size="small"
             sx={{ textTransform: 'none' }}
-            onClick={() => setBatchesOpen(true)}
+            disabled={undoing}
+            onClick={() => {
+              setBatchUndoError(null)
+              setBatchesOpen(true)
+            }}
           >
             Letzte Wiederholungen
           </Button>
@@ -784,7 +797,7 @@ export default function DienstplanClient({
               size="small"
               color="inherit"
               disabled={undoing}
-              onClick={() => void undoLatest(undoBatchId)}
+              onClick={() => void undoBatch(undoBatchId)}
               sx={{ ml: 1 }}
             >
               Rückgängig
@@ -968,7 +981,9 @@ export default function DienstplanClient({
       {batchesOpen && (
         <ShiftBatchesDialog
           onClose={() => setBatchesOpen(false)}
-          onUndo={undoDone}
+          onUndo={(batchId) => void undoBatch(batchId)}
+          undoing={undoing}
+          undoError={batchUndoError}
         />
       )}
       {dialog?.kind === 'shift' && (

@@ -3050,6 +3050,77 @@ describe('Wochenmuster und Schichtläufe', () => {
     ])
   })
 
+  it('prüft bei Nachtschichten am letzten Startdatum auch Konflikte und Urlaub am Folgetag', async () => {
+    const vera = await employee({
+      displayName: 'Vera Probe',
+      area: 'backstube',
+    })
+    const max = await employee({
+      displayName: 'Max Beispiel',
+      area: 'backstube',
+    })
+    const body = {
+      from: '2027-02-03',
+      to: '2027-02-16',
+      pattern: [input(vera).pattern[0], input(max).pattern[0]],
+    }
+    const nextDay = '2027-02-17'
+    const preview = await as().post(repeatPath, { ...body, dryRun: true })
+    expect(preview.status).toBe(200)
+    expect(
+      preview.body.data.create.filter(
+        (shift: { date: string }) => shift.date === body.to
+      )
+    ).toMatchObject([
+      { employeeId: vera, date: body.to, endsNextDay: true, endDate: nextDay },
+      { employeeId: max, date: body.to, endsNextDay: true, endDate: nextDay },
+    ])
+    const existing = await as().post(shiftsPath, {
+      employeeId: vera,
+      date: nextDay,
+      startTime: '04:00',
+      endTime: '10:00',
+    })
+    expect(existing.status).toBe(201)
+    const absence = await as().post('/api/dienstplan/absences', {
+      employeeId: max,
+      startDate: nextDay,
+      type: 'urlaub',
+      status: 'genehmigt',
+    })
+    expect(absence.status).toBe(201)
+
+    const saved = await as().post(repeatPath, body)
+    expect(saved.status).toBe(201)
+    expect(saved.body.data.create).toMatchObject([
+      { employeeId: vera, date: '2027-02-09', endDate: '2027-02-10' },
+      { employeeId: max, date: '2027-02-09', endDate: '2027-02-10' },
+    ])
+    expect(saved.body.data.conflicts).toMatchObject([
+      {
+        employeeId: vera,
+        date: body.to,
+        existingShiftDate: nextDay,
+        existingShiftId: existing.body.data.id,
+      },
+    ])
+    expect(saved.body.data.skipped).toMatchObject([
+      {
+        employeeId: max,
+        date: body.to,
+        reason: 'abwesend',
+        reasonDate: nextDay,
+      },
+    ])
+    for (const employeeId of [vera, max]) {
+      const lastDay = await as().get(
+        `${shiftsPath}?from=${body.to}&to=${body.to}&employeeId=${employeeId}`
+      )
+      expect(lastDay.status).toBe(200)
+      expect(lastDay.body.data).toEqual([])
+    }
+  })
+
   it('rollt bereits geschriebene Schichten und den Lauf bei einem Fehler zurück', async () => {
     const employeeId = await employee({
       displayName: 'Nina Beispiel',

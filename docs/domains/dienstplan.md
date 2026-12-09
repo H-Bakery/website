@@ -301,9 +301,11 @@ Abwesenheit den Zusatz „halber Tag“.
 Bestehende Schichten bleiben erhalten. Überschneidungen derselben Person erscheinen als
 Konflikte, auch über Mitternacht. Überschneiden sich bereits zwei Zeilen des Musters, lehnt
 die API das ganze Muster mit Angabe der Zeilen ab, damit keine Zeile zufällig Vorrang bekommt.
-Die Vorschau listet geplante Schichten, übersprungene Schichten und Konflikte zum Aufklappen
-und zeigt Pausenhinweise wie bei Einzelschichten. Beim Anlegen prüft die API die Daten erneut
-und speichert alle erzeugten Schichten zusammen. Der Kalender meldet das tatsächliche Ergebnis.
+Ein Häkchen kennzeichnet die gewählte Quelle. Die Vorschau listet geplante Schichten,
+übersprungene Schichten und Konflikte zum Aufklappen und zeigt Pausenhinweise wie bei
+Einzelschichten. Während Vorschau und Übernahme sind die Eingaben gesperrt. „Zurück zur
+Eingabe“ verwirft die Vorschau. Beim Anlegen prüft die API die Daten erneut und speichert
+alle erzeugten Schichten zusammen. Der Kalender meldet das tatsächliche Ergebnis.
 
 **Rückgängig** ist direkt in der Erfolgsmeldung und über **Letzte Wiederholungen** im
 Kalenderkopf verfügbar. Dort stehen die letzten fünf Läufe mit Zeitraum, ursprünglicher
@@ -311,6 +313,7 @@ Anzahl und Anzahl noch vorhandener Schichten. Rückgängig löscht die unveränd
 des Laufs. Eine tatsächliche Änderung, auch nur der Notiz oder des Datums, markiert die
 Schicht dauerhaft und schützt sie bei der Rücknahme. Das gilt auch, wenn die ursprünglichen
 Werte später wiederhergestellt werden. Die Rückmeldung nennt die erhaltenen Schichten.
+Bis diese Rückmeldung vorliegt, sind alle Rücknahme-Schaltflächen gesperrt.
 Bereits einzeln gelöschte Schichten werden bei der Rücknahme übergangen.
 
 ## Oberfläche

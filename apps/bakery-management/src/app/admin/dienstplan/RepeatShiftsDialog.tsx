@@ -17,6 +17,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material'
+import CheckIcon from '@mui/icons-material/Check'
 import {
   AREAS,
   AREA_LABELS,
@@ -76,6 +77,7 @@ function PatternRow({
   number,
   employees,
   templates,
+  disabled,
   onChange,
   onRemove,
 }: {
@@ -83,6 +85,7 @@ function PatternRow({
   number: number
   employees: readonly Employee[]
   templates: readonly ShiftTemplate[]
+  disabled: boolean
   onChange: (row: DraftRow) => void
   onRemove: () => void
 }) {
@@ -110,6 +113,7 @@ function PatternRow({
       <TextField
         select
         label="Person"
+        disabled={disabled}
         value={row.employeeId}
         onChange={(e) =>
           onChange({ ...row, employeeId: Number(e.target.value) })
@@ -136,6 +140,7 @@ function PatternRow({
               label={day.slice(0, 2)}
               aria-label={day}
               aria-pressed={selected}
+              disabled={disabled}
               color={selected ? 'primary' : 'default'}
               variant={selected ? 'filled' : 'outlined'}
               onClick={() =>
@@ -155,6 +160,7 @@ function PatternRow({
         <TextField
           select
           label="Zeiten aus Schichtvorlage"
+          disabled={disabled}
           value=""
           onChange={(e) => {
             const template = templates.find(
@@ -180,6 +186,7 @@ function PatternRow({
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
         <TextField
           label="Beginn"
+          disabled={disabled}
           type="time"
           InputLabelProps={{ shrink: true }}
           value={row.startTime}
@@ -188,6 +195,7 @@ function PatternRow({
         />
         <TextField
           label="Ende"
+          disabled={disabled}
           type="time"
           InputLabelProps={{ shrink: true }}
           value={row.endTime}
@@ -198,6 +206,7 @@ function PatternRow({
         />
         <TextField
           label="Pause (min)"
+          disabled={disabled}
           type="number"
           inputProps={{ min: 0, step: 1 }}
           value={row.breakText}
@@ -207,6 +216,7 @@ function PatternRow({
         />
       </Stack>
       <Button
+        disabled={disabled}
         onClick={onRemove}
         aria-label={`Musterzeile ${number} entfernen`}
         sx={{ alignSelf: 'flex-start' }}
@@ -354,8 +364,8 @@ export default function RepeatShiftsDialog({
   const [employees, setEmployees] = React.useState<Employee[] | null>(null)
   const [loadError, setLoadError] = React.useState(false)
   const [loadAttempt, setLoadAttempt] = React.useState(0)
-  const [preview, setPreview] = React.useState<{
-    input: RepeatShiftInput
+  const [previewResponse, setPreviewResponse] = React.useState<{
+    inputKey: string
     result: RepeatShiftResult
   } | null>(null)
   React.useEffect(() => {
@@ -414,13 +424,22 @@ export default function RepeatShiftsDialog({
           breakMinutes: Number(row.breakText),
         })),
       }
+  const inputKey = JSON.stringify(input)
+  const preview =
+    previewResponse?.inputKey === inputKey ? previewResponse.result : null
+  if (previewResponse && !preview) {
+    // Auch Vorgaben aus dem Kalender (z. B. das geladene Box-Datum) können
+    // sich ändern, während die Vorschau geladen oder angezeigt wird.
+    setPreviewResponse(null)
+  }
   const { busy, error, submit } = useSubmit(
-    () => repeatShifts(preview?.input ?? input, !preview),
+    () => repeatShifts(input, !preview),
     (result) =>
-      preview ? onDone(result, people) : setPreview({ input, result })
+      preview
+        ? onDone(result, people)
+        : setPreviewResponse({ inputKey, result })
   )
-  const submitDisabled =
-    busy || (preview ? preview.result.create.length === 0 : invalid)
+  const submitDisabled = busy || invalid || preview?.create.length === 0
 
   return (
     <Dialog
@@ -444,19 +463,24 @@ export default function RepeatShiftsDialog({
           <Stack spacing={2} sx={{ pt: 1 }}>
             {error && <Alert severity="error">{error}</Alert>}
             {preview ? (
-              <RepeatResults result={preview.result} employees={people} />
+              <RepeatResults result={preview} employees={people} />
             ) : (
               <>
                 <ToggleButtonGroup
                   exclusive
                   value={mode}
+                  disabled={busy}
                   aria-label="Quelle der Wiederholung"
                   onChange={(_, value) => {
                     if (value) setMode(value)
                   }}
                 >
-                  <ToggleButton value="woche">Woche übernehmen</ToggleButton>
+                  <ToggleButton value="woche">
+                    {copy && <CheckIcon fontSize="small" sx={{ mr: 1 }} />}
+                    Woche übernehmen
+                  </ToggleButton>
                   <ToggleButton value="muster">
+                    {!copy && <CheckIcon fontSize="small" sx={{ mr: 1 }} />}
                     Wochenmuster je Person
                   </ToggleButton>
                 </ToggleButtonGroup>
@@ -475,6 +499,7 @@ export default function RepeatShiftsDialog({
                     {chooseSourceWeek && (
                       <TextField
                         label="Datum in der Quellwoche"
+                        disabled={busy}
                         type="date"
                         value={sourceDate}
                         InputLabelProps={{ shrink: true }}
@@ -493,6 +518,7 @@ export default function RepeatShiftsDialog({
                     )}
                     <TextField
                       label="Bereich"
+                      disabled={busy}
                       select
                       value={sourceArea}
                       onChange={(e) =>
@@ -508,6 +534,7 @@ export default function RepeatShiftsDialog({
                     </TextField>
                     <TextField
                       label="Personen (optional)"
+                      disabled={busy}
                       select
                       value={employeeIds}
                       helperText="Ohne Auswahl werden alle Personen im gewählten Bereich berücksichtigt."
@@ -559,6 +586,7 @@ export default function RepeatShiftsDialog({
                         number={index + 1}
                         employees={active}
                         templates={templates}
+                        disabled={busy}
                         onChange={(changed) =>
                           setRows((current) =>
                             current.map((item) =>
@@ -574,6 +602,7 @@ export default function RepeatShiftsDialog({
                       />
                     ))}
                     <Button
+                      disabled={busy}
                       onClick={() => {
                         const row = blankRow(nextRow.current++)
                         setRows((current) => [...current, row])
@@ -587,6 +616,7 @@ export default function RepeatShiftsDialog({
                 <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
                   <TextField
                     label="Ab"
+                    disabled={busy}
                     type="date"
                     value={from}
                     InputLabelProps={{ shrink: true }}
@@ -598,6 +628,7 @@ export default function RepeatShiftsDialog({
                   />
                   <TextField
                     label="Bis einschließlich"
+                    disabled={busy}
                     type="date"
                     value={to}
                     InputLabelProps={{ shrink: true }}
@@ -614,7 +645,7 @@ export default function RepeatShiftsDialog({
         </DialogContent>
         <DialogActions>
           {preview && (
-            <Button disabled={busy} onClick={() => setPreview(null)}>
+            <Button disabled={busy} onClick={() => setPreviewResponse(null)}>
               Zurück zur Eingabe
             </Button>
           )}

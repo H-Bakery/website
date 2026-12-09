@@ -309,14 +309,18 @@ describe('Dienstplan - Kalender (Woche)', () => {
         },
       ],
     }
-    api.repeatShifts
-      .mockResolvedValueOnce(result)
-      .mockResolvedValueOnce({ ...result, batchId: 42 })
-    api.undoShiftBatch.mockResolvedValue({
-      id: 42,
-      deletedCount: 1,
-      kept: [{ ...shift, displayName: 'Vera Beispiel' }],
-    })
+    let finishSave!: (result: dienstplanApi.RepeatShiftResult) => void
+    api.repeatShifts.mockResolvedValueOnce(result).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishSave = resolve
+      })
+    )
+    let finishUndo!: (result: dienstplanApi.ShiftBatchUndo) => void
+    api.undoShiftBatch.mockReturnValue(
+      new Promise((resolve) => {
+        finishUndo = resolve
+      })
+    )
     renderCalendar()
     await ready()
     const user = userEvent.setup()
@@ -347,9 +351,29 @@ describe('Dienstplan - Kalender (Woche)', () => {
     }
     expect(api.repeatShifts).toHaveBeenLastCalledWith(input, true)
     await user.click(dialog.getByRole('button', { name: 'Anlegen' }))
+    expect(dialog.getByRole('button', { name: 'Anlegen' })).toBeDisabled()
+    expect(
+      dialog.getByRole('button', { name: 'Zurück zur Eingabe' })
+    ).toBeDisabled()
+    expect(dialog.getByRole('button', { name: 'Abbrechen' })).toBeDisabled()
+    await act(async () => finishSave({ ...result, batchId: 42 }))
     expect(await screen.findByText('2 Schichten angelegt.')).toBeVisible()
     expect(api.repeatShifts).toHaveBeenLastCalledWith(input, false)
-    await user.click(screen.getByRole('button', { name: 'Rückgängig' }))
+    const undo = screen.getByRole('button', { name: 'Rückgängig' })
+    await user.click(undo)
+    expect(undo).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Letzte Wiederholungen' })
+    ).toBeDisabled()
+    fireEvent.click(undo)
+    expect(api.undoShiftBatch).toHaveBeenCalledTimes(1)
+    await act(async () =>
+      finishUndo({
+        id: 42,
+        deletedCount: 1,
+        kept: [{ ...shift, displayName: 'Vera Beispiel' }],
+      })
+    )
     expect(await screen.findByText(/Wiederholung rückgängig: 1/)).toBeVisible()
     expect(
       screen.getByText(/Vera Beispiel · .*22:00–06:00 \(\+1\)/)
@@ -357,8 +381,16 @@ describe('Dienstplan - Kalender (Woche)', () => {
     expect(api.undoShiftBatch).toHaveBeenCalledWith(42)
   })
 
-  it('zeigt vorhandene Läufe im Kalenderkopf und kann einen Lauf rückgängig machen', async () => {
+  it('sperrt alle Läufe während einer Rücknahme und zeigt die erhaltene Schicht', async () => {
     api.fetchShiftBatches.mockResolvedValue([
+      {
+        id: 8,
+        from: '2026-11-23',
+        to: '2026-11-29',
+        count: 3,
+        remainingCount: 3,
+        undone: false,
+      },
       {
         id: 7,
         from: '2026-11-16',
@@ -376,7 +408,12 @@ describe('Dienstplan - Kalender (Woche)', () => {
         undone: true,
       },
     ])
-    api.undoShiftBatch.mockResolvedValue({ id: 7, deletedCount: 2, kept: [] })
+    let finishUndo!: (result: dienstplanApi.ShiftBatchUndo) => void
+    api.undoShiftBatch.mockReturnValue(
+      new Promise((resolve) => {
+        finishUndo = resolve
+      })
+    )
     renderCalendar()
     await ready()
     const user = userEvent.setup()
@@ -392,13 +429,100 @@ describe('Dienstplan - Kalender (Woche)', () => {
     expect(
       dialog.getByText(/2 angelegt · 1 noch vorhanden · Rückgängig gemacht/)
     ).toBeVisible()
-    await user.click(
-      dialog.getByRole('button', { name: /Wiederholung .* rückgängig machen/ })
+    const first = dialog.getByRole('button', {
+      name: /Wiederholung 16\.11\.2026/,
+    })
+    const second = dialog.getByRole('button', {
+      name: /Wiederholung 23\.11\.2026/,
+    })
+    await user.click(first)
+    expect(first).toBeDisabled()
+    expect(second).toBeDisabled()
+    expect(dialog.getByRole('button', { name: 'Schließen' })).toBeDisabled()
+    fireEvent.click(second)
+    expect(api.undoShiftBatch).toHaveBeenCalledTimes(1)
+    await act(async () =>
+      finishUndo({
+        id: 7,
+        deletedCount: 1,
+        kept: [{ ...SHIFT, displayName: 'Vera Beispiel' }],
+      })
     )
     expect(
-      await screen.findByText('Wiederholung rückgängig: 2 Schichten gelöscht.')
+      await screen.findByText('Wiederholung rückgängig: 1 Schicht gelöscht.')
     ).toBeVisible()
+    expect(screen.getByText(/Vera Beispiel · .*06:00–12:00/)).toBeVisible()
     expect(api.undoShiftBatch).toHaveBeenCalledWith(7)
+  })
+
+  it('sperrt Quellfilter und Zeitraum beim Laden und verlangt nach einer Änderung eine neue Vorschau', async () => {
+    const result: dienstplanApi.RepeatShiftResult = {
+      batchId: null,
+      create: [SHIFT],
+      skipped: [],
+      conflicts: [],
+    }
+    let finishPreview!: (result: dienstplanApi.RepeatShiftResult) => void
+    api.repeatShifts
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishPreview = resolve
+        })
+      )
+      .mockResolvedValueOnce(result)
+    renderCalendar()
+    await ready()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Wiederholen' }))
+    const dialog = within(
+      screen.getByRole('dialog', { name: 'Schichten wiederholen' })
+    )
+    await dialog.findByText(/Quellwoche KW 46/)
+    const week = dialog.getByRole('button', { name: 'Woche übernehmen' })
+    const pattern = dialog.getByRole('button', {
+      name: 'Wochenmuster je Person',
+    })
+    expect(within(week).getByTestId('CheckIcon')).toBeVisible()
+    expect(within(pattern).queryByTestId('CheckIcon')).toBeNull()
+    fireEvent.change(dialog.getByLabelText(/Bis einschließlich/), {
+      target: { value: '2026-11-22' },
+    })
+    await user.click(dialog.getByRole('button', { name: 'Vorschau' }))
+    expect(week).toBeDisabled()
+    expect(pattern).toBeDisabled()
+    expect(dialog.getByRole('combobox', { name: 'Bereich' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    expect(
+      dialog.getByRole('combobox', { name: 'Personen (optional)' })
+    ).toHaveAttribute('aria-disabled', 'true')
+    expect(dialog.getByLabelText(/^Ab/)).toBeDisabled()
+    expect(dialog.getByLabelText(/Bis einschließlich/)).toBeDisabled()
+    expect(dialog.getByRole('button', { name: 'Vorschau' })).toBeDisabled()
+    fireEvent.click(pattern)
+    await act(async () => finishPreview(result))
+    expect(dialog.getByRole('button', { name: 'Anlegen' })).toBeEnabled()
+    await user.click(dialog.getByRole('button', { name: 'Zurück zur Eingabe' }))
+    fireEvent.change(dialog.getByLabelText(/Bis einschließlich/), {
+      target: { value: '2026-11-29' },
+    })
+    expect(dialog.queryByRole('button', { name: 'Anlegen' })).toBeNull()
+    expect(
+      dialog.queryByText('1 Schicht anlegen, 0 übersprungen, 0 Konflikte')
+    ).toBeNull()
+    await user.click(dialog.getByRole('button', { name: 'Vorschau' }))
+    expect(api.repeatShifts.mock.calls).toEqual([
+      [
+        { sourceWeek: '2026-11-09', from: '2026-11-16', to: '2026-11-22' },
+        true,
+      ],
+      [
+        { sourceWeek: '2026-11-09', from: '2026-11-16', to: '2026-11-29' },
+        true,
+      ],
+    ])
+    expect(await dialog.findByRole('button', { name: 'Anlegen' })).toBeEnabled()
   })
 
   it('füllt ein Personenmuster aus einer Vorlage und zeigt das Ende am Folgetag', async () => {
@@ -411,12 +535,12 @@ describe('Dienstplan - Kalender (Woche)', () => {
         breakMinutes: 30,
       },
     ])
-    api.repeatShifts.mockResolvedValue({
-      batchId: null,
-      create: [],
-      skipped: [],
-      conflicts: [],
-    })
+    let finishPreview!: (result: dienstplanApi.RepeatShiftResult) => void
+    api.repeatShifts.mockReturnValue(
+      new Promise((resolve) => {
+        finishPreview = resolve
+      })
+    )
     renderCalendar()
     await ready()
     const user = userEvent.setup()
@@ -428,6 +552,11 @@ describe('Dienstplan - Kalender (Woche)', () => {
     await user.click(
       dialog.getByRole('button', { name: 'Wochenmuster je Person' })
     )
+    expect(
+      within(
+        dialog.getByRole('button', { name: 'Wochenmuster je Person' })
+      ).getByTestId('CheckIcon')
+    ).toBeVisible()
     const first = within(dialog.getByRole('group', { name: 'Musterzeile 1' }))
     await user.click(first.getByRole('combobox', { name: 'Person' }))
     await user.click(screen.getByRole('option', { name: /Max Muster/ }))
@@ -482,6 +611,29 @@ describe('Dienstplan - Kalender (Woche)', () => {
         ],
       },
       true
+    )
+    for (const label of ['Beginn', 'Ende', 'Pause (min)']) {
+      expect(second.getByLabelText(label, { exact: true })).toBeDisabled()
+    }
+    expect(first.getByRole('combobox', { name: 'Person' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    expect(
+      first.getByRole('combobox', { name: 'Zeiten aus Schichtvorlage' })
+    ).toHaveAttribute('aria-disabled', 'true')
+    expect(first.getByRole('button', { name: 'Dienstag' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    expect(
+      first.getByRole('button', { name: 'Musterzeile 1 entfernen' })
+    ).toBeDisabled()
+    expect(
+      dialog.getByRole('button', { name: 'Musterzeile hinzufügen' })
+    ).toBeDisabled()
+    await act(async () =>
+      finishPreview({ batchId: null, create: [], skipped: [], conflicts: [] })
     )
     expect(
       await dialog.findByRole('button', { name: 'Anlegen' })
