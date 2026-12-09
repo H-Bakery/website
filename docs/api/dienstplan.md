@@ -382,14 +382,14 @@ auf. `employmentType` stammt aus dem Vertragsstand am Monatsende bzw. am früher
 
 Die PUT-Felder und Reihenfolge stammen aus `STATEMENT_FIELDS` in `lohn-abrechnung.core.js`.
 
-| Gruppe           | Eingabefelder                                                                                                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stunden          | `hours` (0 bis 744, höchstens zwei Nachkommastellen)                                                                                                                                                    |
-| Bezüge           | **`grossCents`**, `taxGrossCents`, `svGrossCents`, `taxFreeSurchargesCents`, `mealBenefitCents`, `benefitCents`                                                                                         |
-| Steuern          | `lohnsteuerCents`, `soliCents`, `kirchensteuerCents`                                                                                                                                                    |
-| SV Arbeitnehmer  | `kvAnCents`, `rvAnCents`, `avAnCents`, `pvAnCents`                                                                                                                                                      |
-| Netto/Auszahlung | **`netCents`**, `deductionsCents`, **`payoutCents`**                                                                                                                                                    |
-| Arbeitgeber      | `kvAgCents`, `rvAgCents`, `avAgCents`, `pvAgCents`, `leviesCents` (U1, U2, Insolvenzgeld), `flatRateCents` (Minijob-Pauschalen inkl. Pauschsteuer), `employerTotalCents` (Summe der Arbeitgeberanteile) |
+| Gruppe           | Eingabefelder                                                                                                                                                                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stunden          | `hours` (0 bis 744, höchstens zwei Nachkommastellen)                                                                                                                                                                                               |
+| Bezüge           | **`grossCents`**, `taxGrossCents`, `svGrossCents`, `taxFreeSurchargesCents`, `mealBenefitCents`, `benefitCents`                                                                                                                                    |
+| Steuern          | `lohnsteuerCents`, `soliCents`, `kirchensteuerCents`                                                                                                                                                                                               |
+| SV Arbeitnehmer  | `kvAnCents`, `rvAnCents`, `avAnCents`, `pvAnCents`                                                                                                                                                                                                 |
+| Netto/Auszahlung | **`netCents`**, `deductionsCents`, **`payoutCents`**                                                                                                                                                                                               |
+| Arbeitgeber      | `kvAgCents`, `rvAgCents`, `avAgCents`, `pvAgCents`, `leviesCents` (U1, U2, Insolvenzgeld), `flatRateCents` (nur Pauschsteuer des Minijobs; pauschale KV/RV stehen in `kvAgCents`/`rvAgCents`), `employerTotalCents` (Summe der Arbeitgeberanteile) |
 
 Fett gesetzte Felder sind bei manueller Erfassung Pflicht. Geldbeträge sind ganze Cent bis
 10.000.000. Nur `deductionsCents` sind vorzeichenbehaftet (bis −10.000.000 Cent, negativ für
@@ -411,11 +411,15 @@ Die API prüft:
 - `auszahlung`: Auszahlung gegen Netto abzüglich beider Sachbezüge und sonstiger Abzüge
   (centgenau).
 - `arbeitgeber`: Ausgewiesene Arbeitgeberanteile gesamt gegen die Summe der AG-SV, Umlagen und
-  Minijob-Pauschalen (centgenau).
+  Pauschsteuer (centgenau).
 
-`checkStatuses` nennt pro Prüfung `ok`, `abweichung` oder `nicht-pruefbar`. Fehlt eine
-Hauptgröße (Gesamtbrutto oder Netto, Netto oder Auszahlung, AG-Summe), gilt die jeweilige
-Prüfung als `nicht-pruefbar`. Fehlende Einzelposten gehen nicht in die Summen ein. Hinweise
+`checkStatuses` nennt pro Prüfung `ok`, `abweichung` oder `nicht-pruefbar`, `checkMissing` je
+Prüfung die leeren Felder. Leer heißt „nicht ausgewiesen“, nie 0: Fehlt eine Hauptgröße
+(Gesamtbrutto oder Netto, Netto oder Auszahlung, AG-Summe), ist die Prüfung `nicht-pruefbar`.
+Fehlen nur Einzelposten, ist sie eine `abweichung`, wenn kein fehlender Posten sie erklären
+kann (alle Posten außer `deductionsCents` sind ≥ 0; Beispiel: Netto liegt schon über Brutto −
+ausgewiesene Abzüge), sonst `nicht-pruefbar`. Fehlen die sonstigen Abzüge, bleibt die
+Auszahlungsprüfung `nicht-pruefbar`. Eine ausgewiesene 0 macht einen Posten prüfbar. Hinweise
 lassen das Speichern zu.
 
 Im Monatsprotokoll stehen Einträge wie „Abrechnung 01/2027 erfasst“. `audit_log` verwendet
@@ -424,8 +428,9 @@ Im Monatsprotokoll stehen Einträge wie „Abrechnung 01/2027 erfasst“. `audit
 
 Für TASK-071 liefert `statementsForMonths(months)` Abrechnungen je Person und Monat aus
 `lohn-abrechnung.service.ts`. `statementTotals(statement)` liefert Teilbeträge und fehlende
-Felder für Steuern, SV und Arbeitgeberkosten. Bei den Arbeitgeberkosten zählt Gesamtbrutto
-plus ausgewiesene AG-Summe bzw. deren Einzelposten. Eine Summe ohne ausgewiesenen Posten bleibt
+Felder für Steuern (LSt + Soli + KiSt), SV (AN-SV + AG-Anteile, wie Konzept 8.4 „je Monat“)
+und Arbeitgeberkosten (Gesamtbrutto + AG-Anteile). Ist die AG-Summe ausgewiesen, ersetzt sie in
+SV-Summe und Arbeitgeberkosten die AG-Einzelposten. Eine Summe ohne ausgewiesenen Posten bleibt
 `null`. Beim späteren Import (TASK-072) steht die Herkunft `csv` oder `pdf` in derselben
 Tabelle. Deren Schema erlaubt unvollständige Abrechnungen.
 

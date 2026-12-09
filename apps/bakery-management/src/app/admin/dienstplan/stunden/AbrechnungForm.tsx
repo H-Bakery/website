@@ -26,7 +26,11 @@ const statusLabels = {
 
 /** Liest auch die deutsche Tausendergruppierung, z. B. „1.234,56“. */
 function parseDecimal(input: string): number | null {
-  const text = input.trim().replace(/\s*€$/, '')
+  // Aus dem PDF kopiert: typografisches Minus (U+2212) wie „-“ lesen.
+  const text = input
+    .trim()
+    .replace(/^[\u2212\u2013]/, '-')
+    .replace(/\s*€$/, '')
   const grouped = /^-?\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(text)
   return parseWageInput(
     grouped ? text.replace(/\./g, '') : text,
@@ -127,9 +131,19 @@ export function AbrechnungForm({
     }
   }
 
-  const unchecked = Object.entries(employee.checkStatuses)
-    .filter(([, status]) => status === 'nicht-pruefbar')
-    .map(([code]) => statusLabels[code as keyof typeof statusLabels])
+  const labels = new Map<string, string>(
+    STATEMENT_FIELDS.map(({ name, label }) => [name, label])
+  )
+  const unchecked = (Object.keys(statusLabels) as (keyof typeof statusLabels)[])
+    .filter((code) => employee.checkStatuses[code] === 'nicht-pruefbar')
+    .map((code) => {
+      const missing = employee.checkMissing?.[code] ?? []
+      return missing.length
+        ? `${statusLabels[code]} (nicht ausgewiesen: ${missing
+            .map((name) => labels.get(name) ?? name)
+            .join(', ')})`
+        : statusLabels[code]
+    })
 
   return (
     <Stack
@@ -156,9 +170,13 @@ export function AbrechnungForm({
       </Stack>
       {employee.statement && unchecked.length > 0 && (
         <Typography variant="body2" color="text.secondary">
-          Nicht prüfbar: {unchecked.join(', ')}
+          Nicht prüfbar: {unchecked.join('; ')}
         </Typography>
       )}
+      <Typography variant="body2" color="text.secondary">
+        Steht ein Posten mit 0,00 € auf dem Zettel, trage 0 ein – dann lässt er
+        sich prüfen.
+      </Typography>
 
       {groups.map((group) => (
         <Box
@@ -187,34 +205,36 @@ export function AbrechnungForm({
             }}
           >
             {STATEMENT_FIELDS.filter((field) => field.group === group).map(
-              ({ name, label, required }) => (
-                <TextField
-                  key={name}
-                  id={`${formId}-${name}`}
-                  label={name === 'hours' ? label : `${label} (€)`}
-                  required={required}
-                  value={fieldText(name)}
-                  error={Boolean(fieldErrors[name])}
-                  helperText={
-                    fieldErrors[name] ??
-                    (name === 'deductionsCents'
-                      ? 'Erstattungen mit Minuszeichen eingeben.'
-                      : undefined)
-                  }
-                  disabled={busy || confirmDelete}
-                  inputProps={{
-                    inputMode: name === 'deductionsCents' ? 'text' : 'decimal',
-                  }}
-                  onChange={(event) => {
-                    setNotice(null)
-                    onDraft({ ...draft, [name]: event.target.value })
-                    setFieldErrors((previous) => ({
-                      ...previous,
-                      [name]: undefined,
-                    }))
-                  }}
-                />
-              )
+              (field) => {
+                const { name, label, required } = field
+                return (
+                  <TextField
+                    key={name}
+                    id={`${formId}-${name}`}
+                    label={name === 'hours' ? label : `${label} (€)`}
+                    required={required}
+                    value={fieldText(name)}
+                    error={Boolean(fieldErrors[name])}
+                    helperText={
+                      fieldErrors[name] ??
+                      ('hint' in field ? field.hint : undefined)
+                    }
+                    disabled={busy || confirmDelete}
+                    inputProps={{
+                      inputMode:
+                        name === 'deductionsCents' ? 'text' : 'decimal',
+                    }}
+                    onChange={(event) => {
+                      setNotice(null)
+                      onDraft({ ...draft, [name]: event.target.value })
+                      setFieldErrors((previous) => ({
+                        ...previous,
+                        [name]: undefined,
+                      }))
+                    }}
+                  />
+                )
+              }
             )}
           </Box>
         </Box>

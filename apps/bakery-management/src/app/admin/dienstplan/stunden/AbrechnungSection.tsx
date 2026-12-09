@@ -19,7 +19,10 @@ type State =
 function updateEmployee(
   data: PayrollMonth,
   employeeId: number,
-  next: Pick<PayrollEmployee, 'statement' | 'checks' | 'checkStatuses'> | null,
+  next: Pick<
+    PayrollEmployee,
+    'statement' | 'checks' | 'checkStatuses' | 'checkMissing'
+  > | null,
   audit: PayrollMonth['audit'][number] | null
 ): PayrollMonth {
   const employees = data.employees.flatMap((employee) =>

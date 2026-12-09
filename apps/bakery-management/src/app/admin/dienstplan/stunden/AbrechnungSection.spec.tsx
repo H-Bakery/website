@@ -20,8 +20,13 @@ const noChecks = {
     netto: 'nicht-pruefbar',
     auszahlung: 'nicht-pruefbar',
     arbeitgeber: 'nicht-pruefbar',
+  } as const,
+  checkMissing: {
+    netto: [] as Field[],
+    auszahlung: [] as Field[],
+    arbeitgeber: [] as Field[],
   },
-} as const
+}
 
 const statement = {
   ...blank,
@@ -118,6 +123,11 @@ it('zeigt Personenstatus und erfasste Monate, sendet Cent und zeigt den Hinweis 
         auszahlung: 'abweichung',
         arbeitgeber: 'nicht-pruefbar',
       },
+      checkMissing: {
+        netto: [],
+        auszahlung: [],
+        arbeitgeber: ['employerTotalCents'],
+      },
       audit: audit('Abrechnung 01/2027 erfasst', data.employees[0]),
     },
   })
@@ -153,12 +163,17 @@ it('zeigt Personenstatus und erfasste Monate, sendet Cent und zeigt den Hinweis 
   fill(/^Netto/, '1.050,00')
   fill(/^Auszahlung/, '1045')
   fill(/^Stunden/, '74,25')
-  fill(/^Sonstige Abzüge/, '-12,34')
+  // Typografisches Minus, wie aus einem PDF kopiert.
+  fill(/^Sonstige Abzüge/, '\u221212,34')
   fill(/^Solidaritätszuschlag/, '0')
   fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
 
   expect(await dialog.findByText(hint)).toBeVisible()
-  expect(dialog.getByText('Nicht prüfbar: Arbeitgeberanteile')).toBeVisible()
+  expect(
+    dialog.getByText(
+      'Nicht prüfbar: Arbeitgeberanteile (nicht ausgewiesen: Arbeitgeberanteile gesamt)'
+    )
+  ).toBeVisible()
   expect(apiClient.put).toHaveBeenCalledWith(`${base}/1/${month}`, {
     ...blank,
     grossCents: 123456,

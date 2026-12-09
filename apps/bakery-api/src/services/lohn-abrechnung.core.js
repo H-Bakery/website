@@ -99,6 +99,7 @@ const STATEMENT_FIELDS = /** @type {const} */ ([
     label: 'Sonstige Abzüge',
     group: 'Netto/Auszahlung',
     required: false,
+    hint: 'Z. B. VWL oder Vorschuss. Erstattungen mit Minuszeichen eingeben.',
   },
   {
     name: 'payoutCents',
@@ -138,9 +139,10 @@ const STATEMENT_FIELDS = /** @type {const} */ ([
   },
   {
     name: 'flatRateCents',
-    label: 'Minijob-Pauschalen',
+    label: 'Pauschsteuer Minijob',
     group: 'Arbeitgeber',
     required: false,
+    hint: 'Nur die Pauschsteuer. Pauschale KV und RV des Minijobs unter KV/RV (AG) eintragen.',
   },
   {
     name: 'employerTotalCents',
@@ -179,6 +181,8 @@ const employerParts = [
 ]
 /** @type {StatementField[]} */
 const payoutDeductions = ['mealBenefitCents', 'benefitCents', 'deductionsCents']
+/** Einzige Posten mit Vorzeichen (negativ = Nettobezug, Erstattung). */
+const SIGNED = new Set(['deductionsCents'])
 
 /**
  * @param {unknown} input
@@ -256,7 +260,14 @@ const euro = new Intl.NumberFormat('de-DE', {
   currency: 'EUR',
 })
 
-/** @param {Partial<StatementValues> | null} statement */
+/**
+ * Prüft die Summen eines Gehaltszettels. Ein leerer Posten heißt „nicht
+ * ausgewiesen“ und zählt nie als 0: Fehlt ein Posten, ist die Prüfung nur
+ * dann eine Abweichung, wenn kein noch so großer fehlender Posten sie
+ * erklären könnte (alle Posten außer den sonstigen Abzügen sind ≥ 0).
+ * Sonst bleibt sie „nicht prüfbar“, und `checkMissing` nennt die Lücken.
+ * @param {Partial<StatementValues> | null} statement
+ */
 function statementChecks(statement) {
   /** @type {StatementCheck[]} */
   const checks = []
@@ -266,7 +277,9 @@ function statementChecks(statement) {
     auszahlung: 'nicht-pruefbar',
     arbeitgeber: 'nicht-pruefbar',
   }
-  if (!statement) return { checks, checkStatuses }
+  /** @type {Record<CheckCode, StatementField[]>} */
+  const checkMissing = { netto: [], auszahlung: [], arbeitgeber: [] }
+  if (!statement) return { checks, checkStatuses, checkMissing }
   const values = statement
 
   /**
@@ -275,19 +288,35 @@ function statementChecks(statement) {
    * @param {string} formula
    * @param {number} tolerance
    * @param {StatementField[]} parts
-   * @param {StatementField} [base]
+   * @param {StatementField} [base] Mit Basis: Basis − Posten, sonst Σ Posten.
    */
   function compare(code, reported, formula, tolerance, parts, base) {
     const actual = values[reported]
     const start = base ? values[base] : 0
-    if (actual == null || start == null) return
+    if (actual == null || start == null) {
+      checkMissing[code] = [
+        ...(actual == null ? [reported] : []),
+        ...(base && start == null ? [base] : []),
+      ]
+      return
+    }
 
     const { cents, missing } = sum(values, parts)
+    checkMissing[code] = missing
     const expected = base ? start - (cents ?? 0) : cents ?? 0
     const differenceCents = actual - expected
-    if (Math.abs(differenceCents) <= tolerance) {
+    if (!missing.length && Math.abs(differenceCents) <= tolerance) {
       checkStatuses[code] = 'ok'
       return
+    }
+    if (missing.length) {
+      // Fehlende Posten ≥ 0 senken „Basis − Posten“ bzw. erhöhen „Σ Posten“.
+      // Nur eine Abweichung in die andere Richtung ist damit bewiesen.
+      const unbounded = missing.some((field) => SIGNED.has(field))
+      const proven = base
+        ? differenceCents > tolerance
+        : differenceCents < -tolerance
+      if (unbounded || !proven) return
     }
 
     checkStatuses[code] = 'abweichung'
@@ -298,7 +327,9 @@ function statementChecks(statement) {
       : ''
     checks.push({
       code,
-      message: `${labels.get(reported)} weicht um ${euro.format(
+      message: `${labels.get(reported)} weicht um ${
+        missing.length ? 'mindestens ' : ''
+      }${euro.format(
         Math.abs(differenceCents) / 100
       )} ab (${formula}).${missingText}`,
       differenceCents,
@@ -329,7 +360,7 @@ function statementChecks(statement) {
     EMPLOYER_TOLERANCE_CENTS,
     employerParts
   )
-  return { checks, checkStatuses }
+  return { checks, checkStatuses, checkMissing }
 }
 
 /** @param {Partial<StatementValues> | null} statement */
@@ -337,17 +368,21 @@ function checkStatement(statement) {
   return statementChecks(statement).checks
 }
 
-/** @param {Partial<StatementValues>} statement */
+/**
+ * Summen für den Abgleich (TASK-071). Die ausgewiesene AG-Summe ersetzt die
+ * AG-Einzelposten (gleiche Posten), damit nichts doppelt zählt.
+ * @param {Partial<StatementValues>} statement
+ */
 function statementTotals(statement) {
+  /** @type {StatementField[]} */
+  const employer =
+    statement.employerTotalCents == null
+      ? employerParts
+      : ['employerTotalCents']
   return {
     taxCents: sum(statement, taxes),
-    svCents: sum(statement, [...employeeSv, ...employerParts]),
-    employerCostCents: sum(statement, [
-      'grossCents',
-      ...(statement.employerTotalCents == null
-        ? employerParts
-        : /** @type {const} */ (['employerTotalCents'])),
-    ]),
+    svCents: sum(statement, [...employeeSv, ...employer]),
+    employerCostCents: sum(statement, ['grossCents', ...employer]),
   }
 }
 

@@ -186,12 +186,13 @@ it('erfasst mit Hinweisen, ersetzt den ganzen Monat, löscht und protokolliert n
     enteredAt: expect.any(String),
     updatedAt: expect.any(String),
   })
+  // Netto liegt unter Brutto − Lohnsteuer: die leeren Posten (KiSt, SV-AN)
+  // könnten das erklären - nicht prüfbar statt einer erfundenen Abweichung.
+  expect(create.body.data.checkStatuses.netto).toBe('nicht-pruefbar')
+  expect(create.body.data.checkMissing.netto).toEqual(
+    expect.arrayContaining(['kirchensteuerCents', 'kvAnCents'])
+  )
   expect(create.body.data.checks).toEqual([
-    expect.objectContaining({
-      code: 'netto',
-      differenceCents: -4000,
-      missing: expect.arrayContaining(['kirchensteuerCents']),
-    }),
     expect.objectContaining({
       code: 'auszahlung',
       differenceCents: -278,

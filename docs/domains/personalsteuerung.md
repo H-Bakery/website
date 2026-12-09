@@ -322,7 +322,7 @@ Je Person und Abrechnungsmonat die Zahlen vom Gehaltszettel bzw. Lohnjournal:
 `lohnsteuer_cents`, `soli_cents`, `kirchensteuer_cents`, `kv_an_cents`, `rv_an_cents`,
 `av_an_cents`, `pv_an_cents`, `net_cents`, `deductions_cents` (z. B. VWL, Vorschuss),
 `payout_cents` (Auszahlung), Arbeitgeber: `kv_ag_cents`, `rv_ag_cents`, `av_ag_cents`,
-`pv_ag_cents`, `levies_cents` (U1, U2, Insolvenzgeld), `flat_rate_cents` (Minijob-Pauschalen),
+`pv_ag_cents`, `levies_cents` (U1, U2, Insolvenzgeld), `flat_rate_cents` (Pauschsteuer des Minijobs; die pauschale KV/RV steht wie in `lohn.core.js` bei KV/RV AG),
 `employer_total_cents` (Summe der Arbeitgeberanteile), dazu `source` (`manuell`, `csv`, `pdf`),
 `entered_at` und `updated_at`. Ein leeres Zahlenfeld bedeutet „nicht ausgewiesen“ (`null`).
 Bei manueller Erfassung sind Gesamtbrutto, Netto und Auszahlung Pflicht. Sonstige Abzüge
@@ -808,8 +808,11 @@ Monat.
 
 Die API prüft Netto = Brutto − Steuern − SV-AN mit einer Toleranz von ± 1 €. Sie prüft außerdem
 Auszahlung = Netto − beide Sachbezüge − sonstige Abzüge und die Summe der Arbeitgeberanteile
-centgenau. Fehlen die Hauptgrößen, ist die jeweilige Prüfung „nicht prüfbar“. Bei einer Abweichung
-zeigt der Hinweis auch die nicht ausgewiesenen Einzelposten. Hinweise lassen das Speichern zu.
+centgenau. Leer heißt „nicht ausgewiesen“, nie 0. Fehlen die Hauptgrößen, ist die jeweilige
+Prüfung „nicht prüfbar“. Fehlen nur Einzelposten, meldet sie eine Abweichung nur, wenn kein
+fehlender Posten sie erklären kann (z. B. Netto schon über Brutto − ausgewiesene Abzüge), sonst
+„nicht prüfbar“ mit den Lücken. Wer einen Posten mit 0,00 € auf dem Zettel sieht, trägt 0 ein.
+Hinweise lassen das Speichern zu.
 
 **Import später:** DATEV-Lohnjournal oder Zahlungsliste als **CSV** mit gespeicherter
 Spaltenzuordnung (zuerst), danach **PDF** über `pdftotext` (liegt auf der Box) mit einem Parser für

@@ -31,6 +31,7 @@ const core = require('./lohn-abrechnung.core') as {
       'netto' | 'auszahlung' | 'arbeitgeber',
       'ok' | 'abweichung' | 'nicht-pruefbar'
     >
+    checkMissing: Record<'netto' | 'auszahlung' | 'arbeitgeber', Field[]>
   }
 }
 // eslint-disable-next-line @typescript-eslint/no-var-requires
