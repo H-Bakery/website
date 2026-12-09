@@ -567,6 +567,12 @@ describe('shifts', () => {
     expect(noted.data.breakWarning).toEqual(warning)
     expect(noted.warnings).toEqual([warning])
 
+    const { body: unchanged } = await as()
+      .patch(shiftPath, { note: 'Vertretung' })
+      .expect(200)
+    expect(unchanged.data.breakWarning).toEqual(warning)
+    expect(unchanged.warnings).toEqual([warning])
+
     const { body: corrected } = await as()
       .patch(shiftPath, { breakMinutes: 30 })
       .expect(200)
