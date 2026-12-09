@@ -176,7 +176,9 @@ behoben; 432 von 434 Tagen sind per `--vat-only` korrigiert.
    würde 413 Dateien um `group_name` ergänzen und in 74 Dateien aus 2025 die Artikellisten ändern.
    Die Umsatzsteuer ist davon unabhängig schon korrigiert.
 
-## Personalsteuerung (Konzept 03.12.2026, nicht gebaut)
+## Personalsteuerung
+
+Konzept vom 03.12.2026, C1 gebaut.
 
 Konzept [`docs/domains/personalsteuerung.md`](domains/personalsteuerung.md), Aufgaben TASK-056 bis
 TASK-076. Schon entschieden (03.12.2026): nur Überprüfung und Steuerung, die offizielle Abrechnung
@@ -252,8 +254,12 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     Lohnsteuer des Vorjahres ab)? Vorgabe: vierteljährlich, als Einstellung je Jahr änderbar.
 12. **P12 Einmalzahlungen und Abzüge:** Weihnachts-/Urlaubsgeld, VWL, Vorschüsse,
     Betriebsrente? Vorgabe: Stufe 1 nur laufender Monatslohn; Abweichungen zeigt der Abgleich.
-13. **P13 Umlagen U1/U2 und BG:** Kennst du die Umlagesätze eurer Krankenkassen und den
-    BGN-Beitrag aus dem letzten Bescheid? Vorgabe: geschätzter Umlagesatz, „BG offen“.
+13. **P13 Umlagen U1/U2 und BG.** Welchen U1-Erstattungssatz hat der Betrieb gewählt?
+    Kennst du die Umlagesätze eurer Krankenkassen und den BGN-Beitrag aus dem letzten Bescheid?
+    Die geschätzte Vorgabe für 2026 beträgt 4,1 % U1 bei 80 % Erstattung und 0,59 % U2
+    nach dem Beispiel der AOK Rheinland-Pfalz/Saarland. Die Vorgabe für 2027 bleibt bis
+    zur Veröffentlichung der Sätze offen. „BG offen“ bis zum Beitragsbescheid.
+    [AOK Rheinland-Pfalz/Saarland](https://www.aok.de/fk/rps/tools/weitere-inhalte/beitraege-und-rechengroessen-der-sozialversicherung/umlage-und-erstattungssaetze/)
 14. **P14 Kirchensteuer und Privatversicherte:** Darf „kirchensteuerpflichtig ja/nein“ gespeichert
     werden (keine Konfession)? Gibt es privat Krankenversicherte? Vorgabe: ja, optional;
     Privatversicherte „nicht unterstützt“ (Netto offen).

@@ -1,0 +1,51 @@
+{
+  "drv": {
+    "source": "https://www.deutsche-rentenversicherung.de/SharedDocs/Online-Tools/DE/Rechner/Uebergangsbereichsrechner_download.xlsm?__blob=publicationFile&v=13",
+    "downloaded": "2026-12-09",
+    "version": "Rechenwerte Stand 01/2026",
+    "payrollMonth": "2026-03",
+    "input": {
+      "year": 2026,
+      "employment": "versicherungspflichtig",
+      "svGrossCents": 65000,
+      "profile": { "kvAdditionalRate": 2.69, "pvChildless": true }
+    },
+    "expected": {
+      "bases": {
+        "kvCents": 45298,
+        "rvCents": 45298,
+        "avCents": 45298,
+        "pvCents": 45298,
+        "employeeTransitionCents": 6729
+      },
+      "ag": { "kv": 7250, "rv": 7800, "av": 1091, "pv": 1509, "total": 17650 },
+      "an": { "kv": 582, "rv": 626, "av": 87, "pv": 393, "total": 1688 }
+    }
+  },
+  "gkv": {
+    "source": "https://www.gkv-spitzenverband.de/media/dokumente/pflegeversicherung/grundprinzipien/2025-03-31_GH_Beitragssatzdifferenzierung_sPV.pdf",
+    "published": "2025-03-31",
+    "section": "3.3, Seiten 12–13",
+    "input": {
+      "year": 2025,
+      "employment": "versicherungspflichtig",
+      "svGrossCents": 95000,
+      "profile": { "pvChildless": false, "pvChildrenUnder25": 2 }
+    },
+    "params": {
+      "uebergangsbereich": {
+        "factorF": 6683,
+        "lowerLimitCents": 55601,
+        "upperLimitCents": 200000
+      },
+      "pvRate": 3600
+    },
+    "expected": {
+      "bases": { "pvCents": 81590, "employeeTransitionCents": 54571 },
+      "beforeDiscountCents": 2938,
+      "discountCents": 136,
+      "ag": { "pv": 1956 },
+      "an": { "pv": 846 }
+    }
+  }
+}

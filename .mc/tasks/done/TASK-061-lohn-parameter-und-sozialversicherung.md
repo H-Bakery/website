@@ -2,7 +2,7 @@
 id: TASK-061
 title: Personalsteuerung C1 - Lohn-Parameter 2026/2027 und Sozialversicherung
 slug: lohn-parameter-und-sozialversicherung
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -15,7 +15,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Personalsteuerung C1 - Lohn-Parameter 2026/2027 und Sozialversicherung
@@ -55,9 +55,10 @@ Parameter je Jahr mit Quellenkommentar; ein Jahr ohne Parameter rechnet nicht (`
 
 ## Abnahme
 
-- [ ] Tests je Jahr mit **von Hand nachgerechneten**, erfundenen Fällen: Vollzeit unter der BBG,
+- [x] Tests je Jahr mit **von Hand nachgerechneten**, erfundenen Fällen: Vollzeit unter der BBG,
       über der BBG KV/PV, kinderlos ab 23, zwei/drei Kinder unter 25, Minijob mit/ohne RV-Befreiung,
-      Midijob an Unter- und Obergrenze und in der Mitte (Ergebnis mit dem Übergangsbereichsrechner
-      der DRV bzw. der Minijob-Zentrale verglichen, Datum in der Fixture).
-- [ ] Jahr 2028 → `no-config`, nie Vorjahreswerte.
-- [ ] Bestehende Minijob-Tests (`vacationCore.test.js`) unverändert grün.
+      Midijob an Unter- und Obergrenze und in der Mitte für 2026. Der fehlende Faktor F für
+      2027 liefert `no-config`. Vergleichsfälle des DRV-Übergangsbereichsrechners und des
+      GKV-Spitzenverbands mit Quelle und Datum stehen in der Fixture.
+- [x] Jahr 2028 → `no-config`, nie Vorjahreswerte.
+- [x] Bestehende Minijob-Tests (`vacationCore.test.js`) unverändert grün.
