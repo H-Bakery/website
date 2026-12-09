@@ -10,6 +10,9 @@ die Details dazu liegen in `hq`.
 
 ## Sofort: Freigaben
 
+Die [Checkliste für die Abnahmen im Realbetrieb](abnahmen.md) bündelt die ausstehenden
+Praxisprüfungen. Die Ergebnisse werden im privaten `hq` festgehalten (A2).
+
 Erledigt am 23.11.2026: TASK-043, -045, -047 und -048 (PRs #187-#190) gemergt und auf den Pi
 deployt, Migrationen gelaufen. Caddy auf dem Pi aktualisiert am 28.11.2026, `trusted_proxies`
 (#197) deployt am 29.11.2026.
@@ -148,8 +151,9 @@ Fragen zu den Aufgaben TASK-051 bis TASK-055. Bis zur Antwort gilt die Vorgabe.
 1. **A1 Abnahmen (TASK-051):** Wann laufen die Abnahmen im Realbetrieb, und wer macht welche
    (Verkauf am Laden-Tablet, Fahrer am Handy, Inhaber im Büro)? Vorgabe: ein Termin je Funktion,
    der Inhaber legt ihn fest.
-2. **A2 Ablage der Ergebnisse:** Vorgabe: Datum, bestanden/nicht bestanden und Befund in `hq`
-   (privat), nicht im öffentlichen Repo. Wo genau - z. B. neben den Projektnotizen?
+2. **A2 Ablage der Ergebnisse:** Vorgabe: Je Prüfpunkt Datum, wer geprüft hat, Ergebnis
+   (bestanden / nicht bestanden / offen) und Befund im privaten `hq` festhalten, vorläufig
+   neben den Projektnotizen unter `hq/projects/…`. Der genaue Ablageort ist offen.
 3. **A3 Laden-Tablet hochkant oder quer?** (aus N3 noch offen) Beides wird unterstützt; die Abnahme
    prüft die Lage, in der das Tablet wirklich steht.
 4. **B1 CSV-Dateiname Backschrank (TASK-053):** Vorgabe `backschrank-<name>-<von>-bis-<bis>.csv`
@@ -360,8 +364,8 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
 
 **Stichtag:** Ab welchem Tag führt der Verkauf Vorbestellungen ausschließlich in der App?
 Der Inhaber bestätigt den Termin. Der
-[Handy-Durchlauf](domains/vorbestellungen.md#handy-durchlauf-im-laden) bleibt als Ladenabnahme
-in TASK-051 offen.
+[Handy-Durchlauf](domains/vorbestellungen.md#handy-durchlauf-im-laden) steht als offene
+Ladenabnahme in der [Checkliste für den Realbetrieb](abnahmen.md).
 
 ## TASK-087 - Mittagsschließung oder früherer Ladenschluss
 

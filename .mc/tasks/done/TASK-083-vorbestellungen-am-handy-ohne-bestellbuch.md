@@ -72,6 +72,6 @@ Lokal (09.12.2026) ist `management-preorders-handy.spec.ts` in `mobile` und `chr
 übrige Management-Suite lief lokal grün bis auf die schon vorher lokal roten Rezepte-Specs (Dev-Server),
 maßgeblich ist CI. Gebaut wurde nur, was ohne echtes Handy im Laden geht. Der
 [Handy-Durchlauf](../../../docs/domains/vorbestellungen.md#handy-durchlauf-im-laden) mit einer
-Verkäuferin am echten Handy im Laden-WLAN ist Teil der Abnahme-Liste von
-[TASK-051](../todo/TASK-051-abnahme-protokoll-realbetrieb.md). Den Stichtag für den Wechsel
+Verkäuferin am echten Handy im Laden-WLAN steht in der
+[Checkliste für den Realbetrieb](../../../docs/abnahmen.md). Den Stichtag für den Wechsel
 bestätigt der Inhaber noch.

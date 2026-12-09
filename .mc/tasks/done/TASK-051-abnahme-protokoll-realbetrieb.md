@@ -2,7 +2,7 @@
 id: TASK-051
 title: Abnahme-Protokoll für den Realbetrieb - eine Checkliste für alle offenen Abnahmen
 slug: abnahme-protokoll-realbetrieb
-status: backlog
+status: done
 priority: 2
 owner: ''
 projects: []
@@ -15,7 +15,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-09
 ---
 
 # Abnahme-Protokoll für den Realbetrieb - eine Checkliste für alle offenen Abnahmen
@@ -52,11 +52,14 @@ Liste mit Schritten und erwartetem Ergebnis je Punkt.
 
 ## Abnahme
 
-- [ ] `docs/abnahmen.md` enthält alle Funktionen aus der Tabelle oben, je mit Schritten, Rolle,
+- [x] [`docs/abnahmen.md`](../../../docs/abnahmen.md) enthält alle Funktionen aus der Tabelle oben, je mit Schritten, Rolle,
       Gerät und Erwartung; jede Zeile verweist auf ihre Quelle (Task-Datei oder Frage).
-- [ ] Die Seite lässt sich ausdrucken (eine Tabelle oder Checkliste, keine Bilder mit echten Daten).
-- [ ] `docs/README.md` und `docs/offene-fragen.md` verlinken die Seite.
-- [ ] Keine echten Daten im Diff.
+- [x] Die Seite lässt sich ausdrucken (eine Tabelle oder Checkliste, keine Bilder mit echten Daten).
+- [x] `docs/README.md` und `docs/offene-fragen.md` verlinken die Seite.
+- [x] Keine echten Daten im Diff.
+
+Die Liste enthält zusätzlich die Praxisprüfungen für TASK-054, TASK-073, TASK-082 und TASK-085.
+Die E2E-Ergänzung TASK-052 steht bei der Navigation.
 
 ## Offene Fragen an den Inhaber
 
