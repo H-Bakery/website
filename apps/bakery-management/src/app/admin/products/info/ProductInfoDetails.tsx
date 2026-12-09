@@ -3,6 +3,7 @@ import {
   ALLERGEN_SOURCE_NOTES,
   formatAllergens,
   NO_DECLARATION_NOTE,
+  readAllergenDeclaration,
 } from '@bakery/shared/utils'
 import type { ProductInfo } from '../../../../lib/productInfoApi'
 
@@ -12,13 +13,10 @@ export const productInfoDate = new Intl.DateTimeFormat('de-DE', {
 })
 
 export function ProductInfoDetails({ product }: { product: ProductInfo }) {
-  const allergens = formatAllergens(product.allergens ?? [])
-  const source = product.allergensSource
-  const allergenNote = !allergens
-    ? NO_DECLARATION_NOTE
-    : source === 'rezept' || source === 'geprueft'
-    ? ALLERGEN_SOURCE_NOTES[source]
-    : null
+  const declaration = readAllergenDeclaration({
+    allergens: product.allergens,
+    allergensSource: product.allergensSource,
+  })
   return (
     <>
       {product.shortDescription && <p>{product.shortDescription}</p>}
@@ -43,8 +41,15 @@ export function ProductInfoDetails({ product }: { product: ProductInfo }) {
         )}
       </p>
       <p>
-        <strong>Allergene:</strong> {allergens || 'bitte nachfragen'}
-        {allergenNote && <small>{allergenNote}</small>}
+        <strong>Allergene:</strong>{' '}
+        {declaration
+          ? formatAllergens(declaration.allergens)
+          : 'bitte nachfragen'}
+        <small>
+          {declaration
+            ? ALLERGEN_SOURCE_NOTES[declaration.source]
+            : NO_DECLARATION_NOTE}
+        </small>
       </p>
     </>
   )

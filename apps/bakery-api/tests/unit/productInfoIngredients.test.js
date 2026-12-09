@@ -4,7 +4,7 @@ const {
   recipeIngredientsForSale,
 } = require('../../src/services/recipe-file.core')
 
-function recipe(title, ingredients, modifiedAt = '2030-01-02T00:00:00.000Z') {
+function recipe(title, ingredients) {
   return {
     doc: parseRecipeFile(
       [
@@ -22,7 +22,6 @@ function recipe(title, ingredients, modifiedAt = '2030-01-02T00:00:00.000Z') {
         'Vertraulicher Testhinweis',
       ].join('\n')
     ),
-    modifiedAt,
   }
 }
 
@@ -43,52 +42,99 @@ function dough(id, title, ingredients, base) {
         '---',
       ].join('\n')
     ),
-    modifiedAt: '2030-01-03T00:00:00.000Z',
   }
 }
 
-it('liest Namen in Rezeptreihenfolge und lässt Mengen, Notizen und Wiederholungen weg', () => {
+it('liest sichere Namen in Rezeptreihenfolge und übernimmt strukturierte Mengen nicht', () => {
   const product = recipe('Testbrot', [
-    '### Probesauer (Vortag)',
-    '- [ ] 50 g Probemehl 1050',
-    '- [ ] 15 g Wasser (28°C)',
-    '- [ ] 4 g',
+    '### Probesauer',
+    '- [ ] 50 g Probemehl dunkel',
+    '- [ ] 15 g Wasser',
+    '- [ ] 7 g Testansatz',
     '',
     '### Hauptteig',
-    '- [ ] 65 g Probesauer (vom Vortag)',
-    '- [ ] 1 Ei + 15g Testmilch (zum Abglänzen)',
+    '- [ ] 65 g Probesauer',
     '- [ ] 100 g Wasser',
-    '- [ ] 1/2 TL Testsaat',
-    '- [ ] ca. 3–6 g Probesalz',
-    '- [ ] 2 x 500 g Probezucker',
-    '- [ ] 5-Korn-Mischung',
-    '- [ ] 405er Testmehl',
-    '- [ ] Probewasser zum Benetzen',
-    '- [ ] 1 Liter Wasser',
-    '- [ ] Optional: Testmohn',
-    '- [ ] Wasser',
-    '',
+    '- [ ] 2 TL Testsaat',
+    '- [ ] 3 g Bäcker’s Salz',
+    '- [ ] 6 g Weizen-Roggen-Mischung',
+    '- [ ] Testöl',
   ])
 
-  expect(recipeIngredientsForSale('Testbrot', [product])).toEqual({
-    names: [
-      'Probemehl 1050',
-      'Wasser',
-      'Ei',
-      'Testmilch',
-      'Testsaat',
-      'Probesalz',
-      'Probezucker',
-      '5-Korn-Mischung',
-      '405er Testmehl',
-      'Probewasser',
-      'Testmohn',
-    ],
-    modifiedAt: product.modifiedAt,
-  })
+  expect(recipeIngredientsForSale('Testbrot', [product])?.names).toEqual([
+    'Probemehl dunkel',
+    'Wasser',
+    'Testansatz',
+    'Testsaat',
+    'Bäcker’s Salz',
+    'Weizen-Roggen-Mischung',
+    'Testöl',
+  ])
 })
 
-it('löst den verknüpften Teig am Verweis auf und verwendet den jüngsten Dateistand', () => {
+it.each([
+  '½ TL Testsaat',
+  '¼ Testsaat',
+  '¾ Testsaat',
+  '⅓ Testsaat',
+  '1/2 TL Testsaat',
+  'Testsaat ½ TL',
+  'Testhandschuhe und Schutzbrille tragen',
+  '2 % Salz',
+  'Salz 2 %',
+  '% Salz',
+  'Testsalz bei 30 °C',
+  'Testsalz 2 g (fein)',
+  'Testsalz (2 g',
+  'Testsalz 2 g)',
+  'Testmehl Type 550 g',
+  'Testmehl Type 5',
+  '1 g 2 TL Testsalz',
+  '1 Liter Wasser',
+  'Testmehl 1050',
+  '405er Testmehl',
+  '5-Korn-Mischung',
+  '3–6 g Probesalz',
+  'ca. 3 g Probesalz',
+  'ca Probesalz',
+  'Testsalz TL',
+  'Testsalz/EL',
+  'Testsalz Prise',
+  'Testsalz Msp.',
+  'Probewasser zum Benetzen',
+  'Gut rühren',
+  'Salz untermischen und dann ruhen lassen',
+  'Hinweis Testsalz',
+  'Siehe Testrezept',
+  'Achtung Testsalz',
+  'Sehr feines heller geröstetes Probemehl',
+  '4 g',
+])('liefert bei %s keine Teilliste', (ingredient) => {
+  const product = recipe('Testbrot', ['- [ ] Wasser', `- [ ] ${ingredient}`])
+  expect(recipeIngredientsForSale('Testbrot', [product])).toBeNull()
+})
+
+it('lässt Klammerzusätze ganz weg und behält nur eine Mehltype am Ende', () => {
+  const product = recipe('Testbrot', [
+    '- [ ] Wasser (28°C)',
+    '- [ ] Testsalz (2 g)',
+    '- [ ] Probebutter (weich, ca. 3 g)',
+    '- [ ] Probemehl Type 550',
+    '- [ ] Testmehl Typ 1050 (fein (gesiebt))',
+    '- [ ] Wasser',
+  ])
+  const result = recipeIngredientsForSale('Testbrot', [product])
+  expect(result.names).toEqual([
+    'Wasser',
+    'Testsalz',
+    'Probebutter',
+    'Probemehl Type 550',
+    'Testmehl Typ 1050',
+  ])
+  expect(JSON.stringify(result.names)).not.toMatch(/°|\(|\)|\b\d+\s*g\b|ca/)
+})
+
+it('löst den verknüpften Teig auf und meldet alle beteiligten Rezepte', () => {
   const base = dough('probeteig', 'Probeteig', ['Wasser', 'Probemehl'])
   const addition = dough(
     'probe-zusatz',
@@ -106,7 +152,7 @@ it('löst den verknüpften Teig am Verweis auf und verwendet den jüngsten Datei
     recipeIngredientsForSale('Testbrot', [product, base, addition])
   ).toEqual({
     names: ['Probesalz', 'Wasser', 'Probemehl', 'Testsaat'],
-    modifiedAt: addition.modifiedAt,
+    recipes: [base, addition, product],
   })
   expect(recipeIngredientsForSale('Testbrot', [product, addition])).toBeNull()
 })
@@ -140,8 +186,91 @@ it('liest aus Tabellen nur die Zutatenspalte und entfernt Fußnotenmarken', () =
     ),
   }
 
-  expect(recipeIngredientsForSale('Probekuchen', [product])).toEqual({
-    names: ['Probequark', 'Testsaat'],
-    modifiedAt: null,
-  })
+  expect(recipeIngredientsForSale('Probekuchen', [product])?.names).toEqual([
+    'Probequark',
+    'Testsaat',
+  ])
+})
+
+it.each([
+  [
+    'eine Zutatentabelle in den Notizen',
+    [
+      '# Testbrot',
+      '## Notizen',
+      '| Zutat | Menge |',
+      '| --- | --- |',
+      '| Wasser | 100 g |',
+    ],
+  ],
+  [
+    'eine Zutatentabelle ohne Zutatenüberschrift',
+    [
+      '# Testbrot',
+      '## Testtabelle',
+      '| Zutat | Menge |',
+      '| --- | --- |',
+      '| Wasser | 100 g |',
+    ],
+  ],
+  [
+    'zwei Zutatenabschnitte',
+    ['# Testbrot', '## Zutaten', '- Wasser', '## Zutaten', '- Testsalz'],
+  ],
+  [
+    'einen Unterabschnitt mit Notizen im Zutatenabschnitt',
+    ['# Testbrot', '## Zutaten', '- Wasser', '### Notizen', '- Testhandschuhe'],
+  ],
+  [
+    'einen Teig mit einer nicht erkannten YAML-Zeile',
+    [
+      '---',
+      'name: Testbrot',
+      'art: teig',
+      'zutaten:',
+      '  - { name: Wasser, g: 100 }',
+      '  - Testsalz: 5',
+      '---',
+    ],
+  ],
+  [
+    'einen Teig mit einer nicht erkannten Angabe in einer Flow-Zeile',
+    [
+      '---',
+      'name: Testbrot',
+      'art: teig',
+      'zutaten:',
+      '  - { name: Wasser, Testsalz }',
+      '---',
+    ],
+  ],
+  [
+    'einen Teig mit unterschiedlich eingerückten Zutaten',
+    [
+      '---',
+      'name: Testbrot',
+      'art: teig',
+      'zutaten:',
+      '  - { name: Wasser, g: 100 }',
+      '    - { name: Testsalz, g: 5 }',
+      '---',
+    ],
+  ],
+  [
+    'eine fett gesetzte Zutat, die der Parser als Summe behandelt',
+    [
+      '# Testbrot',
+      '## Zutaten',
+      '| Zutat | Menge |',
+      '| --- | --- |',
+      '| Wasser | 100 g |',
+      '| **Testsalz** | 5 g |',
+    ],
+  ],
+])('liefert für %s keine Teilliste', (_description, lines) => {
+  const doc = parseRecipeFile(lines.join('\n'))
+  // Das bisherige Modell bleibt für die anderen Leser verfügbar.
+  expect(doc.model.parts[0].ingredients[0].name).toBe('Wasser')
+  expect(doc.ingredientsVerified).toBe(false)
+  expect(recipeIngredientsForSale('Testbrot', [{ doc }])).toBeNull()
 })

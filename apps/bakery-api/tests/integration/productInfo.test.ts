@@ -1,6 +1,8 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import request from 'supertest'
+import { createApp } from '../../src/app'
+import { runHqGit } from '../../src/services/hq-git'
 import { bearer, sessionFor } from '../helpers/auth'
 import { createTestApp, type TestApp } from '../helpers/createTestApp'
 import { makeProductsDir, removeTempDirs, tempDir } from '../helpers/hqProducts'
@@ -11,34 +13,90 @@ const WITHOUT_RECIPE = '/api/products/probekruste-1000g/info'
 const WITH_MISSING_RECIPE = '/api/products/kornbrot-500g/info'
 const WITH_BROKEN_RECIPE = '/api/products/musterbrot-hell-500g/info'
 const RECIPE = 'Musterkruste.md'
+const INVALID_RECIPES = [
+  '## Zutaten\n- Wasser\n- ½ TL Testsaat',
+  '## Zutaten\n- Wasser\n- Testhandschuhe und Schutzbrille tragen',
+  '## Zutaten\n- Wasser\n- 2 % Salz',
+  '## Zutaten\n- Wasser\n- Testsalz 2 g (fein)',
+  '## Notizen\n| Zutat | Menge |\n| --- | --- |\n| Wasser | 100 g |',
+  '## Zutaten\n- Wasser\n## Zutaten\n- Testsalz',
+  'zutaten:\n  - { name: Wasser, g: 100 }\n  - Testsalz: 5',
+]
+const PRODUCT_RECIPE = [
+  '---',
+  'title: Musterkruste',
+  '---',
+  '',
+  '## Zutaten',
+  '- [ ] 50 g Probemehl dunkel',
+  '- [ ] 15 g Wasser',
+  '- [ ] 65 g Probeteig',
+  '- [ ] 15 g Salz',
+  '',
+  '## Zubereitung',
+  '1. straff aufrollen',
+  '',
+  '## Notizen',
+  'Haltbarkeit',
+].join('\n')
 
 let api: TestApp
 let seller: Record<string, string>
+let productsDir: string
+let readRoot: string
+let recipesDir: string
+const readGit = jest.fn(runHqGit)
+
+async function commitReadRepo(date: string) {
+  await runHqGit(readRoot, ['add', '--all'])
+  await runHqGit(readRoot, ['commit', '--allow-empty', '-m', 'Teststand'], {
+    env: { GIT_AUTHOR_DATE: '2029-12-01T00:00:00Z', GIT_COMMITTER_DATE: date },
+  })
+}
 
 beforeAll(async () => {
-  const productsDir = makeProductsDir([
+  productsDir = makeProductsDir([
     '1-kornbrot-500g.md',
     '9-probekruste-500g.md',
     '10-probekruste-1000g.md',
     '3-musterbrot-hell-500g.md',
   ])
   const writeDir = tempDir('produktinfo-edits-')
-  const recipesDir = path.join(tempDir('produktinfo-rezepte-'), 'recipes')
+  readRoot = tempDir('produktinfo-rezepte-')
+  recipesDir = path.join(readRoot, 'data', 'recipes')
   const breads = path.join(recipesDir, 'breads')
   fs.mkdirSync(breads, { recursive: true })
-  fs.copyFileSync(
-    path.resolve(__dirname, '../../../../tools/e2e/hq-recipes/breads', RECIPE),
-    path.join(breads, RECIPE)
-  )
-  fs.utimesSync(
-    path.join(breads, RECIPE),
-    new Date('2030-01-05'),
-    new Date('2030-01-05')
-  )
+  fs.writeFileSync(path.join(breads, RECIPE), PRODUCT_RECIPE)
   fs.writeFileSync(
     path.join(breads, 'Musterbrot Hell.md'),
     '---\ntitle: Musterbrot Hell\n'
   )
+  for (const [index, recipe] of INVALID_RECIPES.entries()) {
+    const id = `testprodukt-${index}`
+    const title = `Testrezept ${index}`
+    fs.writeFileSync(
+      path.join(productsDir, `${100 + index}-${id}.md`),
+      `---\nid: ${id}\nname: Testprodukt ${index}\nnumeric_id: ${
+        100 + index
+      }\nallergen_recipe: ${title}\n---\n`
+    )
+    fs.writeFileSync(
+      path.join(breads, `${id}.md`),
+      recipe.startsWith('zutaten:')
+        ? `---\nname: ${title}\nart: teig\n${recipe}\n---\n`
+        : `# ${title}\n\n${recipe}\n`
+    )
+  }
+  await runHqGit(readRoot, ['init', '-q'])
+  await commitReadRepo('2030-01-03T00:00:00Z')
+  const doughs = path.join(recipesDir, 'teige')
+  fs.mkdirSync(doughs)
+  fs.writeFileSync(
+    path.join(doughs, 'Probeteig.md'),
+    '---\nid: probeteig\nname: Probeteig\nart: teig\nzutaten:\n  - { name: Testkörner, g: 70 }\n---\n'
+  )
+  await commitReadRepo('2030-01-05T02:00:00+02:00')
+  await commitReadRepo('2030-01-06T00:00:00Z')
   const pendingProducts = path.join(writeDir, 'products')
   const pendingRecipes = path.join(writeDir, 'data', 'recipes', 'breads')
   fs.mkdirSync(pendingProducts, { recursive: true })
@@ -56,7 +114,7 @@ beforeAll(async () => {
     app: {
       publicCatalogue: true,
       hqProducts: { productsDir, writeDir },
-      recipes: { recipesDir },
+      recipes: { recipesDir, git: readGit },
     },
   })
   seller = bearer(await sessionFor(api.app, 'test.verkauf', 'verkauf'))
@@ -83,19 +141,7 @@ it('liefert dem Verkauf freigegebene Produktdaten und nur Zutatennamen aus dem R
     allergens: null,
     allergensSource: null,
     vegan: null,
-    ingredients: [
-      'Probemehl dunkel',
-      'Wasser',
-      'Testansatz',
-      'Probemehl hell',
-      'Salz',
-      'Testhefe',
-      'Mustermalz',
-      'Ei',
-      'Testmilch',
-      'Probewasser',
-      'Testsaat',
-    ],
+    ingredients: ['Probemehl dunkel', 'Wasser', 'Testkörner', 'Salz'],
     recipeModifiedAt: '2030-01-05T00:00:00.000Z',
   })
   expect(JSON.stringify(response.body.data.ingredients)).not.toMatch(
@@ -106,8 +152,43 @@ it('liefert dem Verkauf freigegebene Produktdaten und nur Zutatennamen aus dem R
   )
 
   const list = await request(api.app).get(LIST).set(seller).expect(200)
-  expect(list.body.count).toBe(4)
+  expect(list.body.count).toBe(4 + INVALID_RECIPES.length)
   expect(list.body.data).toContainEqual(response.body.data)
+  expect(
+    readGit.mock.calls.filter(([, args]) => args[0] === 'log')
+  ).toHaveLength(2)
+})
+
+it('liefert für unsichere Rezeptnamen und unvollständige Zutatenbereiche auf beiden Wegen null', async () => {
+  const list = await request(api.app).get(LIST).set(seller).expect(200)
+  for (const index of INVALID_RECIPES.keys()) {
+    const id = `testprodukt-${index}`
+    const item = await request(api.app)
+      .get(`/api/products/${id}/info`)
+      .set(seller)
+      .expect(200)
+    expect(item.body.data).toMatchObject({
+      id,
+      ingredients: null,
+      recipeModifiedAt: null,
+    })
+    expect(list.body.data).toContainEqual(item.body.data)
+  }
+})
+
+it('liefert Zutatennamen mit offenem Stand für Rezepte ohne Git-Repo', async () => {
+  const withoutGit = tempDir('produktinfo-ohne-git-')
+  fs.cpSync(recipesDir, withoutGit, { recursive: true })
+  const app = createApp({
+    sequelize: api.sequelize,
+    hqProducts: { productsDir },
+    recipes: { recipesDir: withoutGit },
+  })
+  const response = await request(app).get(WITH_RECIPE).set(seller).expect(200)
+  expect(response.body.data).toMatchObject({
+    ingredients: ['Probemehl dunkel', 'Wasser', 'Testkörner', 'Salz'],
+    recipeModifiedAt: null,
+  })
 })
 
 it.each([WITHOUT_RECIPE, WITH_MISSING_RECIPE, WITH_BROKEN_RECIPE])(
@@ -150,4 +231,20 @@ it('schützt die Produktinfo auch bei öffentlichem Sortiment und erlaubt den In
     .get('/api/recipes/breads/musterkruste')
     .set(seller)
     .expect(403)
+})
+
+it('aktualisiert den gecachten Rezeptstand, wenn sich HEAD ändert', async () => {
+  fs.writeFileSync(
+    path.join(recipesDir, 'breads', RECIPE),
+    PRODUCT_RECIPE.replace('- [ ] 15 g Salz', '- [ ] 15 g Testsalz')
+  )
+  await commitReadRepo('2030-01-07T00:00:00Z')
+  const response = await request(api.app)
+    .get(WITH_RECIPE)
+    .set(seller)
+    .expect(200)
+  expect(response.body.data).toMatchObject({
+    ingredients: ['Probemehl dunkel', 'Wasser', 'Testkörner', 'Testsalz'],
+    recipeModifiedAt: '2030-01-07T00:00:00.000Z',
+  })
 })

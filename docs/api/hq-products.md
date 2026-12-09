@@ -64,11 +64,14 @@ or an unchanged save of a file without description writes the teaser into its bo
 - Felder je Produkt: `id`, `name`, `category`, `priceText` (deutsches Preisformat oder `null`),
   `available`, `shortDescription`, `rawDescription` (Produkt-Body ohne Überschrift), `allergens`,
   `allergensSource`, `vegan` (`true | false | null`), `ingredients` (`string[] | null`) und
-  `recipeModifiedAt` (ISO-Zeitstempel der jüngsten beteiligten Rezeptdatei im Lese-Klon oder
-  `null`).
+  `recipeModifiedAt` (jüngster Commit-Zeitstempel der beteiligten Rezeptdateien im Lese-Klon
+  als ISO-Zeitstempel oder `null`). Die API ermittelt die letzten Datei-Commits und hält sie
+  je HEAD-Commit im Cache. Fehlt für eine beteiligte Datei die Git-Historie, bleibt der Stand
+  `null`.
 - `allergen_recipe` verweist auf den Titel aus `HQ_RECIPES_DIR`. Der bestehende Rezeptparser
-  liefert die Zutatengruppen. Die Antwort enthält daraus ausschließlich Zutatennamen und
-  Dateistand. Ohne eindeutiges, lesbares Rezept sind beide Zutatenfelder `null`.
+  gibt nur vollständig gelesene, ausdrückliche Zutatenbereiche zur Prüfung frei. Jeder
+  Zutatenname muss aus höchstens vier Wörtern mit zugelassenen Zeichen bestehen. Einheiten,
+  Mengenreste und typische Anweisungswörter lassen beide Zutatenfelder auf `null` fallen.
 
 ### Schreibwege
 

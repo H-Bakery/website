@@ -75,3 +75,17 @@ it('filtert nach Produktnamen und übernimmt die Kategorien für das Infoblatt',
     screen.getByRole('link', { name: 'Infoblatt vorbereiten' })
   ).toHaveAttribute('href', '/admin/products/info/drucken?categories=brot')
 })
+
+it.each([null, 'unbekannt'])(
+  'verweist bei Allergenen mit Quelle %s an das Personal',
+  (allergensSource) => {
+    renderWithTheme(
+      <ProductInfoCatalogue
+        products={[{ ...bread, allergens: ['weizen'], allergensSource }]}
+      />
+    )
+    expect(screen.getByText('bitte nachfragen')).toBeInTheDocument()
+    expect(screen.getByText(NO_DECLARATION_NOTE)).toBeInTheDocument()
+    expect(screen.queryByText('Weizen')).not.toBeInTheDocument()
+  }
+)

@@ -104,18 +104,21 @@ die Anzahl der Produkte aus `/api/products` (freigegebener Stand).
 
 ## Produktinfo für den Verkauf (TASK-081)
 
-Über den Knopf **Produktinfo** auf der Produktseite (`/admin/products/info`, kein eigener Menüeintrag) finden Verkauf und Inhaber das
-freigegebene Sortiment mit Namenssuche und Kategorien. Die Karten zeigen den Preis, den Kurztext
-und die Beschreibung aus dem Produkt-Body. Nicht verfügbare Produkte sind gekennzeichnet.
-„vegan“ und „nicht vegan“ erscheinen nur bei einer gepflegten Angabe. Bei fehlenden Allergenen
-steht „bitte nachfragen“ mit dem gemeinsamen Hinweistext.
+Über den Knopf **Produktinfo** auf der Produktseite öffnen Verkauf und Inhaber
+`/admin/products/info` mit dem freigegebenen Sortiment, Namenssuche und Kategorien. Die Karten
+zeigen Preis, Kurztext und Beschreibung aus dem Produkt-Body. Nicht verfügbare Produkte sind
+gekennzeichnet. „vegan“ und „nicht vegan“ erscheinen nur bei einer gepflegten Angabe. Fehlt
+eine Allergenangabe mit gültiger Quelle, steht „bitte nachfragen“ mit dem gemeinsamen
+Hinweistext.
 
 Die API liest `allergen_recipe` als Rezept-Titel in `HQ_RECIPES_DIR`. Die Namen folgen der
-Rezeptreihenfolge und erscheinen einmal je Produkt. Aufgelöste Teigverweise liefern die Namen
-aus dem jeweiligen Teig. Der Rezeptstand ist die jüngste Dateiänderung der beteiligten Rezepte im
-Lese-Klon. Ist das Rezept nicht eindeutig lesbar, steht „Zutaten: bitte in der Backstube
-nachfragen“. Die Allergene kommen weiterhin aus dem Produkt-Frontmatter und werden unabhängig
-von der Zutatenliste angezeigt.
+Rezeptreihenfolge und erscheinen einmal je Produkt. Der Parser muss einen ausdrücklichen
+Zutatenbereich vollständig lesen können. Aufgelöste Teigverweise liefern die Namen aus dem
+jeweiligen Teig. Enthält eine Zeile etwa eine unklare Menge oder eine Anweisung im Namen,
+erscheint für das gesamte Rezept „Zutaten: bitte in der Backstube nachfragen“.
+Der Rezeptstand ist das jüngste Datum der letzten Datei-Commits aller beteiligten Rezepte im
+Lese-Klon. Fehlt die Git-Historie für eine beteiligte Datei, erscheint die Zutatenliste ohne
+Stand. Die Allergene kommen unabhängig von der Zutatenliste aus dem Produkt-Frontmatter.
 
 **Infoblatt vorbereiten** öffnet die helle A4-Druckansicht für die gewählten Kategorien oder das
 gesamte Sortiment. Die Namenssuche gilt für die Bildschirmansicht. Die Vorschau misst die
