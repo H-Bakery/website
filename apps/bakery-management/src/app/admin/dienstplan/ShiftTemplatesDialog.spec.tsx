@@ -144,6 +144,35 @@ describe('Dienstplan - Schichtvorlagen', () => {
     expect(d.getByText('Neue Vorlage')).toBeInTheDocument()
   })
 
+  it('warnt bei einer Nachtvorlage live und erlaubt das Anlegen', async () => {
+    api.createShiftTemplate.mockResolvedValue({
+      id: 3,
+      name: 'Nacht',
+      startTime: '22:00',
+      endTime: '06:00',
+      breakMinutes: 0,
+    })
+    const { d } = renderDialog()
+    await d.findByTestId('shift-template-1')
+    fireEvent.change(d.getByLabelText(/^Name/), { target: { value: 'Nacht' } })
+    fireEvent.change(d.getByLabelText(/^Beginn/), {
+      target: { value: '22:00' },
+    })
+    fireEvent.change(d.getByLabelText(/^Ende/), { target: { value: '06:00' } })
+    expect(d.getByRole('alert')).toHaveTextContent('mindestens 30 min Pause')
+
+    const pause = d.getByLabelText(/^Pause/)
+    fireEvent.change(pause, { target: { value: '30' } })
+    expect(d.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.change(pause, { target: { value: '' } })
+    expect(d.getByRole('alert')).toHaveTextContent('Geplant: 0 min')
+
+    const save = d.getByRole('button', { name: 'Vorlage anlegen' })
+    expect(save).toBeEnabled()
+    fireEvent.click(save)
+    expect(await d.findByTestId('shift-template-3')).toHaveTextContent('Nacht')
+  })
+
   it('löscht eine Vorlage nach Rückfrage; Fehler der API bleibt sichtbar', async () => {
     const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false)
     const { d, onChange } = renderDialog()

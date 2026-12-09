@@ -99,12 +99,14 @@ import ShiftTemplatesDialog from './ShiftTemplatesDialog'
 import MonthView from './MonthView'
 import YearView, { type YearBalances } from './YearView'
 import { HoursDrawer, WeekHoursSection } from './HoursOverview'
+import { InfoButton } from './HoursInfo'
 import { useHoursOverview } from './useHoursOverview'
 import { AreaFilterButtons } from './AreaFilterButtons'
 import { DienstplanPageLayout } from './DienstplanPageLayout'
 import {
   ABSENCE_COLORS,
   AreaGroupRow,
+  BreakWarningLabel,
   EmployeeNameCell,
   HOURS_COLUMN_WIDTH,
   HoursCell,
@@ -203,7 +205,9 @@ function cellActions(
     ...absences.map((absence) => editAbsence(employee, date, absence)),
     ...shifts.map(
       (shift): CellAction => ({
-        label: `Schicht ${formatShiftTimes(shift)} bearbeiten`,
+        label: `Schicht ${formatShiftTimes(shift)} bearbeiten${
+          shift.breakWarning ? ' · ⚠ Pause zu kurz' : ''
+        }`,
         dialog: { kind: 'shift', employee, date, shift },
       })
     ),
@@ -549,6 +553,15 @@ export default function DienstplanClient({
   // Die Tabelle steht bis an den Rand der Karte; Leer- und Ladezustand
   // bekommen das Polster des Abschnitts.
   const gridShown = shownCalendar !== null && shownCalendar.employees.length > 0
+  const visibleEmployeeIds = new Set(
+    shownCalendar?.employees
+      .filter((employee) => area === 'alle' || employee.area === area)
+      .map((employee) => employee.id)
+  )
+  const breakWarningCount =
+    shownCalendar?.shifts.filter(
+      (shift) => shift.breakWarning && visibleEmployeeIds.has(shift.employeeId)
+    ).length ?? 0
 
   const toolbar = (
     <>
@@ -703,6 +716,19 @@ export default function DienstplanClient({
         disablePadding={gridShown}
         data-testid="calendar-section"
       >
+        {gridShown && view !== 'jahr' && breakWarningCount > 0 && (
+          <Box
+            sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, py: 1 }}
+          >
+            <GapIcon fontSize="small" />
+            <Typography variant="body2">
+              {breakWarningCount === 1
+                ? '1 Schicht mit zu kurzer Pause'
+                : `${breakWarningCount} Schichten mit zu kurzer Pause`}
+            </Typography>
+            <InfoButton info="pause" />
+          </Box>
+        )}
         {shownCalendar !== null && shownCalendar.employees.length === 0 ? (
           <EmptyState
             title="Noch keine Mitarbeiter."
@@ -1479,19 +1505,22 @@ function ShiftBlock({
   onClick: () => void
 }) {
   const time = formatShiftTimes(shift)
+  const warning = shift.breakWarning?.message
   return (
     <ButtonBase
       onClick={onClick}
       aria-label={`Schicht ${time} am ${formatDateWithWeekday(
         shift.date
-      )} bearbeiten`}
-      title={[formatMinutes(shift.minutes), shift.note]
+      )} bearbeiten${warning ? ` · ${warning}` : ''}`}
+      title={[formatMinutes(shift.minutes), warning, shift.note]
         .filter(Boolean)
         .join(' · ')}
       data-testid={`shift-${shift.id}`}
       sx={{
         width: '100%',
-        justifyContent: 'flex-start',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        textAlign: 'left',
         px: 0.5,
         py: 0.25,
         [TOUCH_MEDIA]: ENTRY_TOUCH,
@@ -1508,6 +1537,7 @@ function ShiftBlock({
       }}
     >
       {time}
+      {warning && <BreakWarningLabel />}
     </ButtonBase>
   )
 }

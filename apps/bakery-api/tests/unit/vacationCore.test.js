@@ -9,6 +9,79 @@ const core = require('../../src/services/vacation.core')
 
 const MONDAY = [1]
 
+describe('Mindestpause nach § 4 ArbZG', () => {
+  it.each([
+    [360, 0],
+    [361, 30],
+    [540, 30],
+    [541, 45],
+  ])('fordert bei %i Arbeitsminuten %i Minuten Pause', (work, required) => {
+    expect(core.requiredBreakMinutes(work)).toBe(required)
+  })
+
+  it.each([
+    ['06:00', '12:00', 0, 360, 0, true],
+    ['06:00', '12:01', 0, 361, 30, false],
+    ['06:00', '12:30', 29, 361, 30, false],
+    ['06:00', '14:30', 30, 480, 30, true],
+    ['06:00', '15:30', 30, 540, 30, true],
+    ['06:00', '15:31', 30, 541, 45, false],
+    ['06:00', '16:45', 45, 600, 45, true],
+    ['06:00', '12:20', 20, 360, 0, true],
+    ['22:00', '06:00', 0, 480, 30, false],
+    ['23:00', '05:00', undefined, 360, 0, true],
+    ['20:00', '06:00', 30, 570, 45, false],
+  ])(
+    'prüft %s–%s mit Pause %s bei %i Arbeitsminuten (Mindestpause %i, ok: %s)',
+    (startTime, endTime, breakMinutes, workMinutes, requiredMinutes, ok) => {
+      expect(core.breakCheck({ startTime, endTime, breakMinutes })).toEqual({
+        ok,
+        workMinutes,
+        breakMinutes: breakMinutes ?? 0,
+        requiredMinutes,
+      })
+    }
+  )
+})
+
+describe('breakWarning', () => {
+  it('liefert null bei ausreichender Pause', () => {
+    expect(
+      core.breakWarning({
+        startTime: '06:00',
+        endTime: '14:30',
+        breakMinutes: 30,
+      })
+    ).toBeNull()
+  })
+
+  it('nennt die Grenze, die Mindestpause und die geplante Pause', () => {
+    expect(
+      core.breakWarning({
+        startTime: '06:00',
+        endTime: '14:00',
+        breakMinutes: 0,
+      })
+    ).toEqual({
+      code: 'break_too_short',
+      message:
+        'Mehr als 6 h Arbeit: mindestens 30 min Pause (§ 4 ArbZG). Geplant: 0 min.',
+      workMinutes: 480,
+      breakMinutes: 0,
+      requiredMinutes: 30,
+    })
+    expect(
+      core.breakWarning({
+        startTime: '20:00',
+        endTime: '06:00',
+        breakMinutes: 30,
+      }).message
+    ).toBe(
+      'Mehr als 9 h Arbeit: mindestens 45 min Pause (§ 4 ArbZG). Geplant: 30 min.'
+    )
+  })
+})
+
 describe('easterSunday / holidaysSaarland', () => {
   it.each([
     [2019, '2019-04-21'],

@@ -59,9 +59,26 @@ const SHIFT: dienstplanApi.Shift = {
   endTime: '12:00',
   breakMinutes: 0,
   minutes: 360,
+  breakWarning: null,
   endsNextDay: false,
   endDate: '2026-11-10',
   note: null,
+}
+
+const SHORT_BREAK: dienstplanApi.BreakWarning = {
+  code: 'break_too_short',
+  message:
+    'Mehr als 6 h Arbeit: mindestens 30 min Pause (§ 4 ArbZG). Geplant: 0 min.',
+  workMinutes: 480,
+  breakMinutes: 0,
+  requiredMinutes: 30,
+}
+
+const SHIFT_WITH_WARNING: dienstplanApi.Shift = {
+  ...SHIFT,
+  endTime: '14:00',
+  minutes: 480,
+  breakWarning: SHORT_BREAK,
 }
 
 const URLAUB: dienstplanApi.Absence = {
@@ -1042,6 +1059,49 @@ describe('Dienstplan - Kalender (Woche)', () => {
     ).toBeInTheDocument()
   })
 
+  it('warnt beim Ändern der Endzeit live und zeigt die gespeicherte Warnung in der Woche', async () => {
+    api.updateShift.mockResolvedValue({
+      data: SHIFT_WITH_WARNING,
+      warnings: [SHORT_BREAK],
+    })
+    renderCalendar()
+    await ready()
+    fireEvent.click(screen.getByTestId('shift-21'))
+    const d = dialog()
+    expect(d.queryByText(SHORT_BREAK.message)).not.toBeInTheDocument()
+    fireEvent.change(d.getByLabelText(/^Ende/), { target: { value: '14:00' } })
+    expect(d.getByRole('alert')).toHaveTextContent(SHORT_BREAK.message)
+    const save = d.getByRole('button', { name: 'Speichern' })
+    expect(save).toBeEnabled()
+    api.fetchCalendar.mockResolvedValue(
+      calendar({ shifts: [SHIFT_WITH_WARNING] })
+    )
+    fireEvent.click(save)
+
+    expect(await screen.findByText('Schicht gespeichert.')).toBeInTheDocument()
+    expect(api.updateShift).toHaveBeenCalledWith(21, { endTime: '14:00' })
+    expect(
+      await screen.findByText('1 Schicht mit zu kurzer Pause')
+    ).toBeVisible()
+    const block = screen.getByTestId('shift-21')
+    expect(block).toHaveTextContent('Pause zu kurz')
+    expect(within(block).getByTestId('WarningAmberIcon')).toBeVisible()
+    expect(block).toHaveAccessibleName(
+      expect.stringContaining(SHORT_BREAK.message)
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Erklärung: Pausenregel nach § 4 ArbZG',
+      })
+    )
+    const info = await screen.findByRole('dialog', {
+      name: 'Pausenregel nach § 4 ArbZG',
+    })
+    expect(info).toHaveTextContent('45 Minuten')
+    expect(info).toHaveTextContent('15 Minuten je Pausenabschnitt')
+  })
+
   it('ändert eine Schicht (nur die Änderung) und löscht sie nach Rückfrage', async () => {
     api.updateShift.mockResolvedValue({
       data: { ...SHIFT, endTime: '13:00' },
@@ -1447,6 +1507,31 @@ describe('Dienstplan - Kalender (Monat und Jahr)', () => {
         remainingDays: 24,
       }),
     ])
+  })
+
+  it('Monat: zeigt Warnzeichen und Text und zählt Warnungen im gewählten Bereich', async () => {
+    api.fetchCalendar.mockResolvedValue(
+      monthCalendar({
+        shifts: [
+          SHIFT_WITH_WARNING,
+          { ...SHIFT_WITH_WARNING, id: 22, employeeId: MAX.id },
+        ],
+      })
+    )
+    renderCalendar({ view: 'monat', month: '2026-11' })
+    await ready()
+    expect(screen.getByText('2 Schichten mit zu kurzer Pause')).toBeVisible()
+    const cell = within(screen.getByTestId('cell-3-2026-11-10')).getByRole(
+      'button'
+    )
+    expect(cell).toHaveTextContent('Pause zu kurz')
+    expect(within(cell).getByTestId('WarningAmberIcon')).toBeVisible()
+    expect(cell).toHaveAccessibleName(
+      expect.stringContaining(SHORT_BREAK.message)
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Backstube' }))
+    expect(screen.getByText('1 Schicht mit zu kurzer Pause')).toBeVisible()
   })
 
   it('Monat: Tage als Spalten, Abwesenheit mit Kürzel, Schicht als Punkt, Ruhetag hinterlegt', async () => {

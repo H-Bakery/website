@@ -602,6 +602,41 @@ function shiftMinutes(shift) {
   return shiftSpanMinutes(shift) - (shift.breakMinutes || 0)
 }
 
+/** Mindestpause nach § 4 ArbZG für die Arbeitszeit ohne Pause. */
+function requiredBreakMinutes(workMinutes) {
+  if (workMinutes > 9 * 60) return 45
+  if (workMinutes > 6 * 60) return 30
+  return 0
+}
+
+/** Pausendauer einer gültigen Schicht prüfen, auch über Mitternacht. */
+function breakCheck(shift) {
+  const workMinutes = shiftMinutes(shift)
+  const breakMinutes = shift.breakMinutes ?? 0
+  const requiredMinutes = requiredBreakMinutes(workMinutes)
+  return {
+    ok: breakMinutes >= requiredMinutes,
+    workMinutes,
+    breakMinutes,
+    requiredMinutes,
+  }
+}
+
+/** Gemeinsamer Hinweis für API und Live-Vorschau. */
+function breakWarning(shift) {
+  const { ok, workMinutes, breakMinutes, requiredMinutes } = breakCheck(shift)
+  if (ok) return null
+  return {
+    code: 'break_too_short',
+    message: `Mehr als ${
+      requiredMinutes > 30 ? 9 : 6
+    } h Arbeit: mindestens ${requiredMinutes} min Pause (§ 4 ArbZG). Geplant: ${breakMinutes} min.`,
+    workMinutes,
+    breakMinutes,
+    requiredMinutes,
+  }
+}
+
 /** Datum, an dem die Schicht endet (Folgetag bei Ende vor Beginn). */
 function shiftEndDate(shift) {
   return shiftEndsNextDay(shift) ? addDays(shift.date, 1) : shift.date
@@ -1736,6 +1771,9 @@ module.exports = {
   shiftEndsNextDay,
   shiftSpanMinutes,
   shiftMinutes,
+  requiredBreakMinutes,
+  breakCheck,
+  breakWarning,
   shiftEndDate,
   shiftTimeText,
   shiftsOverlap,

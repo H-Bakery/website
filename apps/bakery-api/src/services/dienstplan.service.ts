@@ -159,7 +159,7 @@ function employeeForHours(employee: Employee, plain: Plain) {
   return { ...plain, contracts: (employee.contracts ?? []).map(plainContract) }
 }
 
-function plainShift(s: Shift): Plain {
+function plainShift(s: Shift) {
   return {
     id: s.id,
     employeeId: s.employeeId,
@@ -168,11 +168,22 @@ function plainShift(s: Shift): Plain {
     endTime: s.endTime,
     breakMinutes: s.breakMinutes ?? 0,
     minutes: core.shiftMinutes(s),
+    breakWarning: core.breakWarning(s),
     // TASK-075: Ende vor Beginn = Ende am Folgetag; angezeigt am Starttag.
     endsNextDay: core.shiftEndsNextDay(s),
     endDate: core.shiftEndDate(s),
     note: s.note ?? null,
   }
+}
+
+function shiftWriteResult(
+  row: Shift,
+  warnings: Warning[],
+  status?: number
+): ServiceResult {
+  const data = plainShift(row)
+  if (data.breakWarning) warnings.push(data.breakWarning)
+  return { status, data, warnings }
 }
 
 function plainTemplate(t: ShiftTemplate): Plain {
@@ -1714,7 +1725,7 @@ export class DienstplanService {
         return { row, warnings }
       }
     )
-    return { status: 201, data: plainShift(row), warnings }
+    return shiftWriteResult(row, warnings, 201)
   }
 
   async updateShift(req: Request): Promise<ServiceResult> {
@@ -1732,7 +1743,7 @@ export class DienstplanService {
         )
         const noteSame = input.note === (current.note ?? null)
         if (timesSame && noteSame) return { row: current, warnings: [] }
-        // A note-only change re-checks nothing: the plan stays as it was.
+        // A note-only change skips the checks that depend on other entries.
         const warnings = timesSame
           ? []
           : await this.checkShift(input, id, transaction)
@@ -1748,7 +1759,7 @@ export class DienstplanService {
         return { row: current, warnings }
       }
     )
-    return { data: plainShift(row), warnings }
+    return shiftWriteResult(row, warnings)
   }
 
   async deleteShift(req: Request): Promise<ServiceResult> {

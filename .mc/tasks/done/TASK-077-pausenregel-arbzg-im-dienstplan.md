@@ -2,7 +2,7 @@
 id: TASK-077
 title: Dienstplan - Hinweis bei zu kurzer Pause (§ 4 ArbZG)
 slug: pausenregel-arbzg-im-dienstplan
-status: backlog
+status: done
 priority: 2
 owner: ''
 projects: []
@@ -14,7 +14,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Dienstplan - Hinweis bei zu kurzer Pause (§ 4 ArbZG)
@@ -62,12 +62,15 @@ abgedeckt ist: TASK-078.
 
 ## Abnahme
 
-- [ ] Unit-Tests `requiredBreakMinutes`/`breakCheck`: 6:00 h ohne Pause ok; 6:01 h mit 29 min
-      Hinweis; 8 h mit 30 min ok; 9:01 h mit 30 min Hinweis; 10 h mit 45 min ok; Schicht
-      06:00-12:20 mit 20 min ok.
-- [ ] Integrationstest: Anlegen einer 8-h-Schicht ohne Pause → 201 mit `breakWarning`; `GET`
-      liefert den Hinweis an der Schicht.
-- [ ] Komponenten-Test: Schichtdialog zeigt den Hinweis beim Ändern der Endzeit, Speichern bleibt
-      möglich; Woche zeigt das Warnzeichen mit Text.
-- [ ] `npx nx test bakery-api`, `npx nx test bakery-management`, Lint, Typprüfung grün; nur
-      erfundene Personen.
+- [x] Unit-Tests für `requiredBreakMinutes` und `breakCheck`: 6:00 h ohne Pause ist in Ordnung,
+      6:01 h mit 29 min erzeugt einen Hinweis, 8 h mit 30 min ist in Ordnung, 9:01 h mit
+      30 min erzeugt einen Hinweis, 10 h mit 45 min ist in Ordnung und 06:00–12:20 mit 20 min
+      ist in Ordnung. Dazu kommen die drei Nachtschichtfälle 22:00–06:00, 23:00–05:00 und
+      20:00–06:00 mit 30 min Pause.
+- [x] Integrationstest: Anlegen einer 8-h-Schicht ohne Pause → 201 mit `breakWarning`. `GET`
+      liefert den Hinweis an der Schicht. Nach Korrektur der Pause liefert die API `null`.
+- [x] Komponententests für den Live-Hinweis beim Ändern der Endzeit, das Speichern mit Hinweis,
+      die Schichtvorlage und die Warnzeichen mit Text in Woche und Monat.
+- [x] Gezielte Jest-Läufe für API und Verwaltung gemäß Prüfvorgabe, beide Typprüfungen und
+      Management-Lint erfolgreich. Die API hat kein Lint-Ziel (siehe
+      [bekannte Einschränkungen](../../../docs/known-issues.md)). Alle Testdaten sind erfunden.

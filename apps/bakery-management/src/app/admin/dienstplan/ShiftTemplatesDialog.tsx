@@ -23,6 +23,7 @@ import {
   deleteShiftTemplate,
   fetchShiftTemplates,
   formatShiftTimes,
+  previewBreakWarning,
   updateShiftTemplate,
   type ShiftTemplate,
 } from '../../../lib/dienstplanApi'
@@ -104,6 +105,7 @@ export default function ShiftTemplatesDialog({
   }
 
   const breakMinutes = parseBreak(breakText)
+  const breakWarning = previewBreakWarning({ startTime, endTime, breakMinutes })
   const breakInvalid = Number.isNaN(breakMinutes)
   const startValid = TIME.test(startTime)
   const endValid = TIME.test(endTime)
@@ -312,6 +314,9 @@ export default function ShiftTemplatesDialog({
                       fullWidth
                     />
                   </Stack>
+                  {breakWarning && (
+                    <Alert severity="warning">{breakWarning.message}</Alert>
+                  )}
                   <Box
                     sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}
                   >

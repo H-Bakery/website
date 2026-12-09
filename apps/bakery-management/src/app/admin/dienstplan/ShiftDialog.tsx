@@ -18,6 +18,7 @@ import {
   endsNextDay,
   formatDateWithWeekday,
   formatShiftTimes,
+  previewBreakWarning,
   updateShift,
   type DienstplanWarning,
   type Employee,
@@ -107,6 +108,7 @@ export default function ShiftDialog({
   const [templateId, setTemplateId] = React.useState<number | null>(null)
 
   const breakMinutes = parseBreak(breakText)
+  const breakWarning = previewBreakWarning({ startTime, endTime, breakMinutes })
   const breakInvalid = Number.isNaN(breakMinutes)
   const startValid = TIME.test(startTime)
   const endValid = TIME.test(endTime)
@@ -261,6 +263,9 @@ export default function ShiftDialog({
                 fullWidth
               />
             </Stack>
+            {breakWarning && (
+              <Alert severity="warning">{breakWarning.message}</Alert>
+            )}
             <TextField
               label="Notiz (optional)"
               value={note}

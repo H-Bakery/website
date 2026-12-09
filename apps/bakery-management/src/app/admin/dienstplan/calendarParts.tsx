@@ -9,6 +9,7 @@ import {
   TableRow,
   Typography,
 } from '@mui/material'
+import { WarningAmber as WarningIcon } from '@mui/icons-material'
 import type { Theme } from '@mui/material/styles'
 import {
   ABSENCE_TYPES,
@@ -42,6 +43,27 @@ export const ABSENCE_LETTERS: Record<AbsenceType, string> = {
   urlaub: 'U',
   frei: 'F',
   abwesend: 'A',
+}
+
+export function BreakWarningLabel({ compact = false }: { compact?: boolean }) {
+  return (
+    <Box
+      component="span"
+      aria-hidden
+      sx={{
+        display: 'flex',
+        flexDirection: compact ? 'column' : 'row',
+        alignItems: 'center',
+        gap: compact ? 0.25 : 0.5,
+        fontSize: compact ? '0.625rem' : '0.75rem',
+        lineHeight: 1.15,
+        fontWeight: 600,
+      }}
+    >
+      <WarningIcon sx={{ fontSize: '0.875rem', flexShrink: 0 }} />
+      <span>Pause zu kurz</span>
+    </Box>
+  )
 }
 
 /**
