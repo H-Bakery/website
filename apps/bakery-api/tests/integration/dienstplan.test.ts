@@ -3866,6 +3866,47 @@ describe('Sachbezug je Vertragsstand', () => {
     ])
   })
 
+  it('liefert beide Gutscheinvarianten mit den Beiträgen für die Monatsabrechnung', async () => {
+    const id = await employee({
+      displayName: 'Mia Test',
+      area: 'buero',
+      entryDate: '2027-01-01',
+      employmentType: 'minijob',
+      benefitCents: 4800,
+      benefitKind: 'gutschein',
+    })
+    const { body } = await as().get(hoursPath).expect(200)
+    const { month } = body.data.rows.find(
+      (row: { employeeId: number }) => row.employeeId === id
+    )
+    expect(month.benefits.benefit).toMatchObject({
+      status: 'open',
+      variants: {
+        ifFree: {
+          grossCents: 4800,
+          taxableCents: 0,
+          svLiableCents: 0,
+          minijobCents: 0,
+          payoutDeductionCents: 4800,
+        },
+        ifTaxable: {
+          grossCents: 4800,
+          taxableCents: 4800,
+          svLiableCents: 4800,
+          minijobCents: 4800,
+          payoutDeductionCents: 4800,
+        },
+      },
+    })
+    expect(month.minijob).toMatchObject({
+      status: 'open-benefit',
+      variants: {
+        ifFree: { plannedCostCents: 0 },
+        ifTaxable: { plannedCostCents: 4800 },
+      },
+    })
+  })
+
   it('verwendet Monatsabweichungen vor Vertragswerten, lädt sie ins Profil und protokolliert nur den Monat', async () => {
     const id = await employee({
       displayName: 'Vera Beispiel',

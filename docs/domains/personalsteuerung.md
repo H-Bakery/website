@@ -543,8 +543,9 @@ Frühstück, so auf einem echten Gehaltszettel gesehen):
 - Der Gutschein muss die Bedingungen für Sachbezüge erfüllen (ZAG-Kriterien, z. B. Gutschein
   einer Tankstellenkette; keine frei verwendbare Geldkarte). Das prüft der Steuerberater; die App
   fragt **„Bedingungen bestätigt (Steuerberater)“ ja/nein** ab. Ohne Bestätigung bleibt die
-  Steuerfreiheit „offen“. Der Kern liefert das steuer- und beitragspflichtige Brutto für beide
-  Varianten als Grundlage für die spätere Netto-Schätzung.
+  Steuerfreiheit „offen“. `benefitCheck` liefert für beide Varianten den Beitrag zum
+  Gesamtbrutto, zum steuerpflichtigen Brutto, zum SV-Brutto und zum Minijob-Verdienst sowie
+  die Kürzung der Auszahlung. Netto mit/ohne Steuerfreiheit rechnet TASK-065 mit diesen Varianten.
 - Maßgeblich ist der im Monat **tatsächlich gewährte** Betrag: Vorgabe der Betrag des Vertragsstands
   am Monatsende bzw. am letzten Beschäftigungstag. Auch bei Ein- oder Austritt zählt der volle
   Betrag. Ein abweichend gewährter Betrag lässt sich je Monat von Hand eintragen. Das Feld gilt
@@ -560,7 +561,11 @@ Bank vergleicht deshalb Auszahlung, nie Netto.
 manuell erfassten Monatswert und wechselnder Beschäftigungsart zählen die Kalendertage mit
 Minijob-Stand anteilig. Der volle beitragspflichtige Gutschein zählt, wenn am letzten
 Beschäftigungstag ein Minijob-Stand gilt. Bei offener Steuerfreiheit zeigt die App die Prüfung
-mit und ohne Beitragspflicht. Eine fehlende Auswahl ergibt keinen Sachbezug.
+mit und ohne Beitragspflicht. Fehlt bei einer deaktivierten Person das Austrittsdatum,
+bleibt der Gutschein für diese Prüfung offen, wenn die möglichen letzten Beschäftigungsstände
+zu unterschiedlichen Minijob-Beträgen führen. Ist Verpflegung nur im Teilzeitstand vereinbart,
+bleibt ihr Minijob-Anteil bei 0 Cent, auch wenn der Monatswert wegen des fehlenden Austrittsdatums
+offen ist. Eine fehlende Auswahl ergibt keinen Sachbezug.
 
 ### 5.5 Minijob, Midijob, Mindestlohn
 

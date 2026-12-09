@@ -23,33 +23,35 @@ const grant = (benefitCents, benefitConfirmed = true) => ({
   benefitConfirmed,
 })
 
-it('bewertet Frühstück im vollen Monat als steuer- und SV-pflichtig und zieht es vom gegebenen Netto ab', () => {
-  const { amountCents } = mealBenefit(january, [breakfast], params)
-  expect(mealBenefit(january, [breakfast], params)).toEqual({
+it('liefert für Frühstück und freien Gutschein die Beiträge zum Brutto und zur Kürzung des gegebenen Netto', () => {
+  const { meal, benefit } = monthBenefits(january, {
+    contracts: [{ ...breakfast, ...grant(5000) }],
+  })
+  expect(meal).toEqual({
     status: 'ok',
     amountCents: 7300,
+    grossCents: 7300,
     taxableCents: 7300,
     svLiableCents: 7300,
     minijobCents: 7300,
+    payoutDeductionCents: 7300,
+  })
+  expect(benefit).toMatchObject({
+    status: 'free',
+    grossCents: 5000,
+    taxableCents: 0,
+    svLiableCents: 0,
+    minijobCents: 0,
+    payoutDeductionCents: 5000,
   })
   expect(
     payoutFromNet({
       netCents: 120300,
-      mealCents: amountCents,
-      benefitCents: 0,
+      mealCents: meal.payoutDeductionCents,
+      benefitCents: benefit.payoutDeductionCents,
       deductionsCents: 375,
     })
-  ).toEqual({ payoutCents: 112625 })
-  const total = monthBenefits(january, {
-    contracts: [{ ...breakfast, ...grant(5000) }],
-  })
-  expect(total.meal.amountCents).toBe(7300)
-  expect(total.benefit).toMatchObject({
-    amountCents: 5000,
-    status: 'free',
-    taxableCents: 0,
-    svLiableCents: 0,
-  })
+  ).toEqual({ payoutCents: 107625 })
 })
 
 it('rechnet ab dem Eintritt am 16. und bis zum Austritt mit Tageswerten einschließlich der Grenztage', () => {
@@ -121,6 +123,9 @@ it('vergleicht die Summe der relevanten Sachbezüge mit der Freigrenze', () => {
   ]) {
     expect(benefitCheck(january, grants, params)).toMatchObject({
       status: 'taxable',
+      grossCents: 5001,
+      minijobCents: 5001,
+      payoutDeductionCents: 5001,
       taxableCents: 5001,
       svLiableCents: 5001,
       warnings: [
@@ -136,8 +141,20 @@ it('vergleicht die Summe der relevanten Sachbezüge mit der Freigrenze', () => {
     taxableCents: null,
     svLiableCents: null,
     variants: {
-      ifFree: { taxableCents: 0, svLiableCents: 0 },
-      ifTaxable: { taxableCents: 5000, svLiableCents: 5000 },
+      ifFree: {
+        grossCents: 5000,
+        taxableCents: 0,
+        svLiableCents: 0,
+        minijobCents: 0,
+        payoutDeductionCents: 5000,
+      },
+      ifTaxable: {
+        grossCents: 5000,
+        taxableCents: 5000,
+        svLiableCents: 5000,
+        minijobCents: 5000,
+        payoutDeductionCents: 5000,
+      },
     },
   })
   expect(benefitCheck(january, [voucher(5000)], null)).toMatchObject({
@@ -170,11 +187,10 @@ it('nimmt den vollen Gutschein des letzten Beschäftigungstags und bevorzugt ein
   ).toMatchObject({ status: 'none', amountCents: 0 })
 })
 
-it('erhöht Netto und Arbeitgeberkosten beim freien Gutschein, bei gleicher Auszahlung', () => {
+it('erhöht mit dem Bruttobeitrag des freien Gutscheins die Arbeitgeberkosten und kürzt ein gegebenes Netto', () => {
   const benefit = benefitCheck(january, [voucher(5000)], params)
   const grossCents = 187500
   const svGrossCents = grossCents
-  const netCents = 123456
   const employment = 'versicherungspflichtig'
   const before = employerCost({
     year: 2027,
@@ -184,20 +200,18 @@ it('erhöht Netto und Arbeitgeberkosten beim freien Gutschein, bei gleicher Ausz
   })
   const after = employerCost({
     year: 2027,
-    grossCents: grossCents + benefit.amountCents,
+    grossCents: grossCents + benefit.grossCents,
     svGrossCents: svGrossCents + benefit.svLiableCents,
     employment,
   })
-  const netWithVoucher = netCents + benefit.amountCents - benefit.taxableCents
-  expect(netWithVoucher - netCents).toBe(5000)
   expect(after.totalCents - before.totalCents).toBe(5000)
   expect(
     payoutFromNet({
-      netCents: netWithVoucher,
+      netCents: 128456,
       mealCents: 0,
-      benefitCents: benefit.amountCents,
+      benefitCents: benefit.payoutDeductionCents,
     })
-  ).toEqual(payoutFromNet({ netCents, mealCents: 0, benefitCents: 0 }))
+  ).toEqual({ payoutCents: 123456 })
 })
 
 it('erkennt die Gehaltsumwandlung anhand des wirksamen Grundlohns einschließlich Stundenzulage', () => {
@@ -301,4 +315,137 @@ it('ordnet bei einem Wechsel der Beschäftigungsart Verpflegung nach Tagen und G
   expect(
     monthBenefits(january, { contracts: [first, changedMeals] }).meal
   ).toMatchObject({ amountCents: 15 * 243 + 16 * 470, minijobCents: 15 * 243 })
+})
+
+it('liefert für bestätigte und unbestätigte Sachbezüge zusammen nur die offenen Anteile als zusätzliche Belastung', () => {
+  const result = benefitCheck(
+    january,
+    [voucher(2650), { ...voucher(2350, false), minijob: false }],
+    params
+  )
+  expect(result.variants).toEqual({
+    ifFree: {
+      grossCents: 5000,
+      taxableCents: 0,
+      svLiableCents: 0,
+      minijobCents: 0,
+      payoutDeductionCents: 5000,
+    },
+    ifTaxable: {
+      grossCents: 5000,
+      taxableCents: 2350,
+      svLiableCents: 2350,
+      minijobCents: 0,
+      payoutDeductionCents: 5000,
+    },
+  })
+})
+
+describe('Sachbezug bei unbekanntem Austrittsdatum', () => {
+  const employee = {
+    id: 1,
+    active: false,
+    deactivatedOn: '2027-01-14',
+    exitDate: null,
+  }
+  const minijob = {
+    validFrom: january.from,
+    employmentType: 'minijob',
+    hourlyWageCents: 2000,
+  }
+  const partTime = {
+    ...minijob,
+    validFrom: '2027-01-16',
+    employmentType: 'teilzeit',
+  }
+  const hours = (contracts, exitDate = null) =>
+    monthHours({
+      month: january,
+      today: '2027-01-31',
+      employee: { ...employee, exitDate, contracts },
+      shifts: [4, 5, 6].map((day) => ({
+        employeeId: employee.id,
+        date: `2027-01-0${day}`,
+        startTime: '07:00',
+        endTime: '17:00',
+        breakMinutes: 0,
+      })),
+      absences: [],
+      closedWeekdays: [],
+    })
+
+  it('lässt die Minijob-Prüfung bei einem möglichen beitragspflichtigen Gutschein offen', () => {
+    const contracts = [{ ...minijob, ...grant(5001) }, partTime]
+    expect(hours(contracts)).toMatchObject({
+      benefits: {
+        benefit: {
+          status: 'no-exit',
+          minijobCents: null,
+          warnings: [{ code: 'benefit_no_exit' }],
+        },
+      },
+      minijob: { status: 'open-benefit', plannedCostCents: null },
+    })
+    expect(hours(contracts, '2027-01-14').minijob).toMatchObject({
+      status: 'over',
+      plannedCostCents: 65001,
+    })
+    expect(hours(contracts, '2027-01-16').minijob).toMatchObject({
+      status: 'ok',
+      plannedCostCents: 60000,
+    })
+  })
+
+  it('prüft den Minijob weiter, wenn der mögliche Gutschein beitragsfrei ist', () => {
+    expect(hours([{ ...minijob, ...grant(5000) }, partTime])).toMatchObject({
+      benefits: { benefit: { status: 'no-exit', minijobCents: 0 } },
+      minijob: { status: 'ok', plannedCostCents: 60000 },
+    })
+  })
+
+  it('prüft den Minijob weiter, wenn Verpflegung erst im Teilzeitstand beginnt', () => {
+    expect(
+      hours([minijob, { ...partTime, meals: breakfast.meals }])
+    ).toMatchObject({
+      benefits: {
+        meal: { status: 'no-exit', amountCents: null, minijobCents: 0 },
+      },
+      minijob: { status: 'ok', plannedCostCents: 60000 },
+    })
+    expect(
+      hours([{ ...minijob, meals: breakfast.meals }, partTime])
+    ).toMatchObject({
+      benefits: {
+        meal: { status: 'no-exit', amountCents: null, minijobCents: null },
+      },
+      minijob: { status: 'open-benefit', plannedCostCents: null },
+    })
+  })
+
+  it('behält den abweichend gewährten Betrag bei offener Minijob-Zuordnung bei', () => {
+    const result = monthBenefits(
+      january,
+      {
+        ...employee,
+        contracts: [
+          { ...minijob, ...grant(5000) },
+          { ...partTime, ...grant(5000) },
+        ],
+      },
+      undefined,
+      { benefitCents: 5001 }
+    )
+    expect(result.benefit).toMatchObject({
+      status: 'no-exit',
+      grossCents: 5001,
+      payoutDeductionCents: 5001,
+      taxableCents: 5001,
+      svLiableCents: 5001,
+      minijobCents: null,
+      warnings: [
+        { code: 'benefit_limit_exceeded' },
+        { code: 'benefit_no_exit' },
+      ],
+    })
+  })
 })

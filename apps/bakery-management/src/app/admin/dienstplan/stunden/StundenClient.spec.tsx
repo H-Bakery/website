@@ -868,9 +868,13 @@ it('zeigt den Sachbezug, bearbeitet die Abweichung für den gewählten Monat und
             month: {
               ...row.month,
               benefits: {
+                minijobVoucher: false,
                 meal: {
                   status: 'ok',
                   amountCents: manual?.mealCents ?? 7100,
+                  grossCents: manual?.mealCents ?? 7100,
+                  minijobCents: 0,
+                  payoutDeductionCents: manual?.mealCents ?? 7100,
                   taxableCents: manual?.mealCents ?? 7100,
                   svLiableCents: manual?.mealCents ?? 7100,
                 },
@@ -878,6 +882,9 @@ it('zeigt den Sachbezug, bearbeitet die Abweichung für den gewählten Monat und
                   status: 'open',
                   kind: 'gutschein',
                   amountCents: 5000,
+                  grossCents: 5000,
+                  minijobCents: 0,
+                  payoutDeductionCents: 5000,
                   limitCents: 5000,
                   taxableCents: null,
                   svLiableCents: null,

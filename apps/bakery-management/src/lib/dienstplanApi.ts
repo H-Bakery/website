@@ -247,23 +247,27 @@ export interface BenefitOverride {
   benefitCents: number | null
 }
 
-interface BenefitLiability {
+interface BenefitComponents {
+  grossCents: number | null
   taxableCents: number | null
   svLiableCents: number | null
+  minijobCents: number | null
+  payoutDeductionCents: number | null
 }
 
 export interface MonthBenefits {
-  meal: BenefitLiability & {
+  minijobVoucher: boolean | null
+  meal: BenefitComponents & {
     status: 'ok' | 'no-config' | 'unsupported' | 'no-exit'
     amountCents: number | null
     message?: string
   }
-  benefit: BenefitLiability & {
+  benefit: BenefitComponents & {
     status: 'none' | 'free' | 'taxable' | 'open' | 'no-config' | 'no-exit'
     kind: BenefitKind | null
     amountCents: number | null
     limitCents: number | null
-    variants?: { ifFree: BenefitLiability; ifTaxable: BenefitLiability }
+    variants?: { ifFree: BenefitComponents; ifTaxable: BenefitComponents }
     warnings: DienstplanWarning[]
   }
 }

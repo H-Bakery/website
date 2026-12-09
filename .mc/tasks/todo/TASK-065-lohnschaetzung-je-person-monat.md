@@ -48,6 +48,7 @@ allowance, overtime, surchargeTaxFree, surchargeTaxable, mealBenefit, benefit },
   Schicht an einem Abwesenheitstag zählt nur die Schicht. Sachbezüge in der Reihenfolge des
   Gehaltszettels (Konzept 4.5): Verpflegung (amtlicher Wert) im steuer- und SV-pflichtigen Brutto,
   Gutschein bis zur Freigrenze frei; `payoutCents` = Netto − Sachbezüge (beide) − Abzüge.
+- Netto mit/ohne Steuerfreiheit aus `benefitCheck().variants` berechnen und `payoutFromNet` nutzen.
 - Beschäftigungsart aus dem Vertragsstand (bestätigt), nie aus dem Monatsbrutto umgeschaltet;
   Monatswerte über Grenzen sind Hinweise. `aushilfe` (kurzfristig) → Netto/SV `unsupported`.
 - Eintritt/Austritt im Monat: Lohnsteuer mit Teillohnzahlungszeitraum (LZZ Tag × Kalendertage),

@@ -46,7 +46,8 @@ geschuldeten Arbeitslohn“ (§ 8 Abs. 4 EStG); Gutschein nach den Kriterien des
   Person und Pauschalversteuerung (§ 40 Abs. 2 EStG) `unsupported`.
 - **(b) Gutschein:** Vertragsstand: `benefit_cents`, `benefit_kind` (`gutschein`, `sonstiges`), `benefit_confirmed`
   (Bedingungen - Gutschein-Kriterien, „zusätzlich“ - vom Steuerberater bestätigt). Ohne
-  Bestätigung ist die Steuerfreiheit „offen“: der Kern rechnet Netto mit und ohne Steuerfreiheit.
+  Bestätigung ist die Steuerfreiheit „offen“. Netto mit/ohne Steuerfreiheit rechnet TASK-065
+  mit den Varianten aus `benefitCheck`.
 - Gewährt im Monat: Betrag des Stands am Monatsende; abweichend gewährter Betrag je Monat von Hand
   (Box-DB).
 - Kern: `benefitCheck(month, benefits, params)` → steuer-/beitragsfrei bis zur Freigrenze; ab
@@ -62,8 +63,8 @@ geschuldeten Arbeitslohn“ (§ 8 Abs. 4 EStG); Gutschein nach den Kriterien des
 - [x] Test (a): Frühstück im vollen Monat → amtlicher Monatswert im steuer- und SV-pflichtigen
       Brutto, Auszahlung = Netto − Sachbezug; Eintritt am 16. → Tageswert × Kalendertage;
       Frühstück + 50-€-Gutschein → Gutschein bleibt frei (Verpflegung zählt nicht zur Freigrenze).
-- [x] Test: ein bestätigter 50-€-Gutschein erhöht Netto und Arbeitgeberkosten um 50 €, die
-      **Auszahlung bleibt gleich** (`payoutCents` = Netto − Sachbezug − Abzüge).
+- [x] Test: ein bestätigter 50-€-Gutschein erhöht das Gesamtbrutto und die Arbeitgeberkosten
+      um 50 €. `payoutFromNet` zieht den Gutschein vom gegebenen Netto ab.
 - [x] Tests: 50,00 € frei; 50,01 € ganz steuerpflichtig; zwei Sachbezüge zusammen über 50 € →
       Hinweis; Stand mit Lohnsenkung + Gutschein → Hinweis Gehaltsumwandlung.
 - [x] Audit ohne Betrag; nur erfundene Werte.
@@ -72,8 +73,10 @@ geschuldeten Arbeitslohn“ (§ 8 Abs. 4 EStG); Gutschein nach den Kriterien des
 
 - Vertragsstände mit drei Mahlzeiten, Sachbezugsart, Betrag und Bestätigung. Monatsabweichungen
   stehen in der Detailansicht unter „Stunden & Lohn“.
-- Der Lohnkern bewertet Verpflegung und Gutscheine je Monat und liefert beide Varianten bei
-  offener Steuerfreiheit. Die Minijob-Prüfung übernimmt die beitragspflichtigen Anteile.
+- Der Lohnkern liefert je Variante den Beitrag zum Gesamtbrutto, steuerpflichtigen Brutto,
+  SV-Brutto und Minijob-Verdienst sowie die Kürzung der Auszahlung. Netto mit/ohne Steuerfreiheit
+  rechnet TASK-065 mit diesen Varianten. Bei offenem Austritt bleibt die Minijob-Prüfung offen,
+  wenn der Sachbezug je nach letztem Beschäftigungsstand unterschiedlich zählt.
 - Die persönlichen Inhaber-Routen schreiben Beträge in SQLite. Vertragsaudit und Audit der
   Monatsabweichung enthalten nur das Gültigkeitsdatum bzw. den Monat.
 - Die Auswahl des Gutscheinmodells und die Zuordnung bei einem Wechsel der Beschäftigungsart

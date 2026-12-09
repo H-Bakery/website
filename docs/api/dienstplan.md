@@ -388,14 +388,18 @@ nur `{ month }` in `data`. Wiederholte Anfragen mit denselben Werten erzeugen ke
 `GET /hours` liefert je Person `rows[].month.benefits` und `benefitOverride` (`null` ohne
 Abweichung). Das Profil liefert dieselben Felder für den aktuellen Monat in `hours.month`.
 
-- `benefits.meal` enthält `amountCents`, `taxableCents`, `svLiableCents` und `minijobCents`.
-  Status sind `ok`, `no-config` bei fehlendem amtlichem Wert und `no-exit` bei offenem
-  Austrittsdatum. Der Rechenkern meldet Zuzahlungen und Pauschalversteuerung als `unsupported`.
-- `benefits.benefit` enthält `amountCents`, `kind`, `limitCents`, `taxableCents`, `svLiableCents`
-  und `warnings`. Status sind `none`, `free`, `taxable`, `open`, `no-config` und `no-exit`.
-  Bei `open` bleiben die pflichtigen Beträge `null` und `variants.ifFree` und
-  `variants.ifTaxable` enthalten die jeweiligen steuer- und beitragspflichtigen Werte.
-- `benefits.minijobVoucher` kennzeichnet einen Minijob-Stand am letzten Beschäftigungstag.
+- `benefits.meal` und `benefits.benefit` enthalten `amountCents` und die Beiträge zu
+  Gesamtbrutto (`grossCents`), steuerpflichtigem Brutto (`taxableCents`), SV-Brutto
+  (`svLiableCents`), Minijob-Verdienst (`minijobCents`) und Auszahlungskürzung
+  (`payoutDeductionCents`). Offene Beiträge sind `null`.
+- Status der Verpflegung sind `ok`, `no-config` bei fehlendem amtlichem Wert und `no-exit`
+  bei offenem Austrittsdatum. Der Rechenkern meldet Zuzahlungen und Pauschalversteuerung
+  als `unsupported`.
+- Der Gutschein enthält zusätzlich `kind`, `limitCents` und `warnings`. Status sind
+  `none`, `free`, `taxable`, `open`, `no-config` und `no-exit`. Bei `open` liefern
+  `variants.ifFree` und `variants.ifTaxable` jeweils alle fünf Beiträge.
+- `benefits.minijobVoucher` kennzeichnet einen Minijob-Stand am letzten Beschäftigungstag
+  oder ist `null`, wenn diese Zuordnung wegen des offenen Austrittsdatums unklar ist.
   `minijob.status: 'open-benefit'` kennzeichnet eine offene Prüfung durch Sachbezug.
   Soweit berechenbar, liefert `minijob.variants` beide Prüfungen mit `plannedCostCents`,
   `limitCents` und `overCents`. Dieser Status zählt zu `totals.month.minijob.openCount`.

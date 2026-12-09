@@ -733,13 +733,22 @@ function benefitExitOpen(month) {
   )
 }
 
+/** Beiträge dieses Sachbezugs zu den Summen der Monatsabrechnung. */
+function benefitComponents(amountCents, taxableCents, minijobCents) {
+  return {
+    grossCents: amountCents,
+    taxableCents,
+    svLiableCents: taxableCents,
+    minijobCents,
+    payoutDeductionCents: amountCents,
+  }
+}
+
 function mealResult(status, amountCents, minijobCents, message) {
   return {
     status,
     amountCents,
-    taxableCents: amountCents,
-    svLiableCents: amountCents,
-    minijobCents,
+    ...benefitComponents(amountCents, amountCents, minijobCents),
     ...(message ? { message } : {}),
   }
 }
@@ -762,10 +771,14 @@ function mealBenefit(month, contracts, params, override) {
   const minijobDays = terms.filter(
     (contract) => contract?.employmentType === 'minijob'
   ).length
-  const minijobPortion = (amount) =>
-    minijobDays && amount
-      ? roundRatio(BigInt(amount) * BigInt(minijobDays), BigInt(terms.length))
-      : 0
+  const minijobPortion = (amount) => {
+    if (!minijobDays) return 0
+    if (amount === null) return null
+    return roundRatio(
+      BigInt(amount) * BigInt(minijobDays),
+      BigInt(terms.length)
+    )
+  }
   if (override?.mealCents != null) {
     return mealResult(
       'ok',
@@ -786,64 +799,70 @@ function mealBenefit(month, contracts, params, override) {
   const unit = fullMonth ? 'monthlyCents' : 'dailyCents'
   const rate = (meal) =>
     values?.[meal === 'breakfast' ? meal : 'lunchAndDinnerEach']?.[unit]
-  if (
-    meals.some((day) =>
-      Object.keys(MEAL_FIELDS).some((meal) => day[meal] && rate(meal) == null)
-    )
-  ) {
+  const dayValue = (day) => {
+    let amount = 0
+    for (const meal of Object.keys(MEAL_FIELDS)) {
+      if (!day[meal]) continue
+      const cents = rate(meal)
+      if (cents == null) return null
+      amount += cents
+    }
+    return amount
+  }
+  const sumKnown = (amounts) =>
+    amounts.includes(null)
+      ? null
+      : amounts.reduce((sum, amount) => sum + amount, 0)
+  const amounts = meals.map(dayValue)
+  const amountCents = fullMonth ? amounts[0] : sumKnown(amounts)
+  const minijobCents = fullMonth
+    ? minijobPortion(amountCents)
+    : sumKnown(
+        amounts.filter((_, index) => terms[index]?.employmentType === 'minijob')
+      )
+  const exitOpen = benefitExitOpen(month)
+  const minijobAmount = exitOpen && minijobCents !== 0 ? null : minijobCents
+  if (amountCents === null) {
     return mealResult(
       'no-config',
       null,
-      null,
+      minijobAmount,
       `Amtliche Verpflegungswerte für ${month.from.slice(0, 4)} fehlen.`
     )
   }
-  if (benefitExitOpen(month)) {
+  if (exitOpen) {
     return mealResult(
       'no-exit',
       null,
-      null,
+      minijobAmount,
       'Für die Verpflegung fehlt das Austrittsdatum.'
     )
   }
-  const dayValue = (day) =>
-    Object.keys(MEAL_FIELDS).reduce(
-      (sum, meal) => sum + (day[meal] ? rate(meal) : 0),
-      0
-    )
-  if (fullMonth) {
-    const amount = dayValue(meals[0])
-    return mealResult('ok', amount, minijobPortion(amount))
-  }
-  let amount = 0
-  let minijob = 0
-  meals.forEach((day, index) => {
-    const value = dayValue(day)
-    amount += value
-    if (terms[index]?.employmentType === 'minijob') minijob += value
-  })
-  return mealResult('ok', amount, minijob)
+  return mealResult('ok', amountCents, minijobAmount)
 }
 
-/** Nur die für die Freigrenze maßgeblichen Sachbezüge übergeben. */
+/**
+ * Nur Sachbezüge für die Freigrenze übergeben. `minijob: false` markiert
+ * Beträge, die im Monatsstand einer anderen Beschäftigungsart zugeordnet sind.
+ */
 function benefitCheck(month, benefits, params) {
-  const amountCents = benefits.reduce(
-    (sum, benefit) => sum + benefit.amountCents,
-    0
-  )
-  const unconfirmedCents = benefits.reduce(
-    (sum, benefit) => sum + (benefit.confirmed ? 0 : benefit.amountCents),
-    0
-  )
+  const sumCents = (grants) =>
+    grants.reduce((sum, grant) => sum + grant.amountCents, 0)
+  const amountCents = sumCents(benefits)
+  const unconfirmed = benefits.filter((grant) => !grant.confirmed)
+  const unconfirmedCents = sumCents(unconfirmed)
+  const minijobCents = (grants) =>
+    sumCents(grants.filter((grant) => grant.minijob !== false))
   const limitCents = params?.sachbezug?.exemptionLimitMonthlyCents ?? null
   const base = { amountCents, limitCents, warnings: [] }
-  const liability = (cents) => ({ taxableCents: cents, svLiableCents: cents })
-  if (amountCents === 0) return { ...base, status: 'none', ...liability(0) }
+  const components = (taxableCents, minijobAmount) =>
+    benefitComponents(amountCents, taxableCents, minijobAmount)
+  if (amountCents === 0) return { ...base, status: 'none', ...components(0, 0) }
   if (limitCents === null) {
     return {
       ...base,
       status: 'no-config',
-      ...liability(null),
+      ...components(null, minijobCents(benefits) === 0 ? 0 : null),
       warnings: [
         {
           code: 'benefit_no_config',
@@ -856,7 +875,7 @@ function benefitCheck(month, benefits, params) {
     return {
       ...base,
       status: 'taxable',
-      ...liability(amountCents),
+      ...components(amountCents, minijobCents(benefits)),
       warnings: [
         {
           code: 'benefit_limit_exceeded',
@@ -869,10 +888,10 @@ function benefitCheck(month, benefits, params) {
     return {
       ...base,
       status: 'open',
-      ...liability(null),
+      ...components(null, minijobCents(unconfirmed) === 0 ? 0 : null),
       variants: {
-        ifFree: liability(0),
-        ifTaxable: liability(unconfirmedCents),
+        ifFree: components(0, 0),
+        ifTaxable: components(unconfirmedCents, minijobCents(unconfirmed)),
       },
       warnings: [
         {
@@ -883,7 +902,7 @@ function benefitCheck(month, benefits, params) {
       ],
     }
   }
-  return { ...base, status: 'free', ...liability(0) }
+  return { ...base, status: 'free', ...components(0, 0) }
 }
 
 /** Vergleicht den Stundensatz unmittelbar vor und ab dem neuen Vertragsstand. */
@@ -917,46 +936,83 @@ function monthBenefits(month, employee, wages, override) {
   const params = lohnParameter(Number(month.from.slice(0, 4)))
   const meal = mealBenefit(employmentMonth, contracts, params, override)
   const { terms } = employedTermsInMonth(employmentMonth, contracts)
+  const grantAt = (contract) => ({
+    amountCents: override?.benefitCents ?? contract?.benefitCents ?? 0,
+    confirmed: Boolean(contract?.benefitConfirmed),
+    minijob: contract?.employmentType === 'minijob',
+    kind: contract?.benefitKind ?? null,
+  })
   const contract = terms.at(-1)
-  const minijob = contract?.employmentType === 'minijob'
-  const amountCents = override?.benefitCents ?? contract?.benefitCents ?? 0
-  const benefit = benefitCheck(
-    month,
-    [{ amountCents, confirmed: contract?.benefitConfirmed }],
-    params
-  )
-  const warnings = [...benefit.warnings]
-  if (amountCents > 0 && contract) {
-    const conversion = salaryConversionWarning(contracts, contract, wages)
-    if (conversion) warnings.push(conversion)
-  }
-  if (
-    benefitExitOpen(employmentMonth) &&
-    amountCents > 0 &&
-    override?.benefitCents == null
-  ) {
-    warnings.push({
-      code: 'benefit_no_exit',
-      message: 'Für den monatlichen Sachbezug fehlt das Austrittsdatum.',
+  const grant = grantAt(contract)
+  const benefit = benefitCheck(month, [grant], params)
+  let minijobVoucher = grant.minijob
+  if (benefitExitOpen(employmentMonth)) {
+    // Der Audit-Tag ersetzt kein Austrittsdatum. Ohne Abweichung ist auch
+    // möglich, dass in diesem Monat kein Sachbezug mehr gewährt wurde.
+    const possibleTerms = new Set(terms)
+    if (override?.benefitCents == null) possibleTerms.add(null)
+    const possible = Array.from(possibleTerms, (term) => {
+      const candidate = grantAt(term)
+      return {
+        ...benefitCheck(month, [candidate], params),
+        kind: candidate.kind,
+        minijob: candidate.minijob,
+      }
     })
-    return {
-      meal,
-      minijobVoucher: minijob,
-      benefit: {
-        status: 'no-exit',
-        amountCents: null,
-        taxableCents: null,
-        svLiableCents: null,
-        limitCents: benefit.limitCents,
-        kind: contract?.benefitKind ?? null,
-        warnings,
-      },
+    const agrees = (key, value) =>
+      possible.every((candidate) => candidate[key] === value)
+    const agreed = (key, value) => (agrees(key, value) ? value : null)
+    minijobVoucher = agreed('minijob', grant.minijob)
+    if (
+      !agrees('amountCents', benefit.amountCents) ||
+      !agrees('status', benefit.status) ||
+      !agrees('minijobCents', benefit.minijobCents)
+    ) {
+      const warnings = benefit.warnings.filter(({ code }) =>
+        possible.every((candidate) =>
+          candidate.warnings.some((warning) => warning.code === code)
+        )
+      )
+      const amountCents = agreed('amountCents', benefit.amountCents)
+      return {
+        meal,
+        minijobVoucher,
+        benefit: {
+          status: 'no-exit',
+          amountCents,
+          ...benefitComponents(
+            amountCents,
+            agreed('taxableCents', benefit.taxableCents),
+            agreed('minijobCents', benefit.minijobCents)
+          ),
+          limitCents: benefit.limitCents,
+          kind: agreed('kind', grant.kind),
+          warnings: [
+            ...warnings,
+            {
+              code: 'benefit_no_exit',
+              message:
+                'Für den monatlichen Sachbezug fehlt das Austrittsdatum.',
+            },
+          ],
+        },
+      }
     }
   }
+  const conversion =
+    grant.amountCents > 0 && contract
+      ? salaryConversionWarning(contracts, contract, wages)
+      : null
   return {
     meal,
-    minijobVoucher: minijob,
-    benefit: { ...benefit, kind: contract?.benefitKind ?? null, warnings },
+    minijobVoucher,
+    benefit: {
+      ...benefit,
+      kind: grant.kind,
+      warnings: conversion
+        ? [...benefit.warnings, conversion]
+        : benefit.warnings,
+    },
   }
 }
 

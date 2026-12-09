@@ -1795,12 +1795,8 @@ function minijobCheck(cost, year, input) {
   const surchargeCents = input ? input.minijobSvLiableCents : 0
   const { meal, benefit } = input?.benefits ?? {}
   const mealCents = meal ? meal.minijobCents : 0
-  const voucherCents = input?.benefits?.minijobVoucher
-    ? benefit.svLiableCents
-    : 0
-  const voucherVariants = input?.benefits?.minijobVoucher
-    ? benefit.variants
-    : undefined
+  const voucherCents = benefit ? benefit.minijobCents : 0
+  const voucherVariants = voucherCents === null ? benefit?.variants : undefined
   const baseCents =
     cost.amountCents === null || surchargeCents == null || mealCents === null
       ? null
@@ -1831,8 +1827,8 @@ function minijobCheck(cost, year, input) {
         ? {}
         : {
             variants: {
-              ifFree: outcome(voucherVariants.ifFree.svLiableCents),
-              ifTaxable: outcome(voucherVariants.ifTaxable.svLiableCents),
+              ifFree: outcome(voucherVariants.ifFree.minijobCents),
+              ifTaxable: outcome(voucherVariants.ifTaxable.minijobCents),
             },
           }),
     }
