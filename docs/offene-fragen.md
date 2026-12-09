@@ -188,7 +188,7 @@ behoben; 432 von 434 Tagen sind per `--vat-only` korrigiert.
 
 ## Personalsteuerung
 
-Konzept vom 03.12.2026, C1 gebaut.
+Konzept vom 03.12.2026, C1 und C2 gebaut.
 
 Konzept [`docs/domains/personalsteuerung.md`](domains/personalsteuerung.md), Aufgaben TASK-056 bis
 TASK-076. Schon entschieden (03.12.2026): nur Überprüfung und Steuerung, die offizielle Abrechnung
@@ -317,6 +317,11 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
 21. **P21 Minijobs 2027:** Der Entwurf zur Einkommensteuerreform 2027 sieht für Minijobs eine
     höhere Pauschsteuer vor (noch nicht beschlossen). Vorgabe: die App rechnet mit dem
     beschlossenen Recht und stellt um, sobald das Gesetz steht.
+22. **P22 Lohnsteuer Januar 2027.** Nach der BMF-Übergangsregelung rechnet der Steuerberater ab Januar
+    2027 vorläufig nach dem PAP 2026 und korrigiert den Abzug später in der Regel nach § 41c EStG.
+    Soll die App bis zum endgültigen PAP 2027 ebenfalls vorläufig mit dem PAP 2026 schätzen, damit
+    die Vorschau zur Abrechnung passt, oder „offen“ zeigen? **Vorgabe „offen“.**
+    [BMF-Schreiben vom 04.12.2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2026-12-04-berechnung-ermittlung-LSt-ab-Januar-2027.pdf?__blob=publicationFile&v=3)
 
 ## TASK-081 - Produktinfo für den Verkauf
 

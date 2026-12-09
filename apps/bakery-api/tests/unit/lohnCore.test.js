@@ -1,6 +1,7 @@
 const {
   socialInsurance,
   employerCost,
+  wageTax,
 } = require('../../src/services/lohn.core')
 const {
   lohnParameter,
@@ -11,6 +12,7 @@ const {
   gkv,
   grExample6,
 } = require('../fixtures/lohn-amtliche-beispiele.json')
+const { faelle: bmfCases } = require('../fixtures/lohnsteuer-2026-bmf.json')
 
 const regular = { employment: 'versicherungspflichtig' }
 const midijob = { employment: 'midijob' }
@@ -706,4 +708,204 @@ describe('Arbeitgeberkosten', () => {
       missing: ['parameter'],
     })
   })
+})
+
+describe('Lohnsteuerschätzung für laufenden Monatslohn', () => {
+  const input = {
+    year: 2026,
+    monthlyTaxGrossCents: 320000,
+    ...regular,
+  }
+
+  test.each([
+    [
+      'klasse-i-standard',
+      regular,
+      { taxClass: 1, pvChildless: true },
+      {
+        LZZ: 2,
+        STKL: 1,
+        af: 0,
+        f: 1,
+        R: 0,
+        PVZ: 1,
+        KVZ: 2.9,
+        PVS: 0,
+        ALTER1: 0,
+      },
+      0,
+    ],
+    [
+      'klasse-iv-faktor',
+      regular,
+      {
+        taxClass: 4,
+        factor: 0.912,
+        childAllowances: 2.5,
+        churchTax: true,
+        kvAdditionalRate: '3.50',
+        pvChildless: false,
+        pvChildrenUnder25: 2,
+        monthlyAllowanceCents: 12345,
+      },
+      { af: 1, f: 0.912, ZKF: 2.5, R: 1, KVZ: 3.5, PVA: 1, LZZFREIB: 12345 },
+      3130,
+    ],
+    [
+      'midijob',
+      midijob,
+      { taxClass: 1, pvChildless: true },
+      { PKV: 0, KRV: 0, ALV: 0, PVZ: 1 },
+      0,
+    ],
+    [
+      'minijob-rv-pflichtig',
+      minijob,
+      { taxClass: 6, minijobFlatTax: false, rvExemptMinijob: false },
+      { PKV: 1, PKPV: 0, KRV: 0, ALV: 1 },
+      0,
+    ],
+    [
+      'minijob-rv-befreit',
+      minijob,
+      {
+        taxClass: 6,
+        minijobFlatTax: false,
+        rvExemptMinijob: true,
+        churchTax: true,
+      },
+      { PKV: 1, PKPV: 0, KRV: 1, ALV: 1 },
+      693, // BK = 7708 Cent × 9 % = 693,72 Cent. Bruchteile entfallen.
+    ],
+    [
+      'pv-abschlag-vier',
+      regular,
+      {
+        taxClass: 3,
+        pvChildless: false,
+        pvChildrenUnder25: 7,
+        churchTax: true,
+      },
+      { PVA: 4, PVZ: 0 },
+      4700,
+    ],
+  ])(
+    'übernimmt die PAP-Werte für %s',
+    (name, employment, profile, mapping, churchTaxCents) => {
+      const { eingaben, ausgaben } = bmfCases.find(
+        (entry) => entry.name === name
+      )
+      const result = wageTax({
+        ...input,
+        ...employment,
+        monthlyTaxGrossCents: eingaben.RE4,
+        profile,
+      })
+      expect(result).toMatchObject({
+        status: 'ok',
+        year: 2026,
+        kind: 'pap',
+        estimated: true,
+        papInput: { ...eingaben, ...mapping },
+        lohnsteuerCents: ausgaben.LSTLZZ,
+        soliCents: ausgaben.SOLZLZZ,
+        kirchensteuerBaseCents: ausgaben.BK,
+        kirchensteuerCents: churchTaxCents,
+        missing: [],
+      })
+    }
+  )
+
+  test('nennt den Durchschnittszusatzbeitrag als Annahme', () => {
+    const result = wageTax({ ...input, profile: { taxClass: 1 } })
+    expect(result.papInput.KVZ).toBe(2.9)
+    expect(result.assumptions).toContain(
+      'Durchschnittlicher Zusatzbeitrag zur Krankenversicherung verwendet.'
+    )
+  })
+
+  test('berücksichtigt den Faktor nur in Steuerklasse IV', () => {
+    const result = wageTax({
+      ...input,
+      profile: { taxClass: 1, factor: 0.912 },
+    })
+    expect(result.papInput).toMatchObject({ af: 0, f: 1 })
+    expect(() =>
+      wageTax({ ...input, profile: { taxClass: 4, factor: 0.9123 } })
+    ).toThrow(TypeError)
+  })
+
+  test.each([undefined, true])(
+    'bei Minijob-Pauschsteuer (%p) hat der AN keinen Steuerabzug',
+    (minijobFlatTax) => {
+      expect(
+        wageTax({
+          ...input,
+          ...minijob,
+          monthlyTaxGrossCents: 55234,
+          profile: { taxClass: 6, minijobFlatTax },
+        })
+      ).toMatchObject({
+        status: 'ok',
+        estimated: true,
+        kind: 'pauschal',
+        papInput: null,
+        lohnsteuerCents: 0,
+        soliCents: 0,
+        kirchensteuerCents: 0,
+        kirchensteuerBaseCents: 0,
+      })
+    }
+  )
+
+  test.each([undefined, null, {}])(
+    'fehlende Steuerklasse (%p) bleibt offen',
+    (profile) => {
+      expect(wageTax({ ...input, profile })).toMatchObject({
+        status: 'no-tax-profile',
+        estimated: true,
+        missing: ['taxClass'],
+      })
+    }
+  )
+
+  test.each([
+    ['versicherungspflichtig', 'privat'],
+    ['midijob', 'privat'],
+    ['kurzfristig', 'gesetzlich'],
+  ])('meldet %s / %s als nicht unterstützt', (employment, healthInsurance) => {
+    expect(
+      wageTax({
+        ...input,
+        employment,
+        profile: { taxClass: 1, healthInsurance },
+      })
+    ).toMatchObject({
+      status: 'unsupported',
+      estimated: true,
+      missing: ['lohnsteuer'],
+    })
+  })
+
+  test.each([2027, 2028])(
+    'ohne PAP für %i bleibt die Lohnsteuer offen',
+    (year) => {
+      expect(
+        wageTax({ ...input, year, params: lohnParameter(2026) })
+      ).toMatchObject({
+        status: 'no-config',
+        estimated: true,
+        year,
+        message: `Lohnsteuer ${year} offen – der endgültige Programmablaufplan ${year} ist noch nicht veröffentlicht.`,
+        missing: ['pap'],
+      })
+    }
+  )
+
+  test.each([2026, 2027])(
+    'Saarland-Satz der Kirchensteuer ist 9 %% für %i',
+    (year) => {
+      expect(lohnParameter(year).kirchensteuer.saarlandRate).toBe(9000)
+    }
+  )
 })

@@ -2,7 +2,7 @@
 id: TASK-062
 title: Personalsteuerung C2 - Lohnsteuer nach dem PAP 2026 (Generator und Tests)
 slug: lohnsteuer-pap-2026
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -15,7 +15,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-09
 ---
 
 # Personalsteuerung C2 - Lohnsteuer nach dem PAP 2026 (Generator und Tests)
@@ -33,9 +33,9 @@ veröffentlicht ihn mit Pseudocode (XML) auf der Schnittstellenseite des Lohnste
   XML-Pseudocode des Jahres und schreibt `apps/bakery-api/src/services/lohnsteuer-2026.core.js`
   (dependency-freies CommonJS, eigene kleine Dezimal-/Rundungshilfe für die BigDecimal-Schritte
   des PAP). Die erzeugte Datei wird eingecheckt; der Kopf nennt Quelle, Version und Datum.
-- Export `lohnsteuer2026(input)` mit den Eingaben des PAP (LZZ, RE4, STKL, F, ZKF, R, KVZ, PVZ,
+- Export `lohnsteuer2026(input)` mit den Eingaben des PAP (LZZ, RE4, STKL, f, af, ZKF, R, KVZ, PVZ,
   PVA, PKV, KRV, ALTER1, LZZFREIB …) und Ausgaben (LSTLZZ, SOLZLZZ, BK); dünne Hülle
-  `wageTax({ year, monthlyTaxGrossCents, profile })` in `lohn.core.js` mit Kirchensteuer 9 %
+  `wageTax({ year, monthlyTaxGrossCents, employment, profile, params })` in `lohn.core.js` mit Kirchensteuer 9 %
   (Saarland) auf BK und `unsupported` für nicht abgedeckte Fälle.
 - Tests: die **Prüftabelle** im PAP-PDF 2026 (Jahreslohnsteuer je Steuerklasse, S. 39-40) und
   **20-30 erfundene Monatsfälle**, deren Sollwerte mit dem BMF-Lohnsteuerrechner 2026 ermittelt
@@ -48,7 +48,7 @@ veröffentlicht ihn mit Pseudocode (XML) auf der Schnittstellenseite des Lohnste
 
 ## Abnahme
 
-- [ ] Alle Fixture-Fälle centgenau (Steuerklassen I-VI, Faktor, Kinder, Kirche, über BBG,
+- [x] Alle Fixture-Fälle centgenau (Steuerklassen I-VI, Faktor, Kinder, Kirche, über BBG,
       Minijob individuell, Midijob).
-- [ ] Neu-Erzeugen aus derselben XML ergibt eine identische Datei (Test oder npm-Skript).
-- [ ] PR nennt die XML-Quelle; keine neue Abhängigkeit.
+- [x] Neu-Erzeugen aus derselben XML ergibt eine identische Datei (Test oder npm-Skript).
+- [x] PR nennt die XML-Quelle; keine neue Abhängigkeit.

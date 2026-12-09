@@ -21,3 +21,7 @@ tools/e2e/hq-products
 # Leerzeichen am Zeilenende und das fehlende Zeilenende am Schluss gehoeren
 # zum Format, das der Parser verlustfrei lesen und schreiben muss.
 tools/e2e/hq-recipes
+
+# Amtliches XML und daraus bytegenau erzeugter Lohnsteuer-PAP.
+tools/lohnsteuer/pap/*.xml
+apps/bakery-api/src/services/lohnsteuer-*.core.js

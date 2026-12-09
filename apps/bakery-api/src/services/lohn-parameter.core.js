@@ -53,6 +53,10 @@ const SURCHARGE_CALENDAR_WINDOWS = Object.freeze({
 
 // Geltende Sätze bzw. Werte für beide hinterlegten Jahre.
 const common = {
+  // KiStG-Saar §§ 2, 4, 17 und die Kirchensteuerbeschlüsse für das Saarland.
+  // 2026: https://www.kirchenrecht-ekir.de/document/60934
+  // 2027: https://kirchenrecht-rheinland.de/document/62124
+  kirchensteuer: { saarlandRate: 9000 },
   sv: {
     // § 241 SGB V — https://www.gesetze-im-internet.de/sgb_5/__241.html
     kvGeneralRate: 14600,
@@ -227,6 +231,7 @@ const parameters = Object.fromEntries(
         },
         umlagen: { ...common.umlagen, ...umlagen },
         mindestlohn,
+        kirchensteuer: common.kirchensteuer,
         zuschlaege3b: common.zuschlaege3b,
         sachbezug: { ...common.sachbezug, meals },
         notes,

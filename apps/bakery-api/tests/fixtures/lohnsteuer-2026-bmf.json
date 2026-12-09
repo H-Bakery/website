@@ -1,0 +1,621 @@
+{
+  "abrufdatum": "2026-12-09",
+  "rechnerVersion": "2026Version1",
+  "urlMuster": "https://www.bmf-steuerrechner.de/interface/2026Version1.xhtml?code=LSt2026ext&<PAP-Eingaben>",
+  "jahr": "2026",
+  "faelle": [
+    {
+      "name": "klasse-i-standard",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 0,
+        "KVZ": 2.9,
+        "STKL": 1,
+        "RE4": 250000,
+        "PVZ": 1
+      },
+      "ausgaben": {
+        "BK": 0,
+        "BKS": 0,
+        "LSTLZZ": 18733,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 1034100,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "klasse-ii-kind",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 1.5,
+        "STKL": 2,
+        "RE4": 364321,
+        "ZKF": 0.5
+      },
+      "ausgaben": {
+        "BK": 23916,
+        "BKS": 0,
+        "LSTLZZ": 35025,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 1760352,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "klasse-iii-kind",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 2.9,
+        "STKL": 3,
+        "RE4": 413210,
+        "ZKF": 1
+      },
+      "ausgaben": {
+        "BK": 5516,
+        "BKS": 0,
+        "LSTLZZ": 23350,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 2627720,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "klasse-iv",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 2.9,
+        "STKL": 4,
+        "RE4": 391234
+      },
+      "ausgaben": {
+        "BK": 51025,
+        "BKS": 0,
+        "LSTLZZ": 51025,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 2415508,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "klasse-iv-faktor",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 3.5,
+        "STKL": 4,
+        "RE4": 478965,
+        "af": 1,
+        "f": 0.912,
+        "ZKF": 2.5,
+        "PVA": 1,
+        "LZZFREIB": 12345
+      },
+      "ausgaben": {
+        "BK": 34783,
+        "BKS": 0,
+        "LSTLZZ": 63275,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 3111440,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "klasse-iv-kleiner-faktor",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 0,
+        "KVZ": 2.9,
+        "STKL": 4,
+        "RE4": 315678,
+        "af": 1,
+        "f": 0.009
+      },
+      "ausgaben": {
+        "BK": 0,
+        "BKS": 0,
+        "LSTLZZ": 291,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 1686136,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "klasse-v",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 2.9,
+        "STKL": 5,
+        "RE4": 278950
+      },
+      "ausgaben": {
+        "BK": 56975,
+        "BKS": 0,
+        "LSTLZZ": 56975,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 1331500,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "klasse-vi",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 2.9,
+        "STKL": 6,
+        "RE4": 176543
+      },
+      "ausgaben": {
+        "BK": 26808,
+        "BKS": 0,
+        "LSTLZZ": 26808,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 0,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 469516,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "pv-abschlag-zwei",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 2.9,
+        "STKL": 1,
+        "RE4": 436543,
+        "PVA": 2
+      },
+      "ausgaben": {
+        "BK": 63100,
+        "BKS": 0,
+        "LSTLZZ": 63100,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 2879116,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "pv-abschlag-drei",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 0,
+        "KVZ": 2.9,
+        "STKL": 1,
+        "RE4": 523456,
+        "PVA": 3
+      },
+      "ausgaben": {
+        "BK": 0,
+        "BKS": 0,
+        "LSTLZZ": 87133,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 3739072,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "pv-abschlag-vier",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 2.9,
+        "STKL": 3,
+        "RE4": 546321,
+        "PVA": 4
+      },
+      "ausgaben": {
+        "BK": 52233,
+        "BKS": 0,
+        "LSTLZZ": 52233,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 3978252,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "ueber-kv-bbg",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 2.9,
+        "STKL": 1,
+        "RE4": 700000,
+        "PVZ": 1
+      },
+      "ausgaben": {
+        "BK": 143033,
+        "BKS": 0,
+        "LSTLZZ": 143033,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 5500600,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "ueber-rv-bbg",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 2.9,
+        "STKL": 1,
+        "RE4": 950000
+      },
+      "ausgaben": {
+        "BK": 243741,
+        "BKS": 0,
+        "LSTLZZ": 243741,
+        "SOLZLZZ": 8824,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 8380600,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "soli-klasse-i",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 2.9,
+        "STKL": 1,
+        "RE4": 1723456,
+        "ZKF": 1
+      },
+      "ausgaben": {
+        "BK": 534441,
+        "BKS": 0,
+        "LSTLZZ": 568583,
+        "SOLZLZZ": 29394,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 17662072,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "soli-klasse-iii",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 2.9,
+        "STKL": 3,
+        "RE4": 2198765,
+        "ZKF": 2.5
+      },
+      "ausgaben": {
+        "BK": 590050,
+        "BKS": 0,
+        "LSTLZZ": 675416,
+        "SOLZLZZ": 29855,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 23365780,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "minijob-rv-pflichtig",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 0,
+        "KVZ": 2.9,
+        "STKL": 6,
+        "RE4": 55123,
+        "PKV": 1,
+        "PKPV": 0,
+        "ALV": 1,
+        "KRV": 0
+      },
+      "ausgaben": {
+        "BK": 0,
+        "BKS": 0,
+        "LSTLZZ": 6991,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 0,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 0,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "minijob-rv-befreit",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 2.9,
+        "STKL": 6,
+        "RE4": 55123,
+        "PKV": 1,
+        "PKPV": 0,
+        "ALV": 1,
+        "KRV": 1
+      },
+      "ausgaben": {
+        "BK": 7708,
+        "BKS": 0,
+        "LSTLZZ": 7708,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 0,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 0,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "midijob",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 0,
+        "KVZ": 2.9,
+        "STKL": 1,
+        "RE4": 120345,
+        "PVZ": 1
+      },
+      "ausgaben": {
+        "BK": 0,
+        "BKS": 0,
+        "LSTLZZ": 0,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 0,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "freibetrag",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 0,
+        "KVZ": 2.9,
+        "STKL": 1,
+        "RE4": 312345,
+        "LZZFREIB": 17845
+      },
+      "ausgaben": {
+        "BK": 0,
+        "BKS": 0,
+        "LSTLZZ": 27650,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 1439800,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "hinzurechnungsbetrag",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 0,
+        "KVZ": 2.9,
+        "STKL": 5,
+        "RE4": 232198,
+        "LZZHINZU": 10234
+      },
+      "ausgaben": {
+        "BK": 0,
+        "BKS": 0,
+        "LSTLZZ": 45475,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 1002984,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "sonstiger-bezug",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 1,
+        "KVZ": 2.9,
+        "STKL": 1,
+        "RE4": 489012,
+        "SONSTB": 225678,
+        "JRE4": 5868144
+      },
+      "ausgaben": {
+        "BK": 76258,
+        "BKS": 61800,
+        "LSTLZZ": 76258,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 61800,
+        "VFRB": 123000,
+        "VFRBS1": 123000,
+        "VFRBS2": 0,
+        "WVFRB": 3359444,
+        "WVFRBO": 3359444,
+        "WVFRBM": 3541022
+      }
+    },
+    {
+      "name": "altersentlastung",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 0,
+        "KVZ": 2.9,
+        "STKL": 1,
+        "RE4": 319876,
+        "ALTER1": 1,
+        "AJAHR": 2026
+      },
+      "ausgaben": {
+        "BK": 0,
+        "BKS": 0,
+        "LSTLZZ": 32816,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 1665812,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "privat-mit-zuschuss",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 0,
+        "KVZ": 2.9,
+        "STKL": 4,
+        "RE4": 835432,
+        "PKV": 1,
+        "PKPV": 67654,
+        "PKPVAGZ": 32123
+      },
+      "ausgaben": {
+        "BK": 0,
+        "BKS": 0,
+        "LSTLZZ": 206091,
+        "SOLZLZZ": 4344,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 123000,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 7304984,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    },
+    {
+      "name": "versorgungsbezug",
+      "eingaben": {
+        "LZZ": 2,
+        "R": 0,
+        "KVZ": 2.9,
+        "STKL": 1,
+        "RE4": 243567,
+        "VBEZ": 243567,
+        "VBEZM": 243567,
+        "VJAHR": 2022
+      },
+      "ausgaben": {
+        "BK": 0,
+        "BKS": 0,
+        "LSTLZZ": 17208,
+        "SOLZLZZ": 0,
+        "SOLZS": 0,
+        "STS": 0,
+        "VFRB": 150600,
+        "VFRBS1": 0,
+        "VFRBS2": 0,
+        "WVFRB": 962304,
+        "WVFRBO": 0,
+        "WVFRBM": 0
+      }
+    }
+  ]
+}
