@@ -1069,7 +1069,10 @@ function WeekView({
   const cells = entriesByCell(calendar, dates)
   const anyVerkaufShifts = hasVerkaufShifts(calendar)
   const hours = new Map(calendar.hours.map((h) => [h.employeeId, h]))
-  const names = shortNames(calendar.employees)
+  const names = shortNames([
+    ...calendar.employees,
+    ...(calendar.substitutes ?? []),
+  ])
   const shown =
     area === 'alle'
       ? calendar.employees
@@ -1425,9 +1428,9 @@ function BesetzungCell({
         ))}
       {pauses
         .filter((pause) => !pause.covered || pause.outsideOpeningHours)
-        .map(({ employeeId, window, outsideOpeningHours }) => (
+        .map(({ employeeId, window, outsideOpeningHours }, index) => (
           <Typography
-            key={`${employeeId}-${window.from}`}
+            key={`${employeeId}-${window?.from ?? `leer-${index}`}`}
             variant="caption"
             color={outsideOpeningHours ? 'text.secondary' : 'error.main'}
             sx={{
@@ -1448,7 +1451,10 @@ function BesetzungCell({
                   aria-hidden
                   sx={{ fontSize: 12, mr: 0.25, verticalAlign: '-2px' }}
                 />
-                Pause von {name(employeeId)} nicht abgedeckt
+                Pause von {name(employeeId)}
+                {window
+                  ? ' nicht abgedeckt'
+                  : ': mehr als 12 h Arbeit, so nicht planbar'}
               </>
             )}
           </Typography>
@@ -1477,7 +1483,7 @@ function BesetzungCell({
           .filter((pause) => pause.covered && !pause.outsideOpeningHours)
           .map(({ employeeId, window, coveredBy }) => (
             <Typography
-              key={`${employeeId}-${window.from}`}
+              key={`${employeeId}-${window?.from}`}
               variant="caption"
               color="text.secondary"
               sx={{ display: 'block', lineHeight: 1.3, mt: 0.5 }}

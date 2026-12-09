@@ -1046,22 +1046,22 @@ function openingRange(openingHours) {
   return to > from ? { from, to } : null
 }
 
-/** Zusammenhängende Anwesenheit, auch bei einer nahtlosen Übergabe. */
+/** Aneinanderstoßende oder überlappende Abschnitte zusammenführen. */
 function connectedRanges(parts) {
   const ranges = []
   for (const part of parts.sort((a, b) => a.from - b.from)) {
     const last = ranges[ranges.length - 1]
     if (last && last.to >= part.from) {
       last.to = Math.max(last.to, part.to)
-      last.parts.push(part)
     } else {
-      ranges.push({ from: part.from, to: part.to, parts: [part] })
+      ranges.push({ from: part.from, to: part.to })
     }
   }
   return ranges
 }
 
-function breakCoverForShift(date, shift, infoOn, presentOn) {
+/** Möglicher Pausenbeginn in absoluten Minuten, bei leerem Fenster null. */
+function breakWindow(shift) {
   const { breakMinutes: planned, requiredMinutes } = breakCheck(shift)
   const breakMinutes = planned || requiredMinutes
   if (!breakMinutes) return null
@@ -1069,13 +1069,15 @@ function breakCoverForShift(date, shift, infoOn, presentOn) {
   const { start, end } = shiftAbsoluteRange(shift)
   const latest = end - breakMinutes
   const sixHours = 6 * 60
-  let from = Math.max(start, latest - sixHours)
-  let to = Math.min(latest, start + sixHours)
-  // Bei mehr als 12 h Arbeit trotzdem mögliche Vertretung in der Schicht zeigen.
-  if (from > to) {
-    from = start
-    to = latest
-  }
+  const from = Math.max(start, latest - sixHours)
+  const to = Math.min(latest, start + sixHours)
+  return { breakMinutes, window: from <= to ? { from, to } : null }
+}
+
+function breakCoverForShift(date, shift, infoOn, presentOn) {
+  const pause = breakWindow(shift)
+  if (!pause) return null
+  const { breakMinutes, window } = pause
 
   const parts = shiftPresenceIntervals(shift)
     .filter((part) =>
@@ -1100,13 +1102,27 @@ function breakCoverForShift(date, shift, infoOn, presentOn) {
   const openParts = parts.filter((part) => part.opening)
   // Bei einer Nachtschicht das Fenster nur an einem Öffnungstag anzeigen.
   const displayPart =
-    openParts.find((p) => to >= p.opening.from && from < p.opening.to) ??
+    (window &&
+      openParts.find(
+        (p) => window.to >= p.opening.from && window.from < p.opening.to
+      )) ??
     openParts.find((p) => p.to > p.opening.from && p.from < p.opening.to) ??
     openParts[0]
   if (displayPart?.date !== date) return null
+  if (!window) {
+    return {
+      employeeId: shift.employeeId,
+      breakMinutes,
+      window: null,
+      covered: false,
+      coveredBy: [],
+      outsideOpeningHours: false,
+    }
+  }
 
+  const { from, to } = window
   const closedParts = []
-  const substitutes = []
+  const substitutes = new Map()
   for (const part of parts) {
     if (part.closed) {
       closedParts.push({ from: part.from, to: part.to })
@@ -1124,13 +1140,23 @@ function breakCoverForShift(date, shift, infoOn, presentOn) {
         part.to,
         part.midnight + other.to
       )
-      if (overlapTo > overlapFrom) {
-        substitutes.push({
-          employeeId: other.employeeId,
-          from: overlapFrom,
-          to: overlapTo,
-        })
+      if (overlapTo <= overlapFrom) continue
+      const available = substitutes.get(other.employeeId) ?? []
+      const otherPause = breakWindow(other.shift)
+      const fixed = otherPause?.window
+      if (fixed && fixed.from === fixed.to) {
+        const before = Math.min(overlapTo, fixed.from)
+        const after = Math.max(
+          overlapFrom,
+          fixed.from + otherPause.breakMinutes
+        )
+        if (before > overlapFrom)
+          available.push({ from: overlapFrom, to: before })
+        if (overlapTo > after) available.push({ from: after, to: overlapTo })
+      } else {
+        available.push({ from: overlapFrom, to: overlapTo })
       }
+      substitutes.set(other.employeeId, available)
     }
   }
   const fits = (range) =>
@@ -1148,9 +1174,13 @@ function breakCoverForShift(date, shift, infoOn, presentOn) {
   }
   const coveredBy = outsideOpeningHours
     ? []
-    : connectedRanges(substitutes)
-        .filter(fits)
-        .flatMap((range) => range.parts)
+    : [...substitutes]
+        .flatMap(([employeeId, available]) =>
+          connectedRanges(available)
+            .filter(fits)
+            .map((range) => ({ employeeId, ...range }))
+        )
+        .sort((a, b) => a.from - b.from || a.employeeId - b.employeeId)
         .map((p) => ({
           employeeId: p.employeeId,
           from: time(p.from),

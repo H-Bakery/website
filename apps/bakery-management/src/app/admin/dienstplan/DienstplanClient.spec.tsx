@@ -167,6 +167,7 @@ function calendar(
     closedWeekdays: { weekdays: [1], source: 'default' },
     // Reihenfolge wie die API: Verkauf zuerst.
     employees: [ERIKA, LENA, MAX],
+    substitutes: [],
     shifts,
     absences: [URLAUB, FREI],
     days: WEEK.map((date, i) => ({
@@ -803,11 +804,17 @@ describe('Dienstplan - Kalender (Woche)', () => {
       outsideOpeningHours: false,
     }
     const base = calendar()
+    const bernd = {
+      id: 8,
+      displayName: 'Bernd Beispiel',
+      area: 'verkauf',
+    } as const
     api.fetchCalendar.mockResolvedValue({
       ...base,
+      substitutes: [bernd],
       days: base.days.map((day) => {
-        if (!day.besetzung || day.weekday > 4) return day
-        const covered = day.weekday !== 2
+        if (!day.besetzung || day.weekday > 5) return day
+        const covered = day.weekday === 3 || day.weekday === 4
         return {
           ...day,
           besetzung: {
@@ -818,10 +825,11 @@ describe('Dienstplan - Kalender (Woche)', () => {
             breakCover: [
               {
                 ...pause,
+                window: day.weekday === 5 ? null : pause.window,
                 covered,
                 coveredBy:
                   day.weekday === 3
-                    ? [{ employeeId: LENA.id, from: '10:00', to: '12:00' }]
+                    ? [{ employeeId: bernd.id, from: '10:00', to: '12:00' }]
                     : [],
                 outsideOpeningHours: day.weekday === 4,
               },
@@ -839,7 +847,15 @@ describe('Dienstplan - Kalender (Woche)', () => {
     expect(tue.queryByText('durchgehend besetzt')).not.toBeInTheDocument()
     expect(tue.queryByText(/unbesetzt/)).not.toBeInTheDocument()
 
-    const substitute = screen.getByText('Pause von Erika: Lena 10:00-12:00')
+    const fri = within(screen.getByTestId('besetzung-2026-11-13'))
+    expect(
+      fri.getByText('Pause von Erika: mehr als 12 h Arbeit, so nicht planbar')
+    ).toBeVisible()
+    expect(fri.getByTestId('WarningAmberIcon')).toBeVisible()
+    expect(fri.queryByText('durchgehend besetzt')).not.toBeInTheDocument()
+
+    expect(screen.queryByTestId(`row-${bernd.id}`)).not.toBeInTheDocument()
+    const substitute = screen.getByText('Pause von Erika: Bernd 10:00-12:00')
     const closed = screen.getByText('Pause außerhalb der Öffnungszeit möglich')
     expect(substitute).not.toBeVisible()
     expect(closed).toBeVisible()
@@ -869,7 +885,9 @@ describe('Dienstplan - Kalender (Woche)', () => {
     )
     expect(
       screen.getByRole('dialog', { name: 'Pausenabdeckung im Verkauf' })
-    ).toHaveTextContent('Die App kennt keine feste Pausenuhrzeit.')
+    ).toHaveTextContent(
+      'eine andere Person im Verkauf die ganze Pause am Stück'
+    )
   })
 
   it('gibt allen Ansichts- und Bereichsfiltern eine Touch-Breite von 44 px', async () => {

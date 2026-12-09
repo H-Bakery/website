@@ -25,7 +25,7 @@ people only.
 
 | Endpoint                                                         | Answer (`{ success, data }`, writes may add `warnings`)                                                                                                |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/dienstplan?from=&to=`                                  | calendar: `{ from, to, today, closedWeekdays, employees[], shifts[], absences[], days[], hours[] }`                                                    |
+| `GET /api/dienstplan?from=&to=`                                  | Kalender mit `{ from, to, today, closedWeekdays, employees[], substitutes[], shifts[], absences[], days[], hours[] }`                                  |
 | `GET /api/dienstplan/employees`                                  | all employees (incl. deactivated), Verkauf first, then Backstube, Fahrer, Büro; by name                                                                |
 | `POST /api/dienstplan/employees`                                 | `{ displayName, area, color?, employmentType?, weeklyHours?, hourlyWageCents?, entryDate?, exitDate?, userId?, note? }` → 201 mit erstem Vertragsstand |
 | `GET /api/dienstplan/employees/:id?year=`                        | profile: `{ employee, year, entitlements[], balance, absences[] (of the year), upcomingShifts[] (≤ 20), hours, closedWeekdays }`                       |
@@ -522,16 +522,24 @@ from `personRef` - no foreign key, `ze_person_id`, `work_date`, `start_at`/`end_
   `covered` ist wahr, wenn `gaps` leer und jede Pause in `breakCover` abgedeckt ist.
 - **Pausenabdeckung** (`breakCover`, TASK-078) enthält je Schicht mit geplanter oder laut
   `breakCheck` nötiger Pause
-  `{ employeeId, breakMinutes, window: { from, to }, covered, coveredBy: [{ employeeId, from, to }], outsideOpeningHours }`.
+  `{ employeeId, breakMinutes, window: { from, to } | null, covered, coveredBy: [{ employeeId, from, to }], outsideOpeningHours }`.
   `window` enthält den frühesten und spätesten Pausenbeginn einschließlich beider Grenzen.
+  Bei einem leeren Fenster liefert die API `window: null`, `covered: false` und `coveredBy: []`.
   Die Zeiten stehen in `HH:MM`, am Folgetag der Schicht mit Zusatz ` (+1)`.
-  `coveredBy` nennt die Anwesenheitsabschnitte im möglichen Pausenzeitraum
-  (frühester Beginn bis spätester Beginn plus Pausenlänge), sofern sie zusammen eine
-  ganze Pause abdecken. Eine durchgehende Schließzeit, in die die ganze Pause passt,
-  ergibt `outsideOpeningHours: true`, `covered: true` und `coveredBy: []`. Fehlende
+  `coveredBy` nennt die zusammenhängenden Abschnitte je Vertretung im möglichen
+  Pausenzeitraum (frühester Beginn bis spätester Beginn plus Pausenlänge), in denen
+  die Person eine ganze Pause übernehmen kann. Eine eigene feste Pause der Vertretung
+  verkürzt oder teilt ihre verfügbaren Abschnitte. Eine durchgehende Schließzeit, in die
+  die ganze Pause passt, ergibt `outsideOpeningHours: true`, `covered: true` und
+  `coveredBy: []`. Fehlende
   Öffnungszeiten eines offenen Tages gelten als unbekannt. Die Zuordnung von
   Nachtschichten und der Umgang mit langen Schichten stehen in den
   [Dienstplanregeln](../domains/dienstplan.md#regeln).
+- **Namensreferenzen** (`substitutes: [{ id, displayName, area }]`) ergänzen die in
+  `coveredBy` genannten Personen, die außerhalb der Mitarbeiterliste des abgefragten
+  Zeitraums liegen. Die Verwaltung verwendet diese Daten für die Kurznamen in der
+  Besetzungszeile. `employees` und `hours` enthalten aktive Personen sowie ausgeschiedene
+  Personen mit Schichten oder Abwesenheiten im abgefragten Zeitraum.
 - **Hours** (`hours[]`, `plannedHours` / `hoursByEmployee`), one per shown employee for
   `from`…`to`: `{ employeeId, from, to, weeklyHours, plannedMinutes, shiftCount, targetMinutes,
 diffMinutes, targetDays, creditedDays, status }`. Plan = Σ (end − start − break) of the person's

@@ -126,16 +126,20 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
   `breakCheck`. Das Fenster für den Beginn reicht von Schichtende minus sechs Stunden
   minus Pausenlänge bis Schichtbeginn plus sechs Stunden, begrenzt auf Beginnzeiten,
   zu denen die ganze Pause in die Schicht passt. Bei mehr als zwölf Stunden Arbeit
-  prüft die API mögliche Vertretung in der gesamten Schicht.
-  Andere Anwesende im Verkauf können sich während der Pause nahtlos ablösen.
+  bleibt das Fenster leer und die Pause gilt als nicht abgedeckt.
+  Eine andere Person im Verkauf muss die gesamte Pause am Stück übernehmen können.
+  Direkt aneinanderstoßende Schichten derselben Vertretung zählen zusammen, auch über
+  Mitternacht. Hat die Vertretung selbst nur einen möglichen Pausenbeginn, wird ihre
+  feste Pause aus ihrer Anwesenheitszeit ausgeschnitten.
   Die Pause kann auch vollständig in eine zusammenhängende Zeit fallen, in der der Laden
   geschlossen ist. Eine Nachtschicht erscheint einmal, bevorzugt am Öffnungstag, dessen
   Öffnungszeit sich mit dem Fenster für den Pausenbeginn überschneidet. Bei einem
   Fenster ganz außerhalb der Öffnungszeiten zählt vorrangig der Tag, an dem die
   Schicht während der Öffnungszeit läuft. Tage ohne hinterlegte Öffnungszeit haben
-  keine Besetzungsanzeige.
-  Eine nicht abgedeckte Pause verhindert „durchgehend besetzt“. Da die tatsächliche
-  Pausenuhrzeit offen ist, hat sie einen eigenen Hinweis ohne eingezeichnete Lücke.
+  keine Besetzungsanzeige. Liegt die Pause wegen einer außergewöhnlich langen Pausendauer
+  am Folgetag, zählt ihr Ergebnis für die Besetzung ausschließlich am Anzeigetag.
+  Eine nicht abgedeckte Pause verhindert „durchgehend besetzt“ und hat einen eigenen
+  Hinweis ohne eingezeichnete Lücke.
 - **Stunden (Plan neben Soll)** je Person für den Zeitraum der Ansicht (Woche, Monat):
   - **Plan** = Σ (Ende − Beginn − Pause) ihrer Schichten im Zeitraum, jede Minute an ihrem
     Kalendertag (Schicht über Mitternacht: Teil vor und nach 0 Uhr getrennt).
@@ -374,7 +378,8 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
     („unbesetzt 05:30–06:00“, bis Ladenschluss „ab 12:00 unbesetzt“). „Details“
     blendet die Namen und ihre Zeiten ein (Kurzname, bei gleichem Vornamen der volle Name).
     Eine offene Pausenabdeckung steht mit Warnzeichen in der Zeile
-    („Pause von Vera nicht abgedeckt“). Dort steht auch „Pause außerhalb der Öffnungszeit
+    („Pause von Vera nicht abgedeckt“). Bei einem leeren Fenster steht „Pause von Vera:
+    mehr als 12 h Arbeit, so nicht planbar“. Dort steht auch „Pause außerhalb der Öffnungszeit
     möglich“, wenn eine Schließzeit für die Pause reicht. Die Details zeigen mögliche
     Vertretungen („Pause von Vera: Bernd 10:00-12:00“).
     Das (i) neben der Zeilenüberschrift erklärt die Prüfung des Pausenfensters.

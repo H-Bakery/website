@@ -660,14 +660,16 @@ function shownEmployees(
   employees: Employee[],
   shifts: Shift[],
   absences: Absence[],
-  includeEmployee?: (employee: Employee) => boolean
+  hasMonthlyAllowance?: (employee: Employee) => boolean
 ): Employee[] {
   const withEntries = new Set<number>([
     ...shifts.map((s) => s.employeeId),
     ...absences.map((a) => a.employeeId),
   ])
   return employees
-    .filter((e) => e.active || withEntries.has(e.id) || includeEmployee?.(e))
+    .filter(
+      (e) => e.active || withEntries.has(e.id) || hasMonthlyAllowance?.(e)
+    )
     .sort(byAreaAndName)
 }
 
@@ -3141,9 +3143,12 @@ export class DienstplanService {
         }
       }
     }
-    const shown = shownEmployees(employees, shifts, absences, (e) =>
-      substituteIds.has(e.id)
-    )
+    const shown = shownEmployees(employees, shifts, absences)
+    const shownIds = new Set(shown.map((e) => e.id))
+    const substitutes = employees
+      .filter((e) => substituteIds.has(e.id) && !shownIds.has(e.id))
+      .sort(byAreaAndName)
+      .map(({ id, displayName, area }) => ({ id, displayName, area }))
     const plainShifts = shifts.map(plainShift)
     const shownShifts = plainShifts.filter((s) => (s['date'] as string) >= from)
     const plainAbsences = absences.map((a) =>
@@ -3160,6 +3165,7 @@ export class DienstplanService {
         today,
         closedWeekdays: closed,
         employees: plainEmployees,
+        substitutes,
         shifts: shownShifts,
         absences: plainAbsences,
         days,

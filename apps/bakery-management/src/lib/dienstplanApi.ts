@@ -413,8 +413,8 @@ export interface BesetzungSegment {
 export interface BreakCover {
   employeeId: number
   breakMinutes: number
-  /** Frühester und spätester Pausenbeginn. (+1) bezeichnet den Folgetag. */
-  window: { from: string; to: string }
+  /** Frühester und spätester Pausenbeginn, null bei leerem Fenster. */
+  window: { from: string; to: string } | null
   covered: boolean
   coveredBy: { employeeId: number; from: string; to: string }[]
   outsideOpeningHours: boolean
@@ -633,6 +633,8 @@ export interface Calendar {
   today: string
   closedWeekdays: ClosedWeekdays
   employees: Employee[]
+  /** Namen zusätzlicher Pausenvertretungen außerhalb der Mitarbeiterliste. */
+  substitutes: Pick<Employee, 'id' | 'displayName' | 'area'>[]
   shifts: Shift[]
   absences: Absence[]
   days: CalendarDay[]

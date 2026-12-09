@@ -63,8 +63,8 @@ export function hoursInfo(
       return {
         title: 'Pausenabdeckung im Verkauf',
         paragraphs: [
-          'Die App kennt keine feste Pausenuhrzeit. Sie prüft, ob im möglichen Pausenfenster andere Personen im Verkauf die ganze Pause übernehmen können. Nahtlose Übergaben zählen zusammen.',
-          'Die Pause ist auch möglich, wenn sie vollständig außerhalb der Öffnungszeit liegt. Die Details zeigen mögliche Vertretungen und ihre Zeiten.',
+          'Die App prüft, ob eine andere Person im Verkauf die ganze Pause am Stück übernehmen kann. Hat diese Person selbst nur einen möglichen Pausenbeginn, ist sie während ihrer eigenen Pause nicht verfügbar.',
+          'Die Pause ist auch möglich, wenn sie vollständig außerhalb der Öffnungszeit liegt. Bei mehr als 12 Stunden Arbeit passt keine einzelne Pause so in die Schicht, dass davor und danach höchstens sechs Stunden Arbeit liegen.',
         ],
       }
     case 'grundlohn':

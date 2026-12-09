@@ -40,15 +40,17 @@ während der Pause niemand im Laden war.
   `Beginn + 6 h` (Schicht 05:30-13:30 mit 30 min → Pausenbeginn 07:00-11:30). Abgedeckt ist sie,
   wenn eine andere Person im Verkauf von einem Pausenbeginn in diesem Fenster an mindestens die
   Pausenlänge (geplant, sonst die nötige) **zusammenhängend** da ist. Ergebnis je Tag:
-  `breakCover: [{ employeeId, breakMinutes, window: { from, to }, covered, coveredBy: [...] }]`.
+  `breakCover: [{ employeeId, breakMinutes, window: { from, to } | null, covered, coveredBy: [...] }]`.
+  Zwei nahtlose Schichten derselben Vertretung zählen zusammen. Eine feste Pause der
+  Vertretung unterbricht ihre Anwesenheit. Ein leeres Fenster ergibt `covered: false`.
 - Passt die ganze Pause bei einem Beginn im Fenster vor die Öffnung oder nach den Ladenschluss,
   gilt sie als abgedeckt. Die Anzeige sagt „Pause außerhalb der Öffnungszeit möglich“.
 - Oberfläche: in der Zeile „Besetzung Verkauf“ je Tag zusätzlich „Pause von Vera nicht abgedeckt“
   (Warnzeichen + Text, Kurzname wie bisher) bzw. „Pause von Vera: Bernd 10:00-12:00“. Ein Tag mit
   nicht abgedeckter Pause heißt nicht mehr „durchgehend besetzt“.
-- (i)-Erklärung in `src/lib/dienstplanInfo.ts`: die App kennt keine Pausenzeit und prüft nur, ob
-  im möglichen Pausenfenster jemand anderes lange genug da ist (oder der Laden dann ohnehin zu
-  ist).
+- (i)-Erklärung in `src/lib/dienstplanInfo.ts`: Eine Vertretung muss die ganze Pause
+  am Stück übernehmen können. Eine vollständige Pause bei geschlossenem Laden ist
+  ebenfalls möglich.
 - `docs/domains/dienstplan.md` nachziehen.
 
 **Mittagsschließung abgetrennt → TASK-087.** Die Entscheidung zu einer Unterbrechung der
@@ -67,5 +69,9 @@ während der Pause niemand im Laden war.
 - [x] Unit-Test: Schicht ≤ 6 h ohne Pause → kein Eintrag; Backstube zählt nicht als Vertretung.
 - [x] Unit- und Integrationstest: Nachtschicht mit Fenster über Mitternacht erscheint
       einmal am Folgetag und kann vollständig außerhalb der Öffnungszeiten pausieren.
+- [x] Unit-Tests: dieselbe Person bei nahtlosen Schichten, leeres Pausenfenster und
+      feste Pausen von Vertretungen.
+- [x] Integrationstest: ausgeschiedene Vertretung außerhalb des Abfragezeitraums
+      liefert nur eine Namensreferenz in `substitutes`.
 - [x] Komponenten-Test: Text in der Besetzungszeile, Details und (i)-Erklärung.
       Gezielte Jest-Läufe für API und Verwaltung, Lint und Typprüfung. Nur erfundene Personen.
