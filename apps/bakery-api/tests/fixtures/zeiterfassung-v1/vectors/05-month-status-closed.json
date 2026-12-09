@@ -1,0 +1,50 @@
+{
+  "name": "05-month-status-closed",
+  "description": "Abgeschlossener Monat mit Prüfsumme und Bestätigung",
+  "request": {
+    "method": "GET",
+    "path": "/api/integration/v1/months/2026-11/status",
+    "token": "voll",
+    "from": "lan"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "schema": "zeiterfassung-monat/v1",
+      "coverage": {
+        "from": "2026-11-02",
+        "to": "2026-12-05"
+      },
+      "data": {
+        "month": "2026-11",
+        "status": "abgeschlossen",
+        "closedAt": "2026-12-05T10:00:00+01:00",
+        "closeHash": "<sha256>",
+        "persons": [
+          {
+            "personId": "<id>",
+            "personRef": "bakery-employee:7",
+            "openSessions": 0,
+            "daysWithWarnings": 1,
+            "acknowledgedAt": "2026-12-05T10:00:00+01:00"
+          },
+          {
+            "personId": "<id>",
+            "personRef": null,
+            "openSessions": 0,
+            "daysWithWarnings": 0,
+            "acknowledgedAt": null
+          },
+          {
+            "personId": "<id>",
+            "personRef": null,
+            "openSessions": 0,
+            "daysWithWarnings": 0,
+            "acknowledgedAt": null
+          }
+        ]
+      }
+    }
+  }
+}

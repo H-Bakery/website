@@ -1,0 +1,22 @@
+{
+  "name": "01-health",
+  "description": "Liveness ohne Zugangsschlüssel, ohne coverage",
+  "request": {
+    "method": "GET",
+    "path": "/api/integration/v1/health",
+    "token": null,
+    "from": "lan"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "schema": "zeiterfassung-health/v1",
+      "data": {
+        "status": "ok",
+        "contract": "1.0.0",
+        "serverTime": "2026-12-05T10:00:00+01:00"
+      }
+    }
+  }
+}

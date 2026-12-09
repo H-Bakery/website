@@ -21,6 +21,7 @@ import { AreaFilterButtons } from '../AreaFilterButtons'
 import { DienstplanPageLayout } from '../DienstplanPageLayout'
 import { HoursDrawer, HoursOverviewSection } from '../HoursOverview'
 import { useHoursOverview } from '../useHoursOverview'
+import { ZeiterfassungStatusLine } from './ZeiterfassungStatusLine'
 
 export default function StundenClient({
   month,
@@ -93,6 +94,7 @@ export default function StundenClient({
           onChange={(nextArea) => navigate(start, nextArea)}
         />
       </Box>
+      <ZeiterfassungStatusLine />
       <HoursOverviewSection
         state={state}
         onRetry={retry}

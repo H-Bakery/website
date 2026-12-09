@@ -60,6 +60,7 @@ const LEGACY: MigrationEntry[] = LEGACY_NAMES.map((name) => ({
 }))
 
 const CONTRACTS = '20270420000000-employee-contracts.js'
+const ZEITERFASSUNG = '20270501000000-zeiterfassung-lesekopie.js'
 const beforeContracts = MIGRATIONS.filter((m) => m.name !== CONTRACTS)
 const quiet = { log: () => undefined }
 
@@ -118,6 +119,7 @@ describe('pilot baseline on a fresh database', () => {
       '20270403000000-receipts.js',
       '20270410000000-voice-usage.js',
       CONTRACTS,
+      ZEITERFASSUNG,
     ])
   })
 
@@ -134,6 +136,8 @@ describe('pilot baseline on a fresh database', () => {
         ...receiptsMigration.TABLES,
         'voice_usage',
         'employee_contracts',
+        'ze_work_sessions',
+        'ze_sync_state',
         'SequelizeMeta',
       ].sort()
     )
@@ -665,6 +669,10 @@ describe('pilot baseline down()', () => {
   it('drops every baseline table (after B7 and B3 auth are undone)', async () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, quiet)
+    await MIGRATIONS.find((m) => m.name === ZEITERFASSUNG)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
     await voiceMigration.down(sequelize.getQueryInterface())
     await receiptsMigration.down(sequelize.getQueryInterface(), Sequelize)
     await invoicesMigration.down(sequelize.getQueryInterface(), Sequelize)

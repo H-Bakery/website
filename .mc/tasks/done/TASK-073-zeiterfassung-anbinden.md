@@ -2,7 +2,7 @@
 id: TASK-073
 title: Personalsteuerung F1 - Zeiterfassung anbinden (Contract v1 Reader)
 slug: zeiterfassung-anbinden
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -117,14 +117,17 @@ Testvektoren `packages/contract/vectors/integration-v1/*.json` liegen vor. Offen
   - `ze_work_sessions`: `id` (ZE-`id`, Text), `revision`, `employee_id` (nullable, aus
     `personRef`), `ze_person_id`, `work_date`, `start_at`, `end_at` (ISO mit Offset, wie geliefert),
     `status` (`laufend` | `abgeschlossen`), `break_minutes`, `net_minutes`, `corrected`,
-    `warning_codes` (JSON), `month_closed`, `updated_at`.
+    `warning_codes` (JSON), `month_closed`, `updated_at`; dazu `deleted` (Grabstein: eine
+    gelöschte Sitzung bleibt als Zeile mit ihrer Revision stehen, wird nie angezeigt und hält eine
+    später noch einmal gelieferte ältere Revision draußen) und `synced_at`.
   - `ze_sync_state` (eine Zeile): `cursor`, `coverage_from`, `coverage_to`, `last_attempt_at`,
-    `last_success_at`, `last_error` (Code, kein Text der Gegenseite). `coverage_from`/`_to` beide
+    `last_success_at`, `last_error` (Code, kein Text der Gegenseite), `failing_since` (erster
+    Fehler seit dem letzten Erfolg, für „nicht erreichbar seit …“). `coverage_from`/`_to` beide
     `NULL` = `coverage: null` der Gegenseite (noch nichts erfasst) bzw. noch kein Abruf.
   - Aufbewahrung wie die Quelle: Sitzungen älter als zwei Jahre löscht der Timer (Vorgabe).
 - **API** (nur `inhaber` mit persönlicher Sitzung, `Cache-Control: no-store`, Bodies nicht
   loggen; Hüllen wie überall `{ success, data }` / `{ success: false, error, message }`):
-  - `GET /api/dienstplan/zeiterfassung/status` → `{ status: 'ok' | 'no-config' | 'error',
+  - `GET /api/dienstplan/zeiterfassung/status` → `{ status: 'ok' | 'no-config' | 'pending' | 'error',
 lastSuccessAt, coverage, unmatchedPersons }` (Anzahl und ZE-`personId`s ohne Zuordnung, keine
     Namen der Gegenseite).
   - `GET /api/dienstplan/ist?monat=JJJJ-MM` → je Mitarbeiter und Tag die Sitzungen (Beginn, Ende,
@@ -151,12 +154,12 @@ wenn P17 so entschieden wird.
 
 ## Abnahme
 
-- [ ] Core-Tests: `parsePersonRef` (gültig, `null`, fremdes Präfix); `mergeSessions` (neue
+- [x] Core-Tests: `parsePersonRef` (gültig, `null`, fremdes Präfix); `mergeSessions` (neue
       Revision ersetzt, ältere nach neuerer ignoriert, `deleted` entfernt, doppelte Seite
       idempotent); `coverageStatus` (innen, teilweise, außerhalb → `no-data`, `coverage: null` →
       `no-data`); `parseEnvelope` (gültige Hülle; fehlendes `coverage` → ungültig; `schema` mit
       `/v2` → `unsupported_version`; unbekanntes Zusatzfeld ignoriert; Fehlerhülle liefert `error`).
-- [ ] Integrationstests des Dienstes gegen eine **gemockte Zeiterfassung** (lokaler Test-HTTP-Server
+- [x] Integrationstests des Dienstes gegen eine **gemockte Zeiterfassung** (lokaler Test-HTTP-Server
       oder gestubbtes `fetch`, kein echter Pi): zwei Seiten mit `hasMore: true` / `nextCursor`;
       Abbruch nach Seite 1 → nächste Runde setzt am gespeicherten Cursor fort;
       `{ success: false, error: "invalid_cursor" }` (400) → Neustart ohne Doppel;
@@ -164,7 +167,7 @@ wenn P17 so entschieden wird.
       `forbidden` (403), `rate_limited` (429), `internal` (500) und Zeitüberschreitung → Status
       `error`, Daten und Cursor bleiben; `schema: "zeiterfassung-zeiten/v2"` → `error`, nichts
       übernommen; ohne `ZEITERFASSUNG_URL`/`_TOKEN` → `no-config`, kein Request.
-- [ ] Fixtures: die Testvektoren der Zeiterfassung (`packages/contract/vectors/integration-v1/*.json`,
+- [x] Fixtures: die Testvektoren der Zeiterfassung (`packages/contract/vectors/integration-v1/*.json`,
       Stand `1.0.0`, unverändert) als **Kopie** unter den Fixtures der API (kein Import über die
       Repo-Grenze), nur erfundene Personen (z. B. „Vera Beispiel“, „Max Muster“), erfundene ids und
       Zeiten. Was die Vektoren nicht abdecken, ergänzen eigene synthetische Fixtures im selben
@@ -174,8 +177,47 @@ wenn P17 so entschieden wird.
       Fehlerhüllen `{ success: false, error, message }` für `invalid_cursor`, `bad_request`,
       `unauthorized`, `forbidden` (Scope und Netz), `rate_limited`; `/health` ohne `coverage`; ein
       `schema` mit fremder Hauptversion.
-- [ ] Routen-Tests: `GET …/ist` ohne Konfiguration und für einen Monat außerhalb `coverage` →
+- [x] Routen-Tests: `GET …/ist` ohne Konfiguration und für einen Monat außerhalb `coverage` →
       `no-data` (nie `0`); Person ohne Zuordnung erscheint in `unmatchedPersons`, nicht bei einem
       Mitarbeiter; 401 ohne Anmeldung, 403 für andere Rollen und an der Station.
-- [ ] Test: der Token steht in keiner Log-Zeile, keiner Antwort und keinem Audit-Eintrag.
-- [ ] Jest der Statuszeile (verbunden / nicht eingerichtet / nicht erreichbar).
+- [x] Test: der Token steht in keiner Log-Zeile, keiner Antwort und keinem Audit-Eintrag.
+- [x] Jest der Statuszeile (verbunden / nicht eingerichtet / nicht erreichbar).
+
+## Umsetzung (09.12.2026)
+
+Gegen Vertrag `1.0.0` (Zeiterfassung TASK-029; `1.0.1` ändert nur die Minutengenauigkeit).
+
+- **Kern** `apps/bakery-api/src/services/zeiterfassung.core.js`: `parseEnvelope` (Hülle,
+  Hauptversion, `coverage` Pflicht außer `/health`), `checkHealth` (`contract` `1.x`),
+  `normalizeSession` (ein Eintrag, der nicht zum Vertrag passt, verwirft die ganze Seite),
+  `mergeSessions` (Grabstein statt Löschen), `parsePersonRef`, `coverageStatus`/`coveredRange`,
+  `unmatchedPersons`, `istMonth`, `parseConfig` (`ZEITERFASSUNG_URL`/`_TOKEN`; nur Host:Port bekommt
+  `/api/integration/v1`; Token muss `ze_int_` + 43 Zeichen sein), deutsche Texte je Fehlercode.
+- **Dienst** `zeiterfassung-sync.service.ts`: Runde alle 10 min (`ZEITERFASSUNG_POLL_MS`), Seite +
+  Cursor + `coverage` in einer Transaktion, `invalid_cursor` → einmal von vorn, alle anderen Codes
+  → `error` mit Cursor und Daten, Weiterleitungen abgelehnt, Log nur bei Zustandswechsel,
+  `stop()` beendet eine laufende Runde nach der aktuellen Seite. Zusätzliche Codes neben denen
+  des Vertrags: `network`, `timeout`, `invalid_response`, `unsupported_version`, `bad_config`
+  (nur eins von URL/Token gesetzt oder ungültig - Status `error`, kein Abruf; die API startet
+  trotzdem). Status `pending` = eingerichtet, aber noch keine Runde fertig.
+- **Migration** `20270501000000-zeiterfassung-lesekopie.js` (additiv, idempotent, ohne Modelle);
+  zusätzlich zu den geplanten Spalten `deleted`, `synced_at`, `failing_since`.
+- **Routen** im Dienstplan-Router (Inhaber, persönliche Sitzung): `GET /zeiterfassung/status`,
+  `GET /ist?monat=` (400 `validation_failed` bei falschem Monat). `/ist` liefert bei `no-data` einen
+  `reason` (`no-config`, `not-synced`, `no-coverage`, `outside-coverage`) und `employees: null`,
+  sonst Sitzungen je Mitarbeiter und Tag, `covered` und `sync` (Status des Abrufs).
+- **`roles.ts`/`roles.spec.ts` unverändert:** die beiden API-Routen hängen am Dienstplan-Router
+  (`requireRole('inhaber')` + `requirePersonalSession`), die Statuszeile sitzt in der schon
+  geschützten Seite `/admin/dienstplan/stunden` - es gibt keinen neuen Seitenpfad. Die Zugriffstests
+  der neuen Routen stehen in `dienstplan.test.ts` (Liste `PATHS`) und `zeiterfassung.test.ts`.
+- **Oberfläche:** `ZeiterfassungStatusLine` in „Stunden & Lohn“.
+- **Doku:** `docs/api/dienstplan.md` (Abschnitt „Ist-Zeiten aus der Zeiterfassung“), Runbook §3.6
+  „Zeiterfassung“ (Token anlegen, Netzfreigabe `ZE_INTEGRATION_ALLOWED_CIDRS`, `bakery.env`,
+  Wechsel, Abschalten), `deploy/bakery.env.example`.
+- **Tests:** `tests/unit/zeiterfassungCore.test.js`, `tests/integration/zeiterfassung.test.ts`,
+  `tests/migrations/zeiterfassung.test.ts`, `ZeiterfassungStatusLine.spec.tsx`; Fixtures
+  `tests/fixtures/zeiterfassung-v1/` (Vektoren unverändert kopiert + synthetische Ergänzungen).
+
+**Für den Inhaber offen:** Token in der Zeiterfassung anlegen und `ZEITERFASSUNG_URL` /
+`ZEITERFASSUNG_TOKEN` in `/etc/bakery/bakery.env` eintragen (Runbook §3.6). Bis dahin zeigt
+„Stunden & Lohn“ „Zeiterfassung: nicht eingerichtet“.

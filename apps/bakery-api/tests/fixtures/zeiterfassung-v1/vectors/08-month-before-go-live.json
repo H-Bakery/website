@@ -1,0 +1,28 @@
+{
+  "name": "08-month-before-go-live",
+  "description": "Monat vor dem Start → 200 no-data, persons []",
+  "request": {
+    "method": "GET",
+    "path": "/api/integration/v1/months/2026-09/status",
+    "token": "voll",
+    "from": "lan"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "schema": "zeiterfassung-monat/v1",
+      "coverage": {
+        "from": "2026-11-02",
+        "to": "2026-12-05"
+      },
+      "data": {
+        "month": "2026-09",
+        "status": "no-data",
+        "closedAt": null,
+        "closeHash": null,
+        "persons": []
+      }
+    }
+  }
+}

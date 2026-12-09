@@ -122,6 +122,9 @@ const PATHS = [
   '/api/dienstplan/absences?from=2026-11-09&to=2026-11-15',
   '/api/dienstplan/balance?year=2026',
   '/api/dienstplan/hours?week=2026-11-09',
+  // TASK-073: read copy of the Zeiterfassung (not configured here)
+  '/api/dienstplan/zeiterfassung/status',
+  '/api/dienstplan/ist?monat=2026-11',
 ]
 
 describe('access: inhaber with a personal session only', () => {

@@ -1,0 +1,18 @@
+{
+  "name": "04-time-entries-invalid-cursor",
+  "description": "Unbekannter Cursor → 400 invalid_cursor",
+  "request": {
+    "method": "GET",
+    "path": "/api/integration/v1/time-entries?since=c_OTk5OTk5",
+    "token": "voll",
+    "from": "lan"
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "success": false,
+      "error": "invalid_cursor",
+      "message": "Der Cursor ist ungültig oder abgelaufen."
+    }
+  }
+}

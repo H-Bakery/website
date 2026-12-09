@@ -80,7 +80,14 @@ describe('Migration der Vertragsstände', () => {
       const before = overview(oldEmployees)
 
       const beforeMigrationDay = berlinToday()
-      expect((await runMigrations(sequelize, quiet)).executed).toEqual([name])
+      expect(
+        (
+          await runMigrations(sequelize, {
+            ...quiet,
+            migrations: MIGRATIONS.filter((m) => m.name <= name),
+          })
+        ).executed
+      ).toEqual([name])
       const contracts = () =>
         select<Contract>(
           `SELECT employee_id AS employeeId, valid_from AS validFrom, employment_type AS employmentType,

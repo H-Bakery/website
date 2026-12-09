@@ -75,6 +75,7 @@ import {
 import { BACKZETTEL_CONFIG_REL } from './services/backzettel-config-write'
 import { HqEditsSync } from './services/hq-edits-sync.service'
 import { HqSnapshotWriter } from './services/hq-snapshots.service'
+import { ZeiterfassungSync } from './services/zeiterfassung-sync.service'
 import { createReceiptsRoutes } from './routes/receipts.routes'
 import type { ReceiptsOptions } from './services/receipts.service'
 import { createErrorHandler, notFoundHandler } from './utils/http-error'
@@ -152,6 +153,12 @@ export interface CreateAppOptions {
    * from `config/targets.json`) for tests. Default: `hq.financeDir`.
    */
   dienstplan?: DienstplanRouterOptions
+  /**
+   * TASK-073: read copy of the standalone Zeiterfassung. `server.ts` builds it
+   * from `ZEITERFASSUNG_URL`/`_TOKEN` and starts its timer; without it the
+   * Dienstplan answers `no-config` / `no-data`.
+   */
+  zeiterfassung?: ZeiterfassungSync
   /**
    * Recipes (`hq/data/recipes`): read clone, write worktree and whether
    * deleting is switched on. Default: `HQ_RECIPES_DIR`, else `data/recipes`
@@ -366,6 +373,7 @@ export function createApp(options: CreateAppOptions = {}): Application {
         const loaded = backzettel.source.load()
         return loaded.ok ? loaded.config.calendar : null
       },
+      zeiterfassung: options.zeiterfassung,
       ...options.dienstplan,
     })
   )

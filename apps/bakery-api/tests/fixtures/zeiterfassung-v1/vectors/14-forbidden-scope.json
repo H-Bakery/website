@@ -1,0 +1,18 @@
+{
+  "name": "14-forbidden-scope",
+  "description": "Schlüssel ohne Scope employees:read → 403",
+  "request": {
+    "method": "GET",
+    "path": "/api/integration/v1/employees",
+    "token": "nur-monate",
+    "from": "lan"
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "success": false,
+      "error": "forbidden",
+      "message": "Der Zugangsschlüssel hat keine Berechtigung dafür."
+    }
+  }
+}

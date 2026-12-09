@@ -1,0 +1,100 @@
+{
+  "name": "07-month-summary-health-scope",
+  "description": "Mit Scope absences-health:read: eigener Schlüssel krank",
+  "request": {
+    "method": "GET",
+    "path": "/api/integration/v1/months/2026-11/summary",
+    "token": "gesundheit",
+    "from": "lan"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "schema": "zeiterfassung-monatssumme/v1",
+      "coverage": {
+        "from": "2026-11-02",
+        "to": "2026-12-05"
+      },
+      "data": {
+        "month": "2026-11",
+        "status": "abgeschlossen",
+        "closeHash": "<sha256>",
+        "persons": [
+          {
+            "personId": "<id>",
+            "personRef": "bakery-employee:7",
+            "minutes": {
+              "worked": 9405,
+              "soll": 10080,
+              "balanceDelta": 285,
+              "openDays": 0,
+              "absence": {
+                "urlaub": 960,
+                "feiertag": 0,
+                "sonstiges_bezahlt": 0,
+                "krank": 0
+              },
+              "buckets": {
+                "arbzg_night": 2340,
+                "estg_night_25": 3540,
+                "estg_night_40": 0,
+                "estg_sunday_50": 240,
+                "estg_holiday_125": 0,
+                "estg_holiday_150": 0
+              }
+            }
+          },
+          {
+            "personId": "<id>",
+            "personRef": null,
+            "minutes": {
+              "worked": 4800,
+              "soll": 5040,
+              "balanceDelta": 0,
+              "openDays": 0,
+              "absence": {
+                "urlaub": 0,
+                "feiertag": 0,
+                "sonstiges_bezahlt": 0,
+                "krank": 240
+              },
+              "buckets": {
+                "arbzg_night": 0,
+                "estg_night_25": 0,
+                "estg_night_40": 0,
+                "estg_sunday_50": 0,
+                "estg_holiday_125": 0,
+                "estg_holiday_150": 0
+              }
+            }
+          },
+          {
+            "personId": "<id>",
+            "personRef": null,
+            "minutes": {
+              "worked": 960,
+              "soll": 960,
+              "balanceDelta": 0,
+              "openDays": 0,
+              "absence": {
+                "urlaub": 0,
+                "feiertag": 0,
+                "sonstiges_bezahlt": 0,
+                "krank": 0
+              },
+              "buckets": {
+                "arbzg_night": 0,
+                "estg_night_25": 240,
+                "estg_night_40": 0,
+                "estg_sunday_50": 0,
+                "estg_holiday_125": 0,
+                "estg_holiday_150": 0
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

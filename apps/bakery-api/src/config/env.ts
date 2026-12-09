@@ -430,3 +430,57 @@ function parseFlag(name: string, value: string | undefined): boolean {
   if (['1', 'true', 'on', 'yes'].includes(v)) return true
   throw new ConfigError(`${name} must be 1/true or 0/false, got "${value}".`)
 }
+
+/**
+ * TASK-073: the standalone Zeiterfassung (contract v1). `url`/`token` are
+ * handed to `ZeiterfassungSync` unchecked - it decides `no-config` /
+ * `bad_config` itself, so a wrong value never stops the API. The token is
+ * never logged. `ZEITERFASSUNG_POLL_MS` (default 10 min, at least 10 s) and
+ * `ZEITERFASSUNG_TIMEOUT_MS` (default 10 s, 1 s to 60 s): an invalid value
+ * falls back to the default and is reported in `warnings`.
+ */
+export interface ZeiterfassungConfig {
+  url: string | null
+  token: string | null
+  pollMs: number
+  timeoutMs: number
+  warnings: string[]
+}
+
+export const DEFAULT_ZEITERFASSUNG_POLL_MS = 10 * 60 * 1000
+export const DEFAULT_ZEITERFASSUNG_TIMEOUT_MS = 10_000
+
+export function loadZeiterfassungConfig(
+  env: NodeJS.ProcessEnv = process.env
+): ZeiterfassungConfig {
+  const warnings: string[] = []
+  const int = (name: string, fallback: number, min: number, max: number) => {
+    const raw = env[name]?.trim()
+    if (!raw) return fallback
+    const value = Number(raw)
+    if (!Number.isInteger(value) || value < min || value > max) {
+      warnings.push(
+        `${name} must be an integer from ${min} to ${max}, got "${raw}" - using ${fallback}.`
+      )
+      return fallback
+    }
+    return value
+  }
+  return {
+    url: env['ZEITERFASSUNG_URL']?.trim() || null,
+    token: env['ZEITERFASSUNG_TOKEN']?.trim() || null,
+    pollMs: int(
+      'ZEITERFASSUNG_POLL_MS',
+      DEFAULT_ZEITERFASSUNG_POLL_MS,
+      10_000,
+      24 * 60 * 60 * 1000
+    ),
+    timeoutMs: int(
+      'ZEITERFASSUNG_TIMEOUT_MS',
+      DEFAULT_ZEITERFASSUNG_TIMEOUT_MS,
+      1000,
+      60_000
+    ),
+    warnings,
+  }
+}

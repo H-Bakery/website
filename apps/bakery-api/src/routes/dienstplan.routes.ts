@@ -24,6 +24,11 @@
  *   GET    /balance?year[&employeeId]      vacation balance per employee
  *   GET    /hours?week=|month=[&area=]     hours (plan, target, diff) of week and
  *                                          month, estimated overtime pay
+ *   GET    /zeiterfassung/status           TASK-073: state of the read copy of the
+ *                                          Zeiterfassung (ok | no-config | pending | error)
+ *   GET    /ist?monat=JJJJ-MM              TASK-073: actual work sessions per employee
+ *                                          and day from the Zeiterfassung (`no-data`
+ *                                          without config/data - never 0 h)
  */
 import { NextFunction, Request, Response, Router } from 'express'
 
@@ -34,9 +39,15 @@ import {
   DienstplanService,
   ServiceResult,
 } from '../services/dienstplan.service'
+import { ZeiterfassungSync } from '../services/zeiterfassung-sync.service'
 import { sendError } from '../utils/http-error'
 
-export type DienstplanRouterOptions = DienstplanOptions
+export type DienstplanRouterOptions = DienstplanOptions & {
+  /** TASK-073: read copy of the Zeiterfassung (default: not configured). */
+  zeiterfassung?: ZeiterfassungSync
+}
+
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 
 function handle(
   fn: (req: Request) => Promise<ServiceResult>
@@ -66,6 +77,7 @@ export function createDienstplanRouter(
   options: DienstplanRouterOptions = {}
 ): Router {
   const service = new DienstplanService(options)
+  const zeiterfassung = options.zeiterfassung ?? new ZeiterfassungSync()
   const router = Router()
   router.use(requireRole('inhaber'), requirePersonalSession)
 
@@ -174,6 +186,26 @@ export function createDienstplanRouter(
   router.get(
     '/hours',
     handle((req) => service.hours(req))
+  )
+
+  // TASK-073: read only - nothing is ever written to the Zeiterfassung.
+  router.get(
+    '/zeiterfassung/status',
+    handle(async () => ({ data: await zeiterfassung.status() }))
+  )
+  router.get(
+    '/ist',
+    handle(async (req) => {
+      const month = req.query['monat']
+      if (typeof month !== 'string' || !MONTH_RE.test(month)) {
+        throw new DienstplanError(
+          400,
+          'validation_failed',
+          'Monat im Format JJJJ-MM angeben.'
+        )
+      }
+      return { data: await zeiterfassung.istMonth(month) }
+    })
   )
 
   return router

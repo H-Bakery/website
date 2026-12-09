@@ -1,0 +1,41 @@
+{
+  "name": "11-employees",
+  "description": "Personenliste: nur personId, displayName, active, externalRef",
+  "request": {
+    "method": "GET",
+    "path": "/api/integration/v1/employees",
+    "token": "voll",
+    "from": "lan"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "schema": "zeiterfassung-personen/v1",
+      "coverage": {
+        "from": "2026-11-02",
+        "to": "2026-12-05"
+      },
+      "data": [
+        {
+          "personId": "<id>",
+          "displayName": "Vera Beispiel",
+          "active": true,
+          "externalRef": "bakery-employee:7"
+        },
+        {
+          "personId": "<id>",
+          "displayName": "Max Muster",
+          "active": true,
+          "externalRef": null
+        },
+        {
+          "personId": "<id>",
+          "displayName": "Mia Muster",
+          "active": true,
+          "externalRef": null
+        }
+      ]
+    }
+  }
+}

@@ -43,6 +43,8 @@ people only.
 | `POST /api/dienstplan/absences`, `PATCH/DELETE …/:id`            | `{ employeeId, type, status?, startDate, endDate?, halfDay?, note? }` - `status` default `geplant`, `endDate` default `startDate`                      |
 | `GET /api/dienstplan/balance?year=[&employeeId=]`                | one balance, or a list of all employees employed in that year (`+ displayName, area, active`)                                                          |
 | `GET /api/dienstplan/hours?week=\|month=[&area=]`                | `{ today, area, periods: { week \| null, month }, closedWeekdays, employees[], rows[], totals }` - hours and estimated overtime pay                    |
+| `GET /api/dienstplan/zeiterfassung/status`                       | TASK-073: `{ status, error, message, lastAttemptAt, lastSuccessAt, failingSince, coverage, unmatchedPersons }` - see below                             |
+| `GET /api/dienstplan/ist?monat=JJJJ-MM`                          | TASK-073: actual work sessions per employee and day from the Zeiterfassung, `no-data` without config/data - see below                                  |
 
 The profile's `hours` is `{ week, month }`: the current week (Mon-Sun) as `plannedHours` (below)
 plus `pay` (`overtimePay`), and the current month (Berlin today) as `monthHours` (through today,
@@ -151,6 +153,66 @@ alten Spalten als Spiegel des heutigen Stands aktualisiert. Beim Datumswechsel k
 Spiegel bis zum nächsten Schreibvorgang veraltet sein. Beim Rückbau bleibt nur der heute
 in Berlin gültige Stand erhalten. Fehlt er, werden die alten Vertragswerte auf `NULL` gesetzt.
 
+## Ist-Zeiten aus der Zeiterfassung (TASK-073)
+
+The Verwaltung records no working time. The standalone Zeiterfassung (`../zeiterfassung`, own
+project, integration contract v1 `1.0.0`: `docs/integration/contract-v1.md` there) does; the API
+only **reads** it into a local copy. Rules once in `src/services/zeiterfassung.core.js`, polling
+and DB in `src/services/zeiterfassung-sync.service.ts`, built in `server.ts` and passed to the
+Dienstplan router (`createApp({ zeiterfassung })`). Nothing is ever written to the Zeiterfassung -
+corrections, absences and the month close happen there; the next round picks up the new revision.
+
+- **Configuration** (box env, `/etc/bakery/bakery.env`): `ZEITERFASSUNG_URL` (base URL incl.
+  `/api/integration/v1`; a bare `http://host:port` gets that path) and `ZEITERFASSUNG_TOKEN`
+  (`ze_int_` + 43 characters, scopes `time-entries:read` and `months:read` only - never
+  `absences-health:read`). Both empty → `no-config`: no request, no timer, one log line at start.
+  One of them missing or malformed → status `error` / `bad_config`, also without a request. The API
+  starts either way. Optional `ZEITERFASSUNG_POLL_MS` (default 600000, ≥ 10 s) and
+  `ZEITERFASSUNG_TIMEOUT_MS` (default 10000, 1-60 s); invalid values fall back to the default
+  with a `[WARN]`. Runbook §3.6 "Zeiterfassung".
+- **Round** (every 10 min, unref'd timer, joined not doubled): once per process `GET /health`
+  (no token; `data.contract` must start with `1.`), then `GET /time-entries?limit=500[&since=]`
+  with `Authorization: Bearer …`, following `hasMore`/`nextCursor`. Page + `nextCursor` +
+  `coverage` are stored in **one** transaction; an aborted round keeps the old cursor and the next
+  round repeats the page (upsert by `id`, highest `revision` wins, `deleted: true` becomes a
+  tombstone that is never shown and keeps a replayed older revision out). A page with one entry
+  that does not match the contract is refused as a whole (`invalid_response`).
+- **Errors** by the code of the error envelope, not only the HTTP status: `invalid_cursor` → drop
+  the cursor and read from the start once in the same round; `bad_request`, `unauthorized`,
+  `forbidden` (scope **or** the box not in the Zeiterfassung's `ZE_INTEGRATION_ALLOWED_CIDRS`),
+  `not_found` (wrong URL), `rate_limited`, `internal`, plus our `network`, `timeout`,
+  `invalid_response` and `unsupported_version` (schema with another major, e.g.
+  `zeiterfassung-zeiten/v2`) → status `error`, cursor and data stay. Only the code is stored
+  (`ze_sync_state.last_error`); the API answers its own German text (`ERROR_MESSAGES`), never the
+  other side's `message`. Logged once per change, not every round. Redirects are refused (the
+  token must not travel elsewhere).
+- **Token:** only ever in the `Authorization` header - not in logs, answers, the audit log, the DB
+  or `JSON.stringify(sync)` (tested). The sync writes no audit rows (no user action).
+- **Retention:** sessions with a work date older than two years are deleted after each successful
+  round.
+
+`GET …/zeiterfassung/status` → `status`: `ok` (last round fine), `no-config`, `pending` (configured,
+no round finished yet) or `error` (with `error` code + `message`); `lastSuccessAt`, `failingSince`
+(first failure after the last success), `coverage` (`{ from, to }` or `null`) and
+`unmatchedPersons: { count, personIds }` - ZE person ids of sessions without a known employee
+(`personRef` missing, foreign or pointing to an unknown id); never names of the other side.
+
+`GET …/ist?monat=JJJJ-MM` (else 400 `validation_failed`) → `{ month, status, reason, coverage,
+covered, lastSuccessAt, employees, unmatchedPersons, sync }`. `status` is `ok` (month inside
+`coverage`), `teilweise` (partly; `covered` is the part with data) or `no-data` with `reason`
+`no-config` | `not-synced` | `no-coverage` | `outside-coverage` and `employees: null` - **never 0 h
+and never an empty list** that would look like "did not work". Otherwise `employees` lists every
+employee with sessions in the month: `{ employeeId, days: [{ date, sessions: [{ id, startAt,
+endAt, breakMinutes, netMinutes, corrected, running, warnings, monthClosed }] }] }`. A session
+belongs to its `workDate` (the day it started, also over midnight). Times as delivered (ISO with
+offset), durations in whole minutes. No totals and no surcharges - those come from the
+Zeiterfassung's `months/{m}/summary` (TASK-074). `sync` repeats `status`/`error`/`message` so a
+view can mark stale data.
+
+The Verwaltung shows the status in "Stunden & Lohn" (`ZeiterfassungStatusLine`: „Zeiterfassung:
+verbunden, Stand 14:20“ / „nicht eingerichtet“ / „nicht erreichbar seit …“ plus the hint on people
+without mapping).
+
 ## Model
 
 Migration `20270301000000-dienstplan.js` (additive, idempotent), models `Employee`,
@@ -170,6 +232,15 @@ Migration `20270301000000-dienstplan.js` (additive, idempotent), models `Employe
 - `shifts` - `employee_id`, `date`, `start_time`, `end_time` (`HH:MM`), `break_minutes`, `note`.
 - `absences` - `employee_id`, `type` `urlaub|frei|abwesend`, `status` `geplant|genehmigt`,
   `start_date`, `end_date` (whole days), `half_day` (single day only), `note`.
+
+Migration `20270501000000-zeiterfassung-lesekopie.js` (TASK-073, additive, raw SQL, no models):
+`ze_work_sessions` (one row per ZE session `id`: `revision`, `deleted` tombstone, `employee_id`
+from `personRef` - no foreign key, `ze_person_id`, `work_date`, `start_at`/`end_at` as delivered,
+`status`, `break_minutes`, `net_minutes`, `corrected`, `warning_codes` JSON, `month_closed`,
+`updated_at` of the ZE, `synced_at`) and `ze_sync_state` (one row: `cursor`, `coverage_from`/`_to`
+
+- both `NULL` = `coverage: null` or no read yet - `last_attempt_at`, `last_success_at`,
+  `last_error` code, `failing_since`).
 
 ## Rules (`vacation.core.js`)
 
@@ -328,6 +399,12 @@ and the Minijob limit), `tests/migrations/pilotBaseline.test.ts`
 pins the clock and the finance dir. The setup-dev seed (`seedDienstplan` in
 `.claude/skills/setup-dev/scripts/lib/seed-next.mjs`) creates eight invented people with invented
 hourly wages (two left open) through the API.
+
+TASK-073: `tests/unit/zeiterfassungCore.test.js` (envelope, versions, sessions, merge, coverage,
+month view, configuration - over the copied contract vectors in
+`tests/fixtures/zeiterfassung-v1/` plus synthetic additions), `tests/integration/zeiterfassung.test.ts`
+(mocked Zeiterfassung via stubbed `fetch`: paging, abort + resume, every error code, versions,
+`no-config`, routes, access, token never leaked), `tests/migrations/zeiterfassung.test.ts`.
 
 `tests/unit/contracts.core.test.js` prüft die tageweise Berechnung. Die Vertragsrouten und der
 Datumswechsel sind in `tests/integration/dienstplan.test.ts` abgedeckt.

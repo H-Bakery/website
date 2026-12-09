@@ -14,6 +14,7 @@
  *   GET/POST/PATCH/DELETE /api/dienstplan/absences
  *   GET    /api/dienstplan/balance?year[&employeeId]
  *   GET    /api/dienstplan/hours?week|month[&area]   Stunden und geschätzte Überstundenbezahlung
+ *   GET    /api/dienstplan/zeiterfassung/status      Stand der Lesekopie der Zeiterfassung (TASK-073)
  *
  * Gerechnet wird hier nichts - Feiertage, Ruhetag, Urlaubstage und Salden
  * kommen aus `apps/bakery-api/src/services/vacation.core.js` über die API
@@ -747,6 +748,27 @@ export async function fetchBalance(
       employeeId,
       ...(year !== undefined ? { year } : {}),
     })
+  )
+}
+
+/**
+ * TASK-073: Stand der Lesekopie der eigenständigen Zeiterfassung. `message`
+ * ist der deutsche Text der API zum Fehlercode (nie der Text der Gegenseite).
+ */
+export interface ZeiterfassungStatus {
+  status: 'ok' | 'no-config' | 'pending' | 'error'
+  error: string | null
+  message: string | null
+  lastAttemptAt: string | null
+  lastSuccessAt: string | null
+  failingSince: string | null
+  coverage: { from: string; to: string } | null
+  unmatchedPersons: { count: number; personIds: string[] }
+}
+
+export async function fetchZeiterfassungStatus(): Promise<ZeiterfassungStatus> {
+  return unwrap(
+    await apiClient.get<ZeiterfassungStatus>(`${BASE}/zeiterfassung/status`)
   )
 }
 

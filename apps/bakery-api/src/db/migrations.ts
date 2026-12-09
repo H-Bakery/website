@@ -122,4 +122,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270420000000-employee-contracts.js',
     module: require('../../migrations/20270420000000-employee-contracts.js'),
   },
+  {
+    // TASK-073: read copy of the Zeiterfassung (ze_work_sessions,
+    // ze_sync_state), additive
+    name: '20270501000000-zeiterfassung-lesekopie.js',
+    module: require('../../migrations/20270501000000-zeiterfassung-lesekopie.js'),
+  },
 ]
