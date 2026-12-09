@@ -21,6 +21,12 @@ export class EmployeeContract extends Model<
   declare responsibilityLevelId: CreationOptional<number | null>
   declare hourlyWageCents: CreationOptional<number | null>
   declare employmentConfirmed: CreationOptional<boolean>
+  declare mealBreakfast: CreationOptional<boolean>
+  declare mealLunch: CreationOptional<boolean>
+  declare mealDinner: CreationOptional<boolean>
+  declare benefitCents: CreationOptional<number | null>
+  declare benefitKind: CreationOptional<'gutschein' | 'sonstiges' | null>
+  declare benefitConfirmed: CreationOptional<boolean>
   declare createdAt: CreationOptional<Date>
   declare updatedAt: CreationOptional<Date>
 
@@ -41,6 +47,28 @@ export class EmployeeContract extends Model<
         responsibilityLevelId: { type: DataTypes.INTEGER, allowNull: true },
         hourlyWageCents: { type: DataTypes.INTEGER, allowNull: true },
         employmentConfirmed: {
+          type: DataTypes.BOOLEAN,
+          allowNull: false,
+          defaultValue: false,
+        },
+        mealBreakfast: {
+          type: DataTypes.BOOLEAN,
+          allowNull: false,
+          defaultValue: false,
+        },
+        mealLunch: {
+          type: DataTypes.BOOLEAN,
+          allowNull: false,
+          defaultValue: false,
+        },
+        mealDinner: {
+          type: DataTypes.BOOLEAN,
+          allowNull: false,
+          defaultValue: false,
+        },
+        benefitCents: { type: DataTypes.INTEGER, allowNull: true },
+        benefitKind: { type: DataTypes.STRING(16), allowNull: true },
+        benefitConfirmed: {
           type: DataTypes.BOOLEAN,
           allowNull: false,
           defaultValue: false,

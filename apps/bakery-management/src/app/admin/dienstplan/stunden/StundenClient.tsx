@@ -109,6 +109,7 @@ export default function StundenClient({
         state={state}
         onRetry={retry}
         onClose={() => setEmployeeId(null)}
+        onBenefitSaved={retry}
       />
     </DienstplanPageLayout>
   )

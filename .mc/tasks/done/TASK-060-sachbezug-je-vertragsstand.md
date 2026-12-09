@@ -2,7 +2,7 @@
 id: TASK-060
 title: Personalsteuerung B3 - Sachbezüge je Vertragsstand (Verpflegung und Gutschein)
 slug: sachbezug-je-vertragsstand
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -16,7 +16,7 @@ depends_on:
   - TASK-056
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Personalsteuerung B3 - Sachbezüge je Vertragsstand (Verpflegung und Gutschein)
@@ -59,11 +59,22 @@ geschuldeten Arbeitslohn“ (§ 8 Abs. 4 EStG); Gutschein nach den Kriterien des
 
 ## Abnahme
 
-- [ ] Test (a): Frühstück im vollen Monat → amtlicher Monatswert im steuer- und SV-pflichtigen
+- [x] Test (a): Frühstück im vollen Monat → amtlicher Monatswert im steuer- und SV-pflichtigen
       Brutto, Auszahlung = Netto − Sachbezug; Eintritt am 16. → Tageswert × Kalendertage;
       Frühstück + 50-€-Gutschein → Gutschein bleibt frei (Verpflegung zählt nicht zur Freigrenze).
-- [ ] Test: ein bestätigter 50-€-Gutschein erhöht Netto und Arbeitgeberkosten um 50 €, die
+- [x] Test: ein bestätigter 50-€-Gutschein erhöht Netto und Arbeitgeberkosten um 50 €, die
       **Auszahlung bleibt gleich** (`payoutCents` = Netto − Sachbezug − Abzüge).
-- [ ] Tests: 50,00 € frei; 50,01 € ganz steuerpflichtig; zwei Sachbezüge zusammen über 50 € →
+- [x] Tests: 50,00 € frei; 50,01 € ganz steuerpflichtig; zwei Sachbezüge zusammen über 50 € →
       Hinweis; Stand mit Lohnsenkung + Gutschein → Hinweis Gehaltsumwandlung.
-- [ ] Audit ohne Betrag; nur erfundene Werte.
+- [x] Audit ohne Betrag; nur erfundene Werte.
+
+## Ergebnis
+
+- Vertragsstände mit drei Mahlzeiten, Sachbezugsart, Betrag und Bestätigung. Monatsabweichungen
+  stehen in der Detailansicht unter „Stunden & Lohn“.
+- Der Lohnkern bewertet Verpflegung und Gutscheine je Monat und liefert beide Varianten bei
+  offener Steuerfreiheit. Die Minijob-Prüfung übernimmt die beitragspflichtigen Anteile.
+- Die persönlichen Inhaber-Routen schreiben Beträge in SQLite. Vertragsaudit und Audit der
+  Monatsabweichung enthalten nur das Gültigkeitsdatum bzw. den Monat.
+- Die Auswahl des Gutscheinmodells und die Zuordnung bei einem Wechsel der Beschäftigungsart
+  bleiben zur Bestätigung beim Inhaber bzw. Steuerberater (P7).

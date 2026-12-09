@@ -5,6 +5,8 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
+  FormGroup,
   Dialog,
   DialogActions,
   DialogContent,
@@ -17,6 +19,8 @@ import {
   Typography,
 } from '@mui/material'
 import {
+  BENEFIT_KIND_LABELS,
+  MEAL_LABELS,
   EMPLOYMENT_TYPES,
   EMPLOYMENT_TYPE_LABELS,
   contractAt,
@@ -28,9 +32,12 @@ import {
   listSurchargeProfiles,
   numberToInput,
   parseHoursInput,
+  parseBenefitInput,
   parseWageInput,
   wageToInput,
+  type BenefitKind,
   type ContractInput,
+  type Meals,
   type DienstplanWarning,
   type Employee,
   type EmployeeContract,
@@ -116,6 +123,13 @@ export default function ContractDialog({
     type: EmploymentType | ''
     confirmed: boolean
   }>()
+  const [draftMeals, setDraftMeals] = React.useState<Partial<Meals>>({})
+  const [draftBenefit, setDraftBenefit] = React.useState<string>()
+  const [draftBenefitKind, setDraftBenefitKind] = React.useState<
+    BenefitKind | ''
+  >()
+  const [draftBenefitConfirmed, setDraftBenefitConfirmed] =
+    React.useState<boolean>()
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<{
     message: string
@@ -145,7 +159,33 @@ export default function ContractDialog({
   const hourlyWageCents = wageMode === 'grundlohn' ? null : parseWageInput(wage)
   const hoursInvalid = Number.isNaN(weeklyHours)
   const wageInvalid = Number.isNaN(hourlyWageCents)
-  const invalid = !isIsoDate(validFrom) || hoursInvalid || wageInvalid
+  const meals: Meals = {
+    breakfast: false,
+    lunch: false,
+    dinner: false,
+    ...source?.meals,
+    ...draftMeals,
+  }
+  const benefitInput = draftBenefit ?? wageToInput(source?.benefitCents)
+  const benefitCents = parseBenefitInput(benefitInput)
+  const benefitKind = draftBenefitKind ?? source?.benefitKind ?? ''
+  const benefitInvalid = Number.isNaN(benefitCents)
+  const benefitKindMissing =
+    benefitCents !== null && !benefitInvalid && !benefitKind
+  const benefitConfirmed =
+    benefitCents !== null &&
+    !benefitInvalid &&
+    !!benefitKind &&
+    (draftBenefitConfirmed ??
+      (benefitCents === source?.benefitCents &&
+        benefitKind === source?.benefitKind &&
+        !!source?.benefitConfirmed))
+  const invalid =
+    !isIsoDate(validFrom) ||
+    hoursInvalid ||
+    wageInvalid ||
+    benefitInvalid ||
+    benefitKindMissing
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -163,6 +203,20 @@ export default function ContractDialog({
         ? { surchargeProfileId }
         : {}),
       employmentConfirmed,
+      ...(Object.keys(draftMeals).length ||
+      (!contract && Object.values(meals).some(Boolean))
+        ? { meals }
+        : {}),
+      ...(draftBenefit !== undefined ||
+      draftBenefitKind !== undefined ||
+      draftBenefitConfirmed !== undefined ||
+      (!contract && benefitCents !== null)
+        ? {
+            benefitCents,
+            benefitKind: benefitCents === null ? null : benefitKind || null,
+            benefitConfirmed,
+          }
+        : {}),
     }
     try {
       const result = contract
@@ -417,6 +471,93 @@ export default function ContractDialog({
                 Wenn du die Beschäftigungsart änderst, wird die Bestätigung
                 zurückgesetzt.
               </Typography>
+            </Box>
+            <Box
+              component="fieldset"
+              sx={{ m: 0, border: 1, borderColor: 'divider', borderRadius: 1 }}
+            >
+              <Typography component="legend" variant="subtitle2">
+                Sachbezug <InfoButton info="sachbezug" />
+              </Typography>
+              <Stack spacing={2}>
+                <FormGroup row aria-label="Verpflegung">
+                  {(Object.keys(MEAL_LABELS) as (keyof Meals)[]).map((meal) => (
+                    <FormControlLabel
+                      key={meal}
+                      label={MEAL_LABELS[meal]}
+                      control={
+                        <Checkbox
+                          checked={meals[meal]}
+                          onChange={(_, checked) =>
+                            setDraftMeals((current) => ({
+                              ...current,
+                              [meal]: checked,
+                            }))
+                          }
+                        />
+                      }
+                      disabled={busy}
+                      sx={{ minHeight: 44 }}
+                    />
+                  ))}
+                </FormGroup>
+                <TextField
+                  label="Gutschein oder sonstiger Sachbezug pro Monat (€)"
+                  value={benefitInput}
+                  disabled={busy}
+                  inputProps={{ inputMode: 'decimal' }}
+                  error={benefitInvalid}
+                  helperText={
+                    benefitInvalid
+                      ? 'Bitte einen Betrag ab 0 € mit höchstens zwei Nachkommastellen eingeben.'
+                      : 'Leer lassen, wenn es keinen Sachbezug gibt.'
+                  }
+                  onChange={(event) => {
+                    setDraftBenefit(event.target.value)
+                    setDraftBenefitConfirmed(false)
+                  }}
+                />
+                <TextField
+                  label="Sachbezugsart"
+                  select
+                  value={benefitKind}
+                  disabled={busy || benefitCents === null}
+                  error={benefitKindMissing}
+                  helperText={
+                    benefitKindMissing ? 'Bitte die Art auswählen.' : undefined
+                  }
+                  onChange={(event) => {
+                    setDraftBenefitKind(event.target.value as BenefitKind | '')
+                    setDraftBenefitConfirmed(false)
+                  }}
+                >
+                  <MenuItem value="">Bitte auswählen</MenuItem>
+                  {Object.entries(BENEFIT_KIND_LABELS).map(([kind, label]) => (
+                    <MenuItem key={kind} value={kind}>
+                      {label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <FormControlLabel
+                  disabled={
+                    busy ||
+                    benefitCents === null ||
+                    benefitInvalid ||
+                    !benefitKind
+                  }
+                  label="Bedingungen vom Steuerberater bestätigt"
+                  sx={{ minHeight: 44, mr: 0 }}
+                  control={
+                    <Switch
+                      checked={benefitConfirmed}
+                      onChange={(_, checked) =>
+                        setDraftBenefitConfirmed(checked)
+                      }
+                      inputProps={{ role: 'switch' }}
+                    />
+                  }
+                />
+              </Stack>
             </Box>
           </Stack>
         </DialogContent>

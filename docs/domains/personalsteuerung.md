@@ -1,6 +1,6 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 09.12.2026 – B1/B2 (TASK-058/059), C1/C2 (TASK-061/062) und E1 (TASK-070) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
+**Stand 09.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2 (TASK-061/062) und E1 (TASK-070) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
 Aufgaben TASK-056 bis TASK-076 stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
@@ -188,7 +188,7 @@ Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derse
 | `responsibility_level_id`                            | Verantwortungsstufe (4.2) oder leer                                                                                                                                                                 |
 | `surcharge_profile_id`                               | welche Zuschlagsregeln gelten (4.3), leer = keine                                                                                                                                                   |
 | `benefit_cents`, `benefit_kind`, `benefit_confirmed` | Sachbezug mit **50-€-Freigrenze** je Monat (z. B. 5000 = 50 € Tankgutschein), Art (`gutschein`, `sonstiges`), Bedingungen vom Steuerberater bestätigt ja/nein; leer = keiner (5.4 b)                |
-| `meals`                                              | Sachbezug **Verpflegung mit amtlichem Wert**: Frühstück, Mittag-, Abendessen je ja/nein (z. B. tägliches Frühstück); Wert aus den Parametern des Jahres, nie im Vertragsstand; leer = keine (5.4 a) |
+| `meal_breakfast`, `meal_lunch`, `meal_dinner`        | Sachbezug **Verpflegung mit amtlichem Wert**: Frühstück, Mittag-, Abendessen je ja/nein (z. B. tägliches Frühstück); Wert aus den Parametern des Jahres, nie im Vertragsstand; leer = keine (5.4 a) |
 | `fixed_monthly_cents`                                | optional: festes Monatsgehalt statt Stundenlohn × Stunden (für später; zunächst leer)                                                                                                               |
 
 - **Regeln:** Soll, Lohn und Prüfungen eines Tages lesen den Stand, der an diesem Tag gilt. Ein
@@ -221,6 +221,14 @@ Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derse
   im laufenden Stand wird korrigiert, ohne einen neuen Stand anzulegen („Korrektur“, auch
   rückwirkend - die Seite sagt, welche Monate sich dadurch ändern).
 - **Audit:** „Vertragsstand ab 01.02.2027 angelegt/geändert/gelöscht“ - nie die Werte.
+
+**Umgesetzt mit TASK-060.** Drei eigene Pflichtfelder mit Ja/Nein speichern die Mahlzeiten.
+Das hält die Auswahl je Mahlzeit eindeutig und erlaubt, bestehende Stände ohne Verpflegung
+zu übernehmen. Die API bündelt sie in `meals`. Betrag und Art des monatlichen Sachbezugs
+gehören zusammen. Ändert sich einer der beiden Werte, setzt die API eine ausgelassene
+Bestätigung zurück. Die Tabelle `employee_benefit_overrides` speichert je Person und Monat
+den abweichenden Verpflegungswert und/oder Gutscheinbetrag. Im Audit stehen das Datum des
+Vertragsstands bzw. der Monat der Abweichung.
 
 ### 4.2 Grundlohn und Verantwortung (umgesetzt mit TASK-058)
 
@@ -347,7 +355,8 @@ hier erfunden):**
 | **= Auszahlungsbetrag** (geht auf das Konto)   | …                   |                                       |
 
 Der Sachbezug steht also im Gesamtbrutto, wird versteuert/verbeitragt und vor der Auszahlung
-wieder abgezogen. Die Schätzung (5.1, 6.3) rechnet in genau dieser Reihenfolge.
+wieder abgezogen. TASK-060 liefert die steuer- und beitragspflichtigen Anteile und leitet aus
+einem gegebenen Netto die Auszahlung ab. Die vollständige Monatsschätzung folgt in TASK-065.
 
 ### 4.6 Ist-Auszahlungen - `cash_payouts`, `payee_links`, `payment_assignments`
 
@@ -501,7 +510,8 @@ der Regel, nicht die ArbZG-Nachtzeit.
 
 ### 5.4 Sachbezug: Verpflegung (amtlicher Wert) und Gutschein (50-€-Freigrenze)
 
-Zwei Arten, die der Kern getrennt führt:
+Umgesetzt mit TASK-060 in `lohn.core.js`. Die Stundenansicht zeigt die Sachbezüge für den
+ganzen ausgewählten Monat.
 
 **(a) Verpflegung mit amtlichem Sachbezugswert** (z. B. „Sachbezug Frühstück“ für ein tägliches
 Frühstück, so auf einem echten Gehaltszettel gesehen):
@@ -513,9 +523,12 @@ Frühstück, so auf einem echten Gehaltszettel gesehen):
   (auch beim Minijob-Verdienst). Zählt **nicht** zur 50-€-Freigrenze von (b).
 - **Nicht in der Auszahlung:** wird nach Steuern und SV wieder abgezogen (Muster in 4.5).
 - Vorgabe: Monatswert für einen vollen Monat; bei Ein-/Austritt im Monat Tageswert × Kalendertage
-  der Beschäftigung. Ein abweichender Wert lässt sich je Monat von Hand eintragen. Zahlt die
+  der Beschäftigung. Bei einem Wechsel der Mahlzeiten im Monat zählt ebenfalls die Auswahl jedes
+  Kalendertags mit Tageswerten. Fehlen amtliche Werte, bleibt der Betrag offen (`no-config`).
+  Ein abweichender Wert lässt sich je Monat von Hand eintragen. Zahlt die
   Person etwas für das Essen zu, mindert das den Wert - in Stufe 1 nicht unterstützt (Abgleich
-  zeigt es). Pauschalversteuerung mit 25 % (§ 40 Abs. 2 EStG) ebenfalls nicht unterstützt.
+  zeigt es). Der Kern kennzeichnet Zuzahlungen und Pauschalversteuerung mit 25 % (§ 40 Abs. 2
+  EStG) als `unsupported`.
 
 **(b) Sachbezug mit 50-€-Freigrenze (Tankgutschein):**
 
@@ -524,20 +537,30 @@ Frühstück, so auf einem echten Gehaltszettel gesehen):
   Freigrenze, kein Freibetrag: 50,01 € machen den **ganzen** Betrag steuerpflichtig. Die App
   warnt ab 50,01 €.
 - Nur **zusätzlich zum ohnehin geschuldeten Arbeitslohn** (§ 8 Abs. 4 EStG): kein Tausch gegen
-  Lohn, keine Senkung des Stundenlohns gleichzeitig mit dem Gutschein. Ein Szenario, das beides
-  verbindet, zeigt den Hinweis „Gehaltsumwandlung - der Gutschein wäre steuerpflichtig“.
+  Lohn, keine Senkung des Stundenlohns gleichzeitig mit dem Gutschein. Ein Stand, der den
+  Stundensatz senkt und zugleich einen Sachbezug einführt oder erhöht, löst den Hinweis „Gehaltsumwandlung - der Gutschein wäre steuerpflichtig“ aus. Speichern bleibt
+  möglich. Bei der Prüfung zählt der wirksame Stundensatz einschließlich Stundenzulage.
 - Der Gutschein muss die Bedingungen für Sachbezüge erfüllen (ZAG-Kriterien, z. B. Gutschein
   einer Tankstellenkette; keine frei verwendbare Geldkarte). Das prüft der Steuerberater; die App
   fragt **„Bedingungen bestätigt (Steuerberater)“ ja/nein** ab. Ohne Bestätigung bleibt die
-  Steuerfreiheit „offen“ (Netto mit und ohne Steuerfreiheit nebeneinander).
+  Steuerfreiheit „offen“. Der Kern liefert das steuer- und beitragspflichtige Brutto für beide
+  Varianten als Grundlage für die spätere Netto-Schätzung.
 - Maßgeblich ist der im Monat **tatsächlich gewährte** Betrag: Vorgabe der Betrag des Vertragsstands
-  am Monatsende; ein abweichend gewährter Betrag lässt sich je Monat von Hand eintragen.
+  am Monatsende bzw. am letzten Beschäftigungstag. Auch bei Ein- oder Austritt zählt der volle
+  Betrag. Ein abweichend gewährter Betrag lässt sich je Monat von Hand eintragen. Das Feld gilt
+  für denselben Sachbezug und übernimmt deshalb die Bestätigung des maßgeblichen Stands.
 - In der Schätzung steht der Sachbezug im Brutto und im **Netto** (steuerfreier Posten), aber
   **nicht in der Auszahlung**.
 
 **Für beide Arten:** Auszahlung = Netto − Sachbezüge (a + b) − Abzüge. Die Arbeitgeberkosten
 steigen um ihren Wert (bei (a) zusätzlich um die AG-Anteile der SV darauf). Der Abgleich mit der
 Bank vergleicht deshalb Auszahlung, nie Netto.
+
+**Minijob.** Verpflegung zählt an Tagen mit Minijob-Stand. Bei einem durchgehend gleichen oder
+manuell erfassten Monatswert und wechselnder Beschäftigungsart zählen die Kalendertage mit
+Minijob-Stand anteilig. Der volle beitragspflichtige Gutschein zählt, wenn am letzten
+Beschäftigungstag ein Minijob-Stand gilt. Bei offener Steuerfreiheit zeigt die App die Prüfung
+mit und ohne Beitragspflicht. Eine fehlende Auswahl ergibt keinen Sachbezug.
 
 ### 5.5 Minijob, Midijob, Mindestlohn
 

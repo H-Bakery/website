@@ -26,8 +26,10 @@ import {
   WarningAmber as WarningIcon,
   ExpandMore as ExpandMoreIcon,
 } from '@mui/icons-material'
+import { BenefitOverrideDialog } from './BenefitOverrideDialog'
 import {
   AREA_LABELS,
+  BENEFIT_KIND_LABELS,
   EMPLOYMENT_TYPE_LABELS,
   formatCents,
   formatDateDe,
@@ -409,7 +411,14 @@ function MinijobNotice({ overview }: { overview: HoursOverview }) {
       {t.openCount > 0 && (
         <Box component="span" sx={{ display: 'block' }}>
           Minijob-Grenze offen für{' '}
-          {names(['no-wage', 'no-exit', 'no-limit', 'no-surcharges'])}.
+          {names([
+            'no-wage',
+            'no-exit',
+            'no-limit',
+            'no-surcharges',
+            'open-benefit',
+          ])}
+          .
         </Box>
       )}
     </Alert>
@@ -498,13 +507,14 @@ export function HoursOverviewSection({
 const PEOPLE_LABEL = 'Stunden und Lohn je Person'
 
 const HOURS_COLUMNS = [
-  { key: 'wage', label: 'Stundenlohn', width: '10%' },
-  { key: 'plan', label: 'Plan', width: '8%' },
-  { key: 'target', label: 'Soll', width: '9%' },
-  { key: 'diff', label: 'Differenz', width: '9%' },
-  { key: 'pay', label: 'Überstunden (geschätzt)', width: '12%' },
-  { key: 'cost', label: 'Lohnkosten (geschätzt)', width: '12%' },
-  { key: 'surcharges', label: 'Zuschläge (geschätzt)', width: '14%' },
+  { key: 'wage', label: 'Stundenlohn', width: '8%' },
+  { key: 'plan', label: 'Plan', width: '6%' },
+  { key: 'target', label: 'Soll', width: '6%' },
+  { key: 'diff', label: 'Differenz', width: '7%' },
+  { key: 'pay', label: 'Überstunden (geschätzt)', width: '11%' },
+  { key: 'cost', label: 'Lohnkosten (geschätzt)', width: '11%' },
+  { key: 'surcharges', label: 'Zuschläge (geschätzt)', width: '11%' },
+  { key: 'benefits', label: 'Sachbezug', width: '12%' },
 ] as const
 
 function OverviewTable({
@@ -571,7 +581,7 @@ function OverviewTable({
       >
         <TableHead>
           <TableRow>
-            <TableCell scope="col" sx={{ width: '19%' }}>
+            <TableCell scope="col" sx={{ width: '16%' }}>
               Mitarbeiter
             </TableCell>
             {HOURS_COLUMNS.map(({ key, label, width }) => (
@@ -583,7 +593,11 @@ function OverviewTable({
                     color="text.secondary"
                     display="block"
                   >
-                    {key === 'surcharges' ? 'Prognose · ganzer Monat' : basis}
+                    {key === 'surcharges'
+                      ? 'Prognose · ganzer Monat'
+                      : key === 'benefits'
+                      ? 'Ganzer Monat'
+                      : basis}
                   </Typography>
                 )}
               </TableCell>
@@ -754,6 +768,11 @@ function OverviewRow({
           )}
         </Box>
       ),
+      benefits: (
+        <Box data-testid={`overview-benefits-${id}`}>
+          <BenefitAmounts month={month} />
+        </Box>
+      ),
       cost: (
         <span data-testid={`overview-cost-${id}`}>
           {wageCostText(mainCost)}
@@ -832,6 +851,12 @@ function OverviewRow({
                   Prognose · ganzer Monat
                 </Box>
               )}
+              {key === 'benefits' && (
+                <Typography variant="caption" display="block">
+                  {' '}
+                  Ganzer Monat
+                </Typography>
+              )}
               {(key === 'plan' || key === 'target' || key === 'cost') && (
                 <Typography variant="caption" display="block">
                   {' '}
@@ -908,11 +933,13 @@ export function HoursDrawer({
   state,
   onRetry,
   onClose,
+  onBenefitSaved,
 }: {
   employee: Employee | undefined
   state: OverviewState
   onRetry: () => void
   onClose: () => void
+  onBenefitSaved?: () => void
 }) {
   const theme = useTheme()
   const narrow = useMediaQuery(theme.breakpoints.down('sm'))
@@ -985,6 +1012,15 @@ export function HoursDrawer({
                 title={`Monat ${periodLabel(overview, 'month')}`}
               />
 
+              {onBenefitSaved && (
+                <BenefitDetails
+                  key={row.month.from}
+                  month={row.month}
+                  employeeId={employee.id}
+                  onSaved={onBenefitSaved}
+                />
+              )}
+
               {overview.periods.week && row.week && (
                 <>
                   <Box data-testid="drawer-week">
@@ -1053,10 +1089,124 @@ export function HoursDrawer({
   )
 }
 
-/**
- * Der Monat einer Person in Details: der gewertete Zeitraum (bis heute bzw.
- * ganzer Monat) mit Überstunden, der ganze Monat, Lohnkosten, Minijob.
- */
+const BENEFIT_STATUS_TEXT = {
+  none: '',
+  free: 'steuer- und beitragsfrei',
+  taxable: 'steuer- und beitragspflichtig',
+  open: 'Steuerfreiheit offen',
+  'no-config': 'Freigrenze fehlt',
+  'no-exit': 'Austrittsdatum fehlt',
+}
+
+function BenefitAmounts({
+  month,
+  details = false,
+}: {
+  month: MonthHours
+  details?: boolean
+}) {
+  if (!month.benefits) return <>–</>
+  const { meal, benefit } = month.benefits
+  const hasMeal =
+    meal.amountCents !== 0 || month.benefitOverride?.mealCents === 0
+  const hasVoucher =
+    benefit.status !== 'none' || month.benefitOverride?.benefitCents === 0
+  if (!hasMeal && !hasVoucher) return <>Kein Sachbezug</>
+  const voucherLabel = benefit.kind
+    ? BENEFIT_KIND_LABELS[benefit.kind]
+    : 'Gutschein / Sachbezug'
+  return (
+    <>
+      {hasMeal && (
+        <Box>
+          Verpflegung{' '}
+          {meal.amountCents === null ? 'offen' : formatCents(meal.amountCents)}
+          {details && meal.status === 'ok' && meal.amountCents !== 0 && (
+            <Typography
+              component="div"
+              variant="caption"
+              color="text.secondary"
+            >
+              steuer- und beitragspflichtig
+            </Typography>
+          )}
+        </Box>
+      )}
+      {hasVoucher && (
+        <Box>
+          {voucherLabel}{' '}
+          {benefit.amountCents === null
+            ? 'offen'
+            : formatCents(benefit.amountCents)}
+          {benefit.status !== 'none' && (
+            <Typography
+              component="div"
+              variant="caption"
+              color="text.secondary"
+            >
+              {BENEFIT_STATUS_TEXT[benefit.status]}
+            </Typography>
+          )}
+        </Box>
+      )}
+      {meal.message && (
+        <Typography component="div" variant="caption" color="text.secondary">
+          {meal.message}
+        </Typography>
+      )}
+      {details &&
+        benefit.warnings.map(({ code, message }) => (
+          <Typography
+            key={code}
+            component="div"
+            variant="caption"
+            color="text.secondary"
+          >
+            {message}
+          </Typography>
+        ))}
+    </>
+  )
+}
+
+function BenefitDetails({
+  month,
+  employeeId,
+  onSaved,
+}: {
+  month: MonthHours
+  employeeId: number
+  onSaved: () => void
+}) {
+  const [editing, setEditing] = React.useState(false)
+  return (
+    <Box>
+      <Typography variant="subtitle2" component="h3">
+        Sachbezug <InfoButton info="sachbezug" />
+      </Typography>
+      <BenefitAmounts month={month} details />
+      <Button
+        sx={{ minHeight: 44, '@media print': { display: 'none' } }}
+        onClick={() => setEditing(true)}
+      >
+        Monatsabweichung {month.benefitOverride ? 'bearbeiten' : 'eintragen'}
+      </Button>
+      {editing && (
+        <BenefitOverrideDialog
+          employeeId={employeeId}
+          month={month.from}
+          current={month.benefitOverride ?? null}
+          onClose={() => setEditing(false)}
+          onDone={() => {
+            setEditing(false)
+            onSaved()
+          }}
+        />
+      )}
+    </Box>
+  )
+}
+
 function surchargeTotal(surcharges: MonthHours['surcharges']) {
   if (!surcharges) return 'offen'
   if (surcharges.contractStatus === 'no-profile') return 'offen · Profil fehlt'
@@ -1120,6 +1270,10 @@ function SurchargeDetails({ month }: { month: MonthHours }) {
   )
 }
 
+/**
+ * Der Monat einer Person in Details: der gewertete Zeitraum (bis heute bzw.
+ * ganzer Monat) mit Überstunden, der ganze Monat, Lohnkosten, Minijob.
+ */
 export function MonthDetails({
   month,
   title,

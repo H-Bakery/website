@@ -24,7 +24,11 @@ const {
   FACTOR_SCALE,
   SV_DAYS_PER_MONTH,
 } = require('./lohn-parameter.core')
-const { listDates, withinEmployment } = require('./dienstplan-datum.core')
+const {
+  addDays,
+  listDates,
+  withinEmployment,
+} = require('./dienstplan-datum.core')
 const { lohnsteuer2026 } = require('./lohnsteuer-2026.core')
 
 const RATE_SCALE = BigInt(100 * RATE_UNITS_PER_PERCENT)
@@ -691,6 +695,286 @@ function monthlyAllowanceCents(
   )
     return null
   return dates.length ? Math.round(sum / dates.length) : 0
+}
+
+// ============================================================================
+// SACHBEZÜGE (TASK-060)
+// ============================================================================
+
+const MEAL_FIELDS = Object.freeze({
+  breakfast: 'mealBreakfast',
+  lunch: 'mealLunch',
+  dinner: 'mealDinner',
+})
+
+function contractMeals(contract) {
+  return Object.fromEntries(
+    Object.entries(MEAL_FIELDS).map(([meal, field]) => [
+      meal,
+      Boolean(contract?.meals?.[meal] ?? contract?.[field]),
+    ])
+  )
+}
+
+function employedTermsInMonth(month, contracts) {
+  const dates = listDates(month.from, month.to)
+  const terms = dates
+    .filter((date) => withinEmployment(date, month.entryDate, month.exitDate))
+    .map((date) => contractAt(contracts, date))
+  return { dates, terms }
+}
+
+function benefitExitOpen(month) {
+  return (
+    month.active === false &&
+    !month.exitDate &&
+    (!month.deactivatedOn ||
+      month.from.slice(0, 7) >= month.deactivatedOn.slice(0, 7))
+  )
+}
+
+function mealResult(status, amountCents, minijobCents, message) {
+  return {
+    status,
+    amountCents,
+    taxableCents: amountCents,
+    svLiableCents: amountCents,
+    minijobCents,
+    ...(message ? { message } : {}),
+  }
+}
+
+/**
+ * Verpflegung zählt an Kalendertagen, auch an Tagen ohne Schicht.
+ * `override.mealCents` ersetzt den Wert. Zuzahlungen (`coPaymentCents`)
+ * und Pauschalversteuerung (`flatTax`) brauchen eine eigene Berechnung.
+ */
+function mealBenefit(month, contracts, params, override) {
+  if (override?.coPaymentCents > 0 || override?.flatTax === true) {
+    return mealResult(
+      'unsupported',
+      null,
+      null,
+      'Zuzahlung und Pauschalversteuerung werden noch nicht berechnet.'
+    )
+  }
+  const { dates, terms } = employedTermsInMonth(month, contracts)
+  const minijobDays = terms.filter(
+    (contract) => contract?.employmentType === 'minijob'
+  ).length
+  const minijobPortion = (amount) =>
+    minijobDays && amount
+      ? roundRatio(BigInt(amount) * BigInt(minijobDays), BigInt(terms.length))
+      : 0
+  if (override?.mealCents != null) {
+    return mealResult(
+      'ok',
+      override.mealCents,
+      minijobPortion(override.mealCents)
+    )
+  }
+  const meals = terms.map(contractMeals)
+  const hasMeals = meals.some((day) => Object.values(day).some(Boolean))
+  if (!hasMeals) return mealResult('ok', 0, 0)
+
+  const values = params?.sachbezug?.meals
+  const fullMonth =
+    meals.length === dates.length &&
+    meals.every((day) =>
+      Object.keys(MEAL_FIELDS).every((meal) => day[meal] === meals[0][meal])
+    )
+  const unit = fullMonth ? 'monthlyCents' : 'dailyCents'
+  const rate = (meal) =>
+    values?.[meal === 'breakfast' ? meal : 'lunchAndDinnerEach']?.[unit]
+  if (
+    meals.some((day) =>
+      Object.keys(MEAL_FIELDS).some((meal) => day[meal] && rate(meal) == null)
+    )
+  ) {
+    return mealResult(
+      'no-config',
+      null,
+      null,
+      `Amtliche Verpflegungswerte für ${month.from.slice(0, 4)} fehlen.`
+    )
+  }
+  if (benefitExitOpen(month)) {
+    return mealResult(
+      'no-exit',
+      null,
+      null,
+      'Für die Verpflegung fehlt das Austrittsdatum.'
+    )
+  }
+  const dayValue = (day) =>
+    Object.keys(MEAL_FIELDS).reduce(
+      (sum, meal) => sum + (day[meal] ? rate(meal) : 0),
+      0
+    )
+  if (fullMonth) {
+    const amount = dayValue(meals[0])
+    return mealResult('ok', amount, minijobPortion(amount))
+  }
+  let amount = 0
+  let minijob = 0
+  meals.forEach((day, index) => {
+    const value = dayValue(day)
+    amount += value
+    if (terms[index]?.employmentType === 'minijob') minijob += value
+  })
+  return mealResult('ok', amount, minijob)
+}
+
+/** Nur die für die Freigrenze maßgeblichen Sachbezüge übergeben. */
+function benefitCheck(month, benefits, params) {
+  const amountCents = benefits.reduce(
+    (sum, benefit) => sum + benefit.amountCents,
+    0
+  )
+  const unconfirmedCents = benefits.reduce(
+    (sum, benefit) => sum + (benefit.confirmed ? 0 : benefit.amountCents),
+    0
+  )
+  const limitCents = params?.sachbezug?.exemptionLimitMonthlyCents ?? null
+  const base = { amountCents, limitCents, warnings: [] }
+  const liability = (cents) => ({ taxableCents: cents, svLiableCents: cents })
+  if (amountCents === 0) return { ...base, status: 'none', ...liability(0) }
+  if (limitCents === null) {
+    return {
+      ...base,
+      status: 'no-config',
+      ...liability(null),
+      warnings: [
+        {
+          code: 'benefit_no_config',
+          message: `Freigrenze für ${month.from.slice(0, 4)} fehlt.`,
+        },
+      ],
+    }
+  }
+  if (amountCents > limitCents) {
+    return {
+      ...base,
+      status: 'taxable',
+      ...liability(amountCents),
+      warnings: [
+        {
+          code: 'benefit_limit_exceeded',
+          message: 'Freigrenze überschritten - ganzer Betrag steuerpflichtig',
+        },
+      ],
+    }
+  }
+  if (unconfirmedCents > 0) {
+    return {
+      ...base,
+      status: 'open',
+      ...liability(null),
+      variants: {
+        ifFree: liability(0),
+        ifTaxable: liability(unconfirmedCents),
+      },
+      warnings: [
+        {
+          code: 'benefit_unconfirmed',
+          message:
+            'Steuerfreiheit offen. Die Bestätigung vom Steuerberater fehlt.',
+        },
+      ],
+    }
+  }
+  return { ...base, status: 'free', ...liability(0) }
+}
+
+/** Vergleicht den Stundensatz unmittelbar vor und ab dem neuen Vertragsstand. */
+function salaryConversionWarning(contracts, contract, wages) {
+  const previousDate = addDays(contract.validFrom, -1)
+  const previous = contractAt(contracts, previousDate)
+  if (!previous || (contract.benefitCents ?? 0) <= (previous.benefitCents ?? 0))
+    return null
+  const before = hourlyRateAt(previous, previousDate, wages)
+  const after = hourlyRateAt(contract, contract.validFrom, wages)
+  return before !== null && after !== null && after < before
+    ? {
+        code: 'salary_conversion',
+        message: 'Gehaltsumwandlung - der Gutschein wäre steuerpflichtig',
+      }
+    : null
+}
+
+/** Monatsbetrag am letzten beschäftigten Tag, unabhängig von der Anzahl der Tage. */
+function monthBenefits(month, employee, wages, override) {
+  const employmentMonth = {
+    ...month,
+    entryDate: employee.entryDate,
+    exitDate: employee.exitDate,
+    active: employee.active,
+    deactivatedOn: employee.deactivatedOn,
+  }
+  const contracts = employee.contracts ?? [
+    { ...employee, validFrom: employee.entryDate ?? month.from },
+  ]
+  const params = lohnParameter(Number(month.from.slice(0, 4)))
+  const meal = mealBenefit(employmentMonth, contracts, params, override)
+  const { terms } = employedTermsInMonth(employmentMonth, contracts)
+  const contract = terms.at(-1)
+  const minijob = contract?.employmentType === 'minijob'
+  const amountCents = override?.benefitCents ?? contract?.benefitCents ?? 0
+  const benefit = benefitCheck(
+    month,
+    [{ amountCents, confirmed: contract?.benefitConfirmed }],
+    params
+  )
+  const warnings = [...benefit.warnings]
+  if (amountCents > 0 && contract) {
+    const conversion = salaryConversionWarning(contracts, contract, wages)
+    if (conversion) warnings.push(conversion)
+  }
+  if (
+    benefitExitOpen(employmentMonth) &&
+    amountCents > 0 &&
+    override?.benefitCents == null
+  ) {
+    warnings.push({
+      code: 'benefit_no_exit',
+      message: 'Für den monatlichen Sachbezug fehlt das Austrittsdatum.',
+    })
+    return {
+      meal,
+      minijobVoucher: minijob,
+      benefit: {
+        status: 'no-exit',
+        amountCents: null,
+        taxableCents: null,
+        svLiableCents: null,
+        limitCents: benefit.limitCents,
+        kind: contract?.benefitKind ?? null,
+        warnings,
+      },
+    }
+  }
+  return {
+    meal,
+    minijobVoucher: minijob,
+    benefit: { ...benefit, kind: contract?.benefitKind ?? null, warnings },
+  }
+}
+
+/** Netto enthält den Sachbezug bereits. Abzüge und Sachbezüge mindern die Auszahlung. */
+function payoutFromNet({
+  netCents,
+  mealCents,
+  benefitCents,
+  deductionsCents = 0,
+}) {
+  if (
+    [netCents, mealCents, benefitCents, deductionsCents].some(
+      (amount) => amount == null
+    )
+  ) {
+    return { payoutCents: null }
+  }
+  return { payoutCents: netCents - mealCents - benefitCents - deductionsCents }
 }
 
 const SURCHARGE_KINDS = Object.freeze([
@@ -1462,6 +1746,13 @@ function wageTax({
 }
 
 module.exports = {
+  MEAL_FIELDS,
+  contractMeals,
+  mealBenefit,
+  benefitCheck,
+  monthBenefits,
+  salaryConversionWarning,
+  payoutFromNet,
   SURCHARGE_KINDS,
   shiftSegments,
   shiftWindowMinutes,

@@ -26,6 +26,8 @@ jest.mock('../../../../lib/dienstplanApi', () => ({
   ...jest.requireActual('../../../../lib/dienstplanApi'),
   fetchHoursOverview: jest.fn(),
   fetchZeiterfassungStatus: jest.fn(),
+  saveBenefitOverride: jest.fn(),
+  deleteBenefitOverride: jest.fn(),
 }))
 jest.mock('./lohnAbrechnungApi', () => ({
   ...jest.requireActual('./lohnAbrechnungApi'),
@@ -345,7 +347,10 @@ it('beschriftet die Werte in der Tabelle einzeln und nennt den gewerteten Zeitra
   const table = within(
     await screen.findByRole('table', { name: 'Stunden und Lohn je Person' })
   )
-  expect(table.getAllByRole('columnheader')).toHaveLength(9)
+  expect(table.getAllByRole('columnheader')).toHaveLength(10)
+  expect(
+    table.getByRole('columnheader', { name: 'Sachbezug Ganzer Monat' })
+  ).toBeVisible()
   for (const label of [
     'Plan',
     'Soll',
@@ -402,6 +407,7 @@ it('zeigt auf Tabletbreite Karten mit beschrifteten Stunden, Schätzungen und Mi
       'Überstunden (geschätzt)',
       'Lohnkosten (geschätzt) bis heute (10.11.)',
       'Zuschläge (geschätzt) Prognose · ganzer Monat',
+      'Sachbezug Ganzer Monat',
       'Ganzer Monat',
       'Minijob',
     ]
@@ -846,4 +852,101 @@ it('zeigt die Zuschlagsprognose, Nachtarbeitshinweise und getrennte Beträge', a
   expect(details.getByText('Beitragspflichtig')).toBeVisible()
   expect(details.getByText('2,81 €')).toBeVisible()
   expect(details.getByText(/allein auf dem Stundensatz/)).toBeVisible()
+})
+
+it('zeigt den Sachbezug, bearbeitet die Abweichung für den gewählten Monat und lädt nach dem Löschen neu', async () => {
+  const base = overview({ month: '2026-11' })
+  const adjusted = (
+    manual: dienstplanApi.BenefitOverride | null
+  ): dienstplanApi.HoursOverview => ({
+    ...base,
+    rows: base.rows.map((row) =>
+      row.employeeId !== 3
+        ? row
+        : {
+            ...row,
+            month: {
+              ...row.month,
+              benefits: {
+                meal: {
+                  status: 'ok',
+                  amountCents: manual?.mealCents ?? 7100,
+                  taxableCents: manual?.mealCents ?? 7100,
+                  svLiableCents: manual?.mealCents ?? 7100,
+                },
+                benefit: {
+                  status: 'open',
+                  kind: 'gutschein',
+                  amountCents: 5000,
+                  limitCents: 5000,
+                  taxableCents: null,
+                  svLiableCents: null,
+                  warnings: [
+                    {
+                      code: 'benefit_unconfirmed',
+                      message: 'Die Bestätigung vom Steuerberater fehlt.',
+                    },
+                  ],
+                },
+              },
+              benefitOverride: manual,
+            },
+          }
+    ),
+  })
+  api.fetchHoursOverview.mockResolvedValue(adjusted(null))
+  api.saveBenefitOverride.mockImplementation(async (_id, _month, input) => {
+    api.fetchHoursOverview.mockResolvedValue(adjusted(input))
+    return input
+  })
+  api.deleteBenefitOverride.mockImplementation(async () => {
+    api.fetchHoursOverview.mockResolvedValue(adjusted(null))
+    return null
+  })
+  renderHours()
+  expect(await screen.findByTestId('overview-benefits-3')).toHaveTextContent(
+    'Verpflegung 71,00 €'
+  )
+  expect(screen.getByTestId('overview-benefits-3')).toHaveTextContent(
+    'Gutschein 50,00 €Steuerfreiheit offen'
+  )
+  fireEvent.click(screen.getByTestId('hours-open-3'))
+  expect(
+    await screen.findByText('Die Bestätigung vom Steuerberater fehlt.')
+  ).toBeVisible()
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Monatsabweichung eintragen' })
+  )
+  const dialog = within(
+    screen.getByRole('dialog', { name: 'Sachbezug ändern · November 2026' })
+  )
+  expect(dialog.getByRole('button', { name: 'Speichern' })).toBeDisabled()
+  const meal = dialog.getByLabelText('Abweichender Verpflegungswert (€)')
+  fireEvent.change(meal, { target: { value: '1,234' } })
+  expect(dialog.getByRole('button', { name: 'Speichern' })).toBeDisabled()
+  fireEvent.change(meal, { target: { value: '0' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Speichern' }))
+  await waitFor(() =>
+    expect(api.saveBenefitOverride).toHaveBeenCalledWith(3, '2026-11', {
+      mealCents: 0,
+      benefitCents: null,
+    })
+  )
+  expect(await screen.findByTestId('overview-benefits-3')).toHaveTextContent(
+    'Verpflegung 0,00 €'
+  )
+
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Monatsabweichung bearbeiten' })
+  )
+  expect(
+    screen.getByLabelText('Abweichender Verpflegungswert (€)')
+  ).toHaveValue('0,00')
+  fireEvent.click(screen.getByRole('button', { name: 'Abweichung löschen' }))
+  await waitFor(() =>
+    expect(api.deleteBenefitOverride).toHaveBeenCalledWith(3, '2026-11')
+  )
+  expect(await screen.findByTestId('overview-benefits-3')).toHaveTextContent(
+    'Verpflegung 71,00 €'
+  )
 })

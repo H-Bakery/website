@@ -69,6 +69,7 @@ describe('createTestApp', () => {
       '20270620000000-dienstplan-shift-batches.js',
       '20270710000000-grundlohn-stufen.js',
       '20270711000000-zuschlagsregeln.js',
+      '20270712000000-sachbezug.js',
       '20270720000000-payroll-statements.js',
     ])
   })

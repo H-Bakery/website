@@ -253,7 +253,11 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
    Mehrarbeitszuschlag, Übertrag in den nächsten Monat.
 7. **P7 Tankgutschein:** Für wen, ab wann, als Karte einer Tankstellenkette? Er muss
    **zusätzlich** zum bisherigen Lohn kommen (kein Tausch gegen Lohn oder Lohnerhöhung).
-   Vorgabe: Feld je Person, Warnung über 50 € und bei gleichzeitiger Lohnsenkung.
+   Umgesetzt mit TASK-060: Betrag und Bestätigung je Vertragsstand, Warnung über 50 € und
+   bei gleichzeitiger Lohnsenkung. Für wen der Gutschein gilt, ab wann und welches Modell
+   der Steuerberater bestätigt, bleibt offen. Bitte auch die Zuordnung für Monate mit Wechsel
+   der Beschäftigungsart bestätigen. Vorgabe: Verpflegung nach Tagen mit Minijob-Stand,
+   Gutschein nach dem Stand am letzten Beschäftigungstag.
 8. **P8 Steuerberater:** Welches Programm (DATEV LODAS / Lohn und Gehalt o. a.)? Kann er jeden
    Monat ein Lohnjournal oder eine Zahlungsliste als CSV (sonst PDF) schicken, und auf welchem Weg?
    Vorgabe: erst Eingabe von Hand (TASK-070), Import erst mit einem Beispiel.

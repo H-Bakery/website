@@ -223,6 +223,51 @@ export interface MonthSurcharges {
   warnings: (DienstplanWarning & { date: string; shiftId: number })[]
 }
 
+export interface Meals {
+  breakfast: boolean
+  lunch: boolean
+  dinner: boolean
+}
+
+export const MEAL_LABELS: Record<keyof Meals, string> = {
+  breakfast: 'Frühstück',
+  lunch: 'Mittagessen',
+  dinner: 'Abendessen',
+}
+
+export const BENEFIT_KIND_LABELS = {
+  gutschein: 'Gutschein',
+  sonstiges: 'Sonstiger Sachbezug',
+} as const
+
+export type BenefitKind = keyof typeof BENEFIT_KIND_LABELS
+
+export interface BenefitOverride {
+  mealCents: number | null
+  benefitCents: number | null
+}
+
+interface BenefitLiability {
+  taxableCents: number | null
+  svLiableCents: number | null
+}
+
+export interface MonthBenefits {
+  meal: BenefitLiability & {
+    status: 'ok' | 'no-config' | 'unsupported' | 'no-exit'
+    amountCents: number | null
+    message?: string
+  }
+  benefit: BenefitLiability & {
+    status: 'none' | 'free' | 'taxable' | 'open' | 'no-config' | 'no-exit'
+    kind: BenefitKind | null
+    amountCents: number | null
+    limitCents: number | null
+    variants?: { ifFree: BenefitLiability; ifTaxable: BenefitLiability }
+    warnings: DienstplanWarning[]
+  }
+}
+
 export interface ContractInput {
   validFrom: string
   employmentType?: EmploymentType | null
@@ -232,14 +277,29 @@ export interface ContractInput {
   wageMode?: WageMode
   responsibilityLevelId?: number | null
   surchargeProfileId?: number | null
+  meals?: Meals | null
+  benefitCents?: number | null
+  benefitKind?: BenefitKind | null
+  benefitConfirmed?: boolean
 }
 
-export interface EmployeeContract extends Required<ContractInput> {
+export interface EmployeeContract
+  extends Required<
+    Omit<
+      ContractInput,
+      'meals' | 'benefitCents' | 'benefitKind' | 'benefitConfirmed'
+    >
+  > {
   id: number
   employeeId: number
   validTo: string | null
   current: boolean
   minimumWage?: MinimumWageCheck
+  meals?: Meals
+  benefitCents?: number | null
+  benefitKind?: BenefitKind | null
+  benefitConfirmed?: boolean
+  benefitWarnings?: DienstplanWarning[]
 }
 
 /** Anspruch eines Jahres; `null` = „offen“ (nicht erfasst), nie 0. */
@@ -548,11 +608,24 @@ export interface WageCost {
  * Minijob-Grenze des Monats (`minijobCheck`): geplante Lohnkosten des ganzen
  * Monats einschließlich beitragspflichtiger Zuschläge gegen die Jahresgrenze.
  */
-export interface MinijobCheck {
-  status: 'ok' | 'over' | 'no-wage' | 'no-exit' | 'no-limit' | 'no-surcharges'
+interface MinijobAmounts {
   limitCents: number | null
   plannedCostCents: number | null
   overCents: number | null
+}
+
+type MinijobVariant = MinijobAmounts & { plannedCostCents: number }
+
+export interface MinijobCheck extends MinijobAmounts {
+  status:
+    | 'ok'
+    | 'over'
+    | 'no-wage'
+    | 'no-exit'
+    | 'no-limit'
+    | 'no-surcharges'
+    | 'open-benefit'
+  variants?: { ifFree: MinijobVariant; ifTaxable: MinijobVariant }
 }
 
 /**
@@ -567,6 +640,8 @@ export interface MonthHours extends PeriodHours {
   full: PlannedHours
   wageCost: { toDate: WageCost | null; full: WageCost }
   surcharges?: MonthSurcharges
+  benefits?: MonthBenefits
+  benefitOverride?: BenefitOverride | null
   /** Nur bei Minijob, sonst `null`. */
   minijob: MinijobCheck | null
   contractChange: {
@@ -909,6 +984,31 @@ export async function deleteContract(
     await apiClient.delete<{ id: number; deleted: true }>(
       `${contractsPath(employeeId)}/${id(contractId)}`
     )
+  )
+}
+
+function benefitOverridePath(employeeId: number, month: string): string {
+  return `${BASE}/employees/${id(
+    employeeId
+  )}/benefit-overrides/${encodeURIComponent(month)}`
+}
+
+export async function saveBenefitOverride(
+  employeeId: number,
+  month: string,
+  input: BenefitOverride
+) {
+  return unwrap(
+    await apiClient.put<BenefitOverride>(
+      benefitOverridePath(employeeId, month),
+      input
+    )
+  )
+}
+
+export async function deleteBenefitOverride(employeeId: number, month: string) {
+  return unwrap(
+    await apiClient.delete<null>(benefitOverridePath(employeeId, month))
   )
 }
 
@@ -1335,6 +1435,10 @@ export function parseWageInput(
   return value >= minCents && value <= maxCents ? value : NaN
 }
 
+export function parseBenefitInput(text: string): number | null {
+  return parseWageInput(text, Number.MAX_SAFE_INTEGER, 0)
+}
+
 /** Cent fürs Eingabefeld: `1390` → `13,90`, `null` → leer. */
 export function wageToInput(cents: number | null | undefined): string {
   if (cents === null || cents === undefined) return ''
@@ -1450,6 +1554,16 @@ export function minijobText(check: MinijobCheck, year?: string): string {
       return `innerhalb der Minijob-Grenze${limit}`
     case 'no-exit':
       return 'Minijob-Grenze offen · Austritt fehlt'
+    case 'open-benefit': {
+      if (!check.variants) return 'Minijob-Grenze offen · Sachbezug offen'
+      const scenario = ({ plannedCostCents, overCents }: MinijobVariant) =>
+        `${formatCents(plannedCostCents)} (${
+          overCents === null ? 'innerhalb der Grenze' : 'über der Grenze'
+        })`
+      return `Gutschein frei: ${scenario(
+        check.variants.ifFree
+      )} · steuerpflichtig: ${scenario(check.variants.ifTaxable)}`
+    }
     case 'no-surcharges':
       return 'Minijob-Grenze offen · beitragspflichtige Zuschläge offen'
     case 'no-wage':

@@ -34,6 +34,7 @@ import {
   Absence,
   AuditLog,
   Employee,
+  EmployeeBenefitOverride,
   EmployeeContract,
   ResponsibilityLevel,
   ResponsibilityLevelRate,
@@ -124,6 +125,28 @@ type ContractFields = Pick<
   EmployeeContract,
   'employmentType' | 'weeklyHours' | 'hourlyWageCents'
 >
+type ContractBenefits = Partial<
+  Pick<
+    EmployeeContract,
+    | 'mealBreakfast'
+    | 'mealLunch'
+    | 'mealDinner'
+    | 'benefitCents'
+    | 'benefitKind'
+    | 'benefitConfirmed'
+  >
+>
+type BenefitOverride = Pick<
+  EmployeeBenefitOverride,
+  'mealCents' | 'benefitCents'
+>
+
+function plainBenefitOverride(
+  row: BenefitOverride | null
+): BenefitOverride | null {
+  return row && { mealCents: row.mealCents, benefitCents: row.benefitCents }
+}
+
 type ContractInput = Partial<
   ContractFields &
     Pick<
@@ -133,7 +156,8 @@ type ContractInput = Partial<
       | 'responsibilityLevelId'
       | 'surchargeProfileId'
     >
->
+> &
+  ContractBenefits
 
 function contractValues(contract: EmployeeContract | null): ContractFields {
   return {
@@ -210,13 +234,18 @@ function plainContract(contract: EmployeeContract) {
     responsibilityLevelId: contract.responsibilityLevelId,
     surchargeProfileId: contract.surchargeProfileId ?? null,
     employmentConfirmed: Boolean(contract.employmentConfirmed),
+    meals: lohn.contractMeals(contract),
+    benefitCents: contract.benefitCents ?? null,
+    benefitKind: contract.benefitKind ?? null,
+    benefitConfirmed: Boolean(contract.benefitConfirmed),
   }
 }
 
 function employeeForHours(
   employee: Employee,
   today: string,
-  deactivatedOn?: string
+  deactivatedOn?: string,
+  benefitOverride?: BenefitOverride | null
 ) {
   return {
     id: employee.id,
@@ -225,6 +254,7 @@ function employeeForHours(
     exitDate: employee.exitDate,
     active: employee.active,
     deactivatedOn,
+    benefitOverride,
     contracts: employee.contracts ?? [],
   }
 }
@@ -238,7 +268,12 @@ async function deactivationDates(
       (e) =>
         !e.active &&
         !e.exitDate &&
-        e.contracts?.some((contract) => contract.responsibilityLevelId != null)
+        e.contracts?.some(
+          (contract) =>
+            contract.responsibilityLevelId != null ||
+            (contract.benefitCents ?? 0) > 0 ||
+            Object.values(lohn.contractMeals(contract)).some(Boolean)
+        )
     )
     .map((e) => String(e.id))
   const dates = new Map<number, string>()
@@ -449,6 +484,9 @@ const contractAliases = {
   responsibilityLevelId: 'responsibility_level_id',
   surchargeProfileId: 'surcharge_profile_id',
   hourlyWageCents: 'hourly_wage_cents',
+  benefitCents: 'benefit_cents',
+  benefitKind: 'benefit_kind',
+  benefitConfirmed: 'benefit_confirmed',
 } as const
 
 function contractBody(body: Plain): Plain {
@@ -461,6 +499,107 @@ function contractBody(body: Plain): Plain {
     normalized[field] = body[alias]
   }
   return normalized
+}
+
+function optionalBenefitCents(
+  body: Plain,
+  key: string,
+  label: string
+): number | undefined | null {
+  const value = body[key]
+  if (value === undefined) return undefined
+  if (value === null) return null
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    invalid(
+      `${label} bitte in ganzen, nicht negativen Cent angeben.`,
+      'invalid_benefit'
+    )
+  }
+  return value
+}
+
+function contractBenefitInput(
+  body: Plain,
+  base: EmployeeContract | null
+): ContractBenefits {
+  const fields: ContractBenefits = {}
+  const meals = body['meals']
+  if (meals !== undefined) {
+    if (meals !== null && (typeof meals !== 'object' || Array.isArray(meals))) {
+      invalid(
+        'Bitte die Mahlzeiten als Frühstück, Mittagessen und Abendessen angeben.',
+        'invalid_benefit'
+      )
+    }
+    if (meals === null) {
+      Object.assign(fields, {
+        mealBreakfast: false,
+        mealLunch: false,
+        mealDinner: false,
+      })
+    } else {
+      for (const [meal, value] of Object.entries(meals)) {
+        if (
+          !Object.hasOwn(lohn.MEAL_FIELDS, meal) ||
+          typeof value !== 'boolean'
+        ) {
+          invalid(
+            'Bitte für jede Mahlzeit wahr oder falsch angeben.',
+            'invalid_benefit'
+          )
+        }
+        const field = lohn.MEAL_FIELDS[meal] as
+          | 'mealBreakfast'
+          | 'mealLunch'
+          | 'mealDinner'
+        fields[field] = value
+      }
+    }
+  }
+  const cents = optionalBenefitCents(body, 'benefitCents', 'Sachbezug')
+  const kind = oneOf(
+    body,
+    'benefitKind',
+    'Sachbezugsart',
+    ['gutschein', 'sonstiges'],
+    { nullable: true }
+  ) as EmployeeContract['benefitKind'] | undefined
+  const confirmed = body['benefitConfirmed']
+  if (confirmed !== undefined && typeof confirmed !== 'boolean') {
+    invalid(
+      'Bitte für die Bestätigung des Sachbezugs wahr oder falsch angeben.',
+      'invalid_benefit'
+    )
+  }
+  const amount = cents !== undefined ? cents : base?.benefitCents ?? null
+  const effectiveKind =
+    kind !== undefined
+      ? kind
+      : amount === null
+      ? null
+      : base?.benefitKind ?? null
+  if (amount === null && (effectiveKind !== null || confirmed === true)) {
+    invalid(
+      'Art und Bestätigung des Sachbezugs brauchen einen Betrag.',
+      'invalid_benefit'
+    )
+  }
+  if (amount !== null && effectiveKind === null) {
+    invalid(
+      'Bitte zum Betrag auch die Sachbezugsart angeben.',
+      'invalid_benefit'
+    )
+  }
+  if (cents !== undefined) fields.benefitCents = cents
+  if (kind !== undefined || cents === null) fields.benefitKind = effectiveKind
+  if (typeof confirmed === 'boolean') fields.benefitConfirmed = confirmed
+  else if (
+    amount !== (base?.benefitCents ?? null) ||
+    effectiveKind !== (base?.benefitKind ?? null)
+  ) {
+    fields.benefitConfirmed = false
+  }
+  return fields
 }
 
 function contractInput(
@@ -496,6 +635,7 @@ function contractInput(
   if (result.message) invalid(result.message)
   return {
     ...result.fields,
+    ...contractBenefitInput(body, base),
     ...(wageMode === undefined ? {} : { wageMode }),
     ...(responsibilityLevelId === undefined ? {} : { responsibilityLevelId }),
     ...(surchargeProfileId === undefined ? {} : { surchargeProfileId }),
@@ -655,22 +795,20 @@ export function byAreaAndName(a: Employee, b: Employee): number {
 
 /**
  * Aktive Personen und ausgeschiedene mit Einträgen im Zeitraum.
- * Die Stundenübersicht ergänzt ausgeschiedene Personen mit Monatszulage.
+ * Die Stundenübersicht ergänzt ausgeschiedene Personen mit Monatszulage oder Sachbezug.
  */
 function shownEmployees(
   employees: Employee[],
   shifts: Shift[],
   absences: Absence[],
-  hasMonthlyAllowance?: (employee: Employee) => boolean
+  hasMonthlyPay?: (employee: Employee) => boolean
 ): Employee[] {
   const withEntries = new Set<number>([
     ...shifts.map((s) => s.employeeId),
     ...absences.map((a) => a.employeeId),
   ])
   return employees
-    .filter(
-      (e) => e.active || withEntries.has(e.id) || hasMonthlyAllowance?.(e)
-    )
+    .filter((e) => e.active || withEntries.has(e.id) || hasMonthlyPay?.(e))
     .sort(byAreaAndName)
 }
 
@@ -1210,6 +1348,7 @@ export class DienstplanService {
           'employmentType',
           'employmentConfirmed',
           'weeklyHours',
+          'meals',
           ...Object.keys(contractAliases),
         ].some((key) => has(body, key))
           ? dateField(body, 'validFrom', '„Gültig ab“', { nullable: true })
@@ -1268,6 +1407,12 @@ export class DienstplanService {
                   responsibilityLevelId: base?.responsibilityLevelId,
                   surchargeProfileId: base?.surchargeProfileId,
                   employmentConfirmed: base?.employmentConfirmed,
+                  mealBreakfast: base?.mealBreakfast,
+                  mealLunch: base?.mealLunch,
+                  mealDinner: base?.mealDinner,
+                  benefitCents: base?.benefitCents,
+                  benefitKind: base?.benefitKind,
+                  benefitConfirmed: base?.benefitConfirmed,
                   ...edits,
                 },
             transaction,
@@ -1286,9 +1431,16 @@ export class DienstplanService {
       const effectiveDate =
         validFrom ?? (correction ? current?.validFrom : null) ?? today
       const terms = core.contractAt(contracts, effectiveDate)
+      const warnings = [
+        ...(wageWarnings(lohn.minimumWageAt(terms, effectiveDate, wages)) ??
+          []),
+        ...(terms && hasEdits
+          ? this.salaryConversionWarnings(contracts, terms, wages)
+          : []),
+      ]
       return {
         data: plainEmployee(employee, today, contracts, wages),
-        warnings: wageWarnings(lohn.minimumWageAt(terms, effectiveDate, wages)),
+        warnings: warnings.length ? warnings : undefined,
       }
     })
   }
@@ -1653,6 +1805,15 @@ export class DienstplanService {
     })
   }
 
+  private salaryConversionWarnings(
+    contracts: EmployeeContract[],
+    contract: EmployeeContract,
+    wages: WageSettings
+  ): Warning[] {
+    const warning = lohn.salaryConversionWarning(contracts, contract, wages)
+    return warning ? [warning] : []
+  }
+
   private contractData(
     contracts: EmployeeContract[],
     index: number,
@@ -1664,6 +1825,11 @@ export class DienstplanService {
     return {
       ...plainContract(contract),
       minimumWage: lohn.minimumWageAt(contract, contract.validFrom, wages),
+      benefitWarnings: this.salaryConversionWarnings(
+        contracts,
+        contract,
+        wages
+      ),
       validTo: next ? core.addDays(next.validFrom, -1) : null,
       current: contract.id === currentId,
     }
@@ -1835,7 +2001,15 @@ export class DienstplanService {
         current?.id,
         await loadWages(transaction)
       )
-      return { status: 201, data, warnings: wageWarnings(data.minimumWage) }
+      const warnings = [
+        ...(wageWarnings(data.minimumWage) ?? []),
+        ...data.benefitWarnings,
+      ]
+      return {
+        status: 201,
+        data,
+        warnings: warnings.length ? warnings : undefined,
+      }
     })
   }
 
@@ -1892,12 +2066,72 @@ export class DienstplanService {
             transaction
           )
         : undefined
+      const allWarnings = [
+        ...(warnings ?? []),
+        ...(wageWarnings(data.minimumWage) ?? []),
+        ...data.benefitWarnings,
+      ]
       return {
         data,
-        warnings: data.minimumWage.warning
-          ? [...(warnings ?? []), data.minimumWage.warning]
-          : warnings,
+        warnings: allWarnings.length || warnings ? allWarnings : undefined,
       }
+    })
+  }
+
+  async writeBenefitOverride(req: Request): Promise<ServiceResult> {
+    const employeeId = pathId(req.params['id'], employeeNotFound)
+    const rawMonth = req.params['month']
+    const { month } = parseHoursPeriods({ month: rawMonth })
+    const key = { employeeId, month: month.from.slice(0, 7) }
+    let input: BenefitOverride | null = null
+    if (req.method === 'PUT') {
+      const body = bodyOf(req)
+      const mealCents =
+        optionalBenefitCents(body, 'mealCents', 'Verpflegung') ?? null
+      const benefitCents =
+        optionalBenefitCents(body, 'benefitCents', 'Sachbezug') ?? null
+      if (mealCents === null && benefitCents === null) {
+        invalid(
+          'Bitte mindestens einen abweichenden Betrag angeben oder die Abweichung löschen.',
+          'invalid_benefit'
+        )
+      }
+      input = { mealCents, benefitCents }
+    }
+    return getSequelize().transaction(async (transaction) => {
+      await this.loadEmployee(employeeId, transaction)
+      const options = { transaction, logging: false }
+      const previous = await EmployeeBenefitOverride.findOne({
+        where: key,
+        ...options,
+      })
+      if (
+        input &&
+        (previous?.mealCents !== input.mealCents ||
+          previous?.benefitCents !== input.benefitCents)
+      ) {
+        if (previous) await previous.update(input, options)
+        else await EmployeeBenefitOverride.create({ ...key, ...input }, options)
+        await audit(
+          req,
+          previous ? 'update' : 'create',
+          'employee_benefit_override',
+          employeeId,
+          { month: key.month },
+          options
+        )
+      } else if (input === null && previous) {
+        await previous.destroy(options)
+        await audit(
+          req,
+          'delete',
+          'employee_benefit_override',
+          employeeId,
+          { month: key.month },
+          options
+        )
+      }
+      return { data: input }
     })
   }
 
@@ -2029,7 +2263,7 @@ export class DienstplanService {
     const monthTo = core.addDays(core.addMonths(monthFrom, 1), -1)
     const from = weekFrom < monthFrom ? weekFrom : monthFrom
     const to = weekTo > monthTo ? weekTo : monthTo
-    const [shifts, absences, deactivated, surchargeProfiles] =
+    const [shifts, absences, deactivated, surchargeProfiles, benefitOverride] =
       await Promise.all([
         Shift.findAll({
           // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag mit.
@@ -2047,6 +2281,10 @@ export class DienstplanService {
         }),
         deactivationDates([employee]),
         loadSurchargeProfiles(),
+        EmployeeBenefitOverride.findOne({
+          where: { employeeId: employee.id, month: monthFrom.slice(0, 7) },
+          logging: false,
+        }),
       ])
     const overview = core.hoursOverview({
       periods: {
@@ -2055,7 +2293,12 @@ export class DienstplanService {
       },
       today,
       employees: [
-        employeeForHours(employee, today, deactivated.get(employee.id)),
+        employeeForHours(
+          employee,
+          today,
+          deactivated.get(employee.id),
+          plainBenefitOverride(benefitOverride)
+        ),
       ],
       wages,
       surchargeProfiles,
@@ -3219,43 +3462,53 @@ export class DienstplanService {
       .sort()
       .reverse()[0]
     const closed = this.closedWeekdays()
-    const [employees, fetchedShifts, absences, wages, surchargeProfiles] =
-      await Promise.all([
-        // Die Lohnhistorien werden einmal für die gesamte Ansicht geladen.
-        Employee.findAll({ include: ['contracts'] }),
-        // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag.
-        Shift.findAll({
-          where: { date: { [Op.between]: [core.addDays(from, -1), to] } },
-        }),
-        Absence.findAll({
-          where: { startDate: { [Op.lte]: to }, endDate: { [Op.gte]: from } },
-        }),
-        loadWages(),
-        loadSurchargeProfiles(),
-      ])
+    const [
+      employees,
+      fetchedShifts,
+      absences,
+      wages,
+      surchargeProfiles,
+      benefitOverrides,
+    ] = await Promise.all([
+      // Die Lohnhistorien werden einmal für die gesamte Ansicht geladen.
+      Employee.findAll({ include: ['contracts'] }),
+      // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag.
+      Shift.findAll({
+        where: { date: { [Op.between]: [core.addDays(from, -1), to] } },
+      }),
+      Absence.findAll({
+        where: { startDate: { [Op.lte]: to }, endDate: { [Op.gte]: from } },
+      }),
+      loadWages(),
+      loadSurchargeProfiles(),
+      EmployeeBenefitOverride.findAll({
+        where: { month: periods.month.from.slice(0, 7) },
+        logging: false,
+      }),
+    ])
     const shifts = shiftsFrom(fetchedShifts, from)
     const inArea = employees.filter(
       (e) => !area || area === 'alle' || e.area === area
     )
     const today = this.today()
     const deactivated = await deactivationDates(inArea)
-    const shown = shownEmployees(
-      inArea,
-      shifts,
-      absences,
-      (e) =>
-        lohn.monthlyAllowanceCents(
-          employeeForHours(e, today, deactivated.get(e.id)),
-          periods.month,
-          wages
-        ) !== 0
+    const overrides = new Map(
+      benefitOverrides.map((row) => [row.employeeId, plainBenefitOverride(row)])
     )
+    const forHours = (e: Employee) =>
+      employeeForHours(e, today, deactivated.get(e.id), overrides.get(e.id))
+    const shown = shownEmployees(inArea, shifts, absences, (e) => {
+      if (overrides.has(e.id)) return true
+      const person = forHours(e)
+      if (lohn.monthlyAllowanceCents(person, periods.month, wages) !== 0)
+        return true
+      const { meal, benefit } = lohn.monthBenefits(periods.month, person, wages)
+      return meal.amountCents !== 0 || benefit.status !== 'none'
+    })
     const plainEmployees = shown.map((e) =>
       plainEmployee(e, today, undefined, wages)
     )
-    const people = shown.map((employee) =>
-      employeeForHours(employee, today, deactivated.get(employee.id))
-    )
+    const people = shown.map(forHours)
     const overview = core.hoursOverview({
       periods,
       today,

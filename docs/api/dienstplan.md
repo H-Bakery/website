@@ -229,7 +229,7 @@ Die geschätzte Überstundenbezahlung verwendet den Lohn am Monatsletzten (als W
 den Lohn am Sonntag). `pay.wageChangedInMonth: true` kennzeichnet einen Wechsel im Monat.
 Die Minijob-Prüfung läuft, sobald an einem beschäftigten Tag des Monats ein Minijob-Stand
 gilt. Für die Monatsgrenze zählen Schichtlohn, anteilige Monatszulage und
-beitragspflichtige Zuschläge an den Tagen mit Minijob-Stand.
+beitragspflichtige Zuschläge und Sachbezüge mit Minijob-Stand.
 
 Die additive Migration `20270420000000-employee-contracts.js` legt `employee_contracts`
 mit eindeutigem Index je Person und `valid_from` an. Sie übernimmt die drei bisherigen
@@ -361,6 +361,48 @@ Die geschätzten Lohnkosten (`wageCost`) enthalten weiterhin Stundenlohn und Mon
 Die Berechnung und die eigenständig nutzbaren Plan-Buckets stehen in `lohn.core.js`.
 Die additive Migration `20270711000000-zuschlagsregeln.js` ergänzt die beiden Profiltabellen
 und `employee_contracts.surcharge_profile_id`. Bestehende Vertragsstände starten mit `null`.
+
+## Sachbezüge (TASK-060)
+
+Die Vertragsstand-Routen lesen und schreiben `meals: { breakfast, lunch, dinner }`
+(Booleans), `benefitCents`, `benefitKind` (`gutschein` oder `sonstiges`) und
+`benefitConfirmed` (Boolean). Die Betrags-, Art- und Bestätigungsfelder akzeptieren auch
+`benefit_cents`, `benefit_kind` und `benefit_confirmed` als Eingabe. PATCH übernimmt
+fehlende Felder und erlaubt einzelne Mahlzeiten zu ändern. `meals: null` löscht die Auswahl.
+`benefitCents: null` entfernt den Gutschein mit Art und Bestätigung. Andernfalls braucht
+jeder Betrag eine Art. Eine Änderung an Betrag oder Art setzt die ausgelassene Bestätigung
+zurück. Beträge sind nicht negative ganze Cent. Ungültige Eingaben ergeben HTTP 400 mit
+`error` und deutscher `message`. Eine mögliche Gehaltsumwandlung erscheint nach dem
+Speichern in `warnings` und am Vertragsstand in `benefitWarnings` (`salary_conversion`).
+
+| Methode und Pfad relativ zu `/api/dienstplan`    | Eingabe oder Antwort                                                                                                                                                                                |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT /employees/:id/benefit-overrides/:month`    | Ersetzt die Monatsabweichung durch `{ mealCents, benefitCents }` und gibt sie zurück. Mindestens ein Betrag, auch `0`, ist erforderlich. `null` und ausgelassene Felder verwenden den Vertragswert. |
+| `DELETE /employees/:id/benefit-overrides/:month` | Löscht die Abweichung und antwortet mit `data: null`. Wiederholtes Löschen führt zur gleichen Antwort.                                                                                              |
+
+Der Monat folgt dem Format `JJJJ-MM` (2000–2100). Fehlende Personen ergeben HTTP 404.
+Die Routen erfordern eine persönliche Inhabersitzung und antworten mit `Cache-Control: no-store`.
+Das Audit für `employee_benefit_override` speichert die Mitarbeiter-ID als `entityId` und
+nur `{ month }` in `data`. Wiederholte Anfragen mit denselben Werten erzeugen keinen Eintrag.
+
+`GET /hours` liefert je Person `rows[].month.benefits` und `benefitOverride` (`null` ohne
+Abweichung). Das Profil liefert dieselben Felder für den aktuellen Monat in `hours.month`.
+
+- `benefits.meal` enthält `amountCents`, `taxableCents`, `svLiableCents` und `minijobCents`.
+  Status sind `ok`, `no-config` bei fehlendem amtlichem Wert und `no-exit` bei offenem
+  Austrittsdatum. Der Rechenkern meldet Zuzahlungen und Pauschalversteuerung als `unsupported`.
+- `benefits.benefit` enthält `amountCents`, `kind`, `limitCents`, `taxableCents`, `svLiableCents`
+  und `warnings`. Status sind `none`, `free`, `taxable`, `open`, `no-config` und `no-exit`.
+  Bei `open` bleiben die pflichtigen Beträge `null` und `variants.ifFree` und
+  `variants.ifTaxable` enthalten die jeweiligen steuer- und beitragspflichtigen Werte.
+- `benefits.minijobVoucher` kennzeichnet einen Minijob-Stand am letzten Beschäftigungstag.
+  `minijob.status: 'open-benefit'` kennzeichnet eine offene Prüfung durch Sachbezug.
+  Soweit berechenbar, liefert `minijob.variants` beide Prüfungen mit `plannedCostCents`,
+  `limitCents` und `overCents`. Dieser Status zählt zu `totals.month.minijob.openCount`.
+
+Die Migration `20270712000000-sachbezug.js` ergänzt die Vertragsfelder und die Tabelle
+`employee_benefit_overrides` mit einem Datensatz je Person und Monat. Bestehende Stände
+starten ohne Sachbezug. Der Rückbau entfernt die neuen Felder und die Monatsabweichungen.
 
 ## Abrechnung des Steuerberaters (TASK-070)
 
@@ -695,7 +737,7 @@ diffMinutes, targetDays, creditedDays, status }`. Plan = Σ (end − start − b
   heute (`null` bei künftigem Monat) und für den ganzen Monat. Die Kosten folgen den
   Vertragsständen der Schichttage. Ohne geplante Schichten beträgt der Betrag 0.
   Für Minijobs enthält `minijob` die Prüfung des geplanten Monatsbetrags
-  `{ status: ok | over | no-wage | no-exit | no-limit | no-surcharges, limitCents, plannedCostCents, overCents }`.
+  `{ status: ok | over | no-wage | no-exit | no-limit | no-surcharges | open-benefit, limitCents, plannedCostCents, overCents }`.
   `over` bedeutet über der Grenze. Die Grenze kommt aus `MINIJOB_LIMIT_CENTS` für das jeweilige
   Jahr. `hoursOverview({ periods: { week?, month? }, today, employees, shifts, absences,
 closedWeekdays })` runs `plannedHours` + `overtimePay` for the week and `monthHours` for the
