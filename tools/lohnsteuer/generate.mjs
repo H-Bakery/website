@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { BigDecimal } from '../../apps/bakery-api/src/services/pap-decimal.core.js'
 
 function unsupported(detail) {
   throw new Error(`Nicht unterstütztes PAP-Konstrukt: ${detail}`)
@@ -85,6 +86,8 @@ function comment(node) {
 }
 
 const DECIMAL = 'BigDecimal'
+const ROUNDING_MODE = 'symbolischer BigDecimal-Rundungsmodus'
+const roundingModes = ['ROUND_DOWN', 'ROUND_UP', 'ROUND_HALF_UP']
 const identifier = /^[a-zA-Z_]\w*$/
 const operators = new Map([
   ['&&', [1, 'bool', 'bool', '&&']],
@@ -98,7 +101,7 @@ const decimalMethods = new Map([
   ['add', { args: [DECIMAL], type: DECIMAL }],
   ['subtract', { args: [DECIMAL], type: DECIMAL }],
   ['multiply', { args: [DECIMAL], type: DECIMAL }],
-  ['setScale', { args: ['int', 'int'], type: DECIMAL }],
+  ['setScale', { args: ['int', ROUNDING_MODE], type: DECIMAL }],
   ['compareTo', { args: [DECIMAL], type: 'int' }],
   ['longValue', { args: [], type: 'long' }],
 ])
@@ -109,7 +112,9 @@ function expression(source, symbols, expected) {
   if (typeof source !== 'string') unsupported('Ausdruck fehlt')
   const error = (detail) => unsupported(`${detail} in „${source}“`)
   const tokens =
-    source.trim().match(/\d+(?:\.\d+)?|[a-zA-Z_]\w*|==|>=|&&|[^\s]/g) ?? []
+    source.match(/\d+(?:\.\d+)?|[a-zA-Z_]\w*|==|>=|&&|\+\+|--|[^\s]/g) ?? []
+  const mutation = tokens.find((token) => token === '++' || token === '--')
+  if (mutation) error(`Inkrement/Dekrement ${mutation}`)
   let index = 0
   const consume = (token) => {
     if (tokens[index] !== token) return false
@@ -148,8 +153,8 @@ function expression(source, symbols, expected) {
       if (['ONE', 'ZERO', 'TEN'].includes(member)) {
         return { code: `${DECIMAL}.${member}`, type: DECIMAL }
       }
-      if (['ROUND_DOWN', 'ROUND_UP', 'ROUND_HALF_UP'].includes(member)) {
-        return { code: `${DECIMAL}.${member}`, type: 'int' }
+      if (roundingModes.includes(member) && Object.hasOwn(BigDecimal, member)) {
+        return { code: `${DECIMAL}.${member}`, type: ROUNDING_MODE }
       }
       if (member !== 'valueOf') error(`BigDecimal.${member}`)
       requireToken('(')
@@ -190,7 +195,10 @@ function expression(source, symbols, expected) {
         const signature =
           member === 'divide'
             ? {
-                args: args.length === 1 ? [DECIMAL] : [DECIMAL, 'int', 'int'],
+                args:
+                  args.length === 1
+                    ? [DECIMAL]
+                    : [DECIMAL, 'int', ROUNDING_MODE],
                 type: DECIMAL,
               }
             : decimalMethods.get(member)

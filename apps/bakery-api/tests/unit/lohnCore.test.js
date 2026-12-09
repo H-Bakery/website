@@ -716,12 +716,20 @@ describe('Lohnsteuerschätzung für laufenden Monatslohn', () => {
     monthlyTaxGrossCents: 320000,
     ...regular,
   }
+  const taxProfile = {
+    taxClass: 1,
+    churchTax: true,
+    childAllowances: 0,
+    monthlyAllowanceCents: 0,
+    kvAdditionalRate: 3,
+    ...parent,
+  }
 
   test.each([
     [
       'klasse-i-standard',
       regular,
-      { taxClass: 1, pvChildless: true },
+      { taxClass: 1, pvChildless: true, childAllowances: 0, churchTax: false },
       {
         LZZ: 2,
         STKL: 1,
@@ -754,15 +762,21 @@ describe('Lohnsteuerschätzung für laufenden Monatslohn', () => {
     [
       'midijob',
       midijob,
-      { taxClass: 1, pvChildless: true },
+      { taxClass: 1, pvChildless: true, childAllowances: 0, churchTax: false },
       { PKV: 0, KRV: 0, ALV: 0, PVZ: 1 },
       0,
     ],
     [
       'minijob-rv-pflichtig',
       minijob,
-      { taxClass: 6, minijobFlatTax: false, rvExemptMinijob: false },
-      { PKV: 1, PKPV: 0, KRV: 0, ALV: 1 },
+      {
+        taxClass: 6,
+        minijobFlatTax: false,
+        rvExemptMinijob: false,
+        childAllowances: 0,
+        churchTax: false,
+      },
+      { PKV: 1, PKPV: 0, KRV: 0, ALV: 1, PVZ: 0, PVA: 0 },
       0,
     ],
     [
@@ -772,9 +786,10 @@ describe('Lohnsteuerschätzung für laufenden Monatslohn', () => {
         taxClass: 6,
         minijobFlatTax: false,
         rvExemptMinijob: true,
+        childAllowances: 0,
         churchTax: true,
       },
-      { PKV: 1, PKPV: 0, KRV: 1, ALV: 1 },
+      { PKV: 1, PKPV: 0, KRV: 1, ALV: 1, PVZ: 0, PVA: 0 },
       693, // BK = 7708 Cent × 9 % = 693,72 Cent. Bruchteile entfallen.
     ],
     [
@@ -784,6 +799,7 @@ describe('Lohnsteuerschätzung für laufenden Monatslohn', () => {
         taxClass: 3,
         pvChildless: false,
         pvChildrenUnder25: 7,
+        childAllowances: 0,
         churchTax: true,
       },
       { PVA: 4, PVZ: 0 },
@@ -816,8 +832,134 @@ describe('Lohnsteuerschätzung für laufenden Monatslohn', () => {
     }
   )
 
+  test.each([undefined, null])(
+    'lässt bei Kirchensteuerpflicht %p nur Kirchensteuer und Basis offen',
+    (churchTax) => {
+      const month = { ...input, monthlyTaxGrossCents: 850000 }
+      const known = wageTax({ ...month, profile: taxProfile })
+      expect(known.kirchensteuerCents).toBeGreaterThan(0)
+      expect(known.soliCents).toBeGreaterThan(0)
+
+      expect(
+        wageTax({ ...month, profile: { ...taxProfile, churchTax } })
+      ).toMatchObject({
+        status: 'ok',
+        kind: 'pap',
+        lohnsteuerCents: known.lohnsteuerCents,
+        soliCents: known.soliCents,
+        kirchensteuerCents: null,
+        kirchensteuerBaseCents: null,
+        missing: ['kirchensteuer'],
+        assumptions: [],
+      })
+    }
+  )
+
+  test.each([undefined, null])(
+    'lässt bei Kinderfreibeträgen %p Soli, Kirchensteuer und Basis offen',
+    (childAllowances) => {
+      const month = { ...input, monthlyTaxGrossCents: 850000 }
+      const without = wageTax({ ...month, profile: taxProfile })
+      const withChild = wageTax({
+        ...month,
+        profile: { ...taxProfile, childAllowances: 1 },
+      })
+      expect(withChild.lohnsteuerCents).toBe(without.lohnsteuerCents)
+      expect(withChild.soliCents).toBeLessThan(without.soliCents)
+      expect(withChild.kirchensteuerBaseCents).toBeLessThan(
+        without.kirchensteuerBaseCents
+      )
+
+      expect(
+        wageTax({ ...month, profile: { ...taxProfile, childAllowances } })
+      ).toMatchObject({
+        status: 'ok',
+        kind: 'pap',
+        lohnsteuerCents: withChild.lohnsteuerCents,
+        soliCents: null,
+        kirchensteuerCents: null,
+        kirchensteuerBaseCents: null,
+        missing: ['kinderfreibetraege'],
+        assumptions: [],
+      })
+    }
+  )
+
+  test.each([undefined, null])(
+    'verwendet bei Monatsfreibetrag %p die dokumentierte Vorgabe',
+    (monthlyAllowanceCents) => {
+      const result = wageTax({
+        ...input,
+        profile: { ...taxProfile, monthlyAllowanceCents },
+      })
+      expect(result).toEqual({
+        ...wageTax({ ...input, profile: taxProfile }),
+        assumptions: ['Kein Lohnsteuer-Freibetrag eingetragen.'],
+      })
+      expect(result.papInput.LZZFREIB).toBe(0)
+    }
+  )
+
+  test.each([
+    [regular, { pvChildless: undefined, pvChildrenUnder25: 2 }],
+    [midijob, { pvChildless: false, pvChildrenUnder25: null }],
+    [regular, { pvChildless: false, pvChildrenUnder25: -1 }],
+  ])('lässt bei %p mit PV-Merkmalen %p die Steuern offen', (job, pv) => {
+    const profile = { ...taxProfile, ...pv }
+    expect(
+      socialInsurance({ ...job, year: 2026, svGrossCents: 145000, profile })
+    ).toMatchObject({
+      status: 'ok',
+      an: { pv: null },
+      missing: ['pv-merkmale'],
+    })
+    expect(wageTax({ ...input, ...job, profile })).toMatchObject({
+      status: 'ok',
+      kind: 'pap',
+      lohnsteuerCents: null,
+      soliCents: null,
+      kirchensteuerCents: null,
+      kirchensteuerBaseCents: null,
+      papInput: null,
+      missing: ['pv-merkmale'],
+      assumptions: [],
+    })
+  })
+
+  test('übernimmt bei Kinderlosenzuschlag keinen PV-Abschlag', () => {
+    const profile = { ...taxProfile, pvChildless: true, pvChildrenUnder25: 2 }
+    const job = { ...regular, year: 2026, svGrossCents: 145000 }
+    expect(socialInsurance({ ...job, profile })).toEqual(
+      socialInsurance({
+        ...job,
+        profile: { ...profile, pvChildrenUnder25: undefined },
+      })
+    )
+    expect(wageTax({ ...input, profile })).toMatchObject({
+      status: 'ok',
+      papInput: { PVZ: 1, PVA: 0 },
+      missing: [],
+    })
+  })
+
+  test('meldet alle offenen Kirchensteuer-, Kinder- und PV-Merkmale', () => {
+    expect(wageTax({ ...input, profile: { taxClass: 1 } })).toMatchObject({
+      status: 'ok',
+      missing: ['kirchensteuer', 'kinderfreibetraege', 'pv-merkmale'],
+    })
+  })
+
+  test('übergibt anteiligen Monatslohn mit dem Monatszeitraum an den PAP', () => {
+    expect(
+      wageTax({ ...input, monthlyTaxGrossCents: 125000, profile: taxProfile })
+    ).toMatchObject({ status: 'ok', papInput: { LZZ: 2, RE4: 125000 } })
+  })
+
   test('nennt den Durchschnittszusatzbeitrag als Annahme', () => {
-    const result = wageTax({ ...input, profile: { taxClass: 1 } })
+    const result = wageTax({
+      ...input,
+      profile: { ...taxProfile, kvAdditionalRate: undefined },
+    })
     expect(result.papInput.KVZ).toBe(2.9)
     expect(result.assumptions).toContain(
       'Durchschnittlicher Zusatzbeitrag zur Krankenversicherung verwendet.'
@@ -827,7 +969,7 @@ describe('Lohnsteuerschätzung für laufenden Monatslohn', () => {
   test('berücksichtigt den Faktor nur in Steuerklasse IV', () => {
     const result = wageTax({
       ...input,
-      profile: { taxClass: 1, factor: 0.912 },
+      profile: { ...taxProfile, factor: 0.912 },
     })
     expect(result.papInput).toMatchObject({ af: 0, f: 1 })
     expect(() =>
@@ -835,15 +977,15 @@ describe('Lohnsteuerschätzung für laufenden Monatslohn', () => {
     ).toThrow(TypeError)
   })
 
-  test.each([undefined, true])(
-    'bei Minijob-Pauschsteuer (%p) hat der AN keinen Steuerabzug',
-    (minijobFlatTax) => {
+  test.each([undefined, null, {}, { minijobFlatTax: true }])(
+    'pauschaler Minijob ohne Steuerklasse (%p) hat keinen AN-Steuerabzug',
+    (profile) => {
       expect(
         wageTax({
           ...input,
           ...minijob,
           monthlyTaxGrossCents: 55234,
-          profile: { taxClass: 6, minijobFlatTax },
+          profile,
         })
       ).toMatchObject({
         status: 'ok',
@@ -854,9 +996,19 @@ describe('Lohnsteuerschätzung für laufenden Monatslohn', () => {
         soliCents: 0,
         kirchensteuerCents: 0,
         kirchensteuerBaseCents: 0,
+        missing: [],
+        assumptions: profile?.minijobFlatTax
+          ? []
+          : ['Pauschalbesteuerung im Minijob angenommen.'],
       })
     }
   )
+
+  test('individuell besteuerter Minijob benötigt eine Steuerklasse', () => {
+    expect(
+      wageTax({ ...input, ...minijob, profile: { minijobFlatTax: false } })
+    ).toMatchObject({ status: 'no-tax-profile', missing: ['taxClass'] })
+  })
 
   test.each([undefined, null, {}])(
     'fehlende Steuerklasse (%p) bleibt offen',

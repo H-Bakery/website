@@ -35,17 +35,17 @@ const PAP_BY_YEAR = { 2026: lohnsteuer2026 }
  * @typedef {{kv: number, rv: number, av: number, pv: number}} BranchAmounts
  * @typedef {{kvGeneral: number, kvAdditional: number, rv: number, av: number, pv: number}} StatutoryRates
  * @typedef {{allgemein: number, zusatz: number}} KvParts
- * @typedef {{surcharge: number, discount: number}} PvAdjustments
+ * @typedef {{surcharge: number, discount: number, childless: boolean, discountCount: number}} PvAdjustments
  * @typedef {'versicherungspflichtig' | 'midijob' | 'minijob' | 'kurzfristig'} Employment
  * @typedef {object} InsuranceProfile
  * @property {'gesetzlich' | 'privat'} [healthInsurance]
  * @property {number | string | null} [kvAdditionalRate] Prozent, bis zu drei Nachkommastellen
- * @property {boolean} [pvChildless] Fertiges Merkmal vom Aufrufer. Der Kinderlosenzuschlag gilt
+ * @property {boolean | null} [pvChildless] Fertiges Merkmal vom Aufrufer. Der Kinderlosenzuschlag gilt
  * frühestens ab dem Folgemonat nach Vollendung des 23. Lebensjahres (§ 55 Abs. 3 SGB XI).
- * @property {number} [pvChildrenUnder25] Fertige Anzahl vom Aufrufer, ggf. 0. Kinder zählen
+ * @property {number | null} [pvChildrenUnder25] Fertige Anzahl vom Aufrufer, ggf. 0. Kinder zählen
  * bis einschließlich des Monats, in dem sie 25 werden (§ 55 Abs. 3 SGB XI).
  * @property {boolean} [rvExemptMinijob]
- * @property {boolean} [minijobFlatTax] Vorgabe: pauschal
+ * @property {boolean | null} [minijobFlatTax] Vorgabe: pauschal
  *
  * @typedef {object} InsuranceInput
  * @property {number} year
@@ -132,7 +132,12 @@ function withTotal({ kv, rv, av, pv }) {
 /** @param {InsuranceProfile} profile @param {PayrollParameters['sv']} sv */
 function pvAdjustments(profile, sv) {
   if (profile.pvChildless === true)
-    return { surcharge: sv.pvChildlessRate, discount: 0 }
+    return {
+      surcharge: sv.pvChildlessRate,
+      discount: 0,
+      childless: true,
+      discountCount: 0,
+    }
 
   const children = profile.pvChildrenUnder25
   if (
@@ -143,15 +148,13 @@ function pvAdjustments(profile, sv) {
   )
     return null
 
+  const discountCount = Math.min(Math.max(0, children - 1), sv.pvMaxDiscounts)
   return {
     surcharge: 0,
-    discount: sv.pvDiscountPerChildRate * pvDiscountCount(children, sv),
+    discount: sv.pvDiscountPerChildRate * discountCount,
+    childless: false,
+    discountCount,
   }
-}
-
-/** @param {number} children @param {PayrollParameters['sv']} sv */
-function pvDiscountCount(children, sv) {
-  return Math.min(Math.max(0, children - 1), sv.pvMaxDiscounts)
 }
 
 /**
@@ -1238,9 +1241,10 @@ function wageComparisonAt(employee, date, wages) {
  * @typedef {WageTaxContext & {
  *   status: 'no-config' | 'no-tax-profile' | 'unsupported', message: string
  * }} WageTaxUnavailable
- * @typedef {WageTaxContext & {status: 'ok', lohnsteuerCents: number, soliCents: number,
- *   kirchensteuerCents: number, kirchensteuerBaseCents: number} & (
- *     {kind: 'pap', papInput: Parameters<typeof lohnsteuer2026>[0]} |
+ * @typedef {WageTaxContext & {status: 'ok', lohnsteuerCents: number | null,
+ *   soliCents: number | null, kirchensteuerCents: number | null,
+ *   kirchensteuerBaseCents: number | null} & (
+ *     {kind: 'pap', papInput: Parameters<typeof lohnsteuer2026>[0] | null} |
  *     {kind: 'pauschal', papInput: null}
  *   )
  * } WageTaxEstimate
@@ -1248,11 +1252,24 @@ function wageComparisonAt(employee, date, wages) {
 
 /**
  * Schätzt die Abzüge des Arbeitnehmers für laufenden Monatslohn (LZZ = 2).
+ * Für Teilmonate kann der anteilige Monatslohn übergeben werden.
+ * TASK-065 entscheidet über die Behandlung von Teillohnzahlungszeiträumen.
  * Die Steuerklasse, der Faktor (IV), Kinder-, Kirchen- und PV-Merkmale sowie
  * der Monatsfreibetrag gehen direkt in den PAP, siehe Anlage 1, Abschnitt 3.1.
  * PV wird für das Saarland berechnet (PVS = 0). Versorgungsbezüge, sonstige
  * Bezüge und der Altersentlastungsbetrag (ALTER1 = 0) bleiben unberücksichtigt.
- * Der Arbeitgeberanteil der Minijob-Pauschsteuer steht in employerCost.
+ * Bei status 'ok' nennt missing die offenen Merkmale. Unbekannte
+ * Kirchensteuerpflicht lässt Kirchensteuer und deren Basis offen.
+ * Unbekannte Kinderfreibeträge lassen Soli, Kirchensteuer und deren Basis offen.
+ * Offene Beträge sind null.
+ * Bei offenen PV-Merkmalen sind alle vier Beträge und papInput null.
+ * Der individuell besteuerte Minijob kommt ohne PV-Merkmale aus.
+ * Im pauschal besteuerten Minijob sind die Beträge 0 und papInput ist null.
+ * Die Steuerklasse wird nur für den PAP benötigt. Die Pauschsteuer des
+ * Arbeitgebers steht in employerCost. assumptions nennt verwendete,
+ * dokumentierte Vorgaben, etwa 0 bei fehlendem Monatsfreibetrag.
+ * Bei no-config, no-tax-profile oder unsupported gibt es eine deutsche
+ * message und keine Betragsfelder.
  * @param {WageTaxInput} input
  * @returns {WageTaxEstimate | WageTaxUnavailable}
  */
@@ -1308,34 +1325,9 @@ function wageTax({
       missing: ['lohnsteuer'],
     }
   }
-  if (profile?.taxClass == null) {
-    return {
-      ...context,
-      status: 'no-tax-profile',
-      message: 'Lohnsteuer offen – die Steuerklasse fehlt.',
-      missing: ['taxClass'],
-    }
-  }
-
-  const {
-    taxClass,
-    factor,
-    childAllowances,
-    churchTax,
-    kvAdditionalRate,
-    pvChildless,
-    pvChildrenUnder25,
-    monthlyAllowanceCents,
-    minijobFlatTax,
-    rvExemptMinijob,
-  } = profile
-  if (!Number.isInteger(taxClass) || taxClass < 1 || taxClass > 6) {
-    throw new TypeError(
-      'Die Steuerklasse muss eine ganze Zahl zwischen 1 und 6 sein.'
-    )
-  }
-  requireCents(monthlyTaxGrossCents, 'Der steuerpflichtige Monatslohn')
+  const minijobFlatTax = profile?.minijobFlatTax
   if (minijob && minijobFlatTax !== false) {
+    requireCents(monthlyTaxGrossCents, 'Der steuerpflichtige Monatslohn')
     if (minijobFlatTax == null)
       context.assumptions.push('Pauschalbesteuerung im Minijob angenommen.')
     return {
@@ -1350,6 +1342,30 @@ function wageTax({
     }
   }
 
+  if (profile?.taxClass == null) {
+    return {
+      ...context,
+      status: 'no-tax-profile',
+      message: 'Lohnsteuer offen – die Steuerklasse fehlt.',
+      missing: ['taxClass'],
+    }
+  }
+  const {
+    taxClass,
+    factor,
+    childAllowances,
+    churchTax,
+    kvAdditionalRate,
+    monthlyAllowanceCents,
+    rvExemptMinijob,
+  } = profile
+  if (!Number.isInteger(taxClass) || taxClass < 1 || taxClass > 6) {
+    throw new TypeError(
+      'Die Steuerklasse muss eine ganze Zahl zwischen 1 und 6 sein.'
+    )
+  }
+  requireCents(monthlyTaxGrossCents, 'Der steuerpflichtige Monatslohn')
+
   const useFactor = taxClass === 4 && factor != null
   if (
     useFactor &&
@@ -1361,14 +1377,28 @@ function wageTax({
       'Der Faktor muss zwischen 0,001 und 0,999 liegen und darf höchstens drei Nachkommastellen haben.'
     )
   }
-  const children = pvChildrenUnder25 ?? 0
-  if (!Number.isSafeInteger(children) || children < 0) {
-    throw new TypeError(
-      'Die Zahl der Kinder unter 25 muss eine nicht negative ganze Zahl sein.'
-    )
-  }
   const allowance = monthlyAllowanceCents ?? 0
   requireCents(allowance, 'Der monatliche Lohnsteuer-Freibetrag')
+  if (monthlyAllowanceCents == null)
+    context.assumptions.push('Kein Lohnsteuer-Freibetrag eingetragen.')
+  if (churchTax == null) context.missing.push('kirchensteuer')
+  if (childAllowances == null) context.missing.push('kinderfreibetraege')
+
+  const adjustments = minijob ? null : pvAdjustments(profile, params.sv)
+  if (!minijob && adjustments === null) {
+    context.missing.push('pv-merkmale')
+    return {
+      ...context,
+      status: 'ok',
+      kind: 'pap',
+      lohnsteuerCents: null,
+      soliCents: null,
+      kirchensteuerCents: null,
+      kirchensteuerBaseCents: null,
+      papInput: null,
+    }
+  }
+
   const kvRate =
     kvAdditionalRate == null
       ? params.sv.kvAverageAdditionalRate
@@ -1377,24 +1407,11 @@ function wageTax({
     context.assumptions.push(
       'Durchschnittlicher Zusatzbeitrag zur Krankenversicherung verwendet.'
     )
-  if (churchTax == null)
-    context.assumptions.push('Keine Kirchensteuerpflicht angenommen.')
-  if (childAllowances == null)
-    context.assumptions.push('Kein Kinderfreibetrag angenommen.')
   if (minijob && rvExemptMinijob == null) {
     context.assumptions.push(
       'Rentenversicherungspflicht im Minijob angenommen.'
     )
   }
-  if (
-    !minijob &&
-    (pvChildless == null || (!pvChildless && pvChildrenUnder25 == null))
-  ) {
-    context.assumptions.push(
-      'Für fehlende PV-Merkmale wurden Zuschlag beziehungsweise Abschlag mit null angesetzt.'
-    )
-  }
-
   // BMF vom 14.08.2025, Rn. 7, 11 und 16. Der Übergangsbereich ist für den
   // PAP unbeachtlich. Im individuellen Minijob entfallen AV und AN-KV/PV,
   // bei RV-Befreiung auch der RV-Teilbetrag der Vorsorgepauschale.
@@ -1408,8 +1425,8 @@ function wageTax({
     ZKF: childAllowances ?? 0,
     R: churchTax ? 1 : 0,
     KVZ: kvRate / RATE_UNITS_PER_PERCENT,
-    PVZ: pvChildless ? 1 : 0,
-    PVA: pvDiscountCount(children, params.sv),
+    PVZ: adjustments?.childless ? 1 : 0,
+    PVA: adjustments?.discountCount ?? 0,
     PVS: 0,
     PKV: minijob ? 1 : 0,
     PKPV: 0,
@@ -1419,18 +1436,26 @@ function wageTax({
     ALTER1: 0,
   }
   const { LSTLZZ, SOLZLZZ, BK } = PAP_BY_YEAR[year](papInput)
+  // Im PAP 2026 steht LSTLZZ vor der Korrektur um ZKF fest. R steuert nur BK.
+  const kirchensteuerBaseCents =
+    churchTax == null || childAllowances == null ? null : BK
   // Für die Schätzung bleiben Bruchteile eines Cents außer Ansatz.
-  const kirchensteuerCents = Number(
-    (BigInt(BK) * BigInt(params.kirchensteuer.saarlandRate)) / RATE_SCALE
-  )
+  const kirchensteuerCents =
+    kirchensteuerBaseCents === null
+      ? null
+      : Number(
+          (BigInt(kirchensteuerBaseCents) *
+            BigInt(params.kirchensteuer.saarlandRate)) /
+            RATE_SCALE
+        )
   return {
     ...context,
     status: 'ok',
     kind: 'pap',
     lohnsteuerCents: LSTLZZ,
-    soliCents: SOLZLZZ,
+    soliCents: childAllowances == null ? null : SOLZLZZ,
     kirchensteuerCents,
-    kirchensteuerBaseCents: BK,
+    kirchensteuerBaseCents,
     papInput,
   }
 }

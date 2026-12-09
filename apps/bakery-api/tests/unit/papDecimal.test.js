@@ -62,6 +62,8 @@ test('addiert, subtrahiert und multipliziert dezimal mit Java-Skalen', () => {
 })
 
 test.each([
+  [0.001, '0.001', 3],
+  [0.0025, '0.0025', 4],
   [0.912, '0.912', 3],
   [1, '1.0', 1],
   [0.0000001, '0.0000001', 8],
@@ -74,6 +76,17 @@ test.each([
     expect(result.scale()).toBe(scale)
   }
 )
+
+test.each([NaN, Infinity, -Infinity])(
+  'valueOf(double) weist nicht endliche Werte ab (%p)',
+  (value) => {
+    expect(() => BigDecimal.valueOfDouble(value)).toThrow(TypeError)
+  }
+)
+
+test('valueOf(double) verarbeitet subnormale Werte als Dezimalzahlen', () => {
+  expect(BigDecimal.valueOfDouble(Number.MIN_VALUE).compareTo(ZERO)).toBe(1)
+})
 
 test('longValue schneidet Nachkommastellen ab und behält die unteren 64 Bit', () => {
   expect(decimal('-12.999').longValue()).toBe(-12n)

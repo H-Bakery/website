@@ -80,6 +80,14 @@ class BigDecimal {
     return BigDecimal.valueOfDouble(value)
   }
 
+  /**
+   * Konvertiert endliche JavaScript-Zahlen über ihre kurze Dezimaldarstellung.
+   * Java-kompatibel für die Dezimalkonstanten des PAP 2026 und Faktoren von
+   * 0,001 bis 1 mit bis zu drei Nachkommastellen. Bei anderen Werten,
+   * insbesondere subnormalen, können Dezimalwert und Skala von Java abweichen.
+   * @param {number} value
+   * @throws {TypeError} Bei NaN oder ±Infinity.
+   */
   static valueOfDouble(value) {
     if (!Number.isFinite(value)) throw new TypeError('Ungültiger double-Wert.')
     const abs = Math.abs(value)

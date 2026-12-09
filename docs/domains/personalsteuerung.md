@@ -295,8 +295,8 @@ Zuschlag über dem steuerfreien Satz ist erlaubt; der Rest ist steuer- und beitr
 
 ### 4.4 Steuer- und SV-Merkmale - `employee_tax_profiles` (mit „gültig ab“)
 
-Nur, was die Schätzung braucht. Alles optional; fehlt etwas, sagt die Rechnung, womit sie
-stattdessen rechnet (Abschnitt 6.5).
+Alle Felder sind optional. Die Schätzung kennzeichnet offene Beträge und nennt verwendete
+Vorgaben (Abschnitt 6.5).
 
 | Feld                      | Inhalt                                                                                                                                                         |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -615,18 +615,19 @@ Die Lohnsteuerberechnung folgt ausschließlich dem übersetzten PAP.
 
 **Zuordnung für den laufenden Monatslohn**
 
-| PAP-Felder                  | Eingaben und Vorgaben                                                                                                                                                                                                                  |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LZZ`, `RE4`, `STKL`        | `LZZ = 2` (Monat), `monthlyTaxGrossCents` in ganzen Cent, `taxClass` aus dem Profil. Eine fehlende Steuerklasse führt zu `no-tax-profile`.                                                                                             |
-| `af`, `f`, `ZKF`, `R`       | In Klasse IV aktiviert `factor` mit bis zu drei Nachkommastellen das Faktorverfahren. `childAllowances` ist der Kinderfreibetragszähler (Vorgabe 0), `churchTax` setzt bei Kirchensteuerpflicht den Merker 1 (sonst 0).                |
-| `KVZ`, `PVZ`, `PVA`, `PVS`  | `kvAdditionalRate` in Prozent, sonst amtlicher Durchschnitt mit Annahmehinweis. `pvChildless` setzt den Zuschlag. `pvChildrenUnder25` bestimmt die Zahl der Abschläge ab dem zweiten Kind, höchstens vier. `PVS = 0` für das Saarland. |
-| `PKV`, `KRV`, `ALV`, `PKPV` | Regulär und im Midijob gelten `PKV = KRV = ALV = 0`. Bei individuell besteuertem Minijob gelten `PKV = ALV = 1`, `PKPV = 0`, `KRV = 1` bei RV-Befreiung, sonst 0.                                                                      |
-| `LZZFREIB`, `ALTER1`        | `monthlyAllowanceCents` aus dem Profil (Vorgabe 0), `ALTER1 = 0`. Weitere Felder verwenden ihre XML-Standardwerte.                                                                                                                     |
+| PAP-Felder                  | Eingaben und Vorgaben                                                                                                                                                                                                             |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LZZ`, `RE4`, `STKL`        | `LZZ = 2` (Monat), `monthlyTaxGrossCents` in ganzen Cent, `taxClass` aus dem Profil. Eine fehlende Steuerklasse führt zu `no-tax-profile`.                                                                                        |
+| `af`, `f`, `ZKF`, `R`       | In Klasse IV aktiviert `factor` mit bis zu drei Nachkommastellen das Faktorverfahren. `childAllowances` ist der Kinderfreibetragszähler. `churchTax` setzt den Merker bei Kirchensteuerpflicht auf 1, bei bestätigtem Nein auf 0. |
+| `KVZ`, `PVZ`, `PVA`, `PVS`  | `kvAdditionalRate` in Prozent, sonst amtlicher Durchschnitt mit Annahmehinweis. `PVZ` und `PVA` nutzen dieselbe Ableitung aus `pvChildless` und `pvChildrenUnder25` wie die SV. `PVS = 0` für das Saarland.                       |
+| `PKV`, `KRV`, `ALV`, `PKPV` | Regulär und im Midijob gelten `PKV = KRV = ALV = 0`. Bei individuell besteuertem Minijob gelten `PKV = ALV = 1`, `PKPV = 0`, `KRV = 1` bei RV-Befreiung, sonst 0.                                                                 |
+| `LZZFREIB`, `ALTER1`        | `monthlyAllowanceCents` aus dem Profil. Ist kein ELStAM-Freibetrag eingetragen, gelten 0 Cent mit dem Hinweis „Kein Lohnsteuer-Freibetrag eingetragen.“ `ALTER1 = 0`. Weitere Felder verwenden ihre XML-Standardwerte.            |
 
 Die Merkmale gelten zum Ende des Lohnzahlungszeitraums. Für die Vorsorgepauschale gilt der
 Übergangsbereich steuerlich wie reguläre Beschäftigung. Im individuell besteuerten Minijob
-ohne AN-KV-Beitrag entfallen die KV/PV- und AV-Teilbeträge. Bei RV-Befreiung entfällt auch der
-RV-Teilbetrag. Die tatsächlichen SV-Abzüge werden in Abschnitt 6.3 ermittelt.
+ohne AN-KV-Beitrag entfallen die KV/PV- und AV-Teilbeträge. Der PAP benötigt dafür keine
+PV-Merkmale. Bei RV-Befreiung entfällt auch der RV-Teilbetrag. Die tatsächlichen SV-Abzüge
+werden in Abschnitt 6.3 ermittelt.
 [PAP 2026, Anlage 1, Abschnitt 3.1](https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile),
 [BMF-Schreiben zur Vorsorgepauschale vom 14.08.2025, Rn. 7, 11 und 16](https://lsth.bundesfinanzministerium.de/lsth/2026/B-Anhaenge/Anhang-30a/inhalt.html)
 
@@ -634,15 +635,16 @@ RV-Teilbetrag. Die tatsächlichen SV-Abzüge werden in Abschnitt 6.3 ermittelt.
   Bemessungsgrundlage der Kirchenlohnsteuer (`BK`) in Cent. Im Saarland beträgt die
   Kirchenlohnsteuer 9 % von `BK`. Die Schätzung rundet auf volle Cent ab. Die amtliche
   Rundungsregel für das Saarland konnte bisher nicht bestätigt werden.
-- **Pauschal besteuerter Minijob.** Lohnsteuer, Soli und Kirchensteuer des Arbeitnehmers
-  sind null. Die 2 % Pauschsteuer trägt der Arbeitgeber (Abschnitt 6.3).
+- **Pauschal besteuerter Minijob.** `kind: 'pauschal'` liefert auch ohne Steuerklasse 0 Cent
+  für alle Steuerabzüge des Arbeitnehmers und die Kirchensteuerbasis. `papInput` ist `null`.
+  Die 2 % Pauschsteuer trägt der Arbeitgeber (Abschnitt 6.3).
 - **Grenzen der Monatsschätzung.** Private Krankenversicherung bei versicherungspflichtiger
   Beschäftigung und kurzfristige Beschäftigung liefern `unsupported`. Altersentlastungsbetrag
   und Versorgungsbezüge bleiben unberücksichtigt. Die App speichert dafür kein Geburtsdatum.
   Sonstige Bezüge bleiben bis zur Umsetzung von P12 unberücksichtigt.
-- **Eintritt/Austritt im Monat.** Für die Monatsschätzung ist der Teillohnzahlungszeitraum
-  vorgesehen (PAP mit Tageslohnzeitraum × Kalendertage nach R 39b.5 LStR, SV-Bemessungsgrenzen
-  anteilig nach § 1 BVV).
+- **Eintritt/Austritt im Monat.** `wageTax` verwendet den Monats-PAP (`LZZ = 2`) auch bei
+  Übergabe des anteiligen Monatslohns. Die Behandlung des Teillohnzahlungszeitraums
+  entscheidet TASK-065. Die SV-Bemessungsgrenzen gelten anteilig nach § 1 BVV.
 - **Prüfung.** 516 Jahreslohn-Werte aus beiden amtlichen Prüftabellen und 24 synthetische
   Monatsfälle mit sämtlichen STANDARD- und DBA-Ausgaben laufen in Jest. Der Abgleich mit echten
   Abrechnungen läuft auf der Box (Abschnitt 8). Kleine Rundungsabweichungen zur Abrechnung
@@ -705,6 +707,20 @@ RV-Teilbetrag. Die tatsächlichen SV-Abzüge werden in Abschnitt 6.3 ermittelt.
   Zusatzbeitrag, sonst Durchschnitt), aber **Netto „offen“** - nie mit erfundener Steuerklasse.
   Ein ausdrücklich gewählter „Annahme“-Modus im Rechner (z. B. „Steuerklasse I, keine Kirche“)
   ist erlaubt und steht dann im Ergebnis.
+- `wageTax` liefert bei offenen Einzelmerkmalen `status: 'ok'` und für die betroffenen Beträge
+  `null`. `missing` nennt die offenen Merkmale. `assumptions` enthält Hinweise zu verwendeten
+  dokumentierten Vorgaben.
+
+  | Offenes Merkmal                       | Schlüssel in `missing` | Offene Ergebnisse                                                         |
+  | ------------------------------------- | ---------------------- | ------------------------------------------------------------------------- |
+  | Kirchensteuerpflicht                  | `kirchensteuer`        | Kirchensteuer und deren Bemessungsgrundlage                               |
+  | Kinderfreibeträge                     | `kinderfreibetraege`   | Soli, Kirchensteuer und deren Bemessungsgrundlage                         |
+  | PV-Merkmale für die Vorsorgepauschale | `pv-merkmale`          | Lohnsteuer, Soli, Kirchensteuer, deren Bemessungsgrundlage und `papInput` |
+
+  Im PAP 2026 legt `UPLSTLZZ` die laufende Lohnsteuer vor der Korrektur um `ZKF` fest.
+  `R` steuert in `MSOLZ` nur die Kirchensteuerbasis. Bei offenen Kirchensteuer- oder
+  Kindermerkmalen wird daher nur der jeweils unabhängige Teil der PAP-Ausgabe verwendet.
+
 - Summen über Personen mit offenen Werten heißen „mind. …“ wie beim Dienstplan.
 
 ## 7. Oberfläche

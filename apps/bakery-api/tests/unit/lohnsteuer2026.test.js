@@ -153,6 +153,36 @@ describe('PAP-Generator', () => {
       (xml) => xml.replace('J= VJAHR - 2004', 'J= VJAHR / 2'),
       'unerwartetes Token /',
     ],
+    [
+      'Dekrement',
+      (xml) => xml.replace('J= VJAHR - 2004', 'J= --VJAHR'),
+      'Inkrement/Dekrement --',
+    ],
+    [
+      'Inkrement',
+      (xml) => xml.replace('J= VJAHR - 2004', 'J= VJAHR++'),
+      'Inkrement/Dekrement ++',
+    ],
+    [
+      'numerischer Rundungsmodus in setScale',
+      (xml) =>
+        xml.replace('setScale(0, BigDecimal.ROUND_DOWN)', 'setScale(0, 3)'),
+      'erwartet: symbolischer BigDecimal-Rundungsmodus',
+    ],
+    [
+      'numerischer Rundungsmodus in divide',
+      (xml) => xml.replace('KVZ.divide(ZAHL2)', 'KVZ.divide(ZAHL2, 0, 1)'),
+      'erwartet: symbolischer BigDecimal-Rundungsmodus',
+    ],
+    [
+      'nicht implementierter symbolischer Rundungsmodus',
+      (xml) =>
+        xml.replace(
+          'setScale(0, BigDecimal.ROUND_DOWN)',
+          'setScale(0, BigDecimal.ROUND_FLOOR)'
+        ),
+      'BigDecimal.ROUND_FLOOR',
+    ],
   ])('bricht bei einem unbekannten Konstrukt ab (%s)', (_, mutate, detail) => {
     const dir = mkdtempSync(join(tmpdir(), 'lohnsteuer-'))
     try {
