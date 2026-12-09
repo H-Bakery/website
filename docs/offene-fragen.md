@@ -265,16 +265,23 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     29.11.2026. Die App darf Lohndaten auf dem Pi halten.
 16. **P16 Aufbewahrung:** Wie lange bleiben Lohnzahlen Ausgeschiedener in der App? Vorgabe: keine
     automatische Löschung, Löschen auf Wunsch; Ist-Zeiten zwei Jahre.
-17. **P17 Stechuhr:** Wann (vor oder nach der Lohnübersicht), an welchem Gerät (Laden-Tablet,
-    Backstuben-Tablet), Pause per Knopf oder Minuten? Wer informiert das Team schriftlich
-    (Art. 13 DSGVO)? Gibt es einen Betriebsrat? Vorgabe: nach Stufe E, beide Tablets, Pause in
-    Minuten beim „Gehen“.
+17. **P17 Stechuhr / Personalstamm:** **Teilweise beantwortet (04.12.2026):** gestempelt wird
+    nicht in der Verwaltung, sondern in der eigenständigen Zeiterfassung (`../zeiterfassung`,
+    eigener Pi mit RFID-Station und Handy-Web-App); die Verwaltung liest Ist-Zeiten über deren
+    Vertrag v1 (Stand `1.0.0`, TASK-073/074). Gerät und Pausen-Bedienung klärt jetzt die Zeiterfassung.
+    **Offen:** Wer führt die Mitarbeiterliste? _Vorschlag (offen):_ die Verwaltung ist führend,
+    die Zeiterfassung bekommt Neues/Geändertes optional als **Vorschlag** (Abgleich über
+    `externalRef`, Annahme durch dich in der Zeiterfassung); bis dahin führt die Zeiterfassung
+    ihre eigene Liste. Die Zeiterfassung schlägt dazu vor (dort Frage Q-24), dass die Verwaltung
+    auch Beschäftigungsart, Wochenstunden und Zuschlagsfenster mitliefert und die Zeiterfassung
+    damit rechnet - das hängt an derselben Entscheidung. Weiter offen: Wer informiert das Team schriftlich (Art. 13 DSGVO)? Gibt es
+    einen Betriebsrat?
 18. **P18 Tarifvertrag:** Ist der Betrieb an einen Tarifvertrag des Bäckerhandwerks gebunden
     (Lohn, Nachtzuschlag)? Vorgabe: nein.
     **Teilweise beantwortet (03.12.2026):** eher nicht (kleiner Betrieb), aber nicht sicher.
     Annahme: **keine Tarifbindung**; mit dem Steuerberater bestätigen.
 19. **P19 Reihenfolge:** Vorgabe A (Vertragsstände) → Rechenkern → Abrechnung von Hand erfassen →
-    Lohnmodell → Übersicht → Abgleich → Import → Stechuhr. Lieber zuerst die Übersicht?
+    Lohnmodell → Übersicht → Abgleich → Import → Stechuhr (jetzt: Zeiterfassung anbinden). Lieber zuerst die Übersicht?
     **Beantwortet (03.12.2026):** die vorgeschlagene Reihenfolge gilt: A → C → TASK-070 → B →
     TASK-065 → D → TASK-071 → TASK-072 → F. **Ergänzung 04.12.2026:** die neue Stundenmeldung an den
     Steuerberater (TASK-076, fehlende Nacht-/Sonntagsstunden auf den Stundenzetteln) kommt direkt

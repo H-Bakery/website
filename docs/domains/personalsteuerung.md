@@ -28,8 +28,8 @@ nur in der SQLite der Box (D13), nie hier und nie in `hq`.
 - **Fünf Bausteine:** (1) Vertragsstände mit „gültig ab“, (2) Lohnmodell aus Grundlohn-Tabelle,
   Zulage, Zuschlagsregeln und Sachbezug, (3) ein reiner Rechenkern (Brutto-Aufbau, SV, Lohnsteuer
   nach dem Programmablaufplan des BMF, Arbeitgeberkosten, Brutto↔Netto), (4) Ansichten im Reiter
-  „Stunden & Lohn“, (5) Abgleich **Plan ↔ Abrechnung des Steuerberaters ↔ Bank**. Später (6) die
-  Stechuhr für Ist-Stunden.
+  „Stunden & Lohn“, (5) Abgleich **Plan ↔ Abrechnung des Steuerberaters ↔ Bank**. Später (6)
+  Ist-Stunden aus der eigenständigen Zeiterfassung (Abschnitt 9).
 - **Zuerst das Fundament:** Heute schreibt eine Änderung der Wochenstunden das Soll vergangener
   Monate um. Das hört mit den Vertragsständen (TASK-056) auf - vor allem anderen.
 
@@ -313,11 +313,16 @@ wieder abgezogen. Die Schätzung (5.1, 6.3) rechnet in genau dieser Reihenfolge.
   der Inhaber die automatische Zuordnung überschreibt (Korrektur für einen früheren Monat,
   falscher Monat im Verwendungszweck).
 
-### 4.7 Später: Ist-Stunden - `time_entries`
+### 4.7 Später: Ist-Stunden - aus der Zeiterfassung (keine eigene Erfassung)
 
-`employee_id`, `start_at`, `end_at` (Zeitstempel, über Mitternacht möglich), `break_minutes`,
-`source` (`station`, `nachtrag`), `corrected_at`, `correction_reason` (Pflicht bei Nachtrag).
-Abschnitt 9.
+Die Verwaltung erfasst keine Arbeitszeit und hat keine Tabelle `time_entries`. Kommen/Gehen,
+Pausen, Korrekturen und der Monatsabschluss liegen in der eigenständigen Zeiterfassung
+(`../zeiterfassung`, eigener Pi). Die Verwaltung hält nur eine **Lesekopie**: `ze_work_sessions`
+(Arbeitssitzungen je Revision, Zuordnung über `externalRef = "bakery-employee:<id>"`),
+`ze_sync_state` (Cursor, `coverage`, Stand) und `ze_month_snapshots` (Monatssummen abgeschlossener
+Monate mit `closeHash`). Krankheitsminuten kommen gar nicht erst an: die Verwaltung fordert den
+Scope `absences-health:read` nie an, Krankheit steckt dann in `absence.sonstiges_bezahlt`; ein
+trotzdem gelieferter Schlüssel `krank` wird verworfen. Abschnitt 9, TASK-073/074.
 
 ### 4.8 Was nie gespeichert wird
 
@@ -781,7 +786,7 @@ Monat eine **Stundenmeldung** - Druck/PDF und CSV:
 - Nur Stunden, keine Beträge - die rechnet der Steuerberater. Ohne Schichten „keine Schichten
   geplant“, nie 0 h; die Backstube muss dafür im Dienstplan geplant werden.
 
-## 9. Ist-Stunden (Stechuhr) - spätere Stufe
+## 9. Ist-Stunden aus der Zeiterfassung - spätere Stufe
 
 - **Pflicht zur Arbeitszeiterfassung:** Nach dem BAG (13.09.2022, 1 ABR 22/21) müssen Arbeitgeber
   Beginn, Ende und Dauer der **tatsächlichen** Arbeitszeit aller Beschäftigten erfassen (§ 3 Abs. 2
@@ -790,20 +795,47 @@ Monat eine **Stundenmeldung** - Druck/PDF und CSV:
   Arbeit, zwei Jahre aufbewahren; § 16 Abs. 2 ArbZG - Arbeitszeit über die werktägliche Grenze
   hinaus aufzeichnen, mindestens zwei Jahre aufbewahren. Der Dienstplan (Plan) ist keine Erfassung
   der tatsächlichen Zeit.
-- **Ablauf:** An der PIN-Station tippt die Person „Kommen“ / „Gehen“ (eigene PIN, die Station
-  kennt die Person über die Verknüpfung Mitarbeiter ↔ Login). Das braucht eine **eigene
-  Stations-Route**, die nur für den angemeldeten Login und den mit ihm verknüpften Mitarbeiter
-  bucht - die Dienstplan-Routen bleiben Inhaber-only. Ohne Verknüpfung kein Stempeln („Bitte beim
-  Inhaber verknüpfen lassen“); der Inhaber trägt die Zeit dann nach. Pause als Minuten beim „Gehen“
-  oder als „Pause beginnen/beenden“ (P17). Vergessene Buchung → Nachtrag durch den Inhaber mit
-  Pflichtgrund; das Audit sagt „Zeit nachgetragen“, ohne Zeiten.
-- **Ist statt Plan:** Ein Monat wird „abgeschlossen“, wenn alle Ist-Zeiten da sind; ab dann rechnet
-  die Lohnschätzung mit Ist statt Plan, und „Stunden & Lohn“ zeigt Plan ↔ Ist. Schichten über
-  Mitternacht sind bei Ist-Zeiten von Anfang an möglich (Zeitstempel).
-- **Mitarbeitende** sehen später ihre eigenen Zeiten (Auskunftsrecht), nie Löhne anderer.
+- **Erfassung in einem eigenen Projekt (Entscheidung 04.12.2026):** Gestempelt wird nicht in der
+  Verwaltung, sondern in der eigenständigen **Zeiterfassung** (`../zeiterfassung`: eigener Pi mit
+  RFID-Station und Handy-Web-App im WLAN, dort ADR 0001). Ein Deploy der Verwaltung hält die
+  Stempeluhr so nie an. Korrekturen (mit Grund), Warnungen (ArbZG) und der Monatsabschluss
+  passieren dort. Keine Stations-Route und kein Nachtrag in der Verwaltung.
+- **Anbindung über Vertrag v1** (`../zeiterfassung/docs/integration/contract-v1.md`, Version
+  `1.0.0`, umgesetzt 05.12.2026): Die Verwaltung **zieht** alle 10 Minuten neue/geänderte
+  Arbeitssitzungen per Cursor (`GET /time-entries?since=…`, `Authorization: Bearer ze_int_…`,
+  Token nur in `.env` der Box, angelegt vom Inhaber in seiner Sitzung in der Zeiterfassung, Scopes
+  `time-entries:read` und `months:read`) und bei Bedarf Monatsstand und Monatssummen
+  (`months/{JJJJ-MM}/status|summary`).
+  - **Hülle** wie in `bakery-api`: Erfolg `{ success: true, schema, coverage, data }`, bei Listen
+    mit `nextCursor`/`hasMore`; Fehler `{ success: false, error, message }` mit den Codes
+    `unauthorized`, `forbidden`, `not_found`, `bad_request`, `invalid_cursor`, `rate_limited`,
+    `internal`. Nur `invalid_cursor` setzt den Cursor zurück. `not_found` heißt nur „unbekannter
+    Pfad“; ein Monat ohne Daten antwortet `200` mit `status: "no-data"`. Zugriff nur aus dem in
+    der Zeiterfassung freigegebenen Netz (`ZE_INTEGRATION_ALLOWED_CIDRS`, sonst `403`).
+  - **Version:** `schema` trägt die Hauptversion (`…/v1`); Zusatzfelder werden ignoriert, eine
+    unbekannte Hauptversion wird abgelehnt (keine Daten übernommen).
+  - **`coverage`** (`{ from, to }` oder `null`, in jeder Erfolgsantwort außer `/health`) nennt die Tage, für die
+    die Zeiterfassung Daten hat. Ist die Zeiterfassung nicht eingerichtet oder nicht erreichbar,
+    meldet sie `coverage: null` oder liegt ein Tag außerhalb von `coverage`, zeigt die Verwaltung
+    `no-data` / „offen“ - **nie 0 h**.
+    TASK-073.
+- **Ist statt Plan:** Ist ein Monat in der Zeiterfassung abgeschlossen, rechnet die Lohnschätzung
+  mit den Ist-Minuten je Zuschlagsfenster aus der Monatssumme (die Zeiterfassung rechnet sie; die
+  Verwaltung rechnet sie nicht aus Rohzeiten nach) und „Stunden & Lohn“ zeigt Plan ↔ Ist. Sätze und
+  Prozente bleiben in der Verwaltung. Bucket-Ids und Fenster stehen im Vertrag §4 (`estg_night_25`
+  20-6, `estg_night_40` 0-4 bei Beginn vor 0 Uhr, `estg_sunday_50`, `estg_holiday_125`,
+  `estg_holiday_150`, `arbzg_night` 22-5); Abwesenheit kommt als `urlaub`, `feiertag`,
+  `sonstiges_bezahlt`. TASK-074.
+- **Personalstamm (offen, P17):** Wer die Mitarbeiterliste führt, entscheidet der Inhaber.
+  _Vorschlag (offen):_ die Verwaltung ist führend; die Zeiterfassung holt die Liste optional über
+  einen Endpunkt `bakery-personal/v1` mit Maschinen-Token und zeigt Neues/Geändertes nur als
+  **Vorschlag**, den der Inhaber dort annimmt. Bis dahin führt die Zeiterfassung ihre eigene
+  Liste, die Zuordnung `externalRef` trägt der Inhaber dort von Hand ein.
+- **Mitarbeitende** sehen ihre eigenen Zeiten in der Zeiterfassung (Auskunftsrecht), nie Löhne
+  anderer.
 - **Vorher:** Information der Beschäftigten (Art. 13 DSGVO); falls es einen Betriebsrat gibt,
-  ist die Stechuhr mitbestimmungspflichtig (§ 87 Abs. 1 Nr. 6 BetrVG). Aufbewahrung zwei Jahre,
-  danach löschen (Vorgabe).
+  ist die Zeiterfassung mitbestimmungspflichtig (§ 87 Abs. 1 Nr. 6 BetrVG). Aufbewahrung zwei
+  Jahre, danach löschen (Vorgabe, auch für die Lesekopie).
 
 ## 10. Datenschutz und Zugriff
 
@@ -814,8 +846,8 @@ Monat eine **Stundenmeldung** - Druck/PDF und CSV:
   Soll sie Lohndaten sehen, braucht es eine **eigene Berechtigung** statt „nur Inhaber“ - z. B. eine
   Rolle `personal` oder ein Merkmal je Benutzer („darf Lohndaten sehen“), zentral in `ROLE_ACCESS`
   und in der API geprüft, immer mit persönlicher Sitzung und mit Audit. Der Inhaber entscheidet;
-  bis dahin bleibt es bei „nur Inhaber“. Die Stechuhr (Stufe F) darf an der Station nur das
-  eigene Kommen/Gehen buchen und sieht keine Beträge.
+  bis dahin bleibt es bei „nur Inhaber“. Gestempelt wird nicht in der Verwaltung, sondern in der
+  eigenständigen Zeiterfassung (Abschnitt 9); die Verwaltung liest Ist-Zeiten nur.
 - **Wo:** Vertragsstände, Löhne, Merkmale, Abrechnungszahlen, Barauszahlungen, die Zuordnung
   „Gegenseite → Mitarbeiter“ und Ist-Zeiten nur in der SQLite der Box. Die Bankbuchungen selbst
   bleiben, wo sie sind (hq, privat); die App liest sie nur.
@@ -860,8 +892,8 @@ Jede Aufgabe ist klein (S = bis ein Tag, M = zwei bis drei Tage), einzeln testba
 | **E Abgleich**    | TASK-070 Abrechnung des Steuerberaters von Hand erfassen    | M     | 055          |
 |                   | TASK-071 Abgleich Plan ↔ Abrechnung ↔ Bank                  | M     | 065, 070     |
 |                   | TASK-072 Import Lohnjournal (CSV, dann PDF)                 | M     | 070, P8      |
-| **F Ist-Stunden** | TASK-073 Stechuhr an der PIN-Station                        | M     | 056, P17     |
-|                   | TASK-074 Ist statt Plan im Monat, Plan ↔ Ist                | M     | 073, 065     |
+| **F Ist-Stunden** | TASK-073 Zeiterfassung anbinden (Contract v1 Reader)        | M     | ZE v1        |
+|                   | TASK-074 Ist aus der Zeiterfassung statt Plan, Plan ↔ Ist   | M     | 073, 065     |
 |                   | TASK-076 Monatliche Stundenmeldung an den Steuerberater     | M     | 059          |
 | **Mitternacht**   | TASK-075 Schichten über Mitternacht (Schichtteil umgesetzt) | M     | P4           |
 

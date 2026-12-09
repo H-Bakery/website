@@ -100,7 +100,7 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
   Montag, Ruhetag; Mo 23:00-05:00 → Dienstag, kein Hinweis); Hinweis „abwesend“: beide Tage.
   Gerechnet wird nach der **Wanduhr** (zeitzonenfrei wie bisher): 23:00-05:00 sind auch in der
   Nacht der Zeitumstellung 6 h (Ende März real 5 h, Ende Oktober 7 h) - die echte Zeit kommt mit
-  der Stechuhr. Zuschläge (Nacht 25 %/40 %, Sonntag ab 0 Uhr) rechnet TASK-059; dafür liefert
+  der Zeiterfassung (TASK-073). Zuschläge (Nacht 25 %/40 %, Sonntag ab 0 Uhr) rechnet TASK-059; dafür liefert
   `shiftWorkIntervals` die Abschnitte je Tag mit Ortszeit und `startedPreviousDay` (Beginn vor
   0 Uhr). Ein
   Bereichswechsel lässt die Schichten stehen. **„Verkauf besetzt“ und die Besetzung zählen nur
@@ -130,7 +130,7 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
     dann wirklich in der Woche.
   - **Ohne Wochenstunden ist das Soll „offen“**, nie 0, und es gibt keine Differenz.
   - **Differenz** = Plan − Soll, als Text mit Vorzeichen („+2:30 h“, „−4:00 h“, „±0:00 h“).
-  - **Später** (nicht Teil dieser Stufe): Ist-Stunden aus der Stechuhr und der Vergleich Plan/Ist.
+  - **Später** (nicht Teil dieser Stufe): Ist-Stunden aus der Zeiterfassung und der Vergleich Plan/Ist.
 - **Stundenlohn und geschätzte Überstundenbezahlung** (11/2026, `overtimePay`/`monthHours`/
   `hoursOverview` in `vacation.core.js`):
   - **Stundenlohn** (brutto, €/h) ist Personendaten wie die übrigen Stammdaten: SQLite der Box,
