@@ -2214,6 +2214,7 @@ module.exports = {
   MAX_HOURLY_WAGE_CENTS,
   weekOf,
   monthOf,
+  round2,
   weekMonth,
   overtimePay,
   MINIJOB_LIMIT_CENTS,

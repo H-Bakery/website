@@ -862,10 +862,18 @@ function deNumber(value, decimals = 2) {
  * Formel ausführen (CSV-Injection über Partner- oder Produktnamen).
  */
 function csvCell(value) {
+  return formatCsvCell(value, false)
+}
+
+function csvTextCell(value) {
+  return formatCsvCell(value, true)
+}
+
+function formatCsvCell(value, text) {
   let s = value == null ? '' : String(value)
   // Eine schlichte Zahl (`-5`, `-3,50`) ist keine Formel und bleibt Zahl.
   const formulaLike =
-    /^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+([.,]\d+)?%?$/.test(s)
+    /^[=+\-@\t\r]/.test(s) && (text || !/^[+-]?\d+([.,]\d+)?%?$/.test(s))
   if (formulaLike) s = `'${s}`
   return formulaLike || /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
@@ -1010,6 +1018,7 @@ module.exports = {
   validateTemplateItems,
   snapshotLookup,
   csvCell,
+  csvTextCell,
   deNumber,
   sortVisits,
   groupByBusinessDate,

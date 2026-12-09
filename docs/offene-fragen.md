@@ -262,6 +262,9 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
    der Steuerberater bestätigt, bleibt offen. Bitte auch die Zuordnung für Monate mit Wechsel
    der Beschäftigungsart bestätigen. Vorgabe: Verpflegung nach Tagen mit Minijob-Stand,
    Gutschein nach dem Stand am letzten Beschäftigungstag.
+   - **Frühstück in der Stundenmeldung (TASK-076):** Reicht bei einem Vertragswechsel im
+     Monat die Ja/Nein-Angabe, oder braucht der Steuerberater den Zeitraum? Vorgabe ist
+     „ja“, sobald das Frühstück für mindestens einen Beschäftigungstag vereinbart ist.
 8. **P8 Steuerberater:** Welches Programm (DATEV LODAS / Lohn und Gehalt o. a.)? Kann er jeden
    Monat ein Lohnjournal oder eine Zahlungsliste als CSV (sonst PDF) schicken, und auf welchem Weg?
    Vorgabe: erst Eingabe von Hand (TASK-070), Import erst mit einem Beispiel.

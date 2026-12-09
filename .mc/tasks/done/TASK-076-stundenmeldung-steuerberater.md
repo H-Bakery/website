@@ -2,7 +2,7 @@
 id: TASK-076
 title: Personalsteuerung B4 - Monatliche Stundenmeldung an den Steuerberater
 slug: stundenmeldung-steuerberater
-status: backlog
+status: done
 priority: 2
 owner: ''
 projects: []
@@ -93,13 +93,13 @@ dem Dienstplan (Plan)“ - nie 0 h.
 
 ## Abnahme
 
-- [ ] Core-Tests mit erfundenen Personen: Bernd Sa 02:00-10:00 (30 min Pause) → 7,50 h, davon
+- [x] Core-Tests mit erfundenen Personen: Bernd Sa 02:00-10:00 (30 min Pause) → 7,50 h, davon
       3,75 h Nacht (Vorgabe 20-6; mit Fenster 22-5: 3,00 h); Sonntag 02:00-08:00 ohne Pause →
       6,00 h Sonntag **und** 4,00 h Nacht
       (dieselben Stunden in beiden Spalten); Feiertag 26.12. →
       150 %-Stunden; 24.12. 12:00-16:00 → 2 h 150 %; Person ohne Schichten → „keine Schichten
       geplant“, nie 0; Urlaub und „abwesend“ als Tage.
-- [ ] Test: regelmäßige Nachtarbeit ohne Zuschlagsprofil → Hinweis § 6 Abs. 5 ArbZG.
-- [ ] Test: Bestätigung, danach Schicht geändert → „geändert seit Bestätigung“.
-- [ ] CSV-Test (Spalten, Dezimalkomma, BOM); Integrationstests der Routen inkl. 401/403 an der
+- [x] Test: regelmäßige Nachtarbeit ohne Zuschlagsprofil → Hinweis § 6 Abs. 5 ArbZG.
+- [x] Test: Bestätigung, danach Schicht geändert → „geändert seit Bestätigung“.
+- [x] CSV-Test (Spalten, Dezimalkomma, BOM); Integrationstests der Routen inkl. 401/403 an der
       Station; Audit ohne Zahlen; Jest der Vorschau; nur erfundene Personen.

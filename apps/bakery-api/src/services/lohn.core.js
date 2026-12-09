@@ -20,6 +20,7 @@
 const {
   lohnParameter,
   SURCHARGE_CALENDAR_WINDOWS,
+  DEFAULT_NIGHT_WINDOW,
   RATE_UNITS_PER_PERCENT,
   FACTOR_SCALE,
   SV_DAYS_PER_MONTH,
@@ -1090,17 +1091,16 @@ function calendarSurcharge(day, previous, minute, followUntil, windows) {
   )
 }
 
-function taxNight(minute, startedPreviousDay, config) {
-  if (!config) return null
-  if (startedPreviousDay && minute < config.nightAfterMidnight.untilHour * 60)
+function taxNight(minute, startedPreviousDay, followUntil, nightWindow) {
+  if (startedPreviousDay && minute < followUntil)
     return SURCHARGE_BUCKETS.nacht_0_4
-  if (inWindow(minute, config.night.fromHour * 60, config.night.untilHour * 60))
+  if (nightWindow && inWindow(minute, ...nightWindow))
     return SURCHARGE_BUCKETS.nacht
   return null
 }
 
 /** Gearbeitete Abschnitte mit konstantem Zeitfenster, nach Kalendertag. */
-function shiftSegments(shift, getDayInfo) {
+function shiftSegments(shift, getDayInfo, reportNightAt) {
   // vacation.core lädt die Lohnfunktionen für die Stundenübersicht.
   // Erst beim Aufruf laden, damit beide Module vollständig initialisiert sind.
   const vacation = require('./vacation.core')
@@ -1113,18 +1113,20 @@ function shiftSegments(shift, getDayInfo) {
     const windows = config ?? SURCHARGE_CALENDAR_WINDOWS
     const followUntil = windows.afterMidnightUntilHour * 60
     const precedingDay = startedPreviousDay ? previous : null
-    const taxFollowUntil = (config?.nightAfterMidnight.untilHour ?? 0) * 60
+    // Die Stundenmeldung zählt die Zeitfenster auch ohne Jahreswerte für Lohn
+    // und Steuer. Ihr 25-%-Fenster kann vom steuerlichen Fenster abweichen.
+    const taxFollowUntil =
+      (config?.nightAfterMidnight.untilHour ??
+        (reportNightAt ? windows.afterMidnightUntilHour : 0)) * 60
+    const nightWindow = reportNightAt
+      ? reportNightAt(date)
+      : config && [config.night.fromHour * 60, config.night.untilHour * 60]
     const boundaries = [
       ...ARBZG_NIGHT,
       followUntil,
       windows.eveFromHour * 60,
-      ...(config
-        ? [
-            config.night.fromHour * 60,
-            config.night.untilHour * 60,
-            taxFollowUntil,
-          ]
-        : []),
+      taxFollowUntil,
+      ...(nightWindow ?? []),
     ]
     return windowParts(part.from, part.to, boundaries).map(([from, to]) => {
       const calendarKind = calendarSurcharge(
@@ -1141,8 +1143,16 @@ function shiftSegments(shift, getDayInfo) {
         minutes: to - from,
         startedPreviousDay,
         calendarKind,
-        taxNight: taxNight(from, startedPreviousDay, config),
-        taxDay: config ? SURCHARGE_BUCKETS[calendarKind] ?? null : null,
+        taxNight: taxNight(
+          from,
+          startedPreviousDay,
+          taxFollowUntil,
+          nightWindow
+        ),
+        taxDay:
+          config || reportNightAt
+            ? SURCHARGE_BUCKETS[calendarKind] ?? null
+            : null,
         arbzgNight: inWindow(from, ...ARBZG_NIGHT),
       }
     })
@@ -1431,11 +1441,7 @@ function monthWindowMinutes({
   for (const shift of shifts) {
     if (shift.employeeId !== employee.id) continue
     const worked = shiftSegments(shift, getDayInfo)
-    const nightWork =
-      worked.reduce(
-        (sum, part) => sum + (part.arbzgNight ? part.minutes : 0),
-        0
-      ) > 120
+    const nightWork = isNightWork(worked)
     let missingNightProfile = false
     let partialNight = false
     for (const segment of worked) {
@@ -1499,6 +1505,136 @@ function monthWindowMinutes({
       : 0,
     minutes: windowMinutes(segments, Boolean(config)),
     warnings,
+  }
+}
+
+function isNightWork(segments) {
+  return (
+    segments.reduce(
+      (sum, part) => sum + (part.arbzgNight ? part.minutes : 0),
+      0
+    ) > 120
+  )
+}
+
+const NIGHT_WORK_NOTICE =
+  'Nachtarbeitnehmer haben nach § 6 Abs. 5 ArbZG Anspruch auf einen Zuschlag oder bezahlte freie Tage.'
+
+/**
+ * Monatsmeldung je Beschäftigtem. Die Plan-Minuten sind die Quelle für alle
+ * Ausgaben. TASK-074 kann hier die abgeschlossenen Ist-Buckets übernehmen.
+ */
+function monthHoursReport({
+  month,
+  employee,
+  contracts = employee.contracts ?? [],
+  shifts = [],
+  absences = [],
+  days = [],
+  rules = [],
+  closedWeekdays,
+}) {
+  const vacation = require('./vacation.core')
+  const period =
+    typeof month === 'string' ? vacation.monthOf(`${month}-01`) : month
+  const calendar = new Map(days.map((day) => [day.date, day]))
+  const byDate = new Map()
+  const nightAt = (date) => {
+    if (!byDate.has(date)) {
+      const profileId = contractAt(contracts, date)?.surchargeProfileId
+      const rule =
+        profileId == null
+          ? null
+          : surchargeRulesAt(
+              rules.find((profile) => profile.id === profileId)?.rules ?? [],
+              date
+            ).nacht
+      byDate.set(
+        date,
+        rule
+          ? [rule.from, rule.to]
+          : profileId == null
+          ? [
+              DEFAULT_NIGHT_WINDOW.fromHour * 60,
+              DEFAULT_NIGHT_WINDOW.untilHour * 60,
+            ]
+          : null
+      )
+    }
+    return byDate.get(date)
+  }
+  const segments = []
+  let nightWork = false
+  for (const shift of shifts) {
+    if (shift.employeeId !== employee.id) continue
+    const worked = shiftSegments(
+      shift,
+      (date) => calendar.get(date) ?? vacation.dayInfo(date, closedWeekdays),
+      nightAt
+    )
+    const inMonth = worked.filter(
+      ({ date }) => period.from <= date && date <= period.to
+    )
+    segments.push(...inMonth)
+    nightWork ||= inMonth.some((part) => part.arbzgNight) && isNightWork(worked)
+  }
+  const windows = new Map()
+  for (const { date } of segments) {
+    const window = nightAt(date)
+    windows.set(JSON.stringify(window), window)
+  }
+  const nightWindows = [...windows.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, window]) => window)
+  let minutes = null
+  if (segments.length) {
+    const { arbzg_night: _arbzgNight, ...buckets } = windowMinutes(
+      segments,
+      true
+    )
+    if (windows.has('null')) buckets.estg_night_25 = null
+    minutes = {
+      base: segments.reduce((sum, part) => sum + part.minutes, 0),
+      ...buckets,
+    }
+  }
+  const { terms } = employedTermsInMonth(
+    { ...period, entryDate: employee.entryDate, exitDate: employee.exitDate },
+    contracts
+  )
+  const breakfast = terms.some((contract) => contractMeals(contract).breakfast)
+    ? true
+    : terms.length && terms.every(Boolean)
+    ? false
+    : null
+  const absenceTotals = { urlaub: 0, abwesend: 0 }
+  for (const absence of absences) {
+    if (
+      absence.employeeId === employee.id &&
+      Object.hasOwn(absenceTotals, absence.type)
+    )
+      absenceTotals[absence.type] += vacation.absenceDays(
+        absence,
+        closedWeekdays,
+        period
+      )
+  }
+  return {
+    source: 'plan',
+    minutes,
+    hours:
+      minutes &&
+      Object.fromEntries(
+        Object.entries(minutes).map(([key, value]) => [
+          key,
+          value == null ? null : vacation.round2(value / 60),
+        ])
+      ),
+    nightWindows,
+    breakfast,
+    vacationDays: absenceTotals.urlaub,
+    absentDays: absenceTotals.abwesend,
+    nightWorkWarning: nightWork ? NIGHT_WORK_NOTICE : null,
   }
 }
 
@@ -1814,6 +1950,7 @@ module.exports = {
   shiftWindowMinutes,
   surchargeSplit,
   monthWindowMinutes,
+  monthHoursReport,
   proposedSurchargeRules,
   socialInsurance,
   employerCost,

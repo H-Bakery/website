@@ -412,6 +412,17 @@ gewährt wurde. Die Minijob-Prüfung berücksichtigt beitragspflichtige Sachbez�
 Steuerfreiheit zeigt sie beide Varianten. Die Rechenregeln stehen in der
 [Personalsteuerung](personalsteuerung.md#54-sachbezug-verpflegung-amtlicher-wert-und-gutschein-50--freigrenze).
 
+### Stundenmeldung für den Steuerberater (umgesetzt mit TASK-076)
+
+Im Reiter „Stunden & Lohn“ öffnet „Stundenmeldung“ die Monatsvorschau über alle Bereiche.
+Sie zeigt Arbeitsstunden nach Pause und Zuschlagsfenster, Frühstück im Vertragsstand und
+Urlaubs- bzw. Abwesenheitstage. Beschäftigte ohne geplante Schichten sind entsprechend
+gekennzeichnet. Bei Nachtschichten zählen die Minuten in dem Monat, in dem sie liegen.
+
+Der Inhaber bestätigt die geprüfte Fassung. Bei geänderten Meldungswerten erscheint
+„geändert seit Bestätigung“. Die Vorschau bietet Druck/PDF und CSV. Datenquelle und Regeln
+stehen unter [Personalsteuerung › 8.5](personalsteuerung.md#85-monatliche-stundenmeldung-an-den-steuerberater-umgesetzt-mit-task-076).
+
 ## Oberfläche
 
 Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mitarbeiter**.

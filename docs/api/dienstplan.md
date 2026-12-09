@@ -454,6 +454,44 @@ Die Migration `20270712000000-sachbezug.js` ergänzt die Vertragsfelder und die 
 `employee_benefit_overrides` mit einem Datensatz je Person und Monat. Bestehende Stände
 starten ohne Sachbezug. Der Rückbau entfernt die neuen Felder und die Monatsabweichungen.
 
+## Monatliche Stundenmeldung (TASK-076)
+
+Alle drei Routen setzen eine persönliche Sitzung des Inhabers voraus. Ohne Anmeldung
+gibt es 401, an der PIN-Station und für andere Rollen 403. Antworten tragen
+`Cache-Control: no-store`. Ein ungültiger Monat ergibt 400 mit `error: 'invalid_month'`
+und deutscher `message`. Gültig ist `JJJJ-MM` von 2000 bis 2100.
+
+| Methode und Pfad unter `/api/dienstplan`  | Antwort                                        |
+| ----------------------------------------- | ---------------------------------------------- |
+| `GET /stundenmeldung?monat=JJJJ-MM`       | Neu berechnete Meldung mit Status als JSON     |
+| `GET /stundenmeldung.csv?monat=JJJJ-MM`   | Download `stundenmeldung-JJJJ-MM.csv`          |
+| `PUT /stundenmeldung/:month/bestaetigung` | Neu gerechnete und bestätigte Meldung als JSON |
+
+Die JSON-Antwort enthält in `data` den Monat, `source: 'plan'`, die Quell- und Pausenhinweise,
+`rows`, `columns`, `checksum`, den `status` (`open`, `confirmed`, `changed`) und die letzte
+`confirmation` mit `confirmedAt`, `confirmedBy` und dem Anzeigenamen. Je Person enthalten
+`minutes` und `hours` die Grundzeit (`base`) und die fünf Zuschlags-Buckets. Ohne geplante
+Schichten sind beide `null`. `nightWindows` gibt die verwendeten 25-%-Fenster in Minuten
+seit Mitternacht an. Gleicher Beginn und Ende kennzeichnen ein ganztägiges Fenster,
+`null` ein fehlendes Fenster im zugewiesenen Profil. Die Zeile enthält außerdem
+`breakfast`, `vacationDays`, `absentDays`, `nightWorkWarning` und die formatierten
+`cells` in Spaltenreihenfolge.
+
+Der PUT kann `{ checksum }` aus der Vorschau mitsenden. Ist sie inzwischen veraltet,
+antwortet die API mit 409 und `hours_report_changed`. Die Bestätigung und das Audit
+werden gemeinsam gespeichert. Ein erneuter PUT mit derselben Fassung ist idempotent.
+Die Migration `20270714000000-stundenmeldung.js` legt `hours_reports` mit
+`month`, `confirmed_at`, `confirmed_by` und `checksum` an. Die Prüfsumme basiert auf
+den ungerundeten Monatswerten in stabiler Reihenfolge. In `audit_log.data` steht
+beispielsweise „Stundenmeldung 01/2027 bestätigt“ ohne Meldungswerte. Die Anfrage-
+und Antwort-Bodies werden nicht protokolliert.
+
+Die CSV enthält einen Kopf und eine Zeile je Person, UTF-8 mit BOM und Semikolon als
+Trennzeichen. Stunden und Tage haben zwei Dezimalstellen mit Dezimalkomma. Die
+Spaltenreihenfolge ist Name, Grundstunden, Nacht 25 %, Nacht 40 %, Sonntag 50 %,
+Feiertag 125 %, Feiertag 150 %, Sachbezug Frühstück, Urlaubstage, „Abwesend“-Tage.
+Formelartige Namen werden als Text ausgegeben.
+
 ## Abrechnung des Steuerberaters (TASK-070)
 
 Die Routen unter `/api/dienstplan/abrechnung` sind nur für `inhaber` mit persönlicher Sitzung

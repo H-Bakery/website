@@ -50,6 +50,7 @@ const SURCHARGE_CALENDAR_WINDOWS = Object.freeze({
   specialHolidayEve: '12-24',
   specialFullDays: Object.freeze(['05-01', '12-25', '12-26']),
 })
+const DEFAULT_NIGHT_WINDOW = Object.freeze({ fromHour: 20, untilHour: 6 })
 
 // Geltende Sätze bzw. Werte für beide hinterlegten Jahre.
 const common = {
@@ -96,7 +97,7 @@ const common = {
   umlagen: { insolvencyRate: 150 },
   // § 3b Abs. 1–3 EStG — https://www.gesetze-im-internet.de/estg/__3b.html
   zuschlaege3b: {
-    night: { fromHour: 20, untilHour: 6, rate: 25000 },
+    night: { ...DEFAULT_NIGHT_WINDOW, rate: 25000 },
     // Gilt ab Mitternacht bei Arbeitsbeginn vor Mitternacht.
     nightAfterMidnight: {
       untilHour: SURCHARGE_CALENDAR_WINDOWS.afterMidnightUntilHour,
@@ -255,6 +256,7 @@ function lohnParameter(year) {
 module.exports = {
   lohnParameter,
   SURCHARGE_CALENDAR_WINDOWS,
+  DEFAULT_NIGHT_WINDOW,
   PARAMETER_YEARS,
   MINIJOB_LIMIT_CENTS,
   PLANNED_CHANGES_NOTE,

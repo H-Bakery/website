@@ -937,26 +937,44 @@ sind erfunden):
 - **Fehlende Daten:** Monat ohne Abrechnung = „Abrechnung fehlt“, Monat ohne Bankdaten = „keine
   Bankdaten“, Quartal noch nicht fällig = „noch nicht fällig“ - nie 0, nie eine Differenz.
 
-### 8.5 Monatliche Stundenmeldung an den Steuerberater (TASK-076)
+### 8.5 Monatliche Stundenmeldung an den Steuerberater (umgesetzt mit TASK-076)
 
-Anlass (Inhaber, 04.12.2026): Bei einigen Beschäftigten fehlen Zuschläge, weil die
-handschriftlichen Stundenzettel an den Steuerberater keine Nacht- und Sonntagsstunden nennen - der
-Steuerberater kann sie nicht abrechnen (ein Bäcker bekommt Nachtzuschlag 25 %/40 %, andere
-offenbar keinen). Die App macht deshalb aus den Schichten (später den Ist-Zeiten) je Person und
-Monat eine **Stundenmeldung** - Druck/PDF und CSV:
+Im Reiter **„Stunden & Lohn“** öffnet **„Stundenmeldung“** die Vorschau für den gewählten
+Monat über alle Bereiche. Die Meldung umfasst die Beschäftigten des Monats. Arbeit von
+Gesellschaftern und Partnern außerhalb eines Beschäftigungsverhältnisses bleibt außen vor.
+Bei Personen ohne Schichten steht „keine Schichten geplant“. Damit die Backstube in der
+Meldung Stunden hat, müssen ihre Schichten im Dienstplan stehen. Bei deaktivierten Personen ohne
+Austrittsdatum belegt eine Schicht oder gemeldete Abwesenheit die Zugehörigkeit zum Monat.
 
-- Grundstunden; Nachtstunden im Fenster der Regel (Vorgabe 20-6 Uhr wie in der Abrechnung, 25 %);
-  Stunden 0-4 Uhr bei Beginn vor Mitternacht (40 %);
-  Sonntagsstunden (50 %); Feiertagsstunden (125 % / 150 %); Sachbezug Frühstück ja/nein;
-  Urlaubs- und „abwesend“-Tage.
-- **Nacht und Sonntag kumulativ:** Eine Sonntagsstunde im Nachtfenster steht in beiden Spalten -
-  § 3b EStG erlaubt Nacht- und Sonntagszuschlag für dieselbe Stunde.
-- Nur Beschäftigte: Sonntagsarbeit eines Gesellschafters/Partners steht nicht in der Meldung.
-- Schritt **„Inhaber bestätigt“** vor dem Versand; Änderungen danach setzen die Bestätigung zurück.
-- Hinweis bei regelmäßiger Nachtarbeit: „Nachtarbeitnehmer haben nach § 6 Abs. 5 ArbZG Anspruch auf
-  einen Zuschlag oder bezahlte freie Tage.“
-- Nur Stunden, keine Beträge - die rechnet der Steuerberater. Ohne Schichten „keine Schichten
-  geplant“, nie 0 h; die Backstube muss dafür im Dienstplan geplant werden.
+- Die Meldung enthält Grundstunden nach Pause, Nachtstunden 25 % und 40 %, Sonntagsstunden
+  50 %, Feiertagsstunden 125 % und 150 %, Frühstück sowie Urlaubs- und „Abwesend“-Tage.
+  Die Stunde zählt an ihrem Kalendertag. Nacht kann zu Sonntag oder Feiertag hinzukommen.
+  Feiertag hat Vorrang vor Sonntag. Für den Teil von 00:00 bis 04:00 Uhr bei Beginn vor
+  Mitternacht und die Verlängerung des Sonn- und Feiertagsfensters gelten die Regeln aus
+  Abschnitt 5.2. Die Meldung führt keine Geldbeträge.
+- Für die 25-%-Stunden gilt je Kalendertag das Nachtfenster aus dem Zuschlagsprofil des
+  gültigen Vertragsstands, ohne Profil 20:00–06:00 Uhr. Hat ein zugewiesenes Profil an
+  einem Arbeitstag noch kein gültiges Nachtfenster, bleiben die 25-%-Stunden offen.
+  Zeiten im 40-%-Fenster sind aus den 25-%-Stunden herausgerechnet. Die Vorschau und der
+  Druck nennen die verwendeten Fenster.
+- Die Quelle lautet „aus dem Dienstplan (Plan)“ mit dem Hinweis „Pause in der Schichtmitte
+  angenommen“. Der Kern nutzt die Abschnitte aus TASK-059 und TASK-075. Die Übernahme
+  abgeschlossener Ist-Monate folgt mit TASK-074.
+- „Frühstück: ja“ bedeutet, dass es an mindestens einem Beschäftigungstag im Monat im
+  gültigen Vertragsstand vereinbart war. Bei einer Lücke in den Vertragsständen bleibt
+  die Angabe offen, wenn für keinen Tag ein Frühstück vereinbart ist. Urlaub und
+  „abwesend“ zählen im Monatsfenster mit den Tagesgewichten aus dem Dienstplan, einschließlich
+  halber Tage. Die Meldung enthält keine Krankheitsdaten.
+- Bei einer Schicht mit mehr als zwei Arbeitsstunden im ArbZG-Fenster 22:00–05:00 Uhr
+  zeigt die Meldung den Prüfhinweis „Nachtarbeitnehmer haben nach § 6 Abs. 5 ArbZG Anspruch
+  auf einen Zuschlag oder bezahlte freie Tage.“ Er erscheint auch ohne Zuschlagsprofil.
+- Der Inhaber prüft und bestätigt die Fassung in der Vorschau. Die SQLite speichert Monat,
+  Zeitpunkt, Benutzer-ID und Prüfsumme. Weichen die neu gerechneten Meldungswerte davon ab,
+  erscheint „geändert seit Bestätigung“ und der Inhaber kann die neue Fassung bestätigen.
+- „Drucken / als PDF speichern“ öffnet ein eigenes Druckdokument mit Monatskopf,
+  Status und Fußzeile. PDF-Dateien entstehen über den Druckdialog des Browsers.
+  Der CSV-Download liefert eine Zeile je Person für Excel. Beide Ausgaben sind schon
+  während der Prüfung verfügbar. Für die Weitergabe zuerst die Meldung bestätigen.
 
 ## 9. Ist-Stunden aus der Zeiterfassung - spätere Stufe
 
