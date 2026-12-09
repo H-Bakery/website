@@ -1385,6 +1385,20 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
   })
 
   it('GET /hours: current month through today, net overtime, wage costs and the Minijob limit', async () => {
+    const profile = await as()
+      .post('/api/dienstplan/surcharge-profiles', {
+        name: 'Fahrdienst Muster',
+        rules: [
+          {
+            kind: 'nacht',
+            fromTime: '20:00',
+            toTime: '06:00',
+            percent: 25,
+            validFrom: '2026-11-01',
+          },
+        ],
+      })
+      .expect(201)
     const mona = await employee({
       displayName: 'Mona Mini',
       entryDate: '2026-11-01',
@@ -1392,6 +1406,7 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
       employmentType: 'minijob',
       weeklyHours: 6,
       hourlyWageCents: 1500,
+      surchargeProfileId: profile.body.data.id,
     })
     const max = await employee({
       displayName: 'Max Minus',
@@ -1592,6 +1607,7 @@ describe('Vertragsstände', () => {
         current: true,
         wageMode: 'individuell',
         responsibilityLevelId: null,
+        surchargeProfileId: null,
         minimumWage: { status: 'ok', limitCents: 1390, warning: null },
         employmentConfirmed: false,
       },
@@ -3246,5 +3262,364 @@ describe('Wochenmuster und Schichtläufe', () => {
       conflicts: [{ date: '2027-02-02', existingShiftId: expect.any(Number) }],
     })
     expect(await Shift.count({ where: { employeeId } })).toBe(1)
+  })
+})
+
+describe('Zuschlagsprofile und Monatsprognose (TASK-059)', () => {
+  const base = '/api/dienstplan'
+  const profiles = `${base}/surcharge-profiles`
+  const night = {
+    kind: 'nacht',
+    fromTime: '20:00',
+    toTime: '06:00',
+    percent: 25,
+    validFrom: '2027-01-01',
+  }
+
+  it('schützt Profil- und Stundenrouten mit einer persönlichen Inhaber-Sitzung', async () => {
+    for (const [url, method] of [
+      [profiles, 'get'],
+      [`${profiles}/proposal`, 'get'],
+      [`${profiles}/1`, 'get'],
+      [profiles, 'post'],
+      [`${profiles}/1`, 'patch'],
+      [`${profiles}/1`, 'delete'],
+      [`${base}/hours?month=2027-01`, 'get'],
+    ] as const) {
+      await request(server)[method](url).expect(401)
+      await request(server)[method](url).set(tokens.backstube).expect(403)
+      await request(server)[method](url).set(ownerStation).expect(403)
+    }
+    const proposal = await as()
+      .get(`${profiles}/proposal?validFrom=2027-01-01`)
+      .expect(200)
+    expect(proposal.headers['cache-control']).toBe('no-store')
+    expect(proposal.body.data).toMatchObject({
+      status: 'ok',
+      rules: expect.arrayContaining([
+        expect.objectContaining(night),
+        expect.objectContaining({
+          kind: 'nacht_0_4',
+          percent: 40,
+          requiresStartBeforeMidnight: true,
+        }),
+        expect.objectContaining({ kind: 'sonntag', percent: 50 }),
+        expect.objectContaining({ kind: 'feiertag', percent: 125 }),
+        expect.objectContaining({ kind: 'feiertag_hoch', percent: 150 }),
+      ]),
+    })
+    expect(
+      (await as().get(`${profiles}/proposal?validFrom=2028-01-01`).expect(200))
+        .body.data
+    ).toMatchObject({ status: 'no-config', rules: null })
+  })
+
+  it('validiert Eingaben, führt Regelstände fort, schützt Vertragsverweise und auditiert ohne Werte', async () => {
+    const name = 'Testprofil Nacht'
+    for (const rule of [
+      { ...night, kind: 'anderer' },
+      { ...night, fromTime: '24:00' },
+      { ...night, toTime: '6:00' },
+      { ...night, percent: 25.123 },
+      { ...night, percent: -1 },
+      { ...night, percent: '25' },
+      { ...night, validFrom: '2027-02-31' },
+      { ...night, requiresStartBeforeMidnight: 'ja' },
+    ]) {
+      const bad = await as()
+        .post(profiles, { name, rules: [rule] })
+        .expect(400)
+      expect(bad.body).toMatchObject({
+        error: 'validation_failed',
+        message: expect.any(String),
+      })
+    }
+    await as().post(profiles, { name, rules: [] }).expect(400)
+    await as()
+      .post(profiles, { name, rules: [night, night] })
+      .expect(400)
+    const created = await as()
+      .post(profiles, { name, rules: [night] })
+      .expect(201)
+    const profileId = created.body.data.id
+    const path = `${profiles}/${profileId}`
+    expect(created.body.data).toMatchObject({
+      name,
+      rules: [expect.objectContaining(night)],
+    })
+    await as()
+      .post(profiles, { name, rules: [night] })
+      .expect(400)
+    const listed = await as().get(profiles).expect(200)
+    expect(listed.headers['cache-control']).toBe('no-store')
+    expect(listed.body.data).toContainEqual(created.body.data)
+
+    const bernd = await employee({
+      displayName: 'Bernd Muster',
+      area: 'backstube',
+      entryDate: '2027-01-01',
+      weeklyHours: 20,
+      hourlyWageCents: 1500,
+    })
+    const contracts = `${base}/employees/${bernd}/contracts`
+    const [first] = (await as().get(contracts).expect(200)).body.data
+    await as()
+      .patch(`${contracts}/${first.id}`, { surcharge_profile_id: 999999 })
+      .expect(400)
+    const assigned = await as()
+      .patch(`${contracts}/${first.id}`, { surcharge_profile_id: profileId })
+      .expect(200)
+    expect(assigned.body.data.surchargeProfileId).toBe(profileId)
+    await as()
+      .delete(path)
+      .expect(409)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({
+          error: 'surcharge_profile_in_use',
+          message: expect.stringContaining('Vertragsstand'),
+        })
+      })
+
+    for (const date of ['2027-01-09', '2027-02-06']) {
+      await as()
+        .post(`${base}/shifts`, {
+          employeeId: bernd,
+          date,
+          startTime: '02:00',
+          endTime: '10:00',
+          breakMinutes: 30,
+        })
+        .expect(201)
+    }
+    const readMonth = async (month: string) => {
+      const response = await as()
+        .get(`${base}/hours?month=${month}`)
+        .expect(200)
+      expect(response.headers['cache-control']).toBe('no-store')
+      return response.body.data.rows.find(
+        (row: { employeeId: number }) => row.employeeId === bernd
+      ).month.surcharges
+    }
+    const january = await readMonth('2027-01')
+    expect(january).toMatchObject({
+      projected: true,
+      minutes: { estg_night_25: 225, arbzg_night: 180 },
+      ruleMinutes: { nacht: 225 },
+      contractualCents: 1406,
+      taxFreeCents: 1406,
+      svFreeCents: 1406,
+      taxableCents: 0,
+      svLiableCents: 0,
+    })
+    await as()
+      .patch(path, { rules: [{ ...night, percent: 30 }] })
+      .expect(400)
+    await as()
+      .patch(path, {
+        rules: [{ ...night, percent: 30, validFrom: '2027-02-01' }],
+      })
+      .expect(200)
+    expect(
+      (await as().get(path).expect(200)).body.data.rules.map(
+        ({ validFrom, percent }: { validFrom: string; percent: number }) => [
+          validFrom,
+          percent,
+        ]
+      )
+    ).toEqual([
+      ['2027-01-01', 25],
+      ['2027-02-01', 30],
+    ])
+    expect(await readMonth('2027-01')).toEqual(january)
+    expect(await readMonth('2027-02')).toMatchObject({
+      contractualCents: 1688,
+      taxFreeCents: 1406,
+      svFreeCents: 1406,
+      taxableCents: 281,
+      svLiableCents: 281,
+    })
+
+    const next = await as()
+      .post(contracts, {
+        validFrom: '2027-03-01',
+        surchargeProfileId: null,
+        weeklyHours: 20,
+        hourlyWageCents: 1500,
+      })
+      .expect(201)
+    expect(next.body.data.surchargeProfileId).toBeNull()
+    await as().delete(path).expect(409) // auch der alte Vertragsstand schützt das Profil
+    await as()
+      .patch(`${contracts}/${first.id}`, { surchargeProfileId: null })
+      .expect(200)
+    await as().delete(path).expect(200)
+    await as().get(path).expect(404)
+    const events = await api.sequelize.query<{
+      action: string
+      data: string | null
+    }>(
+      `SELECT action, data FROM audit_log
+       WHERE entity = 'surcharge_profile' AND entity_id = :id ORDER BY id`,
+      { replacements: { id: String(profileId) }, type: QueryTypes.SELECT }
+    )
+    expect(
+      events.map((event) => ({
+        ...event,
+        data: event.data && JSON.parse(event.data),
+      }))
+    ).toEqual([
+      { action: 'create', data: {} },
+      { action: 'update', data: {} },
+      { action: 'delete', data: {} },
+    ])
+  })
+
+  it('prüft den Minijob einschließlich beitragspflichtiger Zuschläge nur für Tage mit Minijob-Vertrag', async () => {
+    const id = await employee({
+      displayName: 'Vera Beispiel',
+      area: 'backstube',
+      entryDate: '2027-01-01',
+      employmentType: 'minijob',
+      hourlyWageCents: 1500,
+    })
+    for (const date of ['02', '04', '06', '08', '10', '12', '14']) {
+      await as()
+        .post(`${base}/shifts`, {
+          employeeId: id,
+          date: `2027-01-${date}`,
+          startTime: '00:00',
+          endTime: '06:00',
+        })
+        .expect(201)
+    }
+    const overview = async () => {
+      const { body } = await as()
+        .get(`${base}/hours?month=2027-01&area=backstube`)
+        .expect(200)
+      return {
+        month: body.data.rows.find(
+          (row: { employeeId: number }) => row.employeeId === id
+        ).month,
+        minijobs: body.data.totals.month.minijob,
+      }
+    }
+    // Ohne Zuschlagsprofil wird kein Zuschlag gezahlt: die Prüfung bleibt möglich.
+    const unprofiled = await overview()
+    expect(unprofiled.month.minijob).toMatchObject({
+      status: 'ok',
+      limitCents: 63300,
+      plannedCostCents: 63000,
+      overCents: null,
+    })
+
+    const created = await as()
+      .post(profiles, {
+        name: 'Nacht Muster Minijob',
+        rules: [{ ...night, fromTime: '00:00', toTime: '05:00', percent: 30 }],
+      })
+      .expect(201)
+    const surchargeProfileId = created.body.data.id
+    const contracts = `${base}/employees/${id}/contracts`
+    const [first] = (await as().get(contracts).expect(200)).body.data
+    await as()
+      .patch(`${contracts}/${first.id}`, { surchargeProfileId })
+      .expect(200)
+    const over = await overview()
+    expect(over.month).toMatchObject({
+      wageCost: { full: { amountCents: 63000 } },
+      surcharges: { svFreeCents: 13125, svLiableCents: 2625 },
+      minijob: {
+        status: 'over',
+        limitCents: 63300,
+        plannedCostCents: 65625,
+        overCents: 2325,
+      },
+    })
+    expect(over.minijobs).toMatchObject({
+      overCount: unprofiled.minijobs.overCount + 1,
+      openCount: unprofiled.minijobs.openCount,
+    })
+
+    const regular = await as()
+      .post(contracts, {
+        validFrom: '2027-01-20',
+        employmentType: 'teilzeit',
+        hourlyWageCents: 1500,
+      })
+      .expect(201)
+    await as()
+      .post(`${base}/shifts`, {
+        employeeId: id,
+        date: '2027-01-21',
+        startTime: '02:00',
+        endTime: '06:00',
+      })
+      .expect(201)
+    const mixedOpen = (await overview()).month
+    expect(mixedOpen.surcharges.svLiableCents).toBeNull()
+    expect(mixedOpen.minijob).toEqual(over.month.minijob)
+
+    await as()
+      .patch(`${contracts}/${regular.body.data.id}`, { surchargeProfileId })
+      .expect(200)
+    const mixed = (await overview()).month
+    expect(mixed.surcharges.svLiableCents).toBe(2850)
+    expect(mixed.minijob).toEqual(over.month.minijob)
+
+    const previousToday = today
+    try {
+      today = '2027-01-31'
+      const { body } = await as().get(`${base}/employees/${id}`).expect(200)
+      expect(body.data.hours.month.minijob).toEqual(mixed.minijob)
+    } finally {
+      today = previousToday
+    }
+  })
+
+  it('zählt nur geplante Arbeit von Beschäftigten und warnt bei ArbZG-Nachtarbeit ohne Profil', async () => {
+    const mia = await employee({
+      displayName: 'Mia Test',
+      area: 'backstube',
+      entryDate: '2027-01-01',
+    })
+    const work = { date: '2027-05-07', startTime: '22:00', endTime: '01:00' }
+    await as()
+      .post(`${base}/shifts`, { ...work, employeeId: 999999 })
+      .expect(404)
+    await as()
+      .post(`${base}/shifts`, { ...work, employeeId: mia })
+      .expect(201)
+    await as()
+      .post(`${base}/absences`, {
+        employeeId: mia,
+        type: 'urlaub',
+        startDate: '2027-05-02',
+        endDate: '2027-05-02',
+      })
+      .expect(201)
+    const { body } = await as().get(`${base}/hours?month=2027-05`).expect(200)
+    expect(
+      body.data.rows.map((row: { employeeId: number }) => row.employeeId)
+    ).not.toContain(999999)
+    const row = body.data.rows.find(
+      (entry: { employeeId: number }) => entry.employeeId === mia
+    )
+    expect(row.month.surcharges).toMatchObject({
+      minutes: {
+        arbzg_night: 180,
+        estg_night_25: 120,
+        estg_night_40: 60,
+        estg_sunday_50: 0,
+        estg_holiday_150: 0,
+      },
+      contractualCents: null,
+      warnings: [
+        {
+          code: 'night_work_without_profile',
+          message:
+            'Ausgleich für Nachtarbeit geregelt? Zuschlag oder freie Tage (§ 6 Abs. 5 ArbZG)',
+        },
+      ],
+    })
   })
 })

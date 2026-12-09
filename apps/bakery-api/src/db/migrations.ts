@@ -136,4 +136,8 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270710000000-grundlohn-stufen.js',
     module: require('../../migrations/20270710000000-grundlohn-stufen.js'),
   },
+  {
+    name: '20270711000000-zuschlagsregeln.js',
+    module: require('../../migrations/20270711000000-zuschlagsregeln.js'),
+  },
 ]

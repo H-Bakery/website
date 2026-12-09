@@ -42,6 +42,15 @@ const PLANNED_CHANGES_NOTE =
 const RATE_UNITS_PER_PERCENT = 1000
 const FACTOR_SCALE = 10000
 
+// Wiederkehrende Kalendertage für vertragliche Regeln, auch ohne Jahresparameter.
+const SURCHARGE_CALENDAR_WINDOWS = Object.freeze({
+  afterMidnightUntilHour: 4,
+  eveFromHour: 14,
+  holidayEve: '12-31',
+  specialHolidayEve: '12-24',
+  specialFullDays: Object.freeze(['05-01', '12-25', '12-26']),
+})
+
 // Geltende Sätze bzw. Werte für beide hinterlegten Jahre.
 const common = {
   sv: {
@@ -85,14 +94,14 @@ const common = {
   zuschlaege3b: {
     night: { fromHour: 20, untilHour: 6, rate: 25000 },
     // Gilt ab Mitternacht bei Arbeitsbeginn vor Mitternacht.
-    nightAfterMidnight: { untilHour: 4, rate: 40000 },
+    nightAfterMidnight: {
+      untilHour: SURCHARGE_CALENDAR_WINDOWS.afterMidnightUntilHour,
+      rate: 40000,
+    },
     sundayRate: 50000,
     holidayRate: 125000,
     specialHolidayRate: 150000,
-    eveFromHour: 14,
-    holidayEve: '12-31',
-    specialHolidayEve: '12-24',
-    specialFullDays: ['05-01', '12-25', '12-26'],
+    ...SURCHARGE_CALENDAR_WINDOWS,
     taxHourlyLimitCents: 5000,
     // § 1 Abs. 1 Satz 1 Nr. 1 SvEV — https://www.gesetze-im-internet.de/svev/__1.html
     svHourlyLimitCents: 2500,
@@ -240,6 +249,7 @@ function lohnParameter(year) {
 
 module.exports = {
   lohnParameter,
+  SURCHARGE_CALENDAR_WINDOWS,
   PARAMETER_YEARS,
   MINIJOB_LIMIT_CENTS,
   PLANNED_CHANGES_NOTE,

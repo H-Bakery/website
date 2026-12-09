@@ -24,6 +24,7 @@ jest.mock('../../../../../lib/dienstplanApi', () => ({
   updateEmployee: jest.fn(),
   listContracts: jest.fn(),
   listResponsibilityLevels: jest.fn(),
+  listSurchargeProfiles: jest.fn(),
   createContract: jest.fn(),
   updateContract: jest.fn(),
   deleteContract: jest.fn(),
@@ -71,6 +72,7 @@ const CURRENT: dienstplanApi.EmployeeContract = {
   hourlyWageCents: 1500,
   wageMode: 'individuell',
   responsibilityLevelId: null,
+  surchargeProfileId: null,
 }
 const FUTURE: dienstplanApi.EmployeeContract = {
   ...CURRENT,
@@ -272,6 +274,7 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     api.fetchEmployeeProfile.mockReset().mockResolvedValue(profile())
     api.updateEmployee.mockReset()
     api.listResponsibilityLevels.mockReset().mockResolvedValue([])
+    api.listSurchargeProfiles.mockReset().mockResolvedValue([])
     api.listContracts.mockReset().mockResolvedValue([OPEN_WAGE])
     api.createContract.mockReset()
     api.updateContract.mockReset()
@@ -847,6 +850,33 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     })
   })
 
+  it('ordnet ein gewähltes Zuschlagsprofil dem neuen Vertragsstand zu', async () => {
+    api.listSurchargeProfiles.mockResolvedValue([
+      { id: 18, name: 'Nacht Muster', rules: [] },
+    ])
+    api.createContract.mockResolvedValue({
+      data: { ...FUTURE, surchargeProfileId: 18 },
+      warnings: [],
+    })
+    renderProfile()
+    fireEvent.click(await screen.findByRole('button', { name: 'Neuer Stand' }))
+    const d = dialog()
+    const select = d.getByRole('combobox', { name: 'Zuschlagsprofil' })
+    await waitFor(() =>
+      expect(select).not.toHaveAttribute('aria-disabled', 'true')
+    )
+    expect(select).toHaveTextContent('Kein Profil')
+    fireEvent.mouseDown(select)
+    fireEvent.click(await screen.findByRole('option', { name: 'Nacht Muster' }))
+    fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() =>
+      expect(api.createContract).toHaveBeenCalledWith(
+        3,
+        expect.objectContaining({ surchargeProfileId: 18 })
+      )
+    )
+  })
+
   it('speichert Grundlohn und Stufe im Vertragsstand und zeigt die Warnung an', async () => {
     api.listResponsibilityLevels.mockResolvedValue([
       { id: 8, name: 'Leitung Muster', versions: [] },
@@ -899,7 +929,13 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
       screen.queryByRole('button', { name: /Stand ab .* löschen/ })
     ).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Neuer Stand' }))
-    expect(dialog().getByLabelText(/Gültig ab/)).toHaveValue(FUTURE.validFrom)
+    const d = dialog()
+    expect(d.getByLabelText(/Gültig ab/)).toHaveValue(FUTURE.validFrom)
+    await waitFor(() =>
+      expect(
+        d.getByRole('combobox', { name: 'Zuschlagsprofil' })
+      ).not.toHaveAttribute('aria-disabled', 'true')
+    )
   })
 
   it('belegt im Dezember den Monatsersten vor und bietet den 1. Januar als Schnellwahl an', async () => {
@@ -920,6 +956,11 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     expect(date).toHaveValue('2026-12-01')
     fireEvent.click(d.getByRole('button', { name: '1. nächsten Monats' }))
     expect(date).toHaveValue('2027-01-01')
+    await waitFor(() =>
+      expect(
+        d.getByRole('combobox', { name: 'Zuschlagsprofil' })
+      ).not.toHaveAttribute('aria-disabled', 'true')
+    )
   })
 
   it.each([

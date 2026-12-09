@@ -54,6 +54,7 @@ import {
   ResponsibilityLevel,
   ResponsibilityLevelRate,
 } from './WageSettings'
+import { SurchargeProfile, SurchargeRule } from './SurchargeProfile'
 import { default as VacationEntitlement } from './VacationEntitlement'
 import { default as ShiftTemplate } from './ShiftTemplate'
 import { default as Shift } from './Shift'
@@ -99,6 +100,8 @@ export {
   RestCount,
   Employee,
   EmployeeContract,
+  SurchargeProfile,
+  SurchargeRule,
   WageRate,
   ResponsibilityLevel,
   ResponsibilityLevelRate,
@@ -136,6 +139,8 @@ export const PILOT_MODELS = [
   RestCount,
   Employee,
   EmployeeContract,
+  SurchargeProfile,
+  SurchargeRule,
   WageRate,
   ResponsibilityLevel,
   ResponsibilityLevelRate,
@@ -241,6 +246,11 @@ function setupAssociations(): void {
   ResponsibilityLevel.hasMany(ResponsibilityLevelRate, {
     as: 'versions',
     foreignKey: 'responsibilityLevelId',
+    onDelete: 'CASCADE',
+  })
+  SurchargeProfile.hasMany(SurchargeRule, {
+    as: 'rules',
+    foreignKey: 'profileId',
     onDelete: 'CASCADE',
   })
   Employee.hasMany(EmployeeContract, {

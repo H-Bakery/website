@@ -25,6 +25,7 @@ import {
   formatDateDe,
   isIsoDate,
   listResponsibilityLevels,
+  listSurchargeProfiles,
   numberToInput,
   parseHoursInput,
   parseWageInput,
@@ -35,6 +36,7 @@ import {
   type EmployeeContract,
   type EmploymentType,
   type ResponsibilityLevel,
+  type SurchargeProfile,
   type WageMode,
 } from '../../../../../lib/dienstplanApi'
 import { formatMonthTitle } from '../../../../../lib/dienstplanCalendar'
@@ -91,6 +93,24 @@ export default function ContractDialog({
       cancelled = true
     }
   }, [levelRetry])
+  const [draftProfile, setDraftProfile] = React.useState<number | null>()
+  const [profiles, setProfiles] = React.useState<SurchargeProfile[]>()
+  const [profileError, setProfileError] = React.useState(false)
+  const [profileRetry, setProfileRetry] = React.useState(0)
+  React.useEffect(() => {
+    let cancelled = false
+    listSurchargeProfiles().then(
+      (rows) => {
+        if (!cancelled) setProfiles(rows)
+      },
+      () => {
+        if (!cancelled) setProfileError(true)
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [profileRetry])
   const [draftWage, setDraftWage] = React.useState<string>()
   const [confirmation, setConfirmation] = React.useState<{
     type: EmploymentType | ''
@@ -111,6 +131,10 @@ export default function ContractDialog({
     draftLevel === undefined
       ? source?.responsibilityLevelId ?? null
       : draftLevel
+  const surchargeProfileId =
+    draftProfile === undefined
+      ? source?.surchargeProfileId ?? null
+      : draftProfile
   const wage = draftWage ?? wageToInput(source?.hourlyWageCents)
   const employmentConfirmed =
     !!employmentType &&
@@ -134,6 +158,10 @@ export default function ContractDialog({
       hourlyWageCents,
       wageMode,
       responsibilityLevelId,
+      ...(draftProfile !== undefined ||
+      (!contract && surchargeProfileId !== null)
+        ? { surchargeProfileId }
+        : {}),
       employmentConfirmed,
     }
     try {
@@ -318,6 +346,53 @@ export default function ContractDialog({
                 }
               >
                 Die Verantwortungsstufen konnten nicht geladen werden.
+              </Alert>
+            )}
+            <TextField
+              select
+              label="Zuschlagsprofil"
+              InputLabelProps={{ shrink: true }}
+              SelectProps={{ displayEmpty: true }}
+              value={surchargeProfileId ?? ''}
+              disabled={busy || !profiles}
+              onChange={(event) =>
+                setDraftProfile(
+                  event.target.value === '' ? null : Number(event.target.value)
+                )
+              }
+              helperText={
+                !profiles && !profileError
+                  ? 'Zuschlagsprofile werden geladen …'
+                  : undefined
+              }
+            >
+              <MenuItem value="">Kein Profil</MenuItem>
+              {!profiles && surchargeProfileId != null && (
+                <MenuItem value={surchargeProfileId}>
+                  Zugeordnetes Profil
+                </MenuItem>
+              )}
+              {profiles?.map((profile) => (
+                <MenuItem key={profile.id} value={profile.id}>
+                  {profile.name}
+                </MenuItem>
+              ))}
+            </TextField>
+            {profileError && (
+              <Alert
+                severity="warning"
+                action={
+                  <Button
+                    onClick={() => {
+                      setProfileError(false)
+                      setProfileRetry((value) => value + 1)
+                    }}
+                  >
+                    Erneut laden
+                  </Button>
+                }
+              >
+                Die Zuschlagsprofile konnten nicht geladen werden.
               </Alert>
             )}
             <Box>

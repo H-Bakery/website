@@ -167,6 +167,62 @@ export interface EmployeeUpdate extends EmployeeInput {
   correction?: boolean
 }
 
+export const SURCHARGE_KIND_LABELS = {
+  nacht: 'Nacht',
+  nacht_0_4: 'Nacht 0–4 Uhr',
+  sonntag: 'Sonntag',
+  feiertag: 'Feiertag',
+  feiertag_hoch: 'Besonderer Feiertag',
+}
+
+export type SurchargeKind = keyof typeof SURCHARGE_KIND_LABELS
+
+export interface SurchargeRuleInput {
+  kind: SurchargeKind
+  fromTime: string | null
+  toTime: string | null
+  percent: number
+  validFrom: string
+  requiresStartBeforeMidnight: boolean
+}
+
+export interface SurchargeProfile {
+  id: number
+  name: string
+  rules: (SurchargeRuleInput & { id: number })[]
+}
+
+export interface SurchargeProposal {
+  validFrom: string
+  status: 'ok' | 'no-config'
+  rules: SurchargeRuleInput[] | null
+}
+
+type SurchargeBuckets = Record<
+  | 'estg_night_25'
+  | 'estg_night_40'
+  | 'estg_sunday_50'
+  | 'estg_holiday_125'
+  | 'estg_holiday_150'
+  | 'arbzg_night',
+  number | null
+>
+
+export interface MonthSurcharges {
+  projected: true
+  contractStatus: 'ok' | 'no-profile' | 'no-wage'
+  taxStatus: MonthSurcharges['contractStatus'] | 'no-config'
+  hourlyOnly: boolean
+  contractualCents: number | null
+  taxFreeCents: number | null
+  svFreeCents: number | null
+  taxableCents: number | null
+  svLiableCents: number | null
+  minutes: SurchargeBuckets
+  ruleMinutes: Record<SurchargeKind, number | null>
+  warnings: (DienstplanWarning & { date: string; shiftId: number })[]
+}
+
 export interface ContractInput {
   validFrom: string
   employmentType?: EmploymentType | null
@@ -175,6 +231,7 @@ export interface ContractInput {
   employmentConfirmed?: boolean
   wageMode?: WageMode
   responsibilityLevelId?: number | null
+  surchargeProfileId?: number | null
 }
 
 export interface EmployeeContract extends Required<ContractInput> {
@@ -477,10 +534,10 @@ export interface WageCost {
 
 /**
  * Minijob-Grenze des Monats (`minijobCheck`): geplante Lohnkosten des ganzen
- * Monats gegen die Grenze des Jahres. `no-wage` / `no-limit`: Prüfung offen.
+ * Monats einschließlich beitragspflichtiger Zuschläge gegen die Jahresgrenze.
  */
 export interface MinijobCheck {
-  status: 'ok' | 'over' | 'no-wage' | 'no-exit' | 'no-limit'
+  status: 'ok' | 'over' | 'no-wage' | 'no-exit' | 'no-limit' | 'no-surcharges'
   limitCents: number | null
   plannedCostCents: number | null
   overCents: number | null
@@ -497,6 +554,7 @@ export interface MonthHours extends PeriodHours {
   asOf: string | null
   full: PlannedHours
   wageCost: { toDate: WageCost | null; full: WageCost }
+  surcharges?: MonthSurcharges
   /** Nur bei Minijob, sonst `null`. */
   minijob: MinijobCheck | null
   contractChange: {
@@ -644,6 +702,41 @@ function id(value: number): string {
 
 const WAGE_RATES = `${BASE}/wage-rates`
 const RESPONSIBILITY_LEVELS = `${BASE}/responsibility-levels`
+
+const SURCHARGE_PROFILES = `${BASE}/surcharge-profiles`
+
+export async function listSurchargeProfiles(): Promise<SurchargeProfile[]> {
+  return unwrap(await apiClient.get<SurchargeProfile[]>(SURCHARGE_PROFILES))
+}
+
+export async function fetchSurchargeProposal(
+  validFrom?: string
+): Promise<SurchargeProposal> {
+  return unwrap(
+    await apiClient.get<SurchargeProposal>(
+      `${SURCHARGE_PROFILES}/proposal`,
+      validFrom ? { validFrom } : undefined
+    )
+  )
+}
+
+export async function saveSurchargeProfile(
+  input: { name: string; rules: SurchargeRuleInput[] },
+  profileId?: number
+): Promise<SurchargeProfile> {
+  return unwrap(
+    profileId === undefined
+      ? await apiClient.post<SurchargeProfile>(SURCHARGE_PROFILES, input)
+      : await apiClient.patch<SurchargeProfile>(
+          `${SURCHARGE_PROFILES}/${id(profileId)}`,
+          input
+        )
+  )
+}
+
+export async function deleteSurchargeProfile(profileId: number): Promise<void> {
+  await apiClient.delete(`${SURCHARGE_PROFILES}/${id(profileId)}`)
+}
 
 export async function listWageRates(): Promise<WageRate[]> {
   return unwrap(await apiClient.get<WageRate[]>(WAGE_RATES))
@@ -1333,6 +1426,8 @@ export function minijobText(check: MinijobCheck, year?: string): string {
       return `innerhalb der Minijob-Grenze${limit}`
     case 'no-exit':
       return 'Minijob-Grenze offen · Austritt fehlt'
+    case 'no-surcharges':
+      return 'Minijob-Grenze offen · beitragspflichtige Zuschläge offen'
     case 'no-wage':
       return 'Minijob-Grenze offen: Stundenlohn fehlt'
     default:

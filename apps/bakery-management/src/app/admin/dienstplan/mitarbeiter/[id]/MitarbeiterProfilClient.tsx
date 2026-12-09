@@ -942,7 +942,7 @@ function HoursView({ hours }: { hours: EmployeeProfile['hours'] }) {
               />
             </>
           }
-          hint="geplante Lohnkosten des ganzen Monats"
+          hint="geplanter Minijob-Verdienst des ganzen Monats"
           value={minijobText(month.minijob, month.from.slice(0, 4))}
           testId="minijob"
         />

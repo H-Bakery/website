@@ -223,6 +223,13 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
    **Sonntagszuschlag 50 %** (steuer- und beitragsfrei nach § 3b EStG). Noch offen: Feiertag
    (Vorgabe die steuerfreien Sätze nach § 3b: 125 %, 150 % am 25./26.12., 1.5. und 24.12. ab
    14 Uhr) und für wen die Zuschläge gelten.
+   - **Sonn- und Feiertage nach Mitternacht (TASK-059):** Sollen die vertraglichen
+     Zuschläge bei Beginn vor 0 Uhr wie das Steuerfenster bis 04:00 Uhr des Folgetags
+     gelten? Vorgabe ist ja, innerhalb des vertraglichen Zeitfensters.
+   - **Feiertagskalender Plan und Ist (TASK-059):** Welches Bundesland gilt als
+     Arbeitsort? Der Dienstplan nutzt weiterhin Saarland. Der Schnittstellenvertrag
+     der Zeiterfassung nennt Rheinland-Pfalz. Vor dem Abgleich und der Stundenmeldung
+     bitte die Feiertagskalender für den Arbeitsort bestätigen.
 4. **P4 Beginnt jemand vor Mitternacht?** Dann braucht es Schichten über Mitternacht (TASK-075),
    erst dann gilt der 40-%-Satz für 0-4 Uhr. Vorgabe: nein, TASK-075 ruht.
    **Teilweise beantwortet (03.12.2026):** Meist beginnt die Backstube um 2:00; von Freitag auf

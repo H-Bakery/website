@@ -46,6 +46,7 @@ const {
   knownWage,
   hourlyRateAt,
   monthlyAllowanceCents,
+  monthWindowMinutes,
   minimumWageWarnings,
   minimumWageCheck,
 } = require('./lohn.core')
@@ -1571,16 +1572,18 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
 
 /**
  * Minijob-Prüfung eines Monats: liegen die geplanten Lohnkosten des ganzen
- * Monats (`wageCost`) über der Grenze des Jahres? Genau die Grenze ist noch
+ * Monats einschließlich beitragspflichtiger Zuschläge über der Jahresgrenze?
+ * Genau die Grenze ist noch
  * in Ordnung.
  *   `{ status: 'ok' | 'over' | 'no-wage' | 'no-exit' | 'no-limit', limitCents,
  *      plannedCostCents, overCents }`
  *   'no-wage'  Stunden geplant, Stundenlohn offen - Prüfung offen
  *   'no-exit'  Monatszulage offen, Austrittsdatum fehlt - Prüfung offen
+ *   'no-surcharges' beitragspflichtige Zuschläge offen - Prüfung offen
  *   'no-limit' Grenze für das Jahr nicht hinterlegt - Prüfung offen
- *   Mit `input: { employee, month, shifts }` und Vertragshistorie reicht
- *   ein beschäftigter Tag mit Minijob. Es zählen nur Schichten unter
- *   einem Minijob-Vertrag. Ohne Minijob liefert der Aufruf dann null.
+ *   Mit Vertragshistorie reicht ein beschäftigter Tag mit Minijob. Es zählen
+ *   nur Schichten unter einem Minijob-Vertrag und deren `minijobSvLiableCents`.
+ *   Ohne Minijob liefert der Aufruf dann null.
  */
 function minijobCheck(cost, year, input) {
   if (input) {
@@ -1620,11 +1623,16 @@ function minijobCheck(cost, year, input) {
     } else if (employee.employmentType !== 'minijob') return null
   }
   const limitCents = minijobLimitCents(year)
-  const plannedCostCents = cost.amountCents
+  const surchargeCents = input ? input.minijobSvLiableCents : 0
+  const plannedCostCents =
+    cost.amountCents === null || surchargeCents == null
+      ? null
+      : cost.amountCents + surchargeCents
   const base = { limitCents, plannedCostCents, overCents: null }
   if (limitCents === null) return { ...base, status: 'no-limit' }
   if (cost.monthlyAllowanceCents === null) return { ...base, status: 'no-exit' }
-  if (plannedCostCents === null) return { ...base, status: 'no-wage' }
+  if (cost.amountCents === null) return { ...base, status: 'no-wage' }
+  if (surchargeCents == null) return { ...base, status: 'no-surcharges' }
   if (plannedCostCents > limitCents) {
     return { ...base, status: 'over', overCents: plannedCostCents - limitCents }
   }
@@ -1642,7 +1650,7 @@ function minijobCheck(cost, year, input) {
  *     noch keine Überstunden (`pay.status: 'future'`, Betrag `null`).
  * Im Monat verrechnen sich Minus- und Plusstunden der Wochen (netto:
  * Überstunden = max(0, Plan − Soll des Monats bis heute)); kein Übertrag
- * zwischen Monaten, keine Zuschläge.
+ * zwischen Monaten. Zuschläge stehen separat als Prognose für den ganzen Monat.
  *
  *   input = { month: { from, to }, today, employee: { id, weeklyHours,
  *             hourlyWageCents, employmentType, entryDate, exitDate, contracts? },
@@ -1699,6 +1707,13 @@ function monthHours(input) {
       ),
     })
   const fullCost = cost(full)
+  const { minijobSvLiableCents, ...surcharges } = monthWindowMinutes({
+    employee,
+    shifts: input.shifts ?? [],
+    month,
+    profiles: input.surchargeProfiles,
+    wages,
+  })
   return {
     ...counted,
     phase,
@@ -1713,11 +1728,13 @@ function monthHours(input) {
       toDate: phase === 'future' ? null : cost(counted),
       full: fullCost,
     },
+    surcharges,
     minijob: minijobCheck(fullCost, month.from.slice(0, 4), {
       employee,
       wages,
       month,
       shifts: input.shifts,
+      minijobSvLiableCents,
     }),
   }
 }
@@ -1846,6 +1863,7 @@ function hoursOverview(input) {
         month: periods.month,
         today: input.today,
         wages: input.wages,
+        surchargeProfiles: input.surchargeProfiles,
         employee,
         ...common,
       })
@@ -1887,7 +1905,9 @@ function hoursOverview(input) {
         count: minijobs.length,
         overCount: minijobs.filter((m) => m.minijob.status === 'over').length,
         openCount: minijobs.filter((m) =>
-          ['no-wage', 'no-exit', 'no-limit'].includes(m.minijob.status)
+          ['no-wage', 'no-exit', 'no-limit', 'no-surcharges'].includes(
+            m.minijob.status
+          )
         ).length,
         limitCents: minijobLimitCents(periods.month.from.slice(0, 4)),
       },

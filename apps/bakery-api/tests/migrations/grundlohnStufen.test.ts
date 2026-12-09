@@ -25,7 +25,12 @@ it('ergänzt leere Lohntabellen, erhält Bestandsverträge und baut die neuen Ta
     const before = await rows()
     const indexes = await qi.showIndex('employee_contracts')
     expect(
-      (await runMigrations(sequelize, { log: () => undefined })).executed
+      (
+        await runMigrations(sequelize, {
+          log: () => undefined,
+          migrations: MIGRATIONS.filter((m) => m.name <= name),
+        })
+      ).executed
     ).toEqual([name])
     expect(await rows()).toEqual([
       { ...before[0], responsibility_level_id: null },

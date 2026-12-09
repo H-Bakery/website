@@ -131,6 +131,27 @@ export function createDienstplanRouter(
   )
 
   router.get(
+    '/surcharge-profiles/proposal',
+    handle((req) => service.surchargeProposal(req))
+  )
+  router.get(
+    ['/surcharge-profiles', '/surcharge-profiles/:id'],
+    handle((req) => service.listSurchargeProfiles(req))
+  )
+  router.post(
+    '/surcharge-profiles',
+    handle((req) => service.writeSurchargeProfile(req, 'create'))
+  )
+  router.patch(
+    '/surcharge-profiles/:id',
+    handle((req) => service.writeSurchargeProfile(req, 'update'))
+  )
+  router.delete(
+    '/surcharge-profiles/:id',
+    handle((req) => service.writeSurchargeProfile(req, 'delete'))
+  )
+
+  router.get(
     '/wage-rates',
     handle(() => service.listWageRates())
   )

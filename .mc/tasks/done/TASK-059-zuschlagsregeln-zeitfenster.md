@@ -2,7 +2,7 @@
 id: TASK-059
 title: Personalsteuerung B2 - Zuschlagsregeln und Zeitfenster aus Schichten
 slug: zuschlagsregeln-zeitfenster
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -16,7 +16,7 @@ depends_on:
   - TASK-056
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Personalsteuerung B2 - Zuschlagsregeln und Zeitfenster aus Schichten
@@ -29,9 +29,8 @@ steuerfrei nach § 3b EStG 25 % für 20-6 Uhr, 40 % für 0-4 Uhr bei Arbeitsbegi
 Sonntag 50 %, Feiertag 125 %, 25./26.12., 1.5. und 24.12. ab 14 Uhr 150 %, 31.12. ab 14 Uhr 125 %;
 Grundlohn höchstens 50 €/h (Steuer), 25 €/h (SV, § 1 Abs. 1 Nr. 1 SvEV). Offene Fragen P3, P5.
 
-**Reihenfolge (04.12.2026):** kommt direkt nach A, vor TASK-058, weil die Stundenmeldung
-(TASK-076) die Zeitfenster braucht. Bis TASK-058 kommt der Stundensatz für `baseRate` aus dem
-Vertragsstand (TASK-056, individueller Lohn); TASK-058 stellt ihn auf Grundlohn + Zulage um.
+**Reihenfolge (09.12.2026):** TASK-058, TASK-061 und der Schichtteil von TASK-075 sind umgesetzt.
+TASK-059 verwendet den gültigen Stundensatz aus TASK-058 und liefert die Plan-Buckets für TASK-076.
 
 **Antworten 03./04.12.2026:** P3 „ja, nach Arbeitszeitgesetz“, Satz nicht genannt. Der Abgleich
 eines echten Gehaltszettels mit den Schichtzeiten zeigt: der Steuerberater rechnet 25 % im
@@ -60,20 +59,18 @@ Kalendertag (Pause in der Mitte, Ortszeit `start`/`end`, `startedPreviousDay` = 
   zu Personen.
 - **40-%-Fenster 0-4 Uhr mit Bedingung:** Regel `kind` `nacht_0_4` (vertraglich, z. B. 40 %) und
   im steuerlichen Teil § 3b Abs. 3 Nr. 1 EStG: 40 % steuerfrei **nur, wenn die Arbeit vor 0 Uhr
-  begonnen hat**; sonst ist für 0-4 Uhr nur der 25-%-Satz steuerfrei und der Rest des vertraglichen
-  Satzes steuer- und beitragspflichtig. Solange es keine Schicht über Mitternacht gibt (TASK-075),
-  ist die Bedingung nie erfüllt - der Kern rechnet das ehrlich so und die Ansicht sagt „Beginn vor
-  0 Uhr nicht erfasst - 40 % nur teilweise steuerfrei“. Der Kern nimmt den Schichtbeginn als
-  Zeitpunkt (Datum + Uhrzeit), damit TASK-075 ohne Umbau anschließt.
-- Kern (`lohn.core.js`): `shiftSegments(shift, dayInfo)` - Pause in die Mitte der Schicht legen
-  (Vorgabe), Minuten je vertraglicher Regel und je steuerlichem Fenster; `surchargeSplit(segments,
-rules, baseRate, params)` → **drei Beträge getrennt**: vertraglich, steuerfrei, beitragsfrei
-  (dazu steuer- und beitragspflichtiger Rest). `baseRate` = Grundlohn nach § 3b Abs. 2 / R 3b:
+  begonnen hat**; sonst ist für 0-4 Uhr nur der 25-%-Satz steuerfrei und der Rest eines vertraglich gezahlten 40-%-Satzes ist steuer- und beitragspflichtig.
+  Dann zeigt die Ansicht „Beginn vor 0 Uhr nicht erfasst - 40 % nur teilweise steuerfrei“.
+  Beim Vorschlag gilt der erhöhte vertragliche Satz nur für Schichten mit Beginn vor Mitternacht.
+- Kern (`lohn.core.js`): `shiftSegments(shift, dayInfo)` teilt die gearbeiteten Abschnitte
+  von TASK-075 in Minuten je vertraglicher Regel und je steuerlichem Fenster.
+  `surchargeSplit(segments, rules, baseRate, params)` gibt den vertraglichen,
+  steuerfreien, beitragsfreien, steuerpflichtigen und beitragspflichtigen Betrag aus. `baseRate` = Grundlohn nach § 3b Abs. 2 / R 3b:
   Stundensatz + regelmäßige Monatszulagen ÷ regelmäßige Monatsstunden. Über 25 €/h ist ein Teil
   des steuerfreien Zuschlags beitragspflichtig (zählt dann auch zum Minijob-Verdienst). Ergebnis
   aus Plan-Schichten trägt `projected: true` und heißt in der Oberfläche „Prognose“. Nacht zusätzlich zu Sonntag/Feiertag; Sonntag und Feiertag nie zusammen.
   Feiertage aus `vacation.core.js`, Tagesart aus `kalender.core.js`.
-- Die § 3b-Sätze und Grenzen stehen in `lohn-parameter.core.js` (TASK-061 oder hier angelegt).
+- Die § 3b-Sätze und Grenzen kommen aus `lohn-parameter.core.js` (TASK-061).
 - `GET /api/dienstplan/hours` liefert je Person und Monat die Zuschlags-Minuten und -Beträge
   (geschätzt); die bestehende Stunden-Ansicht zeigt eine Spalte „Zuschläge (geschätzt)“.
 - Oberfläche: Zuschlagsprofile im Reiter „Mitarbeiter“ (neben Grundlohn & Stufen), Auswahl im
@@ -82,17 +79,27 @@ rules, baseRate, params)` → **drei Beträge getrennt**: vertraglich, steuerfre
 
 ## Abnahme
 
-- [ ] Test (Beispiel aus dem Konzept): Bernd Sa 02:00-10:00, 30 min Pause, 15,00 €/h, 25 % →
+- [x] Test (Beispiel aus dem Konzept): Bernd Sa 02:00-10:00, 30 min Pause, 15,00 €/h, 25 % →
       mit Regel 20-6: 225 Nachtminuten, 14,06 € Zuschlag, ganz steuer- und beitragsfrei; bei 30 %
       2,81 € steuerpflichtig; mit Regel 22-5 (Parameter geändert): 180 Minuten, 11,25 €.
-- [ ] Test: Arbeit eines Nicht-Beschäftigten (kein `employees`-Eintrag) kommt nicht vor; Hinweis
+- [x] Test: Arbeit eines Nicht-Beschäftigten (kein `employees`-Eintrag) kommt nicht vor; Hinweis
       Nachtarbeitnehmer nach ArbZG 22-5 unabhängig vom Fenster der Regel.
-- [ ] Tests: Sonntag 03:00-09:00 mit Nacht 25 % + Sonntag 50 % → beides steuerfrei; Feiertag am
+- [x] Tests: Sonntag 03:00-09:00 mit Nacht 25 % + Sonntag 50 % → beides steuerfrei; Feiertag am
       Sonntag → nur Feiertagssatz; 24.12. 12:00-16:00 → 150 % nur ab 14 Uhr; Grundlohn 60 €/h →
       Steuerbasis 50 €, SV-Basis 25 €.
-- [ ] Test: Pause, die in ein Nachtfenster fällt, mindert die Nachtminuten.
-- [ ] Tests 40 %: Schicht Sa 00:00-06:00 mit Regel 40 % 0-4 Uhr → 240 min vertraglich 40 %,
+- [x] Test: Pause, die in ein Nachtfenster fällt, mindert die Nachtminuten.
+- [x] Tests 40 %: Schicht Sa 00:00-06:00 mit Regel 40 % 0-4 Uhr → 240 min vertraglich 40 %,
       steuerfrei nur 25 %, 15 Punkte steuer- und beitragspflichtig; derselbe Fall mit Beginn
       Fr 23:30 (über den Kern-Eingang „Beginn vor 0 Uhr“, ab TASK-075 aus der Schicht) → 40 %
       steuerfrei für 0-4 Uhr, 25 % für 23:30-24:00.
-- [ ] Profil ändern wirkt ab seinem Datum; Audit ohne Prozentsätze.
+- [x] Profil ändern wirkt ab seinem Datum; Audit ohne Prozentsätze.
+
+## Ergebnis (09.12.2026)
+
+- Inhaber verwalten Zuschlagsprofile mit Regelverlauf und wählen sie im Vertragsstand aus.
+- Die Monatsprognose nutzt die Planarbeit nach Kalendertag mit den Bucket-Schlüsseln der
+  Zeiterfassung. Sie weist vertragliche, steuerfreie, beitragsfreie und pflichtige Beträge aus.
+- Die vertragliche Sonn- und Feiertagsregel kann bei Beginn am Vortag bis 04:00 Uhr des
+  Folgetags greifen. Der Plan nutzt den bestehenden Feiertagskalender für Saarland.
+  Beide Vorgaben sind in [Offene Fragen](../../../docs/offene-fragen.md#personalsteuerung)
+  festgehalten.

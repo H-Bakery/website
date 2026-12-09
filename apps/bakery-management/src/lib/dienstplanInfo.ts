@@ -154,8 +154,8 @@ export function hoursInfo(
         title: 'Minijob-Grenze',
         paragraphs: [
           limit,
-          'Die App nimmt die geplanten Lohnkosten des ganzen Monats (Plan-Stunden × Stundenlohn) und warnt, wenn sie darüber liegen. Genau die Grenze ist noch in Ordnung.',
-          'Das gilt nur für Personen mit Beschäftigung „Minijob“. Fehlt der Stundenlohn, ist die Prüfung „offen“.',
+          'Die App prüft den geplanten Verdienst des ganzen Monats einschließlich beitragspflichtiger Zuschläge an Tagen mit Minijob-Vertrag. Genau die Grenze ist noch in Ordnung.',
+          'Bei offenen Lohnangaben oder Zuschlägen bleibt die Prüfung „offen“.',
         ],
       }
     }

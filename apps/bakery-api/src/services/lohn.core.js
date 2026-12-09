@@ -19,6 +19,7 @@
 
 const {
   lohnParameter,
+  SURCHARGE_CALENDAR_WINDOWS,
   RATE_UNITS_PER_PERCENT,
   FACTOR_SCALE,
   SV_DAYS_PER_MONTH,
@@ -680,6 +681,475 @@ function monthlyAllowanceCents(
   return dates.length ? Math.round(sum / dates.length) : 0
 }
 
+const SURCHARGE_KINDS = Object.freeze([
+  'nacht',
+  'nacht_0_4',
+  'sonntag',
+  'feiertag',
+  'feiertag_hoch',
+])
+const SURCHARGE_BUCKETS = {
+  nacht: 'estg_night_25',
+  nacht_0_4: 'estg_night_40',
+  sonntag: 'estg_sunday_50',
+  feiertag: 'estg_holiday_125',
+  feiertag_hoch: 'estg_holiday_150',
+}
+const DAY_MINUTES = 24 * 60
+const ARBZG_NIGHT = [22 * 60, 5 * 60]
+
+function inWindow(minute, from, to) {
+  if (from === to) return true
+  return from < to
+    ? minute >= from && minute < to
+    : minute >= from || minute < to
+}
+
+function windowParts(from, to, boundaries) {
+  const cuts = [...new Set(boundaries)]
+    .filter((cut) => from < cut && cut < to)
+    .sort((a, b) => a - b)
+  const ends = [...cuts, to]
+  return ends.map((end, index) => [index ? ends[index - 1] : from, end])
+}
+
+function holidayKind(day, minute, windows) {
+  const md = day.date.slice(5)
+  const eve = minute >= windows.eveFromHour * 60
+  if (
+    windows.specialFullDays.includes(md) ||
+    (eve && md === windows.specialHolidayEve)
+  )
+    return 'feiertag_hoch'
+  if (day.holidayName || (eve && md === windows.holidayEve)) return 'feiertag'
+  return day.weekday === 7 ? 'sonntag' : null
+}
+
+function calendarSurcharge(day, previous, minute, followUntil, windows) {
+  const current = holidayKind(day, minute, windows)
+  const carried =
+    previous && minute < followUntil
+      ? holidayKind(previous, DAY_MINUTES - 1, windows)
+      : null
+  return (
+    ['feiertag_hoch', 'feiertag', 'sonntag'].find(
+      (kind) => kind === current || kind === carried
+    ) ?? null
+  )
+}
+
+function taxNight(minute, startedPreviousDay, config) {
+  if (!config) return null
+  if (startedPreviousDay && minute < config.nightAfterMidnight.untilHour * 60)
+    return SURCHARGE_BUCKETS.nacht_0_4
+  if (inWindow(minute, config.night.fromHour * 60, config.night.untilHour * 60))
+    return SURCHARGE_BUCKETS.nacht
+  return null
+}
+
+/** Gearbeitete Abschnitte mit konstantem Zeitfenster, nach Kalendertag. */
+function shiftSegments(shift, getDayInfo) {
+  // vacation.core lädt die Lohnfunktionen für die Stundenübersicht.
+  // Erst beim Aufruf laden, damit beide Module vollständig initialisiert sind.
+  const vacation = require('./vacation.core')
+  const lookup = getDayInfo ?? vacation.dayInfo
+  const previous = lookup(shift.date)
+  return vacation.shiftWorkIntervals(shift).flatMap((part) => {
+    const { date, startedPreviousDay } = part
+    const day = startedPreviousDay ? lookup(date) : previous
+    const config = lohnParameter(Number(date.slice(0, 4)))?.zuschlaege3b
+    const windows = config ?? SURCHARGE_CALENDAR_WINDOWS
+    const followUntil = windows.afterMidnightUntilHour * 60
+    const precedingDay = startedPreviousDay ? previous : null
+    const taxFollowUntil = (config?.nightAfterMidnight.untilHour ?? 0) * 60
+    const boundaries = [
+      ...ARBZG_NIGHT,
+      followUntil,
+      windows.eveFromHour * 60,
+      ...(config
+        ? [
+            config.night.fromHour * 60,
+            config.night.untilHour * 60,
+            taxFollowUntil,
+          ]
+        : []),
+    ]
+    return windowParts(part.from, part.to, boundaries).map(([from, to]) => {
+      const calendarKind = calendarSurcharge(
+        day,
+        precedingDay,
+        from,
+        followUntil,
+        windows
+      )
+      return {
+        date,
+        from,
+        to,
+        minutes: to - from,
+        startedPreviousDay,
+        calendarKind,
+        taxNight: taxNight(from, startedPreviousDay, config),
+        taxDay: config ? SURCHARGE_BUCKETS[calendarKind] ?? null : null,
+        arbzgNight: inWindow(from, ...ARBZG_NIGHT),
+      }
+    })
+  })
+}
+
+function windowMinutes(segments, configured) {
+  const minutes = Object.fromEntries(
+    Object.values(SURCHARGE_BUCKETS).map((bucket) => [
+      bucket,
+      configured ? 0 : null,
+    ])
+  )
+  minutes.arbzg_night = 0
+  for (const segment of segments) {
+    if (segment.arbzgNight) minutes.arbzg_night += segment.minutes
+    if (!configured) continue
+    if (segment.taxNight) minutes[segment.taxNight] += segment.minutes
+    if (segment.taxDay) minutes[segment.taxDay] += segment.minutes
+  }
+  return minutes
+}
+
+function shiftWindowMinutes(shift, getDayInfo) {
+  const segments = shiftSegments(shift, getDayInfo)
+  const configured = [
+    shift.date,
+    ...segments.map((segment) => segment.date),
+  ].every((date) => lohnParameter(Number(date.slice(0, 4)))?.zuschlaege3b)
+  return windowMinutes(segments, configured)
+}
+
+function proposedSurchargeRules(validFrom) {
+  const config = lohnParameter(Number(validFrom.slice(0, 4)))?.zuschlaege3b
+  if (!config) return null
+  const time = (hour) => `${String(hour).padStart(2, '0')}:00`
+  return [
+    [
+      'nacht',
+      time(config.night.fromHour),
+      time(config.night.untilHour),
+      config.night.rate,
+    ],
+    [
+      'nacht_0_4',
+      time(0),
+      time(config.nightAfterMidnight.untilHour),
+      config.nightAfterMidnight.rate,
+    ],
+    ['sonntag', null, null, config.sundayRate],
+    ['feiertag', null, null, config.holidayRate],
+    ['feiertag_hoch', null, null, config.specialHolidayRate],
+  ].map(([kind, fromTime, toTime, rate]) => ({
+    kind,
+    fromTime,
+    toTime,
+    validFrom,
+    percent: rate / RATE_UNITS_PER_PERCENT,
+    requiresStartBeforeMidnight: kind === 'nacht_0_4',
+  }))
+}
+
+function surchargeRulesAt(rules, date) {
+  const { timeToMinutes } = require('./vacation.core')
+  return Object.fromEntries(
+    SURCHARGE_KINDS.flatMap((kind) => {
+      const rule = contractAt(
+        rules.filter((row) => row.kind === kind),
+        date
+      )
+      if (!rule) return []
+      const allDay = !rule.fromTime || !rule.toTime
+      return [
+        [
+          kind,
+          {
+            from: allDay ? 0 : timeToMinutes(rule.fromTime),
+            to: allDay ? 0 : timeToMinutes(rule.toTime),
+            rate: percentToRate(rule.percent),
+            requiresStartBeforeMidnight: rule.requiresStartBeforeMidnight,
+          },
+        ],
+      ]
+    })
+  )
+}
+
+function ruleMatches(rule, segment, minute) {
+  return (
+    rule &&
+    (!rule.requiresStartBeforeMidnight || segment.startedPreviousDay) &&
+    inWindow(minute, rule.from, rule.to)
+  )
+}
+
+function paidSegments(segment, rules) {
+  const boundaries = Object.values(rules).flatMap((rule) => [
+    rule.from,
+    rule.to,
+  ])
+  return windowParts(segment.from, segment.to, boundaries).map(([from, to]) => {
+    const increasedNight =
+      ruleMatches(rules.nacht_0_4, segment, from) && rules.nacht_0_4.rate > 0
+    const night = increasedNight
+      ? rules.nacht_0_4.rate
+      : ruleMatches(rules.nacht, segment, from)
+      ? rules.nacht.rate
+      : 0
+    const dayRule = rules[segment.calendarKind]
+    return {
+      ...segment,
+      from,
+      minutes: to - from,
+      night,
+      nightKind: increasedNight ? 'nacht_0_4' : 'nacht',
+      day: ruleMatches(dayRule, segment, from) ? dayRule.rate : 0,
+    }
+  })
+}
+
+/** Stundengrundlohn als Cent-Bruch, damit die Monatszulage vor der Summe ungerundet bleibt. */
+function surchargeBaseAt(employee, date, wages) {
+  const hourly = hourlyRateAt(employee, date, wages)
+  const terms = termsAt(employee, date)
+  const monthly = responsibilityAt(terms, date, wages)?.centsPerMonth ?? 0
+  const weekly = Math.round(Number(terms?.weeklyHours) * 100)
+  // R 3b Abs. 2 LStR: Wochenstunden × 4,35. Beide Faktoren sind mit 100 skaliert.
+  const denominator = weekly > 0 ? BigInt(weekly) * 435n : 1n
+  return {
+    numerator:
+      hourly === null
+        ? null
+        : BigInt(hourly) * denominator +
+          (weekly > 0 ? BigInt(monthly) * 10000n : 0n),
+    denominator,
+    hourlyOnly: !(weekly > 0),
+  }
+}
+
+function limitedBase(base, cap) {
+  const limit = BigInt(cap) * base.denominator
+  return base.numerator < limit ? base.numerator : limit
+}
+
+function exemptSurcharge(segment, base, cappedBase, config) {
+  const night = {
+    [SURCHARGE_BUCKETS.nacht]: config.night.rate,
+    [SURCHARGE_BUCKETS.nacht_0_4]: config.nightAfterMidnight.rate,
+  }
+  const day = {
+    [SURCHARGE_BUCKETS.sonntag]: config.sundayRate,
+    [SURCHARGE_BUCKETS.feiertag]: config.holidayRate,
+    [SURCHARGE_BUCKETS.feiertag_hoch]: config.specialHolidayRate,
+  }
+  const exempt = (paidRate, statutoryRate) => {
+    const paid = base * BigInt(paidRate)
+    const limit = cappedBase * BigInt(statutoryRate ?? 0)
+    return paid < limit ? paid : limit
+  }
+  return (
+    exempt(segment.night, night[segment.taxNight]) +
+    exempt(segment.day, day[segment.taxDay])
+  )
+}
+
+function surchargeAmounts(parts, config, missingProfile = false) {
+  const groups = new Map()
+  const ruleMinutes = Object.fromEntries(
+    SURCHARGE_KINDS.map((kind) => [kind, missingProfile ? null : 0])
+  )
+  let missingWage = false
+  let hourlyOnly = false
+  for (const { segment, base } of parts) {
+    if (!missingProfile) {
+      if (segment.night) ruleMinutes[segment.nightKind] += segment.minutes
+      if (segment.day) ruleMinutes[segment.calendarKind] += segment.minutes
+    }
+    if (segment.night + segment.day === 0) continue
+    if (base.numerator === null) {
+      missingWage = true
+      continue
+    }
+    hourlyOnly ||= base.hourlyOnly
+    const minutes = BigInt(segment.minutes)
+    const contractual =
+      minutes * base.numerator * BigInt(segment.night + segment.day)
+    const taxFree = config
+      ? minutes *
+        exemptSurcharge(
+          segment,
+          base.numerator,
+          limitedBase(base, config.taxHourlyLimitCents),
+          config
+        )
+      : 0n
+    const svFree = config
+      ? minutes *
+        exemptSurcharge(
+          segment,
+          base.numerator,
+          limitedBase(
+            base,
+            Math.min(config.taxHourlyLimitCents, config.svHourlyLimitCents)
+          ),
+          config
+        )
+      : 0n
+    const totals = groups.get(base.denominator) ?? [0n, 0n, 0n, 0n, 0n]
+    const amounts = [
+      contractual,
+      taxFree,
+      svFree,
+      contractual - taxFree,
+      contractual - svFree,
+    ]
+    groups.set(
+      base.denominator,
+      totals.map((sum, index) => sum + amounts[index])
+    )
+  }
+  // Im Monat können unterschiedliche Wochenstunden und damit Nenner gelten.
+  // Vor der Rundung je Ergebnisposten alle Brüche exakt addieren.
+  let denominator = 1n
+  let totals = [0n, 0n, 0n, 0n, 0n]
+  for (const [divisor, amounts] of groups) {
+    totals = totals.map(
+      (sum, index) => sum * divisor + amounts[index] * denominator
+    )
+    denominator *= divisor
+  }
+  const [contractual, taxFree, svFree, taxable, svLiable] = totals.map((sum) =>
+    roundRatio(sum, denominator * 60n * RATE_SCALE)
+  )
+  const contractStatus = missingProfile
+    ? 'no-profile'
+    : missingWage
+    ? 'no-wage'
+    : 'ok'
+  const taxStatus = config ? contractStatus : 'no-config'
+  return {
+    projected: true,
+    contractStatus,
+    taxStatus,
+    hourlyOnly,
+    ruleMinutes,
+    contractualCents: contractStatus === 'ok' ? contractual : null,
+    taxFreeCents: taxStatus === 'ok' ? taxFree : null,
+    svFreeCents: taxStatus === 'ok' ? svFree : null,
+    taxableCents: taxStatus === 'ok' ? taxable : null,
+    svLiableCents: taxStatus === 'ok' ? svLiable : null,
+  }
+}
+
+/** Aufteilung für Abschnitte eines Abrechnungsjahrs und einen Stundensatz in Cent. */
+function surchargeSplit(segments, rules, baseRate, params) {
+  const base = {
+    numerator: baseRate == null ? null : BigInt(baseRate),
+    denominator: 1n,
+    hourlyOnly: false,
+  }
+  return surchargeAmounts(
+    segments.flatMap((segment) =>
+      paidSegments(segment, surchargeRulesAt(rules, segment.date)).map(
+        (part) => ({ segment: part, base })
+      )
+    ),
+    params?.zuschlaege3b
+  )
+}
+
+/** Monatsprognose auf Planbasis, mit Regel und Vertrag vom Datum der Minute. */
+function monthWindowMinutes({
+  employee,
+  shifts,
+  month,
+  profiles = [],
+  wages,
+  getDayInfo,
+}) {
+  const config = lohnParameter(Number(month.from.slice(0, 4)))?.zuschlaege3b
+  const parts = []
+  const segments = []
+  const warnings = []
+  const byDate = new Map()
+  let missingProfile = false
+  for (const shift of shifts) {
+    if (shift.employeeId !== employee.id) continue
+    const worked = shiftSegments(shift, getDayInfo)
+    const nightWork =
+      worked.reduce(
+        (sum, part) => sum + (part.arbzgNight ? part.minutes : 0),
+        0
+      ) > 120
+    let missingNightProfile = false
+    let partialNight = false
+    for (const segment of worked) {
+      const { date } = segment
+      if (date < month.from || date > month.to) continue
+      segments.push(segment)
+      if (!byDate.has(date)) {
+        const terms = termsAt(employee, date)
+        const profileId = terms?.surchargeProfileId
+        const profile = profiles.find((row) => row.id === profileId)
+        const rules = surchargeRulesAt(profile?.rules ?? [], date)
+        byDate.set(date, {
+          rules,
+          minijob: terms?.employmentType === 'minijob',
+          base: surchargeBaseAt(employee, date, wages),
+        })
+      }
+      const { rules, base, minijob } = byDate.get(date)
+      if (Object.keys(rules).length === 0) {
+        missingProfile = true
+        missingNightProfile ||= nightWork && segment.arbzgNight
+        continue
+      }
+      for (const part of paidSegments(segment, rules)) {
+        partialNight ||=
+          config &&
+          part.nightKind === 'nacht_0_4' &&
+          !part.startedPreviousDay &&
+          part.taxNight === SURCHARGE_BUCKETS.nacht &&
+          part.from < config.nightAfterMidnight.untilHour * 60 &&
+          part.night === config.nightAfterMidnight.rate &&
+          part.night > config.night.rate
+        parts.push({ segment: part, base, minijob })
+      }
+    }
+    if (missingNightProfile)
+      warnings.push({
+        code: 'night_work_without_profile',
+        date: shift.date,
+        shiftId: shift.id,
+        message:
+          'Ausgleich für Nachtarbeit geregelt? Zuschlag oder freie Tage (§ 6 Abs. 5 ArbZG)',
+      })
+    if (partialNight)
+      warnings.push({
+        code: 'night_start_not_before_midnight',
+        date: shift.date,
+        shiftId: shift.id,
+        message:
+          'Beginn vor 0 Uhr nicht erfasst - 40 % nur teilweise steuerfrei',
+      })
+  }
+  // Minijob-Tage ohne Profil zahlen keinen Zuschlag: sie tragen 0 bei, nicht „offen“.
+  const minijobParts = parts.filter(
+    (part) => part.minijob && part.segment.night + part.segment.day > 0
+  )
+  return {
+    ...surchargeAmounts(parts, config, missingProfile),
+    minijobSvLiableCents: minijobParts.length
+      ? surchargeAmounts(minijobParts, config).svLiableCents
+      : 0,
+    minutes: windowMinutes(segments, Boolean(config)),
+    warnings,
+  }
+}
+
 const euros = new Intl.NumberFormat('de-DE', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -744,6 +1214,12 @@ function wageComparisonAt(employee, date, wages) {
 }
 
 module.exports = {
+  SURCHARGE_KINDS,
+  shiftSegments,
+  shiftWindowMinutes,
+  surchargeSplit,
+  monthWindowMinutes,
+  proposedSurchargeRules,
   socialInsurance,
   employerCost,
   MAX_HOURLY_WAGE_CENTS,

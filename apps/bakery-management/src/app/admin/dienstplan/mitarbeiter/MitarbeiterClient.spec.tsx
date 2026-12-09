@@ -19,6 +19,9 @@ jest.mock('../../../../lib/dienstplanApi', () => ({
   ...jest.requireActual('../../../../lib/dienstplanApi'),
   fetchEmployees: jest.fn(),
   listWageRates: jest.fn(),
+  listSurchargeProfiles: jest.fn(),
+  fetchSurchargeProposal: jest.fn(),
+  saveSurchargeProfile: jest.fn(),
   listResponsibilityLevels: jest.fn(),
   saveWageRate: jest.fn(),
   saveResponsibilityRate: jest.fn(),
@@ -104,6 +107,9 @@ describe('Dienstplan - Mitarbeiterliste', () => {
   beforeEach(() => {
     api.fetchEmployees.mockReset().mockResolvedValue(EMPLOYEES)
     api.listWageRates.mockReset().mockResolvedValue([])
+    api.listSurchargeProfiles.mockReset().mockResolvedValue([])
+    api.fetchSurchargeProposal.mockReset()
+    api.saveSurchargeProfile.mockReset()
     api.listResponsibilityLevels.mockReset().mockResolvedValue([])
     api.saveWageRate.mockReset()
     api.saveResponsibilityRate.mockReset()
@@ -124,6 +130,175 @@ describe('Dienstplan - Mitarbeiterliste', () => {
         updatedAt: NOW,
       },
     ])
+  })
+
+  it('zeigt den Zuschlagsvorschlag und speichert das Profil erst nach Bestätigung', async () => {
+    const validFrom = '2027-01-01'
+    const rules: dienstplanApi.SurchargeRuleInput[] = [
+      {
+        kind: 'nacht',
+        fromTime: '20:00',
+        toTime: '06:00',
+        percent: 25,
+        validFrom,
+        requiresStartBeforeMidnight: false,
+      },
+      {
+        kind: 'nacht_0_4',
+        fromTime: '00:00',
+        toTime: '04:00',
+        percent: 40,
+        validFrom,
+        requiresStartBeforeMidnight: true,
+      },
+      {
+        kind: 'sonntag',
+        fromTime: null,
+        toTime: null,
+        percent: 50,
+        validFrom,
+        requiresStartBeforeMidnight: false,
+      },
+      {
+        kind: 'feiertag',
+        fromTime: null,
+        toTime: null,
+        percent: 125,
+        validFrom,
+        requiresStartBeforeMidnight: false,
+      },
+      {
+        kind: 'feiertag_hoch',
+        fromTime: null,
+        toTime: null,
+        percent: 150,
+        validFrom,
+        requiresStartBeforeMidnight: false,
+      },
+    ]
+    api.fetchSurchargeProposal.mockResolvedValue({
+      validFrom,
+      rules,
+      status: 'ok',
+    })
+    const saved = {
+      id: 8,
+      name: 'Nacht Muster',
+      rules: rules.map((rule, index) => ({ ...rule, id: index + 10 })),
+    }
+    api.saveSurchargeProfile.mockImplementation(async () => {
+      api.listSurchargeProfiles.mockResolvedValue([saved])
+      return saved
+    })
+    renderList()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Neues Zuschlagsprofil' })
+    )
+    const d = dialog()
+    expect(await d.findByText(/Vorschlag für Nacht/)).toBeVisible()
+    expect(
+      d
+        .getAllByLabelText('Prozent')
+        .map((field) => (field as HTMLInputElement).value)
+    ).toEqual(['25', '40', '50', '125', '150'])
+    expect(
+      d.getAllByRole('checkbox', { name: 'Nur bei Beginn vor 0 Uhr' })[1]
+    ).toBeChecked()
+    expect(d.getAllByLabelText('Von')[0]).toHaveValue('20:00')
+    expect(d.getAllByLabelText('Bis')[0]).toHaveValue('06:00')
+    fireEvent.change(d.getByLabelText('Profilname'), {
+      target: { value: saved.name },
+    })
+    expect(api.saveSurchargeProfile).not.toHaveBeenCalled()
+    fireEvent.click(
+      d.getByRole('button', { name: 'Profil bestätigen und speichern' })
+    )
+    expect(await screen.findByText(saved.name)).toBeVisible()
+    expect(api.saveSurchargeProfile).toHaveBeenCalledWith(
+      { name: saved.name, rules },
+      undefined
+    )
+    expect(api.updateEmployee).not.toHaveBeenCalled()
+  })
+
+  it('lädt den Vorschlag bei einem Jahreswechsel neu und behält manuell geänderte Regeln', async () => {
+    const validFrom = '2027-01-01'
+    const night: dienstplanApi.SurchargeRuleInput = {
+      kind: 'nacht',
+      fromTime: '20:00',
+      toTime: '06:00',
+      percent: 25,
+      validFrom,
+      requiresStartBeforeMidnight: false,
+    }
+    api.fetchSurchargeProposal
+      .mockResolvedValueOnce({
+        validFrom,
+        status: 'ok',
+        rules: [
+          night,
+          {
+            ...night,
+            kind: 'sonntag',
+            fromTime: null,
+            toTime: null,
+            percent: 50,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        validFrom: '2028-01-01',
+        status: 'no-config',
+        rules: null,
+      })
+    api.saveSurchargeProfile.mockResolvedValue({
+      id: 8,
+      name: 'Nacht Muster',
+      rules: [],
+    })
+
+    renderList()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Neues Zuschlagsprofil' })
+    )
+    const d = dialog()
+    expect(await d.findByText(/Vorschlag für Nacht/)).toBeVisible()
+    fireEvent.change(d.getByLabelText('Profilname'), {
+      target: { value: 'Nacht Muster' },
+    })
+    fireEvent.change(d.getByLabelText('Gültig ab'), {
+      target: { value: '2027-02-01' },
+    })
+    expect(api.fetchSurchargeProposal).toHaveBeenCalledTimes(1)
+    fireEvent.change(d.getAllByLabelText('Prozent')[0], {
+      target: { value: '22,5' },
+    })
+    fireEvent.change(d.getByLabelText('Gültig ab'), {
+      target: { value: '2028-01-01' },
+    })
+
+    expect(
+      await d.findByText(/keine Parameter für einen Vorschlag/)
+    ).toBeVisible()
+    expect(d.queryByText(/Vorschlag für Nacht/)).not.toBeInTheDocument()
+    expect(api.fetchSurchargeProposal).toHaveBeenLastCalledWith('2028-01-01')
+    expect(d.getByLabelText('Prozent')).toHaveValue('22,5')
+    expect(
+      d.queryByText('Sonntag', { selector: 'legend' })
+    ).not.toBeInTheDocument()
+    fireEvent.click(
+      d.getByRole('button', { name: 'Profil bestätigen und speichern' })
+    )
+    expect(api.saveSurchargeProfile).toHaveBeenCalledWith(
+      {
+        name: 'Nacht Muster',
+        rules: [{ ...night, percent: 22.5, validFrom: '2028-01-01' }],
+      },
+      undefined
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    )
   })
 
   it('zeigt den leeren Grundlohn und speichert einen Satz trotz Prüfhinweis', async () => {
@@ -262,6 +437,7 @@ describe('Dienstplan - Mitarbeiterliste', () => {
       'Verkauf (2)',
       'Backstube (1)',
       'Grundlohn & Stufen',
+      'Zuschlagsprofile',
     ])
     const names = within(verkauf)
       .getAllByRole('link')
