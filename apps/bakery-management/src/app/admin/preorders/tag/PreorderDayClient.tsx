@@ -29,6 +29,7 @@ import {
   AddCircleOutline as NewIcon,
   ChevronLeft as PrevIcon,
   ChevronRight as NextIcon,
+  Checklist as PickupIcon,
   ExpandMore as ExpandMoreIcon,
   Print as PrintIcon,
 } from '@mui/icons-material'
@@ -51,8 +52,10 @@ import {
   preorderErrorMessage,
 } from '../../../../lib/preordersApi'
 import { useOptionalSession } from '../../../../lib/session'
+import { abhollisteHref } from '../../../../lib/abholliste'
 import {
   CHANNEL_LABELS,
+  LADEN_PICKUP,
   canWritePreorders,
   formatCurrency,
   formatDateWithWeekday,
@@ -573,6 +576,16 @@ export default function PreorderDayClient({
         actions={
           <>
             {dateNav}
+            {isBusinessDate(date) && (
+              <Button
+                component={NextLink}
+                href={abhollisteHref(date, LADEN_PICKUP)}
+                variant="outlined"
+                startIcon={<PickupIcon />}
+              >
+                Abholliste
+              </Button>
+            )}
             <Button
               variant="outlined"
               startIcon={<PrintIcon />}

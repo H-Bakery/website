@@ -26,12 +26,13 @@ Seit November sind mehrere Funktionen gemergt und auf der Box, deren Abnahme im 
 aussteht. Die Punkte stehen verstreut in den Task-Dateien und in
 [`docs/offene-fragen.md`](../../../docs/offene-fragen.md):
 
-| Funktion                      | Offene Abnahme (Quelle)                                                                     |
-| ----------------------------- | ------------------------------------------------------------------------------------------- |
-| TASK-043 Abgleich in Euro     | F2: an einem echten Wochenende Umschalter „Euro“, Soll/Ist je Abschnitt plausibel?          |
-| TASK-045 Belege               | Frage 11: ein echter Monat Belege, Handytest (iPhone/Android), Restore-Probe                |
-| TASK-047 Warenkorb (WhatsApp) | Frage 10: Testbestellung mit drei Artikeln - im Laden ohne Rückfrage erfassbar?             |
-| TASK-050 Navigation           | untere Leiste und Seitenleiste auf den echten Geräten; Laden-Tablet hochkant oder quer (N3) |
+| Funktion                      | Offene Abnahme (Quelle)                                                                                                                  |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| TASK-043 Abgleich in Euro     | F2: an einem echten Wochenende Umschalter „Euro“, Soll/Ist je Abschnitt plausibel?                                                       |
+| TASK-045 Belege               | Frage 11: ein echter Monat Belege, Handytest (iPhone/Android), Restore-Probe                                                             |
+| TASK-047 Warenkorb (WhatsApp) | Frage 10: Testbestellung mit drei Artikeln - im Laden ohne Rückfrage erfassbar?                                                          |
+| TASK-050 Navigation           | untere Leiste und Seitenleiste auf den echten Geräten; Laden-Tablet hochkant oder quer (N3)                                              |
+| TASK-083 Vorbestellungen      | [Handy-Durchlauf](../../../docs/domains/vorbestellungen.md#handy-durchlauf-im-laden) mit einer Verkäuferin am echten Handy im Laden-WLAN |
 
 Die Abnahmen stehen bald an. Damit sie an einem Termin ohne Suchen durchlaufen, braucht es **eine**
 Liste mit Schritten und erwartetem Ergebnis je Punkt.
@@ -51,7 +52,7 @@ Liste mit Schritten und erwartetem Ergebnis je Punkt.
 
 ## Abnahme
 
-- [ ] `docs/abnahmen.md` enthält alle vier Funktionen aus der Tabelle oben, je mit Schritten, Rolle,
+- [ ] `docs/abnahmen.md` enthält alle Funktionen aus der Tabelle oben, je mit Schritten, Rolle,
       Gerät und Erwartung; jede Zeile verweist auf ihre Quelle (Task-Datei oder Frage).
 - [ ] Die Seite lässt sich ausdrucken (eine Tabelle oder Checkliste, keine Bilder mit echten Daten).
 - [ ] `docs/README.md` und `docs/offene-fragen.md` verlinken die Seite.

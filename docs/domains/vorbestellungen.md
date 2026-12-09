@@ -227,10 +227,46 @@ und `/admin/preorders/tag?date=` (Summen je Produkt **und Sorte**, Abholliste, A
   Zeitraum heißt „Vorgabe ab heute". Die API kennt den Parameter nicht.
 - **Rollen:** `verkauf` und `inhaber` schreiben; `fahrer` sieht Liste, Ansicht und Tag nur lesend
   (`/admin/preorders/neu` ist für ihn gesperrt - `RouteRule` mit `except` in `src/lib/roles.ts`).
-  Verkauf startet nach der Anmeldung in `/admin/preorders`.
+  Verkauf startet nach der Anmeldung auf „Heute“ (`/admin`) und öffnet „Vorbestellungen“ am Handy
+  über die Schnellnavigation unten.
+- **Tagesübersicht:** „Abholliste“ öffnet die Übergaben im Laden für den ausgewählten Abholtag.
 - **Gerätespeicher** (nur Bequemlichkeit): `bakery-management-preorder-channel` (zuletzt gewählter
   Kanal), `bakery-management-preorder-recent` (zuletzt erfasste Produkte); „Häufig" rechnet zusätzlich
   über die Vorbestellungen der letzten 28 Tage.
+
+## Ohne Bestellbuch
+
+Ab dem Stichtag ist die App die einzige Quelle für Vorbestellungen. Der Inhaber bestätigt den
+Stichtag noch. Für die Erfassung braucht der Verkauf ein Handy im Laden-WLAN und ein eigenes Konto
+oder eine persönliche PIN an einem eingerichteten Laden-Gerät. Der Inhaber legt die Konten an.
+
+Fällt die App aus, die Bestellung auf einem Zettel festhalten. Sobald die App wieder erreichbar ist,
+den Entwurf bzw. die Suche prüfen und die Bestellung mit dem ursprünglichen Bestellweg („Telefon“,
+„Laden“ oder „WhatsApp“) nachtragen, falls sie noch fehlt. Vor jedem Backtag die Abholliste für den
+kommenden Backtag drucken, damit die Übergabe auch bei einem Ausfall am Morgen möglich ist.
+Auf dem Ausdruck erfasste Übergaben und Zahlungen danach in der App nachtragen.
+
+### Handy-Durchlauf im Laden
+
+Ausstehende Abnahme in [TASK-051](../../.mc/tasks/todo/TASK-051-abnahme-protokoll-realbetrieb.md).
+Eine Verkäuferin geht die Schritte mit der Rolle Verkauf am echten Handy im Laden-WLAN durch.
+Für die Probe nur erfundene Kundendaten verwenden.
+
+1. Anmelden, auf „Heute“ starten und unten „Vorbestellungen“ öffnen.
+2. „Neue Vorbestellung“ wählen. Name und Telefon eintragen, einen Artikel suchen und seine Menge
+   am Ziffernblock tippen. Einen zweiten Artikel mit Sorte hinzufügen. Den Abholtag in der
+   Schnellwahl und den Bestellweg „Telefon“ wählen und speichern. Der Abholcode erscheint.
+3. In der Liste nach dem Namen suchen, die Bestellung öffnen und unter „Bearbeiten“ die Menge
+   einer Position ändern. Speichern und den neuen Stand prüfen.
+4. In der Tagesübersicht den Abholtag wählen und die geänderte Produktmenge, Sorte und Summe
+   prüfen. „Abholliste“ öffnen, den Ausdruck prüfen und die Testbestellung mit „Bezahlt und
+   übergeben“ abschließen.
+5. Eine weitere Testbestellung erfassen und beim Speichern die Verbindung unterbrechen. Die
+   Eingaben bleiben erhalten. Nach Wiederverbindung erneut speichern und den Namen suchen.
+   Die Liste enthält genau eine passende Bestellung.
+
+Bei jedem Schritt prüfen, ob alle benötigten Knöpfe gut zu treffen sind und die untere Leiste
+keinen davon verdeckt. Die Seite soll ohne waagrechtes Scrollen bedienbar sein.
 
 ## Abholliste (P2, `/admin/preorders/abholliste?date=&point=&q=`)
 
@@ -353,4 +389,6 @@ sichtbar. Die Abholliste steht direkt im Menü.
   (`admin/preorders/**/*.spec.tsx`, `admin/delivery/preorders/**/*.spec.tsx`,
   `components/preorders/PaymentNote.spec.tsx`), `src/app/layout.navigation.spec.tsx`. Fixtures
   erfunden: `src/lib/testing/preorderFixtures.ts`.
-- E2E: `apps/bakery-management-e2e/src/management-preorders.spec.ts`.
+- E2E: `apps/bakery-management-e2e/src/management-preorders.spec.ts` (Sammelstelle) und
+  `management-preorders-handy.spec.ts` (Verkauf mit echter API und synthetischem Katalog in
+  `mobile` und `chromium`, einschließlich Netzabbruch und Prüfung der Touch-Ziele unter 900 px).

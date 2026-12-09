@@ -110,6 +110,9 @@ updatedAt, deadline, afterDeadline }`.
   and only an **unchanged** retry is the same save (`sameOrderInput`, prices excluded): a form
   edited after the unclear attempt gets 409 `request_id_changed` naming the stored order, so the
   edit is never silently dropped.
+  Der [Handy-E2E-Test](../domains/vorbestellungen.md#tests) unterbricht einen Aufruf vor der
+  Übertragung und einen nach erfolgreicher Anlage. Die Wiederholung derselben `requestId`
+  muss die gespeicherte Bestellung mit HTTP 200 zurückliefern.
 - **Bulk status.** `POST /bulk-status` changes many preorders in **one** serialised write
   transaction (Abholliste: „alle bereit", Tagesabschluss „nicht abgeholt"). Body: `ids` (1-200
   positive integers or canonical digit strings like `"7"`, duplicates merged; else 400

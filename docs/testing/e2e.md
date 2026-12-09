@@ -18,9 +18,10 @@ API welche Suite bekommt und was der Katalog erfüllen muss: [`tools/e2e/README.
 ## Regeln
 
 - **App und API lesen dieselben Produktdateien.** Die Suiten vergleichen die Oberfläche mit
-  `GET /api/products`. `productsDir()` in `servers.js` entscheidet das für beide Server auf einmal
-  (gebaut immer das Fixture, in Entwicklung `HQ_PRODUCTS_DIR`, sonst `../hq/products`, sonst das
-  Fixture). Nicht einem der beiden Server ein eigenes Verzeichnis geben - sähe die API das Fixture und
+  `GET /api/products`. Die Verwaltungs-Suite verwendet immer den synthetischen Katalog mit
+  passender Backzettel-Konfiguration. Für die anderen API-Suiten entscheidet `productsDir()`
+  in `servers.js` (gebaut immer das Fixture, in Entwicklung `HQ_PRODUCTS_DIR`, sonst
+  `../hq/products`, sonst das Fixture). Nicht einem der beiden Server ein eigenes Verzeichnis geben - sähe die API das Fixture und
   die App das echte `hq`, wäre die Suite rot.
 - **Die Shop-Suite ist datengetrieben** (liest `GET /api/products` und vergleicht), keine fest
   verdrahteten Produktzahlen.
@@ -37,13 +38,17 @@ API welche Suite bekommt und was der Katalog erfüllen muss: [`tools/e2e/README.
   `LANDING_PRODUKTBILDER_FIXTURE=1` und `HQ_PRODUCTS_DIR=tools/e2e/hq-products` (synthetische Bilder,
   CI baut ihn nach dem gewöhnlichen Lauf) und ist sonst übersprungen. Der gewöhnliche Export hat
   keine gerenderten Bilder - siehe [landing.md](../apps/landing.md#product-images-from-the-3d-models).
-- **Die Management-Suite speichert nie in hq**; Vorbestellungen (`management-preorders.spec.ts`)
+- **Die Management-Suite speichert nie in hq**; Vorbestellungen (`management-preorders*.spec.ts`)
   schreibt sie nur in die Wegwerf-SQLite der Test-API, Rezepte (`management-rezepte.spec.ts`) nur in
   die Wegwerf-Kopie der erfundenen Rezepte (Details im README).
 - **Sitzungen der Management-Suite:** Das Global Setup meldet `inhaber`, `verkauf`, `backstube`,
   `leitung` (Backstubenleitung), `fahrer` und `station` (Inhaber per PIN) einmal vor allen Tests an.
   `management-bottom-navigation.spec.ts` prüft die Navigation für Inhaber, Verkauf, Backstube und
   Fahrer bei 360, 390, 820 und 1180 px in Hell und Dunkel.
+- **Vorbestellungen am Handy:** `management-preorders-handy.spec.ts` meldet sich als Verkauf
+  über die Oberfläche an und verwendet je Projekt eigene Namen und Abholtage. Die Spec prüft
+  Erfassung, Änderung, Summen, Übergabe mit Zahlung und erneutes Speichern nach Netzabbruch.
+  Die Prüfung der Touch-Ziele, des Seitenrands und der Schnellnavigation läuft unter 900 px.
 - **Die Delivery-Suite** (`apps/bakery-delivery-e2e`, `npm run test:e2e:delivery`) holt ihre API
   aus `deliveryApiServer()` in `servers.js` (echte API, Origin der App in `CORS_ORIGIN`), startet die
   App selbst mit `nx serve` und läuft nur lokal, nicht in CI - die Fahrer-App ist nicht im Pilot
@@ -68,4 +73,11 @@ API welche Suite bekommt und was der Katalog erfüllen muss: [`tools/e2e/README.
 ```bash
 npm run test:e2e:shop          # bzw. :management, :landing, :delivery, :digitale-baeckerei
 CI=true BASE_URL=… API_URL=… npx nx e2e bakery-shop-e2e   # wie in CI, auf eigenen Ports (siehe README)
+```
+
+Gezielter Handy-Durchlauf in beiden Projekten mit eigenen, freien Testports:
+
+```bash
+BASE_URL=http://localhost:4382 API_URL=http://localhost:5281 \
+  npx playwright test -c apps/bakery-management-e2e/playwright.config.ts management-preorders-handy.spec.ts
 ```
