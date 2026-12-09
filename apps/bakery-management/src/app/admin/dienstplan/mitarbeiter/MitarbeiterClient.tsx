@@ -33,6 +33,7 @@ import {
   PageSection,
 } from '../../../../components/layout'
 import { DienstplanPageLayout } from '../DienstplanPageLayout'
+import WageSettingsPanel from './WageSettingsPanel'
 import EmployeeDialog, { ColorDot, messageOf } from './EmployeeDialog'
 
 const FILTER_LABELS: Record<EmployeeFilter, string> = {
@@ -232,6 +233,7 @@ export default function MitarbeiterClient() {
               </PageSection>
             ))
           )}
+          <WageSettingsPanel employees={shown} onChange={() => void reload()} />
         </>
       )}
 

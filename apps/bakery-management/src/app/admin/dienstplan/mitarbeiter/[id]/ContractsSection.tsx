@@ -30,7 +30,7 @@ import {
   PageSection,
 } from '../../../../../components/layout'
 import { useSubmit } from '../../AbsenceDialog'
-import { InfoButton } from '../../HoursInfo'
+import { InfoButton, MinimumWageNote } from '../../HoursInfo'
 import ContractDialog from './ContractDialog'
 
 const SECTION_ID = 'vertragsstaende'
@@ -119,7 +119,9 @@ export default function ContractsSection({
               contract.weeklyHours === null
                 ? 'offen'
                 : `${formatDays(contract.weeklyHours)} h`,
-              formatWage(contract.hourlyWageCents),
+              contract.wageMode === 'grundlohn'
+                ? 'Grundlohn'
+                : formatWage(contract.hourlyWageCents),
             ].join(' · ')
             return (
               <Stack
@@ -138,6 +140,7 @@ export default function ContractsSection({
               >
                 <Box sx={{ minWidth: 0 }}>
                   <Typography variant="body2">{description}</Typography>
+                  <MinimumWageNote check={contract.minimumWage} />
                   {(contract.current || contract.employmentConfirmed) && (
                     <Stack
                       direction="row"

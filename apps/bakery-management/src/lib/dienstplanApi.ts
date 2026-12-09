@@ -76,6 +76,49 @@ export type AbsenceType = (typeof ABSENCE_TYPES)[number]
 export const ABSENCE_STATUSES = ['geplant', 'genehmigt'] as const
 export type AbsenceStatus = (typeof ABSENCE_STATUSES)[number]
 
+export type WageMode = 'grundlohn' | 'individuell'
+
+export interface MinimumWageCheck {
+  status: 'ok' | 'below' | 'no-wage' | 'no-config'
+  limitCents: number | null
+  warning: DienstplanWarning | null
+}
+
+export interface WageComparison {
+  hourlyRateCents: number | null
+  differenceCents: number | null
+  wageMode: WageMode | null
+  responsibilityLevelId: number | null
+  minimumWage: MinimumWageCheck
+}
+
+export interface WageRateInput {
+  validFrom: string
+  hourlyCents: number
+}
+
+export interface WageRate extends WageRateInput {
+  id: number
+  minimumWage: MinimumWageCheck
+}
+
+export interface ResponsibilityRateInput {
+  validFrom: string
+  centsPerHour: number | null
+  centsPerMonth: number | null
+}
+
+export interface ResponsibilityRate extends ResponsibilityRateInput {
+  id: number
+  responsibilityLevelId: number
+}
+
+export interface ResponsibilityLevel {
+  id: number
+  name: string
+  versions: ResponsibilityRate[]
+}
+
 export interface Employee {
   id: number
   displayName: string
@@ -89,6 +132,7 @@ export interface Employee {
    * Nur für die geschätzte Überstundenbezahlung; nur der Inhaber sieht ihn.
    */
   hourlyWageCents: number | null
+  wageComparison?: WageComparison
   contractValidFrom: string | null
   entryDate: string | null
   exitDate: string | null
@@ -126,7 +170,8 @@ export interface ContractInput {
   weeklyHours?: number | null
   hourlyWageCents?: number | null
   employmentConfirmed?: boolean
-  wageMode?: 'individuell'
+  wageMode?: WageMode
+  responsibilityLevelId?: number | null
 }
 
 export interface EmployeeContract extends Required<ContractInput> {
@@ -134,6 +179,7 @@ export interface EmployeeContract extends Required<ContractInput> {
   employeeId: number
   validTo: string | null
   current: boolean
+  minimumWage?: MinimumWageCheck
 }
 
 /** Anspruch eines Jahres; `null` = „offen“ (nicht erfasst), nie 0. */
@@ -345,6 +391,8 @@ export interface OvertimePay {
 
 /** Stunden eines Zeitraums mit der geschätzten Überstundenbezahlung. */
 export interface PeriodHours extends PlannedHours {
+  minimumWageConfigured?: boolean
+  minimumWageWarnings?: (DienstplanWarning & { date: string })[]
   pay: OvertimePay
 }
 
@@ -369,6 +417,7 @@ export type MonthPhase = 'past' | 'current' | 'future'
  * Stunden geplant, Stundenlohn offen - Betrag `null`, nie 0 €.
  */
 export interface WageCost {
+  monthlyAllowanceCents?: number
   status: 'ok' | 'no-wage'
   plannedMinutes: number
   hourlyWageCents: number | null
@@ -540,6 +589,79 @@ function withWarnings<T>(
 
 function id(value: number): string {
   return encodeURIComponent(String(value))
+}
+
+const WAGE_RATES = `${BASE}/wage-rates`
+const RESPONSIBILITY_LEVELS = `${BASE}/responsibility-levels`
+
+export async function listWageRates(): Promise<WageRate[]> {
+  return unwrap(await apiClient.get<WageRate[]>(WAGE_RATES))
+}
+
+export async function saveWageRate(input: WageRateInput, rateId?: number) {
+  return withWarnings(
+    rateId === undefined
+      ? await apiClient.post<WageRate>(WAGE_RATES, input)
+      : await apiClient.patch<WageRate>(`${WAGE_RATES}/${id(rateId)}`, input)
+  )
+}
+
+export async function deleteWageRate(rateId: number): Promise<void> {
+  await apiClient.delete(`${WAGE_RATES}/${id(rateId)}`)
+}
+
+export async function listResponsibilityLevels(): Promise<
+  ResponsibilityLevel[]
+> {
+  return unwrap(
+    await apiClient.get<ResponsibilityLevel[]>(RESPONSIBILITY_LEVELS)
+  )
+}
+
+export async function saveResponsibilityLevel(name: string, levelId?: number) {
+  return unwrap(
+    levelId === undefined
+      ? await apiClient.post<ResponsibilityLevel>(RESPONSIBILITY_LEVELS, {
+          name,
+        })
+      : await apiClient.patch<ResponsibilityLevel>(
+          `${RESPONSIBILITY_LEVELS}/${id(levelId)}`,
+          { name }
+        )
+  )
+}
+
+export async function deleteResponsibilityLevel(
+  levelId: number
+): Promise<void> {
+  await apiClient.delete(`${RESPONSIBILITY_LEVELS}/${id(levelId)}`)
+}
+
+function responsibilityRatesPath(levelId: number) {
+  return `${RESPONSIBILITY_LEVELS}/${id(levelId)}/rates`
+}
+
+export async function saveResponsibilityRate(
+  levelId: number,
+  input: ResponsibilityRateInput,
+  rateId?: number
+) {
+  const path = responsibilityRatesPath(levelId)
+  return unwrap(
+    rateId === undefined
+      ? await apiClient.post<ResponsibilityRate>(path, input)
+      : await apiClient.patch<ResponsibilityRate>(
+          `${path}/${id(rateId)}`,
+          input
+        )
+  )
+}
+
+export async function deleteResponsibilityRate(
+  levelId: number,
+  rateId: number
+): Promise<void> {
+  await apiClient.delete(`${responsibilityRatesPath(levelId)}/${id(rateId)}`)
 }
 
 export async function fetchCalendar(range: {
@@ -1019,13 +1141,13 @@ export function formatWage(cents: number | null | undefined): string {
  * Nachkommastellen): leer = `null` (offen), sonst Cent 1-99999. `NaN` =
  * ungültig. Die Grenzen prüft die API noch einmal.
  */
-export function parseWageInput(text: string): number | null {
+export function parseWageInput(text: string, maxCents = 99999): number | null {
   const t = text.trim().replace(/\s*€$/, '').replace(',', '.')
   if (t === '') return null
-  if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) return NaN
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return NaN
   const [euros, cents = ''] = t.split('.')
   const value = Number(euros) * 100 + Number(cents.padEnd(2, '0'))
-  return value >= 1 && value <= 99999 ? value : NaN
+  return value >= 1 && value <= maxCents ? value : NaN
 }
 
 /** Cent fürs Eingabefeld: `1390` → `13,90`, `null` → leer. */
@@ -1104,9 +1226,12 @@ export function wageCostText(cost: WageCost): string {
 /** Rechenweg der Lohnkosten: `12:00 h × 13,90 €/h`; `null` ohne Betrag. */
 export function wageCostFormula(cost: WageCost): string | null {
   if (cost.status !== 'ok' || cost.hourlyWageCents === null) return null
-  return `${formatMinutes(cost.plannedMinutes)} × ${formatWage(
+  const planned = `${formatMinutes(cost.plannedMinutes)} × ${formatWage(
     cost.hourlyWageCents
   )}`
+  return cost.monthlyAllowanceCents
+    ? `${planned} + ${formatCents(cost.monthlyAllowanceCents)} Monatszulage`
+    : planned
 }
 
 /**

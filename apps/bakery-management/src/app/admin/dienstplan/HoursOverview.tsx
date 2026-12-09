@@ -69,7 +69,12 @@ import {
 import { ColorDot } from './mitarbeiter/EmployeeDialog'
 import { profileHref } from './mitarbeiter/MitarbeiterClient'
 import { AreaGroupRow } from './calendarParts'
-import { HowItWorks, InfoButton, MonthEndWageLabel } from './HoursInfo'
+import {
+  HowItWorks,
+  InfoButton,
+  MonthEndWageLabel,
+  PeriodMinimumWageNotes,
+} from './HoursInfo'
 import type {
   HoursInfoContext,
   HoursInfoKey,
@@ -206,7 +211,7 @@ function monthFigures(overview: HoursOverview): KeyFigure[] {
         'lohnkosten'
       ),
       value: totalWageCostText(cost),
-      hint: ['geschätzt: Plan × Stundenlohn', openWages(cost.missingWageCount)]
+      hint: ['geschätzt nach Plan', openWages(cost.missingWageCount)]
         .filter(Boolean)
         .join(' · '),
       tone: cost.missingWageCount > 0 ? 'warning' : 'default',
@@ -755,6 +760,7 @@ function OverviewRow({
         <TableCell component="th" scope="row">
           {name}
           {changeChip}
+          <PeriodMinimumWageNotes period={month} />
         </TableCell>
         {HOURS_COLUMNS.map(({ key }) => (
           <TableCell key={key} align="right">
@@ -778,6 +784,7 @@ function OverviewRow({
     >
       {name}
       {changeChip}
+      <PeriodMinimumWageNotes period={month} />
       <Box
         component="dl"
         sx={{
@@ -990,11 +997,18 @@ export function HoursDrawer({
               <Box>
                 <Button
                   component={Link}
-                  href={profileHref(employee.id)}
+                  href={
+                    row.hourlyWageCents === null &&
+                    employee.wageComparison?.wageMode === 'grundlohn'
+                      ? '/admin/dienstplan/mitarbeiter#grundlohn-und-stufen'
+                      : profileHref(employee.id)
+                  }
                   variant="outlined"
                 >
                   {row.hourlyWageCents === null
-                    ? 'Stundenlohn im Profil eintragen'
+                    ? employee.wageComparison?.wageMode === 'grundlohn'
+                      ? 'Grundlohn hinterlegen'
+                      : 'Stundenlohn im Profil eintragen'
                     : 'Zum Profil'}
                 </Button>
               </Box>
@@ -1067,9 +1081,10 @@ export function MonthDetails({
         component="h4"
         sx={{ display: 'block', mt: 1.5, fontWeight: 600 }}
       >
-        Lohnkosten (geschätzt, Plan × Stundenlohn)
+        Lohnkosten (geschätzt)
         <InfoButton info="lohnkosten" />
       </Typography>
+      <PeriodMinimumWageNotes period={month} />
       <DrawerList>
         {month.wageCost.toDate && current && (
           <DrawerRow
@@ -1085,6 +1100,12 @@ export function MonthDetails({
           value={wageCostText(month.wageCost.full)}
           testId={current ? 'drawer-cost-full' : 'drawer-cost'}
         />
+        {month.wageCost.full.monthlyAllowanceCents !== undefined && (
+          <DrawerRow
+            label="Verantwortungszulage · ganzer Monat"
+            value={formatCents(month.wageCost.full.monthlyAllowanceCents)}
+          />
+        )}
         {month.minijob && (
           <DrawerRow
             label={withInfo('Minijob-Grenze', 'minijob', {

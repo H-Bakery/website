@@ -18,6 +18,9 @@ export type HoursInfoKey =
   | 'gueltigAb'
   | 'monatsletzter'
   | 'pause'
+  | 'grundlohn'
+  | 'verantwortung'
+  | 'fairness'
 
 export interface HoursInfo {
   title: string
@@ -53,6 +56,30 @@ export function hoursInfo(
         paragraphs: [
           'Bei mehr als 6 bis einschließlich 9 Stunden Arbeitszeit verlangt § 4 ArbZG mindestens 30 Minuten Pause und bei mehr als 9 Stunden mindestens 45 Minuten.',
           'Die App prüft die Pausendauer geplanter Schichten anhand der Arbeitszeit nach Abzug der Pause und kennt keine Pausenuhrzeit, weshalb sie weder die Grenze von 6 Stunden am Stück noch die Mindestlänge von 15 Minuten je Pausenabschnitt prüfen kann.',
+        ],
+      }
+    case 'grundlohn':
+      return {
+        title: 'Grundlohn mit Verlauf',
+        paragraphs: [
+          'Der Grundlohn gilt für alle Vertragsstände mit dem Lohnmodell „Grundlohn“. Trag für eine Erhöhung eine neue Zeile ab dem gewünschten Datum ein.',
+          'Fehlt für einen Tag ein gültiger Satz, bleibt der Stundenlohn offen.',
+        ],
+      }
+    case 'verantwortung':
+      return {
+        title: 'Verantwortungszulage',
+        paragraphs: [
+          'Ordne die Stufe im Vertragsstand zu. Eine neue Zulage gilt ab ihrem Datum für alle mit dieser Stufe.',
+          'Eine Stundenzulage erhöht den Stundensatz. Eine Monatszulage steht als eigener Posten in den Lohnkosten und wird nach Kalendertagen anteilig berechnet.',
+        ],
+      }
+    case 'fairness':
+      return {
+        title: 'Fairness-Liste',
+        paragraphs: [
+          'Du siehst den heutigen Stundensatz einschließlich Stundenzulage und seinen Abstand zum heutigen Grundlohn. Verträge mit eigenem Lohn sind markiert.',
+          'Der Mindestlohn-Hinweis prüft Grundlohn oder eigenen Lohn vor der Zulage. Du kannst direkt speichern.',
         ],
       }
     case 'gueltigAb':
@@ -109,7 +136,7 @@ export function hoursInfo(
       return {
         title: 'Lohnkosten (geschätzt)',
         paragraphs: [
-          'Lohnkosten = geplante Stunden × Stundenlohn (brutto), ohne Arbeitgeberanteile und ohne Zuschläge.',
+          'Lohnkosten = geplante Stunden × Stundensatz (brutto) plus anteilige Monatszulage. Arbeitgeberanteile und Nacht-, Sonn- oder Feiertagszuschläge fehlen in dieser Schätzung.',
           'Im laufenden Monat siehst du die Kosten bis heute und für den ganzen Monat.',
           'Fehlt bei jemandem mit Schichten der Stundenlohn, heißt die Summe „mind. …“ und nennt, wie viele Löhne offen sind.',
         ],

@@ -32,6 +32,7 @@ import {
   deleteAbsence,
   fetchEmployeeProfile,
   formatAbsenceRange,
+  formatCents,
   formatDateDe,
   formatDateWithWeekday,
   formatDays,
@@ -75,7 +76,12 @@ import {
 } from '../../../../../components/layout'
 import { DienstplanPageLayout } from '../../DienstplanPageLayout'
 import EmployeeDialog, { ColorDot, messageOf } from '../EmployeeDialog'
-import { InfoButton, MonthEndWageLabel } from '../../HoursInfo'
+import {
+  InfoButton,
+  MinimumWageNote,
+  MonthEndWageLabel,
+  PeriodMinimumWageNotes,
+} from '../../HoursInfo'
 import ContractsSection from './ContractsSection'
 import AbsenceDialog, {
   useFullScreenDialog,
@@ -770,7 +776,16 @@ function MasterData({ employee }: { employee: Employee }) {
       <DataRow
         label="Stundenlohn (brutto)"
         hint="für die geschätzte Überstundenbezahlung und die Lohnkosten"
-        value={formatWage(employee.hourlyWageCents)}
+        value={
+          <>
+            {formatWage(
+              employee.wageComparison
+                ? employee.wageComparison.hourlyRateCents
+                : employee.hourlyWageCents
+            )}
+            <MinimumWageNote check={employee.wageComparison?.minimumWage} />
+          </>
+        }
         testId="master-wage"
       />
       <DataRow label="Eintritt" value={formatDateDe(employee.entryDate)} />
@@ -819,7 +834,7 @@ function HoursView({ hours }: { hours: EmployeeProfile['hours'] }) {
     (h.pay.status === 'no-wage'
       ? `${formatMinutes(
           h.pay.overtimeMinutes ?? 0
-        )} Überstunden - Stundenlohn unter „Bearbeiten“ eintragen`
+        )} Überstunden · Stundenlohn offen`
       : undefined)
   const showPay = (h: EmployeeProfile['hours']['week']) =>
     h.pay.status === 'ok' || h.pay.status === 'no-wage'
@@ -873,10 +888,7 @@ function HoursView({ hours }: { hours: EmployeeProfile['hours'] }) {
               <InfoButton info="lohnkosten" />
             </>
           }
-          hint={
-            wageCostFormula(month.wageCost.toDate) ??
-            'Stundenlohn unter „Bearbeiten“ eintragen'
-          }
+          hint={wageCostFormula(month.wageCost.toDate) ?? undefined}
           value={wageCostText(month.wageCost.toDate)}
           testId="cost-month"
         />
@@ -887,6 +899,13 @@ function HoursView({ hours }: { hours: EmployeeProfile['hours'] }) {
           hint={wageCostFormula(month.wageCost.full) ?? undefined}
           value={wageCostText(month.wageCost.full)}
           testId="cost-month-full"
+        />
+      )}
+      <PeriodMinimumWageNotes period={month} />
+      {month.wageCost.full.monthlyAllowanceCents !== undefined && (
+        <DataRow
+          label="Verantwortungszulage · ganzer Monat"
+          value={formatCents(month.wageCost.full.monthlyAllowanceCents)}
         />
       )}
       {month.minijob && (
@@ -916,6 +935,7 @@ function HoursView({ hours }: { hours: EmployeeProfile['hours'] }) {
         value={hoursTexts(week).diff ?? 'Soll offen'}
         testId="hours-week"
       />
+      <PeriodMinimumWageNotes period={week} />
       {showPay(week) && (
         <DataRow
           label={

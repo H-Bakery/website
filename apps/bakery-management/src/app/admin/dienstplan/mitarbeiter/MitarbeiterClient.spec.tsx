@@ -18,6 +18,14 @@ jest.mock('next/navigation', () => ({
 jest.mock('../../../../lib/dienstplanApi', () => ({
   ...jest.requireActual('../../../../lib/dienstplanApi'),
   fetchEmployees: jest.fn(),
+  listWageRates: jest.fn(),
+  listResponsibilityLevels: jest.fn(),
+  saveWageRate: jest.fn(),
+  saveResponsibilityRate: jest.fn(),
+  saveResponsibilityLevel: jest.fn(),
+  deleteWageRate: jest.fn(),
+  deleteResponsibilityLevel: jest.fn(),
+  deleteResponsibilityRate: jest.fn(),
   createEmployee: jest.fn(),
   updateEmployee: jest.fn(),
 }))
@@ -95,6 +103,14 @@ function dialog() {
 describe('Dienstplan - Mitarbeiterliste', () => {
   beforeEach(() => {
     api.fetchEmployees.mockReset().mockResolvedValue(EMPLOYEES)
+    api.listWageRates.mockReset().mockResolvedValue([])
+    api.listResponsibilityLevels.mockReset().mockResolvedValue([])
+    api.saveWageRate.mockReset()
+    api.saveResponsibilityRate.mockReset()
+    api.saveResponsibilityLevel.mockReset()
+    api.deleteWageRate.mockReset()
+    api.deleteResponsibilityLevel.mockReset()
+    api.deleteResponsibilityRate.mockReset()
     api.createEmployee.mockReset()
     auth.fetchUsers.mockReset().mockResolvedValue([
       {
@@ -110,13 +126,143 @@ describe('Dienstplan - Mitarbeiterliste', () => {
     ])
   })
 
+  it('zeigt den leeren Grundlohn und speichert einen Satz trotz Prüfhinweis', async () => {
+    const warning = {
+      code: 'below_minimum_wage',
+      message: 'unter Mindestlohn 2027: 14,60 € - prüfen',
+    }
+    const row: dienstplanApi.WageRate = {
+      id: 10,
+      validFrom: '2027-01-01',
+      hourlyCents: 1410,
+      minimumWage: { status: 'below', limitCents: 1460, warning },
+    }
+    api.saveWageRate.mockResolvedValue({ data: row, warnings: [warning] })
+    renderList()
+    expect(
+      await screen.findByText('Noch kein Grundlohn hinterlegt')
+    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Grundlohn anlegen' }))
+    const d = dialog()
+    fireEvent.change(d.getByLabelText('Gültig ab'), {
+      target: { value: row.validFrom },
+    })
+    fireEvent.change(d.getByLabelText('Betrag je Stunde (€)'), {
+      target: { value: '14,10' },
+    })
+    api.listWageRates.mockResolvedValue([row])
+    fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(warning.message)
+    const table = await screen.findByRole('table', {
+      name: 'Grundlohn-Verlauf',
+    })
+    expect(within(table).getByText('01.01.2027')).toBeVisible()
+    expect(api.saveWageRate).toHaveBeenCalledWith(
+      { validFrom: '2027-01-01', hourlyCents: 1410 },
+      undefined
+    )
+
+    fireEvent.click(
+      within(table).getByRole('button', {
+        name: 'Eintrag ab 01.01.2027 bearbeiten',
+      })
+    )
+    fireEvent.change(dialog().getByLabelText('Betrag je Stunde (€)'), {
+      target: { value: '15,00' },
+    })
+    fireEvent.click(dialog().getByRole('button', { name: 'Speichern' }))
+    await waitFor(() =>
+      expect(api.saveWageRate).toHaveBeenLastCalledWith(
+        { validFrom: '2027-01-01', hourlyCents: 1500 },
+        10
+      )
+    )
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Eintrag ab 01.01.2027 löschen',
+      })
+    )
+    expect(api.deleteWageRate).not.toHaveBeenCalled()
+    api.listWageRates.mockResolvedValue([])
+    fireEvent.click(dialog().getByRole('button', { name: 'Löschen' }))
+    expect(
+      await screen.findByText('Noch kein Grundlohn hinterlegt')
+    ).toBeVisible()
+    expect(api.deleteWageRate).toHaveBeenCalledWith(10)
+  })
+
+  it('zeigt Stufe und Abweichung in der Fairness-Liste und speichert eine datierte Monatszulage', async () => {
+    const level = { id: 3, name: 'Leitung Muster', versions: [] }
+    api.listResponsibilityLevels.mockResolvedValue([level])
+    api.fetchEmployees.mockResolvedValue([
+      employee({
+        displayName: 'Vera Beispiel',
+        wageComparison: {
+          wageMode: 'individuell',
+          hourlyRateCents: 1550,
+          differenceCents: 50,
+          responsibilityLevelId: 3,
+          minimumWage: { status: 'no-config', limitCents: null, warning: null },
+        },
+      }),
+    ])
+    renderList()
+    const fairness = await screen.findByRole('table', {
+      name: 'Fairness-Liste',
+    })
+    expect(within(fairness).getByText('Leitung Muster')).toBeVisible()
+    expect(
+      within(fairness).getByText(/weicht vom Grundlohn ab: \+0,50/)
+    ).toBeVisible()
+    expect(within(fairness).getByText('Eigener Lohn')).toBeVisible()
+    expect(
+      within(fairness).getByText('Mindestlohn nicht hinterlegt')
+    ).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zulage anlegen' }))
+    const d = dialog()
+    fireEvent.change(d.getByLabelText('Gültig ab'), {
+      target: { value: '2027-04-16' },
+    })
+    fireEvent.mouseDown(d.getByRole('combobox', { name: 'Zulage' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Je Monat' }))
+    fireEvent.change(d.getByLabelText('Betrag je Monat (€)'), {
+      target: { value: '100,00' },
+    })
+    fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() =>
+      expect(api.saveResponsibilityRate).toHaveBeenCalledWith(
+        3,
+        { validFrom: '2027-04-16', centsPerHour: null, centsPerMonth: 10000 },
+        undefined
+      )
+    )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Stufe löschen' })
+    )
+    api.deleteResponsibilityLevel.mockRejectedValueOnce(
+      new Error('Diese Stufe wird in einem Vertragsstand verwendet.')
+    )
+    fireEvent.click(dialog().getByRole('button', { name: 'Löschen' }))
+    expect(
+      await screen.findByText(
+        'Diese Stufe wird in einem Vertragsstand verwendet.'
+      )
+    ).toBeVisible()
+  })
+
   it('gruppiert die aktiven nach Bereich, Verkauf zuerst, mit Link zum Profil', async () => {
     renderList()
     const verkauf = await screen.findByRole('region', { name: /Verkauf/ })
     const headings = screen
       .getAllByRole('heading', { level: 2 })
       .map((h) => h.textContent)
-    expect(headings).toEqual(['Verkauf (2)', 'Backstube (1)'])
+    expect(headings).toEqual([
+      'Verkauf (2)',
+      'Backstube (1)',
+      'Grundlohn & Stufen',
+    ])
     const names = within(verkauf)
       .getAllByRole('link')
       .map((l) => l.textContent)
@@ -138,16 +284,20 @@ describe('Dienstplan - Mitarbeiterliste', () => {
 
   it('filtert nach ausgeschieden und alle', async () => {
     renderList()
-    await screen.findByText('Erika Beispiel')
+    await screen.findByRole('link', { name: /Erika Beispiel/ })
     fireEvent.click(screen.getByRole('button', { name: 'Ausgeschieden' }))
-    expect(screen.getByText('Otto Test')).toBeInTheDocument()
-    expect(screen.queryByText('Erika Beispiel')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Otto Test/ })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: /Erika Beispiel/ })
+    ).not.toBeInTheDocument()
     expect(
       within(screen.getByTestId('employee-4')).getByText('ausgeschieden')
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Alle' }))
-    expect(screen.getByText('Erika Beispiel')).toBeInTheDocument()
-    expect(screen.getByText('Otto Test')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /Erika Beispiel/ })
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Otto Test/ })).toBeInTheDocument()
   })
 
   it('zeigt eine leere Liste mit Hinweis', async () => {

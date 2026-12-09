@@ -118,7 +118,7 @@ export default function EmployeeDialog({
     EmploymentType | ''
   >(employee?.employmentType ?? '')
   const [hours, setHours] = React.useState(numberToInput(employee?.weeklyHours))
-  const [wage, setWage] = React.useState(wageToInput(employee?.hourlyWageCents))
+  const [draftWage, setWage] = React.useState<string>()
   const [entryDate, setEntryDate] = React.useState(employee?.entryDate ?? '')
   const [exitDate, setExitDate] = React.useState(employee?.exitDate ?? '')
   const [color, setColor] = React.useState<string | null>(
@@ -156,14 +156,7 @@ export default function EmployeeDialog({
 
   const weeklyHours = parseHoursInput(hours)
   const hoursInvalid = Number.isNaN(weeklyHours)
-  const hourlyWageCents = parseWageInput(wage)
-  const wageInvalid = Number.isNaN(hourlyWageCents)
   const exitBeforeEntry = !!entryDate && !!exitDate && exitDate < entryDate
-  const terms = {
-    employmentType: employmentType || null,
-    weeklyHours: hoursInvalid ? null : weeklyHours,
-    hourlyWageCents: wageInvalid ? null : hourlyWageCents,
-  }
   const input: EmployeeInput = {
     displayName: displayName.trim(),
     area,
@@ -177,6 +170,28 @@ export default function EmployeeDialog({
   const showContractOptions = !!employee && contractTouched
   const datedChange = contractMode === 'date'
   const base = datedChange ? contractAt(contracts, validFrom) : employee ?? null
+  const currentWageMode = employee?.wageComparison?.wageMode
+  const editingDatedTerms = showContractOptions && datedChange
+  const followsBaseRate =
+    (editingDatedTerms
+      ? contractAt(contracts, validFrom)?.wageMode
+      : currentWageMode) === 'grundlohn'
+  const wage =
+    draftWage ??
+    wageToInput(
+      currentWageMode === 'grundlohn' && editingDatedTerms
+        ? base?.hourlyWageCents
+        : employee?.hourlyWageCents
+    )
+  const hourlyWageCents = parseWageInput(wage)
+  const wageInvalid = Number.isNaN(hourlyWageCents)
+  const terms = {
+    employmentType: employmentType || null,
+    weeklyHours: hoursInvalid ? null : weeklyHours,
+    ...(!followsBaseRate && {
+      hourlyWageCents: wageInvalid ? null : hourlyWageCents,
+    }),
+  }
   const contractChanges = showContractOptions
     ? datedChange && !base
       ? terms
@@ -190,7 +205,7 @@ export default function EmployeeDialog({
   const invalid =
     !displayName.trim() ||
     hoursInvalid ||
-    wageInvalid ||
+    (!followsBaseRate && wageInvalid) ||
     exitBeforeEntry ||
     (showContractOptions && datedChange && !isIsoDate(validFrom)) ||
     (!!employee && Object.keys(changes).length === 0)
@@ -321,19 +336,20 @@ export default function EmployeeDialog({
             </Stack>
             <TextField
               label="Stundenlohn brutto (€, optional)"
-              disabled={busy}
-              value={wage}
+              disabled={busy || followsBaseRate}
+              value={followsBaseRate ? '' : wage}
               onChange={(e) => {
                 setWage(e.target.value)
                 setContractTouched(true)
               }}
               inputProps={{ inputMode: 'decimal' }}
-              placeholder="z. B. 13,90"
-              error={wageInvalid}
+              error={!followsBaseRate && wageInvalid}
               helperText={
-                wageInvalid
-                  ? 'Ein Betrag von 0,01 bis 999,99 € (z. B. 13,90).'
-                  : 'Nur für die geschätzte Überstundenbezahlung im Dienstplan - nur du siehst ihn. Leer = offen.'
+                followsBaseRate
+                  ? 'Folgt der Grundlohn-Tabelle. Das Lohnmodell änderst du im Vertragsstand.'
+                  : wageInvalid
+                  ? 'Ein Betrag von 0,01 bis 999,99 €.'
+                  : 'Nur du siehst den eigenen Lohn. Leer = offen.'
               }
             />
             {showContractOptions && (

@@ -1,6 +1,7 @@
 'use client'
 import React from 'react'
 import {
+  Alert,
   Box,
   Button,
   Collapse,
@@ -19,6 +20,11 @@ import {
   type HoursInfoContext,
   type HoursInfoKey,
 } from '../../../lib/dienstplanInfo'
+import {
+  formatDateDe,
+  type MinimumWageCheck,
+  type PeriodHours,
+} from '../../../lib/dienstplanApi'
 import { TOUCH_MEDIA } from '../../../lib/muiTheme'
 
 /**
@@ -85,6 +91,39 @@ export function InfoButton({
           <InfoContent info={info} context={context} />
         </Box>
       </Popover>
+    </>
+  )
+}
+
+export function MinimumWageNote({ check }: { check?: MinimumWageCheck }) {
+  if (check?.warning)
+    return (
+      <Typography variant="caption" display="block" color="warning.main">
+        {check.warning.message}
+      </Typography>
+    )
+  if (check?.status === 'no-config')
+    return (
+      <Typography variant="caption" display="block" color="text.secondary">
+        Mindestlohn nicht hinterlegt
+      </Typography>
+    )
+  return null
+}
+
+export function PeriodMinimumWageNotes({ period }: { period: PeriodHours }) {
+  return (
+    <>
+      {period.minimumWageWarnings?.map((warning) => (
+        <Alert key={warning.date} severity="warning" sx={{ my: 0.5 }}>
+          {formatDateDe(warning.date)} · {warning.message}
+        </Alert>
+      ))}
+      {period.minimumWageConfigured === false && (
+        <MinimumWageNote
+          check={{ status: 'no-config', limitCents: null, warning: null }}
+        />
+      )}
     </>
   )
 }

@@ -162,12 +162,13 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
     eine Bezahlung nur als **Richtwert**; die Summe, auf die man schaut, ist der Monat (so
     beschriftet). **Kein Übertrag zwischen Monaten** (offen).
   - **Zuschläge:** keine (Nacht, Sonntag, Feiertag) - weiter offen. Konzept für Zuschläge,
-    Vertragsstände mit „gültig ab“, Netto-Schätzung und Abgleich mit Abrechnung und Bank:
-    [personalsteuerung.md](personalsteuerung.md) (nicht gebaut).
-  - **Lohnkosten (geschätzt)** (vorläufig) = Plan-Stunden × Stundenlohn (brutto, ohne
-    Arbeitgeberanteile) je Person für den Monat: bis heute und ganzer Monat geplant, dazu die
+    Netto-Schätzung und Abgleich mit Abrechnung und Bank stehen im
+    [Konzept zur Personalsteuerung](personalsteuerung.md).
+  - **Lohnkosten (geschätzt)** = Plan-Stunden × Stundensatz plus anteilige Monatszulage
+    (brutto, ohne Arbeitgeberanteile) je Person für den Monat: bis heute und ganzer Monat geplant, dazu die
     Summe. Ohne Lohn bei geplanten Stunden „Stundenlohn offen“ (nie 0 €), die Summe dann
-    „mind. … €“ mit „n × Stundenlohn offen“; wer nichts geplant hat, kostet 0 €.
+    „mind. … €“ mit „n × Stundenlohn offen“. Ohne geplante Stunden können anteilige
+    Monatszulagen anfallen.
   - **Minijob-Grenze** (vorläufig): bei Beschäftigung **Minijob** warnt die Seite, wenn die
     geplanten Lohnkosten des **ganzen Monats** über der Grenze liegen (genau die Grenze ist noch in
     Ordnung). Grenze **2026: 603 €, 2027: 633 € im Monat**, einmal in `MINIJOB_LIMIT_CENTS` (`vacation.core.js`,
@@ -236,6 +237,29 @@ Profil. Bei einem Lohnwechsel steht **Stundenlohn am Monatsletzten** an der
 Überstunden-Schätzung. In der Mitarbeiterliste weist **Eintritt fehlt** auf ein offenes
 Eintrittsdatum hin. Die Endpunkte sind in der
 [Dienstplan-API](../api/dienstplan.md#vertragsstände-task-056) beschrieben.
+
+### Grundlohn & Stufen (TASK-058)
+
+Unter **Mitarbeiter › Grundlohn & Stufen** pflegst du den Grundlohn und die Zulagen
+jeweils mit „gültig ab“. Für einen neuen Satz trägst du eine neue Zeile ein. Beim
+Bearbeiten oder Löschen eines alten Eintrags können sich frühere Lohnkosten ändern.
+Im Vertragsstand wählst du **Grundlohn** oder **Eigener Lohn** und bei Bedarf eine
+Verantwortungsstufe. Vor dem ersten gültigen Grundlohn bleibt der Lohn eines
+Grundlohn-Vertrags offen.
+
+Die **Fairness-Liste** zeigt für die ausgewählten Personen den heutigen Stundensatz
+einschließlich Stundenzulage, den Abstand zum heutigen Grundlohn und die Stufe.
+Bei eigenem Lohn ist der Stand markiert. Grundlohn und eigener Lohn werden vor der
+Zulage mit dem Mindestlohn des Tages verglichen. Ein zu niedriger Satz löst beim
+Speichern und in den Übersichten einen Prüfhinweis aus. In Jahren ohne Jahreswert
+steht „Mindestlohn nicht hinterlegt“.
+
+Lohnkosten verwenden je Arbeitsabschnitt den Satz seines Kalendertages. Eine
+Monatszulage steht als eigener Posten in den Lohnkosten und zählt je Kalendertag in
+Beschäftigung mit gültiger Stufe. Die Prüfung der Minijob-Grenze erfasst den Anteil
+der Monatszulage an Tagen mit Minijob-Stand. Monatsüberstunden werden weiter mit
+dem Stundensatz des Monatsletzten bewertet. Die Formeln für den tagesgültigen Lohn
+und die Zulagen stehen in `lohn.core.js`.
 
 ## Oberfläche
 
@@ -320,13 +344,14 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
   Werte und Summen kommen aus `GET /api/dienstplan/hours`. (i)-Knöpfe und „So rechnet die App“
   erklären die Regeln aus `src/lib/dienstplanInfo.ts`. Die Minijob-Grenze kommt aus der Antwort.
 - **Mitarbeiter** (`/admin/dienstplan/mitarbeiter`): Liste (aktiv / ausgeschieden / alle),
-  Mitarbeiter anlegen.
+  Mitarbeiter anlegen, Grundlohn und Stufen mit Verlauf pflegen, Fairness-Liste prüfen.
 - **`/admin/dienstplan/mitarbeiter/[id]` - Profil:** Stammdaten (mit **Beschäftigung** und
   **Stundenlohn**, ohne: „offen“), Urlaubskonto des Jahres (Anspruch, Übertrag, genehmigt, geplant,
   verfallen, Rest), Anspruch je Jahr, Abwesenheiten des Jahres, **Stunden** des laufenden Monats
   (bis heute und ganzer Monat: Plan, Soll, Differenz; Überstunden-Bezahlung netto im Monat;
   Lohnkosten; bei Minijob die Grenze) und der laufenden Woche (Richtwert), kommende Schichten.
-  Beschäftigung und Stundenlohn ändert „Bearbeiten“ (Euro mit Komma, leer = offen). Der Reiter
+  Beschäftigung und eigenen Lohn änderst du unter „Bearbeiten“. Im Vertragsstand stehen
+  zusätzlich das Lohnmodell und die Stufe zur Wahl. Der Reiter
   „Mitarbeiter“ bleibt markiert. „Alle Mitarbeiter“ führt zurück zur Liste.
 - **Handy und Tablet:** die Raster scrollen waagrecht, die Namensspalte bleibt stehen.
   Namen dürfen in Woche und Monat umbrechen. Alle eigenen klickbaren Flächen (Name als Link aufs

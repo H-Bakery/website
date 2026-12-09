@@ -16,7 +16,8 @@ export class EmployeeContract extends Model<
   declare validFrom: string
   declare employmentType: CreationOptional<string | null>
   declare weeklyHours: CreationOptional<number | null>
-  declare wageMode: CreationOptional<string>
+  declare wageMode: CreationOptional<'individuell' | 'grundlohn'>
+  declare responsibilityLevelId: CreationOptional<number | null>
   declare hourlyWageCents: CreationOptional<number | null>
   declare employmentConfirmed: CreationOptional<boolean>
   declare createdAt: CreationOptional<Date>
@@ -35,6 +36,7 @@ export class EmployeeContract extends Model<
           allowNull: false,
           defaultValue: 'individuell',
         },
+        responsibilityLevelId: { type: DataTypes.INTEGER, allowNull: true },
         hourlyWageCents: { type: DataTypes.INTEGER, allowNull: true },
         employmentConfirmed: {
           type: DataTypes.BOOLEAN,

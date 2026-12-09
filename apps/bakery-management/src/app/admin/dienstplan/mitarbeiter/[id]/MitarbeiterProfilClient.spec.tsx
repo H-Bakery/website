@@ -23,6 +23,7 @@ jest.mock('../../../../../lib/dienstplanApi', () => ({
   fetchEmployeeProfile: jest.fn(),
   updateEmployee: jest.fn(),
   listContracts: jest.fn(),
+  listResponsibilityLevels: jest.fn(),
   createContract: jest.fn(),
   updateContract: jest.fn(),
   deleteContract: jest.fn(),
@@ -69,6 +70,7 @@ const CURRENT: dienstplanApi.EmployeeContract = {
   weeklyHours: 20,
   hourlyWageCents: 1500,
   wageMode: 'individuell',
+  responsibilityLevelId: null,
 }
 const FUTURE: dienstplanApi.EmployeeContract = {
   ...CURRENT,
@@ -269,6 +271,7 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     jest.restoreAllMocks()
     api.fetchEmployeeProfile.mockReset().mockResolvedValue(profile())
     api.updateEmployee.mockReset()
+    api.listResponsibilityLevels.mockReset().mockResolvedValue([])
     api.listContracts.mockReset().mockResolvedValue([OPEN_WAGE])
     api.createContract.mockReset()
     api.updateContract.mockReset()
@@ -772,10 +775,53 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
         employmentType: 'minijob',
         weeklyHours: 20,
         hourlyWageCents: 1625,
+        wageMode: 'individuell',
+        responsibilityLevelId: null,
         employmentConfirmed: true,
       })
       expect(api.fetchEmployeeProfile).toHaveBeenCalledTimes(2)
     })
+  })
+
+  it('speichert Grundlohn und Stufe im Vertragsstand und zeigt die Warnung an', async () => {
+    api.listResponsibilityLevels.mockResolvedValue([
+      { id: 8, name: 'Leitung Muster', versions: [] },
+    ])
+    const warning = {
+      code: 'below_minimum_wage',
+      message: 'unter Mindestlohn 2027: 14,60 € - prüfen',
+    }
+    api.createContract.mockResolvedValue({
+      data: { ...FUTURE, wageMode: 'grundlohn', responsibilityLevelId: 8 },
+      warnings: [warning],
+    })
+    renderProfile()
+    fireEvent.click(await screen.findByRole('button', { name: 'Neuer Stand' }))
+    const d = dialog()
+    fireEvent.mouseDown(d.getByRole('combobox', { name: 'Lohnmodell' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Grundlohn' }))
+    expect(d.queryByLabelText(/Stundenlohn brutto/)).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        d.getByRole('combobox', { name: 'Verantwortungsstufe' })
+      ).not.toHaveAttribute('aria-disabled', 'true')
+    )
+    fireEvent.mouseDown(
+      d.getByRole('combobox', { name: 'Verantwortungsstufe' })
+    )
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Leitung Muster' })
+    )
+    fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
+    expect(await screen.findByText(`Hinweis: ${warning.message}`)).toBeVisible()
+    expect(api.createContract).toHaveBeenCalledWith(
+      3,
+      expect.objectContaining({
+        wageMode: 'grundlohn',
+        hourlyWageCents: null,
+        responsibilityLevelId: 8,
+      })
+    )
   })
 
   it('belegt einen späteren Eintritt vor und bietet beim einzigen Stand kein Löschen an', async () => {
@@ -843,6 +889,8 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
           weeklyHours: 22,
           hourlyWageCents: 1500,
           employmentType: 'teilzeit',
+          wageMode: 'individuell',
+          responsibilityLevelId: null,
           employmentConfirmed: true,
         })
       )
@@ -972,9 +1020,7 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     const wage = d.getByLabelText(/Stundenlohn/)
     expect(wage).toHaveValue('')
     fireEvent.change(wage, { target: { value: '0' } })
-    expect(
-      d.getByText('Ein Betrag von 0,01 bis 999,99 € (z. B. 13,90).')
-    ).toBeInTheDocument()
+    expect(d.getByText('Ein Betrag von 0,01 bis 999,99 €.')).toBeInTheDocument()
     expect(d.getByRole('button', { name: 'Speichern' })).toBeDisabled()
     fireEvent.change(wage, { target: { value: '13,90' } })
     // nach dem Speichern lädt das Profil neu - jetzt mit Lohn

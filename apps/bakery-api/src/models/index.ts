@@ -49,6 +49,11 @@ import { default as DeliveryGeocache } from './DeliveryGeocache'
 import { default as RestCount } from './RestCount'
 import { default as Employee } from './Employee'
 import { default as EmployeeContract } from './EmployeeContract'
+import {
+  WageRate,
+  ResponsibilityLevel,
+  ResponsibilityLevelRate,
+} from './WageSettings'
 import { default as VacationEntitlement } from './VacationEntitlement'
 import { default as ShiftTemplate } from './ShiftTemplate'
 import { default as Shift } from './Shift'
@@ -93,6 +98,9 @@ export {
   RestCount,
   Employee,
   EmployeeContract,
+  WageRate,
+  ResponsibilityLevel,
+  ResponsibilityLevelRate,
   VacationEntitlement,
   ShiftTemplate,
   Shift,
@@ -126,6 +134,9 @@ export const PILOT_MODELS = [
   RestCount,
   Employee,
   EmployeeContract,
+  WageRate,
+  ResponsibilityLevel,
+  ResponsibilityLevelRate,
   VacationEntitlement,
   ShiftTemplate,
   Shift,
@@ -224,6 +235,11 @@ function setupAssociations(): void {
 
   // Dienstplan (TASK-042)
   Employee.belongsTo(User, { foreignKey: 'userId', as: 'user' })
+  ResponsibilityLevel.hasMany(ResponsibilityLevelRate, {
+    as: 'versions',
+    foreignKey: 'responsibilityLevelId',
+    onDelete: 'CASCADE',
+  })
   Employee.hasMany(EmployeeContract, {
     foreignKey: 'employeeId',
     as: 'contracts',
