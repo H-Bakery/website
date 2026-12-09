@@ -3092,29 +3092,63 @@ export class DienstplanService {
   async calendar(req: Request): Promise<ServiceResult> {
     const { from, to } = parseRange(req.query as Record<string, unknown>)
     const closed = this.closedWeekdays()
-    const [employees, fetchedShifts, absences, wages] = await Promise.all([
-      // Die Lohnhistorien werden einmal für die gesamte Ansicht geladen.
-      Employee.findAll({ include: ['contracts'] }),
-      // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag für
-      // Besetzung und Stunden; angezeigt wird sie nur an ihrem Starttag.
-      Shift.findAll({
-        where: { date: { [Op.between]: [core.addDays(from, -1), to] } },
-        order: [
-          ['date', 'ASC'],
-          ['startTime', 'ASC'],
-        ],
-      }),
-      Absence.findAll({
-        where: { startDate: { [Op.lte]: to }, endDate: { [Op.gte]: from } },
-        order: [
-          ['startDate', 'ASC'],
-          ['id', 'ASC'],
-        ],
-      }),
-      loadWages(),
-    ])
-    const shifts = shiftsFrom(fetchedShifts, from)
+    const previous = core.addDays(from, -1)
+    const next = core.addDays(to, 1)
+    const [employees, fetchedShifts, fetchedAbsences, wages] =
+      await Promise.all([
+        // Die Lohnhistorien werden einmal für die gesamte Ansicht geladen.
+        Employee.findAll({ include: ['contracts'] }),
+        // Für die Pausenabdeckung braucht eine Nachtschicht beide Tage und
+        // alle Vertretungen, auch eine Nachtschicht vom Vorabend ihres Beginns.
+        Shift.findAll({
+          where: { date: { [Op.between]: [core.addDays(previous, -1), next] } },
+          order: [
+            ['date', 'ASC'],
+            ['startTime', 'ASC'],
+          ],
+        }),
+        Absence.findAll({
+          where: {
+            startDate: { [Op.lte]: next },
+            endDate: { [Op.gte]: previous },
+          },
+          order: [
+            ['startDate', 'ASC'],
+            ['id', 'ASC'],
+          ],
+        }),
+        loadWages(),
+      ])
+    const shifts = shiftsFrom(
+      fetchedShifts.filter((s) => s.date <= to),
+      from
+    )
+    const absences = fetchedAbsences.filter(
+      (a) => a.startDate <= to && a.endDate >= from
+    )
+    const days = core.calendarDays(
+      from,
+      to,
+      closed.weekdays,
+      employees.map((e) => ({ id: e.id, area: e.area })),
+      fetchedShifts,
+      fetchedAbsences,
+      this.calendarData()
+    )
+    const substituteIds = new Set<number>()
+    for (const day of days) {
+      for (const pause of day.besetzung?.breakCover ?? []) {
+        for (const substitute of pause.coveredBy) {
+          substituteIds.add(substitute.employeeId)
+        }
+      }
+    }
     const shown = shownEmployees(employees, shifts, absences)
+    const shownIds = new Set(shown.map((e) => e.id))
+    const substitutes = employees
+      .filter((e) => substituteIds.has(e.id) && !shownIds.has(e.id))
+      .sort(byAreaAndName)
+      .map(({ id, displayName, area }) => ({ id, displayName, area }))
     const plainShifts = shifts.map(plainShift)
     const shownShifts = plainShifts.filter((s) => (s['date'] as string) >= from)
     const plainAbsences = absences.map((a) =>
@@ -3131,17 +3165,10 @@ export class DienstplanService {
         today,
         closedWeekdays: closed,
         employees: plainEmployees,
+        substitutes,
         shifts: shownShifts,
         absences: plainAbsences,
-        days: core.calendarDays(
-          from,
-          to,
-          closed.weekdays,
-          shown.map((e) => ({ id: e.id, area: e.area })),
-          plainShifts,
-          plainAbsences,
-          this.calendarData()
-        ),
+        days,
         // Plan- und Soll-Stunden je gezeigter Person für from…to (Woche,
         // Monat oder Jahr - der Zeitraum der Ansicht).
         hours: core.hoursByEmployee(

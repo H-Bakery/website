@@ -410,16 +410,28 @@ export interface BesetzungSegment {
   employeeIds: number[]
 }
 
+export interface BreakCover {
+  employeeId: number
+  breakMinutes: number
+  /** Frühester und spätester Pausenbeginn, null bei leerem Fenster. */
+  window: { from: string; to: string } | null
+  covered: boolean
+  coveredBy: { employeeId: number; from: string; to: string }[]
+  outsideOpeningHours: boolean
+}
+
 /**
  * Besetzung des Verkaufs über die Öffnungszeit (`verkaufCoverage` in
  * `vacation.core.js`): `segments` lückenlos von `opens` bis `closes`,
- * `gaps` die unbesetzten Abschnitte.
+ * `gaps` die unbesetzten Abschnitte, `breakCover` die mögliche
+ * Pausenabdeckung. `covered` berücksichtigt beides.
  */
 export interface Besetzung {
   opens: string
   closes: string
   segments: BesetzungSegment[]
   gaps: { from: string; to: string }[]
+  breakCover: BreakCover[]
   covered: boolean
 }
 
@@ -621,6 +633,8 @@ export interface Calendar {
   today: string
   closedWeekdays: ClosedWeekdays
   employees: Employee[]
+  /** Namen zusätzlicher Pausenvertretungen außerhalb der Mitarbeiterliste. */
+  substitutes: Pick<Employee, 'id' | 'displayName' | 'area'>[]
   shifts: Shift[]
   absences: Absence[]
   days: CalendarDay[]

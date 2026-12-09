@@ -977,7 +977,7 @@ function shiftDaysInPeriod(employeeId, shifts, from, to) {
 // ============================================================================
 
 /**
- * Anwesenheit im Verkauf an `date`: `[{ employeeId, from, to }]` (Minuten des
+ * Anwesenheit im Verkauf an `date`: `[{ shift, employeeId, from, to }]` (Minuten des
  * Tages) je Schicht einer Person im Verkauf, ohne ganztägige Abwesenheit an
  * dem Tag (eine halbtägige Abwesenheit lässt die Schicht stehen - wann der
  * halbe Tag liegt, ist nicht erfasst). Eine Schicht über Mitternacht zählt am
@@ -999,7 +999,12 @@ function presentVerkaufShifts(date, employees, shifts, absences) {
     if (!verkauf.has(s.employeeId) || away.has(s.employeeId)) continue
     for (const part of shiftPresenceIntervals(s)) {
       if (part.date === date && part.minutes > 0) {
-        out.push({ employeeId: s.employeeId, from: part.from, to: part.to })
+        out.push({
+          shift: s,
+          employeeId: s.employeeId,
+          from: part.from,
+          to: part.to,
+        })
       }
     }
   }
@@ -1028,24 +1033,7 @@ function minutesToTime(minutes) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
-/**
- * Besetzung des Verkaufs über die Öffnungszeit eines Tages: wer welchen Teil
- * abdeckt und wo niemand da ist. Gezählt werden dieselben Schichten wie bei
- * `verkaufBesetzt`, von Beginn bis Ende - die Pause hat keine Uhrzeit und
- * ist deshalb keine Lücke. Was vor dem Öffnen oder nach dem Schließen liegt,
- * fällt heraus.
- *
- *   openingHours = { opens, closes } | null
- *
- * `null` ohne Öffnungszeit (geschlossen oder nicht hinterlegt), sonst
- * `{ opens, closes, segments, gaps, covered }`:
- *   segments  lückenlos von `opens` bis `closes`, je Abschnitt dieselben
- *             Personen: `[{ from, to, employeeIds }]` (`employeeIds` nach
- *             Beginn ihrer Schicht, leer = unbesetzt)
- *   gaps      die unbesetzten Abschnitte `[{ from, to }]`
- *   covered   true, wenn es keine Lücke gibt
- */
-function verkaufCoverage(date, openingHours, employees, shifts, absences) {
+function openingRange(openingHours) {
   if (
     !openingHours ||
     !isValidTime(openingHours.opens) ||
@@ -1053,10 +1041,205 @@ function verkaufCoverage(date, openingHours, employees, shifts, absences) {
   ) {
     return null
   }
-  const opens = timeToMinutes(openingHours.opens)
-  const closes = timeToMinutes(openingHours.closes)
-  if (closes <= opens) return null
-  const present = presentVerkaufShifts(date, employees, shifts, absences)
+  const from = timeToMinutes(openingHours.opens)
+  const to = timeToMinutes(openingHours.closes)
+  return to > from ? { from, to } : null
+}
+
+/** Aneinanderstoßende oder überlappende Abschnitte zusammenführen. */
+function connectedRanges(parts) {
+  const ranges = []
+  for (const part of parts.sort((a, b) => a.from - b.from)) {
+    const last = ranges[ranges.length - 1]
+    if (last && last.to >= part.from) {
+      last.to = Math.max(last.to, part.to)
+    } else {
+      ranges.push({ from: part.from, to: part.to })
+    }
+  }
+  return ranges
+}
+
+/** Möglicher Pausenbeginn in absoluten Minuten, bei leerem Fenster null. */
+function breakWindow(shift) {
+  const { breakMinutes: planned, requiredMinutes } = breakCheck(shift)
+  const breakMinutes = planned || requiredMinutes
+  if (!breakMinutes) return null
+
+  const { start, end } = shiftAbsoluteRange(shift)
+  const latest = end - breakMinutes
+  const sixHours = 6 * 60
+  const from = Math.max(start, latest - sixHours)
+  const to = Math.min(latest, start + sixHours)
+  return { breakMinutes, window: from <= to ? { from, to } : null }
+}
+
+function breakCoverForShift(date, shift, infoOn, presentOn) {
+  const pause = breakWindow(shift)
+  if (!pause) return null
+  const { breakMinutes, window } = pause
+
+  const parts = shiftPresenceIntervals(shift)
+    .filter((part) =>
+      presentOn(part.date).some((entry) => entry.shift === shift)
+    )
+    .map((part) => {
+      const { openingHours, closed } = infoOn(part.date)
+      const opening = openingRange(openingHours)
+      const midnight = dayNumber(part.date) * DAY_MINUTES
+      return {
+        date: part.date,
+        midnight,
+        from: midnight + part.from,
+        to: midnight + part.to,
+        opening: opening && {
+          from: midnight + opening.from,
+          to: midnight + opening.to,
+        },
+        closed,
+      }
+    })
+  const openParts = parts.filter((part) => part.opening)
+  // Bei einer Nachtschicht das Fenster nur an einem Öffnungstag anzeigen.
+  const displayPart =
+    (window &&
+      openParts.find(
+        (p) => window.to >= p.opening.from && window.from < p.opening.to
+      )) ??
+    openParts.find((p) => p.to > p.opening.from && p.from < p.opening.to) ??
+    openParts[0]
+  if (displayPart?.date !== date) return null
+  if (!window) {
+    return {
+      employeeId: shift.employeeId,
+      breakMinutes,
+      window: null,
+      covered: false,
+      coveredBy: [],
+      outsideOpeningHours: false,
+    }
+  }
+
+  const { from, to } = window
+  const closedParts = []
+  const substitutes = new Map()
+  for (const part of parts) {
+    if (part.closed) {
+      closedParts.push({ from: part.from, to: part.to })
+    } else if (part.opening) {
+      closedParts.push(
+        { from: part.from, to: Math.min(part.to, part.opening.from) },
+        { from: Math.max(part.from, part.opening.to), to: part.to }
+      )
+    }
+    for (const other of presentOn(part.date)) {
+      if (other.employeeId === shift.employeeId) continue
+      const overlapFrom = Math.max(from, part.from, part.midnight + other.from)
+      const overlapTo = Math.min(
+        to + breakMinutes,
+        part.to,
+        part.midnight + other.to
+      )
+      if (overlapTo <= overlapFrom) continue
+      const available = substitutes.get(other.employeeId) ?? []
+      const otherPause = breakWindow(other.shift)
+      const fixed = otherPause?.window
+      if (fixed && fixed.from === fixed.to) {
+        const before = Math.min(overlapTo, fixed.from)
+        const after = Math.max(
+          overlapFrom,
+          fixed.from + otherPause.breakMinutes
+        )
+        if (before > overlapFrom)
+          available.push({ from: overlapFrom, to: before })
+        if (overlapTo > after) available.push({ from: after, to: overlapTo })
+      } else {
+        available.push({ from: overlapFrom, to: overlapTo })
+      }
+      substitutes.set(other.employeeId, available)
+    }
+  }
+  const fits = (range) =>
+    Math.max(from, range.from) <= Math.min(to, range.to - breakMinutes)
+  const outsideOpeningHours = connectedRanges(
+    closedParts.filter((p) => p.to > p.from)
+  ).some(fits)
+  const origin = dayNumber(shift.date) * DAY_MINUTES
+  const time = (minute) => {
+    const offset = minute - origin
+    return (
+      minutesToTime(offset % DAY_MINUTES) +
+      (offset >= DAY_MINUTES ? ' (+1)' : '')
+    )
+  }
+  const coveredBy = outsideOpeningHours
+    ? []
+    : [...substitutes]
+        .flatMap(([employeeId, available]) =>
+          connectedRanges(available)
+            .filter(fits)
+            .map((range) => ({ employeeId, ...range }))
+        )
+        .sort((a, b) => a.from - b.from || a.employeeId - b.employeeId)
+        .map((p) => ({
+          employeeId: p.employeeId,
+          from: time(p.from),
+          to: time(p.to),
+        }))
+
+  return {
+    employeeId: shift.employeeId,
+    breakMinutes,
+    window: { from: time(from), to: time(to) },
+    covered: outsideOpeningHours || coveredBy.length > 0,
+    coveredBy,
+    outsideOpeningHours,
+  }
+}
+
+/**
+ * Besetzung des Verkaufs über die Öffnungszeit eines Tages: wer welchen Teil
+ * abdeckt und wo niemand da ist. Gezählt werden dieselben Schichten wie bei
+ * `verkaufBesetzt`, von Beginn bis Ende. Pausen werden als mögliche
+ * Vertretung im Pausenfenster geprüft.
+ *
+ *   openingHours = { opens, closes } | null
+ *
+ * `null` ohne Öffnungszeit (geschlossen oder nicht hinterlegt), sonst
+ * `{ opens, closes, segments, gaps, breakCover, covered }`:
+ *   segments  lückenlos von `opens` bis `closes`, je Abschnitt dieselben
+ *             Personen: `[{ from, to, employeeIds }]` (`employeeIds` nach
+ *             Beginn ihrer Schicht, leer = unbesetzt)
+ *   gaps      die unbesetzten Abschnitte `[{ from, to }]`
+ *   covered   true, wenn es keine Lücke und keine unvertretene Pause gibt
+ */
+function verkaufCoverage(
+  date,
+  openingHours,
+  employees,
+  shifts,
+  absences,
+  dayInfoFor = dayInfo
+) {
+  const opening = openingRange(openingHours)
+  if (!opening) return null
+  const { from: opens, to: closes } = opening
+  const presentByDate = new Map()
+  const presentOn = (day) => {
+    if (!presentByDate.has(day)) {
+      presentByDate.set(
+        day,
+        presentVerkaufShifts(day, employees, shifts, absences)
+      )
+    }
+    return presentByDate.get(day)
+  }
+  const infoOn = (day) =>
+    day === date ? { openingHours, closed: false } : dayInfoFor(day)
+  const breakCover = presentOn(date)
+    .map(({ shift }) => breakCoverForShift(date, shift, infoOn, presentOn))
+    .filter(Boolean)
+  const present = presentOn(date)
     .map((s) => ({
       employeeId: s.employeeId,
       from: Math.max(s.from, opens),
@@ -1101,7 +1284,8 @@ function verkaufCoverage(date, openingHours, employees, shifts, absences) {
     closes: openingHours.closes,
     segments: out,
     gaps,
-    covered: gaps.length === 0,
+    breakCover,
+    covered: gaps.length === 0 && breakCover.every((pause) => pause.covered),
   }
 }
 
@@ -1122,8 +1306,9 @@ function calendarDays(
   absences,
   calendar
 ) {
+  const infoOn = (date) => dayInfo(date, closedWeekdays, calendar)
   return listDates(from, to).map((date) => {
-    const info = dayInfo(date, closedWeekdays, calendar)
+    const info = infoOn(date)
     return {
       ...info,
       verkaufBesetzt: verkaufBesetzt(date, employees, shifts, absences),
@@ -1132,7 +1317,8 @@ function calendarDays(
         info.openingHours,
         employees,
         shifts,
-        absences
+        absences,
+        infoOn
       ),
     }
   })

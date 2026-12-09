@@ -18,6 +18,7 @@ export type HoursInfoKey =
   | 'gueltigAb'
   | 'monatsletzter'
   | 'pause'
+  | 'pausenabdeckung'
   | 'grundlohn'
   | 'verantwortung'
   | 'fairness'
@@ -56,6 +57,14 @@ export function hoursInfo(
         paragraphs: [
           'Bei mehr als 6 bis einschließlich 9 Stunden Arbeitszeit verlangt § 4 ArbZG mindestens 30 Minuten Pause und bei mehr als 9 Stunden mindestens 45 Minuten.',
           'Die App prüft die Pausendauer geplanter Schichten anhand der Arbeitszeit nach Abzug der Pause und kennt keine Pausenuhrzeit, weshalb sie weder die Grenze von 6 Stunden am Stück noch die Mindestlänge von 15 Minuten je Pausenabschnitt prüfen kann.',
+        ],
+      }
+    case 'pausenabdeckung':
+      return {
+        title: 'Pausenabdeckung im Verkauf',
+        paragraphs: [
+          'Die App prüft, ob eine andere Person im Verkauf die ganze Pause am Stück übernehmen kann. Hat diese Person selbst nur einen möglichen Pausenbeginn, ist sie während ihrer eigenen Pause nicht verfügbar.',
+          'Die Pause ist auch möglich, wenn sie vollständig außerhalb der Öffnungszeit liegt. Bei mehr als 12 Stunden Arbeit passt keine einzelne Pause so in die Schicht, dass davor und danach höchstens sechs Stunden Arbeit liegen.',
         ],
       }
     case 'grundlohn':

@@ -989,6 +989,16 @@ describe('calendar aggregate', () => {
           { from: '13:00', to: '13:30', employeeIds: [] },
         ],
         gaps: [{ from: '13:00', to: '13:30' }],
+        breakCover: [
+          {
+            employeeId: lena,
+            breakMinutes: 30,
+            window: { from: '05:30', to: '09:30' },
+            covered: false,
+            coveredBy: [],
+            outsideOpeningHours: false,
+          },
+        ],
         covered: false,
       },
     })
@@ -2453,12 +2463,98 @@ describe('Schichten über Mitternacht (TASK-075)', () => {
       to: '06:00',
       employeeIds: [seller],
     })
+    expect(saturday.besetzung.breakCover).toEqual([
+      {
+        employeeId: seller,
+        breakMinutes: 30,
+        window: { from: '23:30', to: '04:00 (+1)' },
+        covered: true,
+        coveredBy: [],
+        outsideOpeningHours: true,
+      },
+    ])
+    expect(res.body.data.shifts).toEqual([])
     const fri = await as().get('/api/dienstplan?from=2027-03-19&to=2027-03-19')
     // Friday closes 13:30 - the evening part lies outside the opening hours
     expect(fri.body.data.days[0].besetzung.covered).toBe(false)
+    expect(fri.body.data.days[0].besetzung.breakCover).toEqual([])
     expect(fri.body.data.days[0].besetzung.segments).toEqual([
       { from: '05:30', to: '13:30', employeeIds: [] },
     ])
+  })
+
+  it('liefert ausgeschiedene Vertretungen vom Vortag nur als Namensreferenz', async () => {
+    const displayName = 'Bernd Beispiel'
+    const area = 'verkauf'
+    const monday = '2026-10-19'
+    const sellerId = await employee({
+      displayName: 'Vera Beispiel',
+      area,
+      entryDate: monday,
+    })
+    const substituteId = await employee({
+      displayName,
+      area,
+      entryDate: monday,
+    })
+    // Der Montag ist offen, seine Öffnungszeiten sind unbekannt. Die Pause
+    // um 23:30 braucht deshalb eine Vertretung und erscheint am Dienstag.
+    writeTargets({ closed_weekdays: [] })
+    try {
+      await as()
+        .post('/api/dienstplan/shifts', {
+          employeeId: sellerId,
+          date: monday,
+          startTime: '17:30',
+          endTime: '06:00',
+          breakMinutes: 30,
+        })
+        .expect(201)
+      await as()
+        .post('/api/dienstplan/shifts', {
+          employeeId: substituteId,
+          date: monday,
+          startTime: '23:30',
+          endTime: '00:00',
+        })
+        .expect(201)
+      await as()
+        .patch(`/api/dienstplan/employees/${substituteId}`, {
+          active: false,
+          exitDate: monday,
+        })
+        .expect(200)
+      const {
+        body: { data },
+      } = await as()
+        .get('/api/dienstplan?from=2026-10-20&to=2026-10-20')
+        .expect(200)
+      expect(data.days[0].besetzung.breakCover).toEqual([
+        {
+          employeeId: sellerId,
+          breakMinutes: 30,
+          window: { from: '23:30', to: '23:30' },
+          covered: true,
+          coveredBy: [
+            { employeeId: substituteId, from: '23:30', to: '00:00 (+1)' },
+          ],
+          outsideOpeningHours: false,
+        },
+      ])
+      const employeeIds = data.employees.map((e: { id: number }) => e.id)
+      const hoursIds = data.hours.map(
+        (h: { employeeId: number }) => h.employeeId
+      )
+      expect(employeeIds).toContain(sellerId)
+      expect(employeeIds).not.toContain(substituteId)
+      expect(hoursIds).toEqual(employeeIds)
+      expect(data.shifts).toEqual([])
+      expect(data.substitutes).toEqual([
+        { id: substituteId, displayName, area },
+      ])
+    } finally {
+      writeTargets({ closed_weekdays: [1] })
+    }
   })
 })
 
