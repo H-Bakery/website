@@ -151,6 +151,7 @@ function besetzungFor(
     closes: hours.closes,
     segments,
     gaps,
+    breakCover: [],
     covered: gaps.length === 0,
   }
 }
@@ -790,6 +791,85 @@ describe('Dienstplan - Kalender (Woche)', () => {
     ).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Besetzung im Detail' }))
     expect(screen.getByText('05:30–13:30 Erika, Lena')).toBeVisible()
+  })
+
+  it('zeigt Pausenwarnungen, Schließzeiten und mögliche Vertretungen im Detail', async () => {
+    const pause = {
+      employeeId: ERIKA.id,
+      breakMinutes: 30,
+      window: { from: '07:00', to: '11:30' },
+      covered: false,
+      coveredBy: [],
+      outsideOpeningHours: false,
+    }
+    const base = calendar()
+    api.fetchCalendar.mockResolvedValue({
+      ...base,
+      days: base.days.map((day) => {
+        if (!day.besetzung || day.weekday > 4) return day
+        const covered = day.weekday !== 2
+        return {
+          ...day,
+          besetzung: {
+            ...day.besetzung,
+            segments: [{ from: '05:30', to: '13:30', employeeIds: [ERIKA.id] }],
+            gaps: [],
+            covered,
+            breakCover: [
+              {
+                ...pause,
+                covered,
+                coveredBy:
+                  day.weekday === 3
+                    ? [{ employeeId: LENA.id, from: '10:00', to: '12:00' }]
+                    : [],
+                outsideOpeningHours: day.weekday === 4,
+              },
+            ],
+          },
+        }
+      }),
+    })
+    renderCalendar()
+    await ready()
+
+    const tue = within(screen.getByTestId('besetzung-2026-11-10'))
+    expect(tue.getByText('Pause von Erika nicht abgedeckt')).toBeVisible()
+    expect(tue.getByTestId('WarningAmberIcon')).toBeVisible()
+    expect(tue.queryByText('durchgehend besetzt')).not.toBeInTheDocument()
+    expect(tue.queryByText(/unbesetzt/)).not.toBeInTheDocument()
+
+    const substitute = screen.getByText('Pause von Erika: Lena 10:00-12:00')
+    const closed = screen.getByText('Pause außerhalb der Öffnungszeit möglich')
+    expect(substitute).not.toBeVisible()
+    expect(closed).toBeVisible()
+    // jsdom wertet Druckregeln nicht aus. Prüfe die Regel für den Detailblock.
+    const printRules = Array.from(document.styleSheets)
+      .flatMap((sheet) => Array.from(sheet.cssRules))
+      .filter(
+        (rule): rule is CSSMediaRule =>
+          rule instanceof CSSMediaRule && rule.media.mediaText === 'print'
+      )
+      .flatMap((rule) => Array.from(rule.cssRules))
+    expect(
+      printRules.some(
+        (rule) =>
+          rule instanceof CSSStyleRule &&
+          rule.style.display === 'block' &&
+          substitute.parentElement?.matches(rule.selectorText)
+      )
+    ).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Besetzung im Detail' }))
+    expect(substitute).toBeVisible()
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Erklärung: Pausenabdeckung im Verkauf',
+      })
+    )
+    expect(
+      screen.getByRole('dialog', { name: 'Pausenabdeckung im Verkauf' })
+    ).toHaveTextContent('Die App kennt keine feste Pausenuhrzeit.')
   })
 
   it('gibt allen Ansichts- und Bereichsfiltern eine Touch-Breite von 44 px', async () => {

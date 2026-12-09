@@ -1044,6 +1044,7 @@ describe('verkaufCoverage (Besetzung)', () => {
     { id: 1, area: 'verkauf' },
     { id: 2, area: 'verkauf' },
     { id: 3, area: 'backstube' },
+    { id: 4, area: 'verkauf' },
   ]
   const OPEN = { opens: '05:30', closes: '13:30' }
   const s = (employeeId, startTime, endTime, extra = {}) => ({
@@ -1051,7 +1052,7 @@ describe('verkaufCoverage (Besetzung)', () => {
     date: '2026-11-10',
     startTime,
     endTime,
-    breakMinutes: 30,
+    breakMinutes: 0,
     ...extra,
   })
   const cover = (shifts, absences = [], hours = OPEN) =>
@@ -1067,6 +1068,7 @@ describe('verkaufCoverage (Besetzung)', () => {
       closes: '13:30',
       segments: [{ from: '05:30', to: '13:30', employeeIds: [] }],
       gaps: [{ from: '05:30', to: '13:30' }],
+      breakCover: [],
       covered: false,
     })
   })
@@ -1087,7 +1089,7 @@ describe('verkaufCoverage (Besetzung)', () => {
     expect(res.covered).toBe(false)
   })
 
-  it('handover without a gap is covered; the break is no gap', () => {
+  it('handover without a gap is covered', () => {
     const res = cover([s(1, '05:30', '09:30'), s(2, '09:30', '13:30')])
     expect(res.covered).toBe(true)
     expect(res.gaps).toEqual([])
@@ -1110,7 +1112,7 @@ describe('verkaufCoverage (Besetzung)', () => {
   })
 
   it('a whole-day absence removes the shift, a half-day absence keeps it', () => {
-    const shifts = [s(1, '05:30', '13:30')]
+    const shifts = [s(1, '05:30', '13:30'), s(2, '10:00', '12:00')]
     const whole = [
       { employeeId: 1, startDate: '2026-11-09', endDate: '2026-11-12' },
     ]
@@ -1125,6 +1127,157 @@ describe('verkaufCoverage (Besetzung)', () => {
     expect(cover(shifts, whole).covered).toBe(false)
     expect(cover(shifts, half).covered).toBe(true)
   })
+
+  const early = s(1, '05:30', '13:30', { breakMinutes: 30 })
+
+  it('reports an uncovered pause for a solo shift without inventing a staffing gap', () => {
+    expect(cover([early])).toMatchObject({
+      gaps: [],
+      covered: false,
+      breakCover: [
+        {
+          employeeId: 1,
+          breakMinutes: 30,
+          window: { from: '07:00', to: '11:30' },
+          covered: false,
+          coveredBy: [],
+          outsideOpeningHours: false,
+        },
+      ],
+    })
+  })
+
+  it('reports the substitute and their available time including the last possible pause', () => {
+    expect(cover([early, s(2, '10:00', '12:00')])).toMatchObject({
+      covered: true,
+      breakCover: [
+        {
+          covered: true,
+          coveredBy: [{ employeeId: 2, from: '10:00', to: '12:00' }],
+        },
+      ],
+    })
+    expect(cover([early, s(2, '11:30', '12:00')]).covered).toBe(true)
+    expect(cover([early, s(2, '11:31', '12:01')]).covered).toBe(false)
+  })
+
+  it.each([
+    ['less than 30 minutes', s(2, '10:00', '10:20')],
+    ['before the window', s(2, '05:30', '06:30')],
+    ['in the bakery', s(3, '10:00', '12:00')],
+    ['the same person', s(1, '10:00', '12:00')],
+  ])('does not count a substitute %s', (_description, substitute) => {
+    expect(cover([early, substitute]).breakCover).toMatchObject([
+      { covered: false, coveredBy: [] },
+    ])
+  })
+
+  it('combines substitutes through a seamless handover and removes whole-day absences', () => {
+    const shifts = [early, s(2, '10:00', '10:20'), s(4, '10:20', '10:35')]
+    expect(cover(shifts).breakCover).toMatchObject([
+      {
+        covered: true,
+        coveredBy: [
+          { employeeId: 2, from: '10:00', to: '10:20' },
+          { employeeId: 4, from: '10:20', to: '10:35' },
+        ],
+      },
+    ])
+    const away = { employeeId: 2, startDate: early.date, endDate: early.date }
+    expect(cover(shifts, [away]).covered).toBe(false)
+    expect(cover(shifts, [{ ...away, halfDay: true }]).covered).toBe(true)
+    expect(cover([early, shifts[1], s(4, '10:21', '10:36')]).covered).toBe(
+      false
+    )
+  })
+
+  it('allows the complete pause before opening but not a closed interval that is too short', () => {
+    expect(
+      cover([s(1, '04:00', '11:00', { breakMinutes: 30 })]).breakCover
+    ).toMatchObject([
+      {
+        window: { from: '04:30', to: '10:00' },
+        covered: true,
+        coveredBy: [],
+        outsideOpeningHours: true,
+      },
+    ])
+    expect(
+      cover([s(1, '05:10', '11:30', { breakMinutes: 30 })]).breakCover
+    ).toMatchObject([{ covered: false, outsideOpeningHours: false }])
+    expect(
+      cover([s(1, '08:00', '16:00', { breakMinutes: 30 })]).breakCover
+    ).toMatchObject([{ covered: true, outsideOpeningHours: true }])
+  })
+
+  it('uses the planned pause or falls back to the required duration', () => {
+    expect(cover([s(1, '05:30', '11:30')]).breakCover).toEqual([])
+    expect(
+      cover([s(1, '05:30', '07:30', { breakMinutes: 15 })]).breakCover
+    ).toMatchObject([
+      { breakMinutes: 15, window: { from: '05:30', to: '07:15' } },
+    ])
+    expect(cover([s(1, '05:30', '13:30')]).breakCover).toMatchObject([
+      { breakMinutes: 30 },
+    ])
+    expect(cover([s(1, '05:30', '15:30')]).breakCover).toMatchObject([
+      { breakMinutes: 45 },
+    ])
+  })
+
+  it('uses all possible start times when six hours on either side cannot fit', () => {
+    expect(
+      cover(
+        [s(1, '05:30', '19:00', { breakMinutes: 30 }), s(2, '05:30', '06:00')],
+        [],
+        { opens: '05:30', closes: '19:00' }
+      ).breakCover
+    ).toMatchObject([
+      {
+        window: { from: '05:30', to: '18:30' },
+        covered: true,
+        coveredBy: [{ employeeId: 2, from: '05:30', to: '06:00' }],
+      },
+    ])
+  })
+
+  it.each([
+    ['22:00', '06:00', { from: '23:30', to: '04:00 (+1)' }],
+    ['23:45', '07:45', { from: '01:15 (+1)', to: '05:45 (+1)' }],
+  ])(
+    'assigns the pause for %s–%s once, on the day the night shift meets opening hours',
+    (startTime, endTime, window) => {
+      const shift = s(1, startTime, endTime, { breakMinutes: 30 })
+      const [start, end] = core.calendarDays(
+        early.date,
+        '2026-11-11',
+        MONDAY,
+        employees,
+        [shift],
+        []
+      )
+      expect(start.besetzung.breakCover).toEqual([])
+      expect(end.besetzung.breakCover).toMatchObject([
+        {
+          employeeId: 1,
+          breakMinutes: 30,
+          window,
+          covered: true,
+          coveredBy: [],
+          outsideOpeningHours: true,
+        },
+      ])
+      const [closed] = core.calendarDays(
+        '2026-11-09',
+        '2026-11-09',
+        MONDAY,
+        employees,
+        [{ ...shift, date: '2026-11-09' }],
+        []
+      )
+      expect(closed.besetzung).toBeNull()
+    }
+  )
 })
 
 describe('plannedHours (Plan und Soll)', () => {
@@ -2089,7 +2242,7 @@ describe('dayInfo with the bakery calendar (Z14, kalender.core.js)', () => {
       kind: 'sonderoeffnung',
       openingHours: regular,
     })
-    // Besetzung: eine Schicht über die reguläre Zeit deckt den Tag
+    // Die Schicht deckt die reguläre Öffnungszeit ab, ihre Pause bleibt offen.
     const [day] = core.calendarDays(
       '2026-11-23',
       '2026-11-23',
@@ -2107,7 +2260,11 @@ describe('dayInfo with the bakery calendar (Z14, kalender.core.js)', () => {
       [],
       late
     )
-    expect(day.besetzung).toMatchObject({ covered: true })
+    expect(day.besetzung).toMatchObject({
+      gaps: [],
+      covered: false,
+      breakCover: [{ covered: false }],
+    })
   })
 
   it('a dough-only day keeps the shop closed', () => {

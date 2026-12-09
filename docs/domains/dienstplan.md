@@ -118,10 +118,24 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
   Urlaubsantrag der Mitarbeitenden). Ganze Tage, ein einzelner Tag auch als halber Tag.
 - **Abwesenheiten** liegen ganz in der Beschäftigung und überschneiden sich nicht. Schicht an einem
   Abwesenheitstag oder an einem geschlossenen Tag ist **ein Hinweis, kein Fehler**.
-- **Besetzung des Verkaufs:** je offenem Tag lückenlose Abschnitte über die Öffnungszeit, wer im
-  Verkauf da ist (Schicht von Beginn bis Ende; die Pause hat keine Uhrzeit und ist keine Lücke),
-  und die Lücken. Wer ganztägig abwesend ist, zählt nicht, ein halber Tag lässt die Schicht
-  stehen. Was vor dem Öffnen oder nach dem Schließen liegt, fällt heraus.
+- **Besetzung des Verkaufs:** je Tag mit Öffnungszeit zeigt die API die Schichtabschnitte im
+  Verkauf und die Lücken ohne geplante Anwesenheit. Wer ganztägig abwesend ist, zählt nicht,
+  ein halber Tag lässt die Schicht stehen.
+- **Pausenabdeckung im Verkauf (TASK-078):** Die API prüft je Schicht die geplante
+  Pausenlänge oder, falls keine Pause eingetragen ist, die nötige Pausenlänge laut
+  `breakCheck`. Das Fenster für den Beginn reicht von Schichtende minus sechs Stunden
+  minus Pausenlänge bis Schichtbeginn plus sechs Stunden, begrenzt auf Beginnzeiten,
+  zu denen die ganze Pause in die Schicht passt. Bei mehr als zwölf Stunden Arbeit
+  prüft die API mögliche Vertretung in der gesamten Schicht.
+  Andere Anwesende im Verkauf können sich während der Pause nahtlos ablösen.
+  Die Pause kann auch vollständig in eine zusammenhängende Zeit fallen, in der der Laden
+  geschlossen ist. Eine Nachtschicht erscheint einmal, bevorzugt am Öffnungstag, dessen
+  Öffnungszeit sich mit dem Fenster für den Pausenbeginn überschneidet. Bei einem
+  Fenster ganz außerhalb der Öffnungszeiten zählt vorrangig der Tag, an dem die
+  Schicht während der Öffnungszeit läuft. Tage ohne hinterlegte Öffnungszeit haben
+  keine Besetzungsanzeige.
+  Eine nicht abgedeckte Pause verhindert „durchgehend besetzt“. Da die tatsächliche
+  Pausenuhrzeit offen ist, hat sie einen eigenen Hinweis ohne eingezeichnete Lücke.
 - **Stunden (Plan neben Soll)** je Person für den Zeitraum der Ansicht (Woche, Monat):
   - **Plan** = Σ (Ende − Beginn − Pause) ihrer Schichten im Zeitraum, jede Minute an ihrem
     Kalendertag (Schicht über Mitternacht: Teil vor und nach 0 Uhr getrennt).
@@ -359,8 +373,13 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
     dazu „durchgehend besetzt“ mit Häkchen oder die Zeiten ohne Besetzung fett mit Warnzeichen
     („unbesetzt 05:30–06:00“, bis Ladenschluss „ab 12:00 unbesetzt“). „Details“
     blendet die Namen und ihre Zeiten ein (Kurzname, bei gleichem Vornamen der volle Name).
-    Die Lücken bleiben sichtbar. Im Druck stehen die Namen und Zeiten auch bei eingeklappten
-    Details. Eine Woche ganz ohne Schichten im Verkauf zeigt „nichts geplant“.
+    Eine offene Pausenabdeckung steht mit Warnzeichen in der Zeile
+    („Pause von Vera nicht abgedeckt“). Dort steht auch „Pause außerhalb der Öffnungszeit
+    möglich“, wenn eine Schließzeit für die Pause reicht. Die Details zeigen mögliche
+    Vertretungen („Pause von Vera: Bernd 10:00-12:00“).
+    Das (i) neben der Zeilenüberschrift erklärt die Prüfung des Pausenfensters.
+    Im Druck stehen die Details auch bei eingeklappter Anzeige. Eine Woche ganz ohne Schichten
+    im Verkauf zeigt „nichts geplant“.
     Ganz rechts stehen **Plan, Soll** („offen“ ohne Wochenstunden) und die **Differenz mit
     Vorzeichen**. Am Handy stehen Plan und Differenz auch unter dem Namen. Leere Zelle
     antippen → Schicht oder Abwesenheit

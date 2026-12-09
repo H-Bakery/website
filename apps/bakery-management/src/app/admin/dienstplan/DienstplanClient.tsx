@@ -1142,6 +1142,12 @@ function WeekView({
                 >
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     Besetzung Verkauf
+                    <Box
+                      component="span"
+                      sx={{ '@media print': { display: 'none' } }}
+                    >
+                      <InfoButton info="pausenabdeckung" />
+                    </Box>
                   </Typography>
                   {anyVerkaufShifts && (
                     <Button
@@ -1361,6 +1367,8 @@ function BesetzungCell({
   const besetzung =
     day && !day.closed && anyVerkaufShifts ? day.besetzung : null
   const lines = besetzung ? besetzungLines(besetzung, names) : []
+  const pauses = besetzung?.breakCover ?? []
+  const name = (id: number) => names.get(id) ?? `#${id}`
   return (
     <TableCell
       data-testid={`besetzung-${date}`}
@@ -1415,6 +1423,36 @@ function BesetzungCell({
             {line.text}
           </Typography>
         ))}
+      {pauses
+        .filter((pause) => !pause.covered || pause.outsideOpeningHours)
+        .map(({ employeeId, window, outsideOpeningHours }) => (
+          <Typography
+            key={`${employeeId}-${window.from}`}
+            variant="caption"
+            color={outsideOpeningHours ? 'text.secondary' : 'error.main'}
+            sx={{
+              display: 'block',
+              lineHeight: 1.3,
+              mt: 0.5,
+              fontWeight: outsideOpeningHours ? undefined : 700,
+            }}
+          >
+            {outsideOpeningHours ? (
+              <>
+                Pause von {name(employeeId)}:{' '}
+                <span>Pause außerhalb der Öffnungszeit möglich</span>
+              </>
+            ) : (
+              <>
+                <GapIcon
+                  aria-hidden
+                  sx={{ fontSize: 12, mr: 0.25, verticalAlign: '-2px' }}
+                />
+                Pause von {name(employeeId)} nicht abgedeckt
+              </>
+            )}
+          </Typography>
+        ))}
       <Box
         id={detailsId}
         sx={{
@@ -1433,6 +1471,24 @@ function BesetzungCell({
               sx={{ display: 'block', lineHeight: 1.3, mt: 0.5 }}
             >
               {line.text}
+            </Typography>
+          ))}
+        {pauses
+          .filter((pause) => pause.covered && !pause.outsideOpeningHours)
+          .map(({ employeeId, window, coveredBy }) => (
+            <Typography
+              key={`${employeeId}-${window.from}`}
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: 'block', lineHeight: 1.3, mt: 0.5 }}
+            >
+              Pause von {name(employeeId)}:{' '}
+              {coveredBy
+                .map(
+                  (person) =>
+                    `${name(person.employeeId)} ${person.from}-${person.to}`
+                )
+                .join(', ')}
             </Typography>
           ))}
       </Box>

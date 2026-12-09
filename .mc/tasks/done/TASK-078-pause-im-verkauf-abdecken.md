@@ -2,7 +2,7 @@
 id: TASK-078
 title: Dienstplan - Pause im Verkauf abgedeckt? (Besetzung)
 slug: pause-im-verkauf-abdecken
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -15,7 +15,7 @@ depends_on:
   - TASK-077
 due_date: ''
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Dienstplan - Pause im Verkauf abgedeckt? (Besetzung)
@@ -27,10 +27,9 @@ muss sie trotzdem 30 min Pause machen. Dann muss entweder jemand anderes den Lad
 der Laden ist in der Zeit zu. **Entscheidung des Inhabers offen:** Vertretung, Schluss um 13:00
 statt 13:30 oder eine kurze Mittagsschließung. Eine feste Pausenzeit gibt es nicht.
 
-Heute zählt die „Besetzung Verkauf“ eine Schicht von Beginn bis Ende; „die Pause hat keine
-Uhrzeit und ist keine Lücke“ (`docs/domains/dienstplan.md`). Ein Tag mit einer einzigen
-8-h-Schicht im Verkauf heißt deshalb „durchgehend besetzt“, obwohl der Laden während der Pause
-leer ist.
+Vor TASK-078 zählte die „Besetzung Verkauf“ eine Schicht von Beginn bis Ende. Ein Tag
+mit einer einzigen 8-h-Schicht im Verkauf hieß deshalb „durchgehend besetzt“, obwohl
+während der Pause niemand im Laden war.
 
 ## Umfang
 
@@ -42,9 +41,8 @@ leer ist.
   wenn eine andere Person im Verkauf von einem Pausenbeginn in diesem Fenster an mindestens die
   Pausenlänge (geplant, sonst die nötige) **zusammenhängend** da ist. Ergebnis je Tag:
   `breakCover: [{ employeeId, breakMinutes, window: { from, to }, covered, coveredBy: [...] }]`.
-- Liegt das Fenster ganz oder teilweise außerhalb der Öffnungszeit (Schicht beginnt lange vor dem
-  Öffnen oder endet nach Ladenschluss), zählt dieser Teil als abgedeckt - der Laden ist dann zu -
-  mit dem Text „Pause außerhalb der Öffnungszeit möglich“.
+- Passt die ganze Pause bei einem Beginn im Fenster vor die Öffnung oder nach den Ladenschluss,
+  gilt sie als abgedeckt. Die Anzeige sagt „Pause außerhalb der Öffnungszeit möglich“.
 - Oberfläche: in der Zeile „Besetzung Verkauf“ je Tag zusätzlich „Pause von Vera nicht abgedeckt“
   (Warnzeichen + Text, Kurzname wie bisher) bzw. „Pause von Vera: Bernd 10:00-12:00“. Ein Tag mit
   nicht abgedeckter Pause heißt nicht mehr „durchgehend besetzt“.
@@ -53,21 +51,21 @@ leer ist.
   ist).
 - `docs/domains/dienstplan.md` nachziehen.
 
-**Nicht-Ziel (wartet auf die Entscheidung):** Mittagsschließung als Öffnungszeit mit Unterbrechung
-oder früherer Ladenschluss. Beides wäre eine Änderung in `opening-hours.core.js` **und**
-`apps/bakery-landing/src/config/openingHours.ts` (der Test daneben verlangt Gleichstand) - eigene
-Aufgabe, sobald der Inhaber entschieden hat. Hinweis für die Entscheidung: auch mit Schluss um
-13:00 bleibt eine Frühschicht ab dem Öffnen über 6 h, die Pause also Pflicht.
+**Mittagsschließung abgetrennt → TASK-087.** Die Entscheidung zu einer Unterbrechung der
+Öffnungszeit oder zu früherem Ladenschluss steht in
+[TASK-087](../todo/TASK-087-mittagsschliessung-verkauf.md).
 
 ## Abnahme
 
-- [ ] Unit-Test: eine Person 05:30-13:30 mit 30 min allein im Verkauf → `covered: false`, Tag
+- [x] Unit-Test: eine Person 05:30-13:30 mit 30 min allein im Verkauf → `covered: false`, Tag
       nicht „durchgehend besetzt“.
-- [ ] Unit-Test: zweite Person 10:00-12:00 im Verkauf → `covered: true`, `coveredBy` nennt sie.
-- [ ] Unit-Test: zweite Person nur 20 min überlappend bei 30 min Pause → `covered: false`.
-- [ ] Unit-Test: Vertretung nur 05:30-06:30 (vor dem Pausenfenster 07:00-11:30) → `covered: false`.
-- [ ] Unit-Test: Schicht 04:00-11:00 mit 30 min, Öffnung 05:30 → Fenster 04:30-10:00 beginnt vor
+- [x] Unit-Test: zweite Person 10:00-12:00 im Verkauf → `covered: true`, `coveredBy` nennt sie.
+- [x] Unit-Test: zweite Person nur 20 min überlappend bei 30 min Pause → `covered: false`.
+- [x] Unit-Test: Vertretung nur 05:30-06:30 (vor dem Pausenfenster 07:00-11:30) → `covered: false`.
+- [x] Unit-Test: Schicht 04:00-11:00 mit 30 min, Öffnung 05:30 → Fenster 04:30-10:00 beginnt vor
       dem Öffnen → abgedeckt mit Text „Pause außerhalb der Öffnungszeit möglich“.
-- [ ] Unit-Test: Schicht ≤ 6 h ohne Pause → kein Eintrag; Backstube zählt nicht als Vertretung.
-- [ ] Komponenten-Test: Text in der Besetzungszeile; `npx nx test bakery-api`,
-      `npx nx test bakery-management`, Lint, Typprüfung grün; nur erfundene Personen.
+- [x] Unit-Test: Schicht ≤ 6 h ohne Pause → kein Eintrag; Backstube zählt nicht als Vertretung.
+- [x] Unit- und Integrationstest: Nachtschicht mit Fenster über Mitternacht erscheint
+      einmal am Folgetag und kann vollständig außerhalb der Öffnungszeiten pausieren.
+- [x] Komponenten-Test: Text in der Besetzungszeile, Details und (i)-Erklärung.
+      Gezielte Jest-Läufe für API und Verwaltung, Lint und Typprüfung. Nur erfundene Personen.

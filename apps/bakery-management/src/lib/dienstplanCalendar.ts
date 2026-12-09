@@ -478,8 +478,8 @@ export function besetzungLines(
  * Woche): geschlossen → `null` (der Kopf nennt Ruhetag oder Feiertag); eine
  * Woche ganz ohne Schichten im Verkauf → „nichts geplant“ (keine Lücke an
  * jedem Tag, die nach Alarm aussieht); ohne hinterlegte Öffnungszeit die
- * alte Zählung; durchgehend besetzt → „durchgehend besetzt“; mit Lücken
- * `null` - die Zeilen sagen „unbesetzt …“.
+ * alte Zählung; durchgehend besetzt → „durchgehend besetzt“. Bei Lücken
+ * oder ungedeckten Pausen übernehmen die Warnzeilen den Hinweis.
  */
 export function staffingText(
   day: CalendarDay,

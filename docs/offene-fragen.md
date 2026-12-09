@@ -353,3 +353,11 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
 Der Inhaber bestätigt den Termin. Der
 [Handy-Durchlauf](domains/vorbestellungen.md#handy-durchlauf-im-laden) bleibt als Ladenabnahme
 in TASK-051 offen.
+
+## TASK-087 - Mittagsschließung oder früherer Ladenschluss
+
+1. **Wie soll die Pause bei Alleinbesetzung im Verkauf ermöglicht werden?** Zur Wahl stehen
+   eine Vertretung, eine kurze Mittagsschließung oder ein früherer Ladenschluss, etwa um
+   13:00 statt 13:30. Auch bei Schluss um 13:00 dauert eine Frühschicht ab 05:30 länger
+   als sechs Stunden. Bis zur Entscheidung gelten die bisherigen Öffnungszeiten. Die
+   Besetzungszeile im Dienstplan weist auf fehlende Pausenabdeckung hin.

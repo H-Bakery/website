@@ -55,6 +55,7 @@ function day(overrides: Partial<CalendarDay> = {}): CalendarDay {
       closes: '13:30',
       segments: [{ from: '05:30', to: '13:30', employeeIds: [1, 2] }],
       gaps: [],
+      breakCover: [],
       covered: true,
     },
     ...overrides,
@@ -247,6 +248,7 @@ describe('dienstplanCalendar', () => {
           { from: '12:00', to: '13:30', employeeIds: [] },
         ],
         gaps: [{ from: '12:00', to: '13:30' }],
+        breakCover: [],
         covered: false,
       },
     })
@@ -300,6 +302,7 @@ describe('Öffnungszeit, Besetzung und Stunden (nur Anzeige)', () => {
         { from: '10:00', to: '13:30', employeeIds: [2] },
       ],
       gaps: [{ from: '05:30', to: '06:00' }],
+      breakCover: [],
       covered: false,
     }
     const names = shortNames([

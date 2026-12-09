@@ -989,6 +989,16 @@ describe('calendar aggregate', () => {
           { from: '13:00', to: '13:30', employeeIds: [] },
         ],
         gaps: [{ from: '13:00', to: '13:30' }],
+        breakCover: [
+          {
+            employeeId: lena,
+            breakMinutes: 30,
+            window: { from: '05:30', to: '09:30' },
+            covered: false,
+            coveredBy: [],
+            outsideOpeningHours: false,
+          },
+        ],
         covered: false,
       },
     })
@@ -2453,9 +2463,21 @@ describe('Schichten über Mitternacht (TASK-075)', () => {
       to: '06:00',
       employeeIds: [seller],
     })
+    expect(saturday.besetzung.breakCover).toEqual([
+      {
+        employeeId: seller,
+        breakMinutes: 30,
+        window: { from: '23:30', to: '04:00 (+1)' },
+        covered: true,
+        coveredBy: [],
+        outsideOpeningHours: true,
+      },
+    ])
+    expect(res.body.data.shifts).toEqual([])
     const fri = await as().get('/api/dienstplan?from=2027-03-19&to=2027-03-19')
     // Friday closes 13:30 - the evening part lies outside the opening hours
     expect(fri.body.data.days[0].besetzung.covered).toBe(false)
+    expect(fri.body.data.days[0].besetzung.breakCover).toEqual([])
     expect(fri.body.data.days[0].besetzung.segments).toEqual([
       { from: '05:30', to: '13:30', employeeIds: [] },
     ])
