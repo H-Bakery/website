@@ -189,7 +189,8 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
     Monatszulagen anfallen.
   - **Minijob-Grenze** (vorläufig): bei Beschäftigung **Minijob** warnt die Seite, wenn
     der geplante Verdienst des **ganzen Monats** über der Grenze liegt. Er umfasst die
-    Lohnkosten und beitragspflichtigen Zuschläge der Tage mit Minijob-Vertrag. Genau
+    Lohnkosten und beitragspflichtigen Zuschläge der Tage mit Minijob-Vertrag sowie
+    beitragspflichtige Sachbezüge und einen erfassten anderen Minijob. Genau
     die Grenze ist noch in Ordnung. Grenze **2026: 603 €, 2027: 633 € im Monat**, einmal in `MINIJOB_LIMIT_CENTS` (`vacation.core.js`,
     je Jahr; Mindestlohn × 130 ÷ 3). Ein Jahr ohne Wert prüft nichts („Minijob-Grenze … nicht
     hinterlegt“). Bei fehlendem Stundenlohn oder offenen beitragspflichtigen Zuschlägen
@@ -257,6 +258,21 @@ Profil. Bei einem Lohnwechsel steht **Stundenlohn am Monatsletzten** an der
 Überstunden-Schätzung. In der Mitarbeiterliste weist **Eintritt fehlt** auf ein offenes
 Eintrittsdatum hin. Die Endpunkte sind in der
 [Dienstplan-API](../api/dienstplan.md#vertragsstände-task-056) beschrieben.
+
+### Steuer- und SV-Merkmale (TASK-064)
+
+Im Mitarbeiterprofil findest du mit persönlicher Inhabersitzung den Block **Steuer- und
+SV-Merkmale**. Der Verlauf zeigt aktuelle und künftige Stände mit **Gültig ab**. Für einen neuen
+Stand stehen dieselben Datumsschnellwahlen wie beim Vertrag bereit. Angaben können offen bleiben,
+und das (i) neben jedem Feld erklärt, wo du den Wert findest. Korrigiere einen Stand unter
+**Bearbeiten** oder lösche ihn nach Rückfrage. Ein- oder Austritt lassen sich nur so ändern, dass
+die vorhandenen Stände in der Beschäftigungszeit bleiben.
+
+Die Minijob-Prüfung in **Stunden & Lohn** und im Profil nimmt den erwarteten Monatsverdienst
+eines anderen Minijobs aus dem Stand am Monatsende oder am früheren Austritt. Sie weist den
+anderen Verdienst und den verbleibenden **Spielraum bei uns** aus. Leer bedeutet unbekannt und
+führt zum Hinweis „weitere Beschäftigung nicht angegeben“. Wenn es keinen weiteren Minijob gibt,
+trage 0 € ein.
 
 ### Grundlohn & Stufen (TASK-058)
 

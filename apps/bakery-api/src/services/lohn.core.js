@@ -606,14 +606,14 @@ function knownWage(value) {
 }
 
 /** Der jüngste Stand, der am Datum schon gilt, unabhängig von der Reihenfolge. */
-function contractAt(contracts, date) {
+function contractAt(stands, date) {
   let current = null
-  for (const contract of contracts || []) {
+  for (const stand of stands || []) {
     if (
-      contract.validFrom <= date &&
-      (!current || contract.validFrom > current.validFrom)
+      stand.validFrom <= date &&
+      (!current || stand.validFrom > current.validFrom)
     ) {
-      current = contract
+      current = stand
     }
   }
   return current
@@ -1822,6 +1822,7 @@ module.exports = {
   isWageCents,
   knownWage,
   contractAt,
+  taxProfileAt: contractAt,
   termsAt,
   baseRateAt,
   hourlyRateAt,

@@ -22,6 +22,13 @@ export function loggerMiddleware(
   res: Response,
   next: NextFunction
 ): void {
+  if (
+    /^\/api\/dienstplan\/employees\/[^/]+\/tax-profiles(?:\/|$)/i.test(req.path)
+  ) {
+    next()
+    return
+  }
+
   req.timestamp = Date.now()
 
   // Log request

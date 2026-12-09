@@ -34,6 +34,15 @@ const core = require('../../../bakery-api/src/services/vacation.core') as {
     contracts: readonly EmployeeContract[],
     date: string
   ) => EmployeeContract | null
+  taxProfileAt: (
+    profiles: readonly EmployeeTaxProfile[],
+    date: string
+  ) => EmployeeTaxProfile | null
+  validFromWithinEmployment: (
+    date: string,
+    entry: string | null,
+    exit: string | null
+  ) => boolean
   changedContractFields: (
     current: ContractTerms | null,
     fields: Partial<ContractTerms>
@@ -49,7 +58,12 @@ const core = require('../../../bakery-api/src/services/vacation.core') as {
   ) => boolean
 }
 
-export const { contractAt, changedContractFields } = core
+export const {
+  contractAt,
+  changedContractFields,
+  taxProfileAt,
+  validFromWithinEmployment,
+} = core
 
 export function previewBreakWarning(shift: ShiftTimes): BreakWarning | null {
   const { startTime, endTime, breakMinutes } = shift
@@ -271,6 +285,34 @@ export interface MonthBenefits {
     warnings: DienstplanWarning[]
   }
 }
+
+export interface TaxProfileFields {
+  taxClass: number | null
+  factor: number | null
+  childAllowances: number | null
+  churchTax: boolean | null
+  healthInsurance: 'gesetzlich' | 'privat' | null
+  kvAdditionalRate: number | null
+  pvChildless: boolean | null
+  pvChildrenUnder25: number | null
+  rvExemptMinijob: boolean | null
+  minijobFlatTax: boolean | null
+  monthlyAllowanceCents: number | null
+  otherMinijobCents: number | null
+}
+
+export interface EmployeeTaxProfile extends TaxProfileFields {
+  employeeId: number
+  validFrom: string
+}
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires, @nx/enforce-module-boundaries
+export const { checkTaxProfile } =
+  require('../../../bakery-api/src/services/lohn-steuermerkmale.core') as {
+    checkTaxProfile: (
+      input: TaxProfileFields
+    ) => { field: keyof TaxProfileFields | null; message: string } | null
+  }
 
 export interface ContractInput {
   validFrom: string
@@ -615,10 +657,13 @@ export interface WageCost {
 interface MinijobAmounts {
   limitCents: number | null
   plannedCostCents: number | null
+  otherMinijobCents: number | null
+  totalCents: number | null
   overCents: number | null
+  remainingCents: number | null
 }
 
-type MinijobVariant = MinijobAmounts & { plannedCostCents: number }
+type MinijobVariant = MinijobAmounts & { totalCents: number }
 
 export interface MinijobCheck extends MinijobAmounts {
   status:
@@ -943,6 +988,40 @@ export async function updateEmployee(
       `${BASE}/employees/${id(employeeId)}`,
       changes
     )
+  )
+}
+
+function taxProfilesPath(employeeId: number): string {
+  return `${BASE}/employees/${id(employeeId)}/tax-profiles`
+}
+
+export async function listTaxProfiles(
+  employeeId: number
+): Promise<EmployeeTaxProfile[]> {
+  return unwrap(
+    await apiClient.get<EmployeeTaxProfile[]>(taxProfilesPath(employeeId))
+  )
+}
+
+export async function putTaxProfile(
+  employeeId: number,
+  validFrom: string,
+  input: Partial<TaxProfileFields>
+): Promise<EmployeeTaxProfile> {
+  return unwrap(
+    await apiClient.put<EmployeeTaxProfile>(
+      `${taxProfilesPath(employeeId)}/${encodeURIComponent(validFrom)}`,
+      input
+    )
+  )
+}
+
+export async function deleteTaxProfile(
+  employeeId: number,
+  validFrom: string
+): Promise<void> {
+  await apiClient.delete(
+    `${taxProfilesPath(employeeId)}/${encodeURIComponent(validFrom)}`
   )
 }
 
@@ -1546,24 +1625,32 @@ export function totalWageCostText(totals: WageCostTotals): string {
  * Minijob-Grenze als Text: „über der Minijob-Grenze (603,00 €) um 12,00 €“,
  * „unter der Minijob-Grenze (603,00 €)“ oder warum die Prüfung offen ist.
  */
-export function minijobText(check: MinijobCheck, year?: string): string {
+function minijobStatusText(check: MinijobCheck, year?: string): string {
   const limit =
     check.limitCents === null ? '' : ` (${formatCents(check.limitCents)})`
   switch (check.status) {
     case 'over':
-      return `über der Minijob-Grenze${limit} um ${formatCents(
-        check.overCents ?? 0
-      )}`
+      return `über der Minijob-Grenze${limit}${
+        check.overCents === null ? '' : ` um ${formatCents(check.overCents)}`
+      }`
     case 'ok':
       return `innerhalb der Minijob-Grenze${limit}`
     case 'no-exit':
       return 'Minijob-Grenze offen · Austritt fehlt'
     case 'open-benefit': {
       if (!check.variants) return 'Minijob-Grenze offen · Sachbezug offen'
-      const scenario = ({ plannedCostCents, overCents }: MinijobVariant) =>
-        `${formatCents(plannedCostCents)} (${
-          overCents === null ? 'innerhalb der Grenze' : 'über der Grenze'
-        })`
+      const scenario = ({
+        totalCents,
+        overCents,
+        remainingCents,
+      }: MinijobVariant) => {
+        const amount = formatCents(totalCents)
+        if (overCents !== null)
+          return `${amount} (über der Grenze um ${formatCents(overCents)})`
+        if (remainingCents !== null)
+          return `${amount} (Spielraum bei uns ${formatCents(remainingCents)})`
+        return amount
+      }
       return `Gutschein frei: ${scenario(
         check.variants.ifFree
       )} · steuerpflichtig: ${scenario(check.variants.ifTaxable)}`
@@ -1575,4 +1662,19 @@ export function minijobText(check: MinijobCheck, year?: string): string {
     default:
       return `Minijob-Grenze${year ? ` ${year}` : ''} nicht hinterlegt`
   }
+}
+
+export function minijobText(check: MinijobCheck, year?: string): string {
+  const parts = [minijobStatusText(check, year)]
+  if (check.otherMinijobCents == null) {
+    parts.push('weitere Beschäftigung nicht angegeben')
+  } else {
+    if (check.totalCents != null)
+      parts.push(`insgesamt ${formatCents(check.totalCents)}`)
+    parts.push(`davon anderer Minijob ${formatCents(check.otherMinijobCents)}`)
+  }
+  if (check.remainingCents != null) {
+    parts.push(`Spielraum bei uns ${formatCents(check.remainingCents)}`)
+  }
+  return parts.join(' · ')
 }

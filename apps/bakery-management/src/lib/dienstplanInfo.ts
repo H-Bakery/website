@@ -6,7 +6,7 @@
  * Antwort (`limitCents`, dieselbe Konstante wie die Rechnung) und stehen
  * hier nie als Zahl im Text.
  */
-import { formatCents } from './dienstplanApi'
+import { formatCents, type TaxProfileFields } from './dienstplanApi'
 
 export type HoursInfoKey =
   | 'bisHeute'
@@ -24,9 +24,107 @@ export type HoursInfoKey =
   | 'fairness'
   | 'sachbezug'
 
+export type DienstplanInfoKey =
+  | HoursInfoKey
+  | keyof TaxProfileFields
+  | 'taxProfileValidFrom'
+
 export interface HoursInfo {
   title: string
   paragraphs: string[]
+}
+
+const TAX_PROFILE_INFO: Record<
+  keyof TaxProfileFields | 'taxProfileValidFrom',
+  HoursInfo
+> = {
+  taxProfileValidFrom: {
+    title: 'Gültig ab',
+    paragraphs: [
+      'Ab diesem Tag gilt der ganze Stand bis zum nächsten. Lass Angaben offen, wenn du sie nicht kennst.',
+    ],
+  },
+  taxClass: {
+    title: 'Steuerklasse',
+    paragraphs: [
+      'Die Steuerklasse steht auf dem Gehaltszettel oben rechts, meist als StKl.',
+    ],
+  },
+  factor: {
+    title: 'Faktor',
+    paragraphs: [
+      'Wenn auf dem Gehaltszettel bei Steuerklasse 4 ein Faktor steht, trag ihn hier ein.',
+    ],
+  },
+  childAllowances: {
+    title: 'Kinderfreibeträge',
+    paragraphs: [
+      'Übernimm den Wert vom Gehaltszettel. Dort steht oft Ki.Frb. Ein halber Freibetrag wird als 0,5 eingetragen.',
+    ],
+  },
+  churchTax: {
+    title: 'Kirchensteuerpflicht',
+    paragraphs: [
+      'Wähle Ja, wenn laut Gehaltszettel Kirchensteuerpflicht besteht.',
+    ],
+  },
+  healthInsurance: {
+    title: 'Krankenversicherung',
+    paragraphs: [
+      'Wähle, ob die Person gesetzlich oder privat krankenversichert ist.',
+    ],
+  },
+  kvAdditionalRate: {
+    title: 'Zusatzbeitrag der Krankenkasse (%)',
+    paragraphs: [
+      'Trag den vollen Zusatzbeitrag in Prozent ein. Den Satz nennt dir die Krankenkasse.',
+    ],
+  },
+  pvChildless: {
+    title: 'Kinderlosenzuschlag zur Pflegeversicherung',
+    paragraphs: [
+      'Wähle Ja, wenn für die Person der Zuschlag zur Pflegeversicherung für Kinderlose gilt. Frag bei Unklarheit beim Lohnbüro nach.',
+    ],
+  },
+  pvChildrenUnder25: {
+    title: 'Kinder unter 25 für die Pflegeversicherung',
+    paragraphs: [
+      'Trag die Zahl der Kinder ein, die das Lohnbüro für den Abschlag zur Pflegeversicherung berücksichtigt.',
+    ],
+  },
+  rvExemptMinijob: {
+    title: 'Minijob von der Rentenversicherung befreit',
+    paragraphs: [
+      'Wähle Ja, wenn eine Befreiung von der Rentenversicherungspflicht für den Minijob vorliegt.',
+    ],
+  },
+  minijobFlatTax: {
+    title: 'Minijob pauschal versteuert',
+    paragraphs: [
+      'Wähle Ja bei Pauschsteuer oder Nein, wenn der Minijob nach der Steuerklasse der Person versteuert wird.',
+    ],
+  },
+  monthlyAllowanceCents: {
+    title: 'Monatlicher Lohnsteuerfreibetrag (€)',
+    paragraphs: [
+      'Wenn ein Lohnsteuerfreibetrag eingetragen ist, übernimm den Monatsbetrag vom Gehaltszettel.',
+    ],
+  },
+  otherMinijobCents: {
+    title: 'Anderer Minijob pro Monat (€)',
+    paragraphs: [
+      'Trag den voraussichtlichen Monatsverdienst bei einem anderen Arbeitgeber ein. Wenn es keinen weiteren Minijob gibt, trag 0 ein. Ändert sich der Betrag je nach Saison, leg einen neuen Stand an.',
+    ],
+  },
+}
+
+export function dienstplanInfo(
+  key: DienstplanInfoKey,
+  ctx?: HoursInfoContext
+): HoursInfo {
+  return Object.hasOwn(TAX_PROFILE_INFO, key)
+    ? TAX_PROFILE_INFO[key as keyof typeof TAX_PROFILE_INFO]
+    : hoursInfo(key as HoursInfoKey, ctx)
 }
 
 /** Was die Texte aus der API brauchen: Minijob-Grenze des Jahres. */
@@ -173,7 +271,7 @@ export function hoursInfo(
         title: 'Minijob-Grenze',
         paragraphs: [
           limit,
-          'Die App prüft den geplanten Verdienst des ganzen Monats einschließlich beitragspflichtiger Zuschläge und Sachbezüge mit Minijob-Vertrag. Genau die Grenze ist noch in Ordnung.',
+          'Die App prüft den geplanten Verdienst des ganzen Monats einschließlich beitragspflichtiger Zuschläge und Sachbezüge mit Minijob-Vertrag. Der andere Minijob zählt mit, wenn sein Monatsbetrag erfasst ist. Genau die Grenze ist noch in Ordnung.',
           'Bei offenen Lohnangaben, Zuschlägen oder Sachbezügen bleibt die Prüfung „offen“.',
         ],
       }

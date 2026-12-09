@@ -1,6 +1,6 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 09.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2 (TASK-061/062) und E1 (TASK-070) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
+**Stand 09.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064) und E1 (TASK-070) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
 Aufgaben TASK-056 bis TASK-076 stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
@@ -301,24 +301,33 @@ Der **vertragliche** Zuschlag ist, was der Inhaber zahlt. Davon trennt der Reche
 **steuerfreien** und **beitragsfreien** Teil nach § 3b EStG / § 1 SvEV (Abschnitt 5.3). Ein
 Zuschlag über dem steuerfreien Satz ist erlaubt; der Rest ist steuer- und beitragspflichtig.
 
-### 4.4 Steuer- und SV-Merkmale - `employee_tax_profiles` (mit „gültig ab“)
+### 4.4 Steuer- und SV-Merkmale – `employee_tax_profiles` (umgesetzt mit TASK-064)
 
-Alle Felder sind optional. Die Schätzung kennzeichnet offene Beträge und nennt verwendete
+Pflege die Merkmale im Mitarbeiterprofil unter **Steuer- und SV-Merkmale**. Jeder Stand hat ein
+Datum **Gültig ab** innerhalb der Beschäftigung und gilt bis zum nächsten Stand. Ein neuer Stand
+beginnt mit leeren Feldern. Bereits bekannte Angaben, die weiterhin gelten, kannst du beim
+Anlegen übernehmen. Ein späterer Stand übernimmt frühere Werte nicht automatisch. Die Angaben
+werden in der SQLite der Box gespeichert und sind im Profil nur mit persönlicher Inhabersitzung
+sichtbar. Die Merkmale sind optional und bleiben bei fehlender Angabe offen. Die Schätzung kennzeichnet offene Beträge und nennt verwendete
 Vorgaben (Abschnitt 6.5).
 
-| Feld                      | Inhalt                                                                                                                                                         |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tax_class`               | 1-6; `factor` bei IV mit Faktor (0,001-0,999)                                                                                                                  |
-| `child_allowances`        | Kinderfreibetrags-Zähler laut ELStAM (0, 0,5, 1, 1,5 …)                                                                                                        |
-| `church_tax`              | kirchensteuerpflichtig ja/nein (**keine Konfession**); Satz aus dem Land (Saarland 9 %)                                                                        |
-| `health_insurance`        | `gesetzlich` (sonst „privat - nicht unterstützt“, Ergebnis offen)                                                                                              |
-| `kv_additional_rate`      | Zusatzbeitrag der eigenen Krankenkasse in % (ohne Kassennamen); leer = Durchschnitt                                                                            |
-| `pv_childless`            | Kinderlosenzuschlag ja/nein (statt Geburtsdatum)                                                                                                               |
-| `pv_children_under_25`    | Zahl der Kinder unter 25 für den Abschlag (statt Namen/Geburtsdaten)                                                                                           |
-| `rv_exempt_minijob`       | Minijob: von der RV-Pflicht befreit ja/nein                                                                                                                    |
-| `minijob_flat_tax`        | Minijob: Pauschsteuer 2 % (Vorgabe) oder individuell nach Steuerklasse                                                                                         |
-| `monthly_allowance_cents` | optional: Lohnsteuer-Freibetrag je Monat laut ELStAM                                                                                                           |
-| `other_minijob_cents`     | optional: **weitere Beschäftigung - Minijob bei anderem Arbeitgeber**, voraussichtlicher Monatsbetrag (saisonal über „gültig ab“); leer = keine bzw. unbekannt |
+| Feld                      | Inhalt                                                                                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tax_class`               | Steuerklasse 1 bis 6. Bei Klasse 4 ist `factor` von 0,001 bis 0,999 zulässig.                                                                      |
+| `child_allowances`        | Kinderfreibetrags-Zähler laut ELStAM (0 bis 10 in 0,5-Schritten)                                                                                   |
+| `church_tax`              | kirchensteuerpflichtig ja/nein (**keine Konfession**). Der Satz kommt aus dem Land (Saarland 9 %).                                                 |
+| `health_insurance`        | `gesetzlich` (sonst „privat - nicht unterstützt“, Ergebnis offen)                                                                                  |
+| `kv_additional_rate`      | voller Zusatzbeitrag der Krankenkasse (0 bis 5 % mit bis zu zwei Nachkommastellen). Bei offenem Wert nutzt die spätere Schätzung den Durchschnitt. |
+| `pv_childless`            | Kinderlosenzuschlag ja/nein (statt Geburtsdatum)                                                                                                   |
+| `pv_children_under_25`    | Kinder unter 25 als ganze Zahl von 0 bis 10                                                                                                        |
+| `rv_exempt_minijob`       | Befreiung von der Rentenversicherungspflicht im Minijob (ja/nein)                                                                                  |
+| `minijob_flat_tax`        | pauschal (Ja) oder individuell nach Steuerklasse (Nein)                                                                                            |
+| `monthly_allowance_cents` | Lohnsteuerfreibetrag je Monat laut ELStAM in ganzen, nicht negativen Cent                                                                          |
+| `other_minijob_cents`     | voraussichtlicher Monatsbetrag eines weiteren Minijobs in ganzen, nicht negativen Cent. Leer bedeutet unbekannt, 0 bedeutet kein weiterer Minijob. |
+
+Die Eingabegrenze 10 für Kinder unter 25 fängt Tippfehler ab und lässt auch Kinderzahlen zu,
+bei denen der Beitragsabschlag bereits gedeckelt ist. Die Deckelung bleibt Aufgabe des SV-Rechenkerns. Die Nutzung der Merkmale für die Lohnauswertung
+folgt mit der Monatsschätzung.
 
 ### 4.5 Abrechnung des Steuerberaters – `payroll_statements` (umgesetzt mit TASK-070)
 
@@ -579,13 +588,15 @@ offen ist. Eine fehlende Auswahl ergibt keinen Sachbezug.
 - **Monatsprüfung im Dienstplan (TASK-059):** Geplanter Lohn und anteilige Monatszulage
   werden um beitragspflichtige Zuschläge der gearbeiteten Minuten an Tagen mit Minijob-Vertrag
   ergänzt. Sind diese Zuschlagsbeträge offen, bleibt die Grenzprüfung offen.
-- **Minijob bei einem anderen Arbeitgeber** (gesehen 04.12.2026, Beispiel erfunden): Mehrere
-  Minijobs bei verschiedenen Arbeitgebern werden zusammengerechnet (§ 8 Abs. 2 SGB IV); liegt die
+- **Minijob bei einem anderen Arbeitgeber** (umgesetzt mit TASK-064). Die App rechnet
+  mehrere Minijobs bei verschiedenen Arbeitgebern zusammen (§ 8 Abs. 2 SGB IV); liegt die
   Summe über der Grenze, sind beide nicht mehr geringfügig. Beispiel: Mia hat einen zweiten Minijob,
   der im Winter fast die ganze Grenze verbraucht. Die Minijob-Prüfung rechnet deshalb **unseren
-  Verdienst + `other_minijob_cents`** (4.4) gegen die Grenze und sagt, wie viel Spielraum bei uns
-  bleibt; ohne Angabe prüft sie nur unseren Teil und sagt das („weitere Beschäftigung nicht
-  angegeben“). Saisonale Beträge sind einfach zwei Stände mit „gültig ab“ im Jahr.
+  Verdienst + `other_minijob_cents`** (4.4) gegen die Grenze. Maßgeblich ist der Stand am
+  Monatsende bzw. am früheren Austrittstag. Die Anzeige nennt den anderen Verdienst gesondert
+  und zeigt, wie viel Spielraum nach dem geplanten Verdienst bei uns bleibt. Ohne Angabe prüft
+  sie unseren Teil und meldet „weitere Beschäftigung nicht angegeben“. Saisonale Beträge sind
+  zwei Stände mit „gültig ab“ im Jahr. Die Jahresprognose folgt mit TASK-079.
 - **Saisonale Stunden** (z. B. Oktober-März 10 h/Woche, März-Oktober 2 h/Woche, erfunden) sind
   zwei Vertragsstände je Jahr (4.1, TASK-056) - kein eigenes Modell.
 - **Aushilfe** heißt in der App künftig ausdrücklich „kurzfristige Beschäftigung“ (höchstens drei

@@ -2048,13 +2048,19 @@ describe('Monat bis heute, Verrechnung, Lohnkosten, Minijob (monthHours, hoursOv
       status: 'ok',
       limitCents: 60300,
       plannedCostCents: 60300,
+      otherMinijobCents: null,
+      totalCents: 60300,
       overCents: null,
+      remainingCents: 0,
     })
     expect(core.minijobCheck(core.wageCost(2413, 1500), 2026)).toEqual({
       status: 'over',
       limitCents: 60300,
       plannedCostCents: 60325,
+      otherMinijobCents: null,
+      totalCents: 60325,
       overCents: 25,
+      remainingCents: 0,
     })
     // open wage or a year without a limit on file: the check is open
     expect(core.minijobCheck(core.wageCost(600, null), 2026).status).toBe(
@@ -2110,7 +2116,10 @@ describe('Monat bis heute, Verrechnung, Lohnkosten, Minijob (monthHours, hoursOv
       status: 'over',
       limitCents: 60300,
       plannedCostCents: 61500,
+      otherMinijobCents: null,
+      totalCents: 61500,
       overCents: 1200,
+      remainingCents: 0,
     })
     expect(minijobMonth(shifts.slice(0, 4)).minijob.status).toBe('ok')
     expect(

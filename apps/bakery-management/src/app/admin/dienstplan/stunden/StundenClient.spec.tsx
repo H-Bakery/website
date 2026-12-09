@@ -386,7 +386,10 @@ it('zeigt auf Tabletbreite Karten mit beschrifteten Stunden, Schätzungen und Mi
                 status: 'no-wage',
                 limitCents: 60300,
                 plannedCostCents: null,
+                otherMinijobCents: null,
+                totalCents: null,
                 overCents: null,
+                remainingCents: null,
               },
             },
           }
@@ -509,7 +512,10 @@ it('Minijob über der Grenze: Hinweis über der Tabelle, in der Zeile und in der
                   status: 'over' as const,
                   limitCents: 60300,
                   plannedCostCents: 61500,
+                  otherMinijobCents: null,
+                  totalCents: 61500,
                   overCents: 1200,
+                  remainingCents: 0,
                 },
               },
             }
@@ -551,7 +557,10 @@ it('zeigt eine offene Minijob-Prüfung bei fehlenden Zuschlagsbeträgen an', asy
     status: 'no-surcharges' as const,
     limitCents: 60300,
     plannedCostCents: null,
+    otherMinijobCents: null,
+    totalCents: null,
     overCents: null,
+    remainingCents: null,
   }
   api.fetchHoursOverview.mockResolvedValue({
     ...base,
