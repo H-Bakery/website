@@ -14,6 +14,7 @@ import { useTheme } from '@mui/material/styles'
 import {
   Add as AddIcon,
   Edit as EditIcon,
+  InfoOutlined as ProductInfoIcon,
   ReceiptLong as PriceListIcon,
   Search as SearchIcon,
 } from '@mui/icons-material'
@@ -281,6 +282,16 @@ export default function ProductListClient({
       actions={
         canEdit || canExport ? (
           <>
+            {canExport && products.length > 0 && (
+              // Produktinfo (TASK-081): dieselben Rollen wie die Ladenliste.
+              <Button
+                variant="outlined"
+                startIcon={<ProductInfoIcon />}
+                onClick={() => router.push('/admin/products/info')}
+              >
+                Produktinfo
+              </Button>
+            )}
             {canExport && products.length > 0 && (
               <Button
                 variant="outlined"

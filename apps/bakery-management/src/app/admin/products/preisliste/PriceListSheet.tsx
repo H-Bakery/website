@@ -15,7 +15,13 @@ import {
   CROSS_CONTAMINATION_NOTE,
   NO_DECLARATION_NOTE,
 } from '@bakery/shared/utils'
-import { cssString } from '../../../../components/finance/FinancePrint'
+import {
+  A4_PORTRAIT_SX,
+  INK,
+  SECONDARY,
+  SERIF,
+  a4PortraitPageCss,
+} from '../../../../components/layout/a4PortraitSheet'
 import type {
   PriceListCategory,
   PriceListDoc,
@@ -23,59 +29,15 @@ import type {
 } from '../../../../lib/priceListApi'
 import { SELLER, type Seller } from '../../../../lib/seller'
 
-const INK = '#111'
-const SECONDARY = '#444'
 const RULE = '#9a9a9a'
-const SERIF =
-  '"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif'
-const SANS =
-  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
 
 /** Zeilen, die mit der Überschrift einer Kategorie zusammenbleiben. */
 export const ROWS_KEPT_WITH_HEADING = 3
 
-/**
- * Seitenformat und Fußzeile (Stand + Seitenzahl) über `@page`-Randfelder
- * (Chrome ab 131; andere Browser drucken ohne Fußzeile, „Stand“ steht
- * deshalb auch im Kopf). Rohes CSS wie in `FinancePrint.tsx`.
- */
-export function priceListPageCss(footerLeft: string): string {
-  const font = `font: 7.5pt ${SANS}; color: ${SECONDARY};`
-  return [
-    '@page {',
-    '  size: A4 portrait;',
-    '  margin: 13mm 13mm 15mm 13mm;',
-    `  @bottom-left { content: ${cssString(footerLeft)}; ${font} }`,
-    `  @bottom-right { content: "Seite " counter(page) " von " counter(pages); ${font} }`,
-    '}',
-  ].join('\n')
-}
+export { a4PortraitPageCss as priceListPageCss }
 
 const SHEET_SX = {
-  // ---- Blatt: am Bildschirm ein weißes A4-Blatt, im Druck die Seite selbst
-  color: INK,
-  bgcolor: '#fff',
-  fontFamily: SANS,
-  fontSize: '9.5pt',
-  lineHeight: 1.35,
-  width: '210mm',
-  maxWidth: '100%',
-  mx: 'auto',
-  p: '13mm',
-  border: '1px solid',
-  borderColor: 'divider',
-  borderRadius: 1,
-  boxShadow: 3,
-  colorScheme: 'light',
-  '@media (max-width: 900px)': { p: '6mm' },
-  '@media print': {
-    width: 'auto',
-    p: 0,
-    border: 0,
-    borderRadius: 0,
-    boxShadow: 'none',
-  },
-  '& *': { boxSizing: 'border-box' },
+  ...A4_PORTRAIT_SX,
 
   // ---- Kopf
   '& .pl-head': {
@@ -375,7 +337,7 @@ export default function PriceListSheet({
       <style
         // Nur dieser String; der einzige Text von außen (Titel, Datum) läuft
         // über `cssString`.
-        dangerouslySetInnerHTML={{ __html: priceListPageCss(footerLeft) }}
+        dangerouslySetInnerHTML={{ __html: a4PortraitPageCss(footerLeft) }}
       />
       <header className="pl-head">
         <div>

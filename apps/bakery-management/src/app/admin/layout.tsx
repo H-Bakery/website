@@ -199,6 +199,7 @@ const DYNAMIC_BREADCRUMB_LABELS: Record<string, string | null> = {
   '/admin/preorders/[id]': 'Vorbestellung',
   '/admin/preorders/neu': 'Neue Vorbestellung',
   '/admin/products/new': 'Neues Produkt',
+  '/admin/products/info/drucken': 'Infoblatt',
   '/admin/finance/buchungen/[id]': 'Buchung',
   '/admin/finance/belege/[id]': 'Beleg',
   '/admin/nicht-verfuegbar': 'Nicht verfügbar',

@@ -102,6 +102,33 @@ die Anzahl der Produkte aus `/api/products` (freigegebener Stand).
   zeigt den Chip „vegan“ ausschließlich bei `true`.
 - Für die hq-Prüfung wird `vegan` in einem separaten hq-PR als optionaler Schlüssel ergänzt.
 
+## Produktinfo für den Verkauf (TASK-081)
+
+Über den Knopf **Produktinfo** auf der Produktseite öffnen Verkauf und Inhaber
+`/admin/products/info` mit dem freigegebenen Sortiment, Namenssuche und Kategorien. Die Karten
+zeigen Preis, Kurztext und Beschreibung aus dem Produkt-Body. Nicht verfügbare Produkte sind
+gekennzeichnet. „vegan“ und „nicht vegan“ erscheinen nur bei einer gepflegten Angabe. Fehlt
+eine Allergenangabe mit gültiger Quelle, steht „bitte nachfragen“ mit dem gemeinsamen
+Hinweistext.
+
+Die API liest `allergen_recipe` als Rezept-Titel in `HQ_RECIPES_DIR`. Die Namen folgen der
+Rezeptreihenfolge und erscheinen einmal je Produkt. Der Parser muss einen ausdrücklichen
+Zutatenbereich vollständig lesen können. Aufgelöste Teigverweise liefern die Namen aus dem
+jeweiligen Teig. Klammerzusätze („Butter (weich)“, „Salz (2 g)“) fallen ganz weg und werden nie
+ausgegeben; eine Mehltype am Ende („Type 550“) ist die einzige erlaubte Zahl. Enthält eine Zeile etwa eine unklare Menge oder eine Anweisung im Namen,
+erscheint für das gesamte Rezept „Zutaten: bitte in der Backstube nachfragen“.
+Der Rezeptstand ist das jüngste Datum der letzten Datei-Commits aller beteiligten Rezepte im
+Lese-Klon. Fehlt die Git-Historie für eine beteiligte Datei, erscheint die Zutatenliste ohne
+Stand. Die Allergene kommen unabhängig von der Zutatenliste aus dem Produkt-Frontmatter.
+
+**Infoblatt vorbereiten** öffnet die helle A4-Druckansicht für die gewählten Kategorien oder das
+gesamte Sortiment. Die Namenssuche gilt für die Bildschirmansicht. Die Vorschau misst die
+Produktblöcke und hält jeden auf einer Seite. Passt ein einzelner Block nicht auf A4, nennt die
+Vorschau das Produkt und sperrt den Druck dieser Auswahl. Über **Drucken / als PDF speichern**
+öffnet sich der Druckdialog des Browsers.
+
+API-Vertrag: [Produktinfo](../api/hq-products.md#produktinfo-für-den-verkauf-task-081).
+
 ## Preisliste (Export)
 
 Auf der Produktseite öffnet „Preisliste“ einen Dialog: ganzes Sortiment oder Kategorien, Laden oder

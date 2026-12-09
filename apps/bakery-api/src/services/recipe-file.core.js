@@ -375,6 +375,177 @@ function renderListIngredient(v, marker) {
   return `${marker}${parts.join(' ')}`
 }
 
+// Trennzeichen sind nur innerhalb eines Namensworts zugelassen.
+const SALE_NAME =
+  /^\p{L}+(?:[-'’./&]\p{L}+)*(?: +\p{L}+(?:[-'’./&]\p{L}+)*){0,3}$/u
+const SALE_UNIT_WORDS = new Set([
+  ...UNIT_BY_KEY.keys(),
+  'kilogramm',
+  'milligramm',
+  'gramm',
+  'milliliter',
+  'liter',
+  'teelöffel',
+  'esslöffel',
+  'messerspitze',
+  'stückchen',
+  'stk',
+  'pkg',
+])
+const SALE_INSTRUCTION_WORDS = new Set([
+  'achtung',
+  'auflösen',
+  'aufkochen',
+  'backen',
+  'benetzen',
+  'beachten',
+  'ca',
+  'circa',
+  'einrühren',
+  'entfernen',
+  'erhitzen',
+  'geben',
+  'hinweis',
+  'hinzufügen',
+  'kneten',
+  'kochen',
+  'lassen',
+  'mischen',
+  'rühren',
+  'ruhen',
+  'siehe',
+  'tragen',
+  'unterheben',
+  'verrühren',
+  'vermischen',
+  'zugeben',
+])
+
+/** Mehltype nach dem Namen („Weizenmehl Type 550“) - eine Sorte, keine Menge. */
+const FLOUR_TYPE = /\s+Typ(?:e)?\s+\d{3,4}$/i
+
+/**
+ * Anzeigename einer Zutat für den Verkauf oder `null`, wenn er nicht sicher
+ * ein reiner Name ist. Klammerzusätze („Butter (weich)“, „Ei (Größe M)“)
+ * fallen ganz weg - sie werden nie ausgegeben, also kann darin auch keine
+ * Menge nach außen gelangen. Übrig bleibt der Name, der streng geprüft wird;
+ * einzig eine Mehltype am Ende darf Ziffern haben.
+ */
+function saleDisplayName(raw) {
+  let rest = raw
+  let previous
+  do {
+    previous = rest
+    rest = rest.replace(/\s*\([^()]*\)/g, '')
+  } while (rest !== previous)
+  if (/[()]/.test(rest)) return null
+  const display = rest.replace(/\s+/g, ' ').trim()
+  const type = FLOUR_TYPE.exec(display)
+  const base = type ? display.slice(0, type.index) : display
+  return base && isSaleIngredientName(base) ? display : null
+}
+
+function isSaleIngredientName(name) {
+  return (
+    SALE_NAME.test(name) &&
+    name
+      .toLowerCase()
+      .split(/[^\p{L}]+/u)
+      .every(
+        (word) =>
+          !SALE_UNIT_WORDS.has(word) && !SALE_INSTRUCTION_WORDS.has(word)
+      )
+  )
+}
+
+/**
+ * Zutatennamen für den Verkauf aus bereits geparsten Rezepten. Lokale
+ * Teiggruppen werden an ihrer Stelle gelesen, verknüpfte Teige am Verweis
+ * und Grundteige vor dem Zusatz. Bei einem unlesbaren oder mehrdeutigen
+ * Rezept gibt es keine Teilliste.
+ */
+function recipeIngredientsForSale(title, recipes) {
+  const keyOf = (text) => text.trim().normalize('NFC').toLowerCase()
+  const lookup = (key, candidates) => {
+    const matches = candidates.filter(
+      (recipe) =>
+        keyOf(recipe.doc.model.title) === key ||
+        (recipe.id && keyOf(recipe.id) === key)
+    )
+    return matches.length === 1
+      ? matches[0]
+      : matches.length === 0
+      ? undefined
+      : null
+  }
+  const roots = recipes.filter(
+    ({ doc }) => keyOf(doc.model.title) === keyOf(title)
+  )
+  if (roots.length !== 1) return null
+
+  const doughs = recipes.filter(({ doc }) => doc.format === 'teig')
+  const names = new Map()
+  const visiting = new Set()
+  const done = new Set()
+
+  function collect(recipe) {
+    if (done.has(recipe)) return true
+    const { doc } = recipe
+    if (visiting.has(recipe) || !doc.ingredientsVerified) return false
+
+    visiting.add(recipe)
+    const baseId =
+      doc.format === 'teig' &&
+      doc.model.meta.find(({ key }) => key === 'teig')?.value
+    if (baseId) {
+      const base = lookup(keyOf(baseId), doughs)
+      if (!base || !collect(base)) return false
+    }
+
+    const groups = new Set(
+      doc.model.parts
+        .filter(({ title }) => title)
+        .map(({ title }) => keyOf(title))
+    )
+    for (const part of doc.model.parts) {
+      const partKey = part.title ? keyOf(part.title) : ''
+      for (const ingredient of part.ingredients) {
+        const name = ingredient.name
+          .trim()
+          .replace(/\*+$/, '')
+          .trim()
+          .normalize('NFC')
+        // Verweis auf eine eigene Gruppe dieses Rezepts: deren Zutaten zählen dort.
+        const fullKey = keyOf(name)
+        if (groups.has(fullKey) && partKey !== fullKey) continue
+        // Verweis auf einen Teig, auch mit Zusatz in Klammern („Vorteig (Roggen)“).
+        const reference = lookup(fullKey, doughs)
+        if (reference !== undefined) {
+          if (!reference || !collect(reference)) return false
+          continue
+        }
+        const display = saleDisplayName(name)
+        if (display === null) return false
+        const key = keyOf(display)
+        if (groups.has(key) && partKey !== key) continue
+        const dough = lookup(key, doughs)
+        if (dough !== undefined) {
+          if (!dough || !collect(dough)) return false
+          continue
+        }
+        if (!names.has(key)) names.set(key, display)
+      }
+    }
+    visiting.delete(recipe)
+    done.add(recipe)
+    return true
+  }
+
+  return collect(roots[0]) && names.size > 0
+    ? { names: [...names.values()], recipes: [...done] }
+    : null
+}
+
 /** Tabellenzeile `| Zucker | 120 g (nach Bedarf) |` → Zutat. */
 function parseTableIngredient(cells, defaultUnit) {
   const name = (cells[0] || '').trim()
@@ -455,7 +626,7 @@ function parseScalar(raw) {
 }
 
 /** Trennt `a, b, { c: d }` an den Kommas der obersten Ebene. */
-function splitFlow(text) {
+function splitFlow(text, onInvalid) {
   const out = []
   let depth = 0
   let quote = null
@@ -480,6 +651,7 @@ function splitFlow(text) {
     }
     current += ch
   }
+  if (depth !== 0 || quote) onInvalid?.()
   if (current.trim() !== '') out.push(current)
   return out.map((s) => s.trim())
 }
@@ -505,20 +677,25 @@ function stripComment(text) {
  * Kleiner Leser für die Flow-Schreibweise der Teig-Rezepte
  * (`{ name: Wasser, g: 1000, auch: [Backmittel] }`). Nur für die Anzeige.
  */
-function parseFlow(raw) {
+function parseFlow(raw, onInvalid) {
   const text = stripComment(String(raw)).trim()
   if (text.startsWith('{') && text.endsWith('}')) {
     const map = {}
-    for (const pair of splitFlow(text.slice(1, -1))) {
+    for (const pair of splitFlow(text.slice(1, -1), onInvalid)) {
       const m = /^([^:]+):\s*(.*)$/.exec(pair)
-      if (m) map[m[1].trim()] = parseFlow(m[2])
+      const key = m?.[1].trim()
+      if (!key || Object.prototype.hasOwnProperty.call(map, key)) onInvalid?.()
+      if (m) map[key] = parseFlow(m[2], onInvalid)
     }
     return map
   }
   if (text.startsWith('[') && text.endsWith(']')) {
-    return splitFlow(text.slice(1, -1)).map(parseFlow)
+    return splitFlow(text.slice(1, -1), onInvalid).map((part) =>
+      parseFlow(part, onInvalid)
+    )
   }
   const scalar = parseScalar(text)
+  if (!scalar.ok) onInvalid?.()
   return scalar.ok ? scalar.value : text
 }
 
@@ -1177,7 +1354,11 @@ function parseBody(ctx, from, to) {
   if (end < to) {
     regions.push({ kind: 'footer', raw: joinRaw(rawLines, end, to) })
   }
-  return { regions, level }
+  const ingredientHeadings = rest.filter(
+    (heading) =>
+      SECTION_TYPES[cleanHeading(heading.text).toLowerCase()] === 'ingredients'
+  ).length
+  return { regions, level, ingredientHeadings }
 }
 
 // ----------------------------------------------------------------- Parsen
@@ -1196,11 +1377,30 @@ function basisText(basis) {
 
 function teigIngredients(lines, entry) {
   const out = []
+  let complete = stripComment(entry.valueText).trim() === ''
+  let indentation = null
   for (let i = entry.start + 1; i < entry.end; i++) {
-    const m = /^\s+-\s+(.*)$/.exec(lines[i])
-    if (!m) continue
-    const item = parseFlow(m[1])
-    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    if (stripComment(lines[i]).trim() === '') continue
+    const m = /^(\s+)-\s+(.*)$/.exec(lines[i])
+    if (m) {
+      indentation ??= m[1]
+      if (m[1] !== indentation || !/^ +$/.test(m[1])) complete = false
+    }
+    const item = m
+      ? parseFlow(m[2], () => {
+          complete = false
+        })
+      : null
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      complete = false
+      continue
+    }
+    if (
+      !Object.prototype.hasOwnProperty.call(item, 'name') ||
+      typeof item.name !== 'string' ||
+      !item.name.trim()
+    )
+      complete = false
     const g = Number(item.g)
     const notes = []
     if (Array.isArray(item.auch) && item.auch.length > 0) {
@@ -1220,7 +1420,7 @@ function teigIngredients(lines, entry) {
       note: notes.length > 0 ? notes.join('; ') : null,
     })
   }
-  return out
+  return { ingredients: out, complete }
 }
 
 /**
@@ -1228,7 +1428,8 @@ function teigIngredients(lines, entry) {
  * @param {string} text Dateiinhalt
  * @param {{fileStem?: string}} [options] Dateiname ohne Endung (Titel, wenn die Datei keinen nennt)
  * @returns {{format: 'standard'|'table'|'teig'|'unknown', text: string, eol: string,
- *   regions: object[], model: object, editable: boolean, readOnlyReason: string|null}}
+ *   regions: object[], model: object, editable: boolean, readOnlyReason: string|null,
+ *   ingredientsVerified: boolean}}
  */
 function parseRecipeFile(text, options) {
   const source = String(text ?? '')
@@ -1261,6 +1462,7 @@ function parseRecipeFile(text, options) {
     model: emptyModel(fallbackTitle),
     editable: false,
     readOnlyReason: null,
+    ingredientsVerified: false,
   }
 
   const readOnly = (reason) => {
@@ -1326,8 +1528,18 @@ function parseRecipeFile(text, options) {
     model.title = name.value || (h1 && h1.title) || fallbackTitle
     const basis = entryOf('basis')[0]
     model.yield = basis ? basisText(parseFlow(basis.valueText)) : null
-    const zutaten = entryOf('zutaten')[0]
-    const ingredients = zutaten ? teigIngredients(lines, zutaten) : []
+    const zutaten = entryOf('zutaten')
+    const { ingredients, complete } = zutaten[0]
+      ? teigIngredients(lines, zutaten[0])
+      : { ingredients: [], complete: false }
+    const base = scalarOf('teig')
+    doc.ingredientsVerified =
+      zutaten.length === 1 &&
+      ingredients.length > 0 &&
+      complete &&
+      !fm.odd &&
+      body.ingredientHeadings === 0 &&
+      (!base.present || (base.simple && Boolean(base.value)))
     model.parts =
       ingredients.length > 0 ? [{ title: null, ingredients, total: null }] : []
     model.meta = frontmatterMeta(lines, fm.entries, ['name', 'zutaten'])
@@ -1472,6 +1684,23 @@ function parseRecipeFile(text, options) {
     )
   }
   doc.editable = true
+  // Die Anzeige kann auch auf Tabellen ohne Zutatenüberschrift zurückfallen.
+  // Für den Verkauf zählen nur die vollständig gelesenen Zutatenblöcke.
+  doc.ingredientsVerified =
+    body.ingredientHeadings === 1 &&
+    (Boolean(ingredientsSection) ||
+      (partSections.length === 1 &&
+        SECTION_TYPES[partSections[0].title.toLowerCase()] ===
+          'ingredients')) &&
+    partChunks.length > 0 &&
+    partChunks.every(
+      (chunk) =>
+        chunk.items.length > 0 &&
+        !(chunk.title && SECTION_TYPES[chunk.title.toLowerCase()]) &&
+        chunk.totals.every(({ cells }) =>
+          /^\*\*(?:gesamtmasse|gesamt|summe)\*\*$/i.test(cells[0])
+        )
+    )
   return doc
 }
 
@@ -2723,6 +2952,7 @@ module.exports = {
   parseRecipeFile,
   partTotalCheck,
   readQuantity,
+  recipeIngredientsForSale,
   recipeInputOf,
   referenceKey,
   scanIngredientTables,

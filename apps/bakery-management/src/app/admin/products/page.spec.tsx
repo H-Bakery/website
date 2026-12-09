@@ -222,4 +222,30 @@ describe('ProductListClient (admin/products)', () => {
       ).not.toBeInTheDocument()
     })
   })
+
+  describe('Produktinfo', () => {
+    it('Verkauf: Knopf führt zur Produktinfo', () => {
+      renderWithTheme(
+        <WithSession value={fakeSession({ role: 'verkauf' })}>
+          <ProductListClient products={products} />
+        </WithSession>
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Produktinfo' }))
+      expect(mockPush).toHaveBeenCalledWith('/admin/products/info')
+    })
+
+    it.each(['backstube', 'fahrer'] as const)(
+      '%s: kein Knopf (die API antwortet 403)',
+      (role) => {
+        renderWithTheme(
+          <WithSession value={fakeSession({ role })}>
+            <ProductListClient products={products} />
+          </WithSession>
+        )
+        expect(
+          screen.queryByRole('button', { name: 'Produktinfo' })
+        ).not.toBeInTheDocument()
+      }
+    )
+  })
 })

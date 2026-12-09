@@ -268,6 +268,7 @@ interface References {
 /** Was `parseRecipeFile` liefert, soweit der Dienst es braucht. */
 interface ParsedRecipe {
   format: RecipeFormat
+  ingredientsVerified: boolean
   model: {
     title: string
     yield: string | null
@@ -280,6 +281,22 @@ interface ParsedRecipe {
   }
   editable: boolean
   readOnlyReason: string | null
+}
+
+interface PublishedRecipe {
+  id: string | null
+  doc: ParsedRecipe
+  file: string
+}
+
+interface ProductInfoIngredients {
+  names: string[]
+  modifiedAt: string | null
+}
+
+interface ProductInfoSelection {
+  names: string[]
+  recipes: PublishedRecipe[]
 }
 
 interface FileOnDisk {
@@ -394,6 +411,10 @@ export class RecipesService {
   private branchCheck: { at: number; issue: RecipeList['writeIssue'] } | null =
     null
   private deletedCache: { head: string; paths: Set<string> } | null = null
+  private productInfoHistory: {
+    head: string
+    dates: Map<string, Promise<string | null>>
+  } | null = null
   /** `uses: null` = die Datei ließ sich nicht lesen. */
   private configCache = new Map<
     string,
@@ -891,6 +912,98 @@ export class RecipesService {
     )
     if (!entry) return null
     return this.recipeOf(entry, this.references())
+  }
+
+  /** Zutaten und Git-Stand der freigegebenen Rezepte für die Produktinfo. */
+  async publishedForProductInfo(
+    titles: string[]
+  ): Promise<Map<string, ProductInfoIngredients>> {
+    const result = new Map<string, ProductInfoIngredients>()
+    if (titles.length === 0) return result
+
+    const recipes: PublishedRecipe[] = []
+    for (const { full, fileName } of filesIn(this.recipesDir).values()) {
+      const read = readText(full)
+      if (!read?.lossless) continue
+      const doc: ParsedRecipe = core.parseRecipeFile(read.text, {
+        fileStem: core.fileStem(fileName),
+      })
+      recipes.push({
+        id:
+          doc.format === 'teig'
+            ? doc.model.meta.find(({ key }) => key === 'id')?.value ?? null
+            : null,
+        doc,
+        file: path.relative(this.recipesDir, full),
+      })
+    }
+
+    const usedFiles = new Set<string>()
+    const selections = new Map<string, ProductInfoSelection>()
+    for (const title of new Set(titles)) {
+      const selection: ProductInfoSelection | null =
+        core.recipeIngredientsForSale(title, recipes)
+      if (!selection) continue
+      selections.set(title, selection)
+      for (const recipe of selection.recipes) usedFiles.add(recipe.file)
+    }
+    const dates = await this.productInfoCommitDates(usedFiles)
+    for (const [title, selection] of selections) {
+      const timestamps = selection.recipes.map(({ file }) => dates.get(file))
+      const modifiedAt = timestamps.every(Boolean)
+        ? timestamps.sort().at(-1) ?? null
+        : null
+      result.set(title, { names: selection.names, modifiedAt })
+    }
+    return result
+  }
+
+  private async productInfoCommitDates(
+    files: Set<string>
+  ): Promise<Map<string, string | null>> {
+    const result = new Map<string, string | null>()
+    if (files.size === 0) return result
+    const head = await this.git(this.recipesDir, [
+      'rev-parse',
+      '--verify',
+      'HEAD',
+    ]).then(
+      (value) => value.trim(),
+      () => ''
+    )
+    if (!head) return result
+
+    const history =
+      this.productInfoHistory?.head === head
+        ? this.productInfoHistory
+        : { head, dates: new Map<string, Promise<string | null>>() }
+    this.productInfoHistory = history
+    for (const file of files) {
+      let date = history.dates.get(file)
+      if (!date) {
+        date = this.git(
+          this.recipesDir,
+          ['log', '-1', '--format=%cI', head, '--', file],
+          {
+            env: { GIT_LITERAL_PATHSPECS: '1' },
+          }
+        ).then(
+          (value) => {
+            const timestamp = Date.parse(value.trim())
+            return Number.isFinite(timestamp)
+              ? new Date(timestamp).toISOString()
+              : null
+          },
+          () => {
+            history.dates.delete(file)
+            return null
+          }
+        )
+        history.dates.set(file, date)
+      }
+      result.set(file, await date)
+    }
+    return result
   }
 
   // ------------------------------------------------------------ Schreiben

@@ -54,6 +54,26 @@ or an unchanged save of a file without description writes the teaser into its bo
   ungültiger Dateiwert, der bei einer anderen Änderung erhalten bleibt, erscheint auch in der
   Schreibantwort als `null`.
 
+### Produktinfo für den Verkauf (TASK-081)
+
+- `GET /api/products/info` liefert `{ success, data, count }` für das gesamte freigegebene
+  Sortiment. `GET /api/products/:id/info` liefert `{ success, data }` für einen Slug oder eine
+  `numeric_id`. Ein unbekanntes Produkt ergibt 404 `not_found`.
+- Beide Endpunkte verlangen eine Sitzung (401) mit Rolle `verkauf` oder `inhaber` (sonst 403).
+  Das gilt auch bei eingeschaltetem `PUBLIC_CATALOGUE`.
+- Felder je Produkt: `id`, `name`, `category`, `priceText` (deutsches Preisformat oder `null`),
+  `available`, `shortDescription`, `rawDescription` (Produkt-Body ohne Überschrift), `allergens`,
+  `allergensSource`, `vegan` (`true | false | null`), `ingredients` (`string[] | null`) und
+  `recipeModifiedAt` (jüngster Commit-Zeitstempel der beteiligten Rezeptdateien im Lese-Klon
+  als ISO-Zeitstempel oder `null`). Die API ermittelt die letzten Datei-Commits und hält sie
+  je HEAD-Commit im Cache. Fehlt für eine beteiligte Datei die Git-Historie, bleibt der Stand
+  `null`.
+- `allergen_recipe` verweist auf den Titel aus `HQ_RECIPES_DIR`. Der bestehende Rezeptparser
+  gibt nur vollständig gelesene, ausdrückliche Zutatenbereiche zur Prüfung frei. Jeder
+  Zutatenname muss - nach Wegfall aller Klammerzusätze und ohne eine Mehltype am Ende
+  („Type 550“) - aus höchstens vier Wörtern mit zugelassenen Zeichen bestehen. Einheiten,
+  Mengenreste und typische Anweisungswörter lassen beide Zutatenfelder auf `null` fallen.
+
 ### Schreibwege
 
 - **Two write modes.** `HQ_WRITE_DIR` set (the box): the file goes to
