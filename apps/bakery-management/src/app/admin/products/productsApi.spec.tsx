@@ -223,6 +223,50 @@ describe('ProductEditLoader', () => {
     )
   })
 
+  it('zeigt vegan ohne Angabe als „offen“ mit Prüfhinweis und lässt das Feld beim Speichern weg', async () => {
+    apiClient.get.mockResolvedValue({ success: true, data: musterbrot })
+    apiClient.put.mockResolvedValue({ success: true, data: musterbrot })
+    renderWithTheme(<ProductEditLoader productId="musterbrot" />)
+    const select = await screen.findByRole('combobox', { name: 'vegan' })
+    expect(select).toHaveTextContent('offen')
+    expect(select).toHaveAccessibleDescription(
+      'Nur ankreuzen, wenn alle Zutaten einschließlich Trennmittel, Streiche und Füllung geprüft sind.'
+    )
+    expect(screen.getByText(/^Nur ankreuzen, wenn alle Zutaten/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await screen.findByText('Produkt erfolgreich gespeichert')
+    expect(apiClient.put.mock.calls[0][1]).not.toHaveProperty('vegan')
+  })
+
+  it.each([
+    ['offen', 'ja, geprüft', null, true],
+    ['ja, geprüft', 'nein', true, false],
+    ['nein', 'offen', false, null],
+  ])(
+    'speichert die Änderung von „%s“ auf „%s“',
+    async (initial, next, before, after) => {
+      apiClient.get.mockResolvedValue({
+        success: true,
+        data: { ...musterbrot, vegan: before },
+      })
+      apiClient.put.mockResolvedValue({
+        success: true,
+        data: { ...musterbrot, vegan: after ?? undefined },
+      })
+      renderWithTheme(<ProductEditLoader productId="musterbrot" />)
+      const select = await screen.findByRole('combobox', { name: 'vegan' })
+      expect(select).toHaveTextContent(initial)
+      fireEvent.mouseDown(select)
+      fireEvent.click(await screen.findByRole('option', { name: next }))
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await screen.findByText('Produkt erfolgreich gespeichert')
+      expect(apiClient.put.mock.calls[0][1]).toHaveProperty('vegan', after)
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      await screen.findByText('Produkt erfolgreich gespeichert')
+      expect(apiClient.put.mock.calls[1][1]).not.toHaveProperty('vegan')
+    }
+  )
+
   it('Verkauf sieht das Produkt ohne Speichern', async () => {
     apiClient.get.mockResolvedValue({ success: true, data: musterbrot })
     renderWithTheme(

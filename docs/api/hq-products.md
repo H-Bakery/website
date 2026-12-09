@@ -28,7 +28,7 @@ answers without a session - the customer shop reads it from the browser. Off by 
 
 `HQProduct` = the mock's `loadHQProducts()` shape (`id, numeric_id, name, category, price, available,
 seasonal, image, short_description, allergens, allergens_source, allergen_recipe, description`)
-**plus `pendingApproval`**. Write answers are the mock's (`frontmatter + description`) plus
+**plus `pendingApproval` and `vegan`**. Write answers are the mock's (`frontmatter + description`) plus
 `data.pendingApproval` and top-level `pending`. **No DELETE** (deleting a product = deleting a file
 in hq). The management view (`/api/hq-products[/:id]`) additionally carries **`rawDescription`**:
 the body without its heading and **without** the `short_description` fallback that `description`
@@ -36,6 +36,22 @@ has for the shop (`managedFields()` in `hq-products.core.js`). The edit form mus
 or an unchanged save of a file without description writes the teaser into its body.
 `stripHeading()` also empties a body that is only the heading (POST without description answers
 `description: ''`, as the mock did; contract-tested).
+
+### Angabe „vegan“ (TASK-080)
+
+- `GET /api/products` und `GET /api/hq-products[/:id]` liefern `vegan: true | false | null`.
+  Die API übernimmt die beiden YAML-Booleans. Bei fehlendem Schlüssel oder einem anderen
+  Dateiwert (etwa `vegan: ja`) steht `null` für „offen“. Im freigegebenen Stand unter `approved`
+  gilt dieselbe Regel.
+- `PUT` und `POST` akzeptieren `true`, `false` und `null`. Bei `null` fällt der Schlüssel weg.
+  Fehlt das Feld im Request, bleibt die Angabe bei `PUT` unberührt und bei `POST` offen. Andere
+  Request-Werte ergeben HTTP 400 mit `error: 'validation'` und deutscher `message`.
+- Die API schreibt den Schlüssel nach `allergen_recipe`, sofern vorhanden. Bei entferntem
+  Schlüssel fehlt `vegan` in der Schreibantwort, im darauffolgenden `GET` steht `null`. Ein
+  ungültiger Dateiwert, der bei einer anderen Änderung erhalten bleibt, erscheint auch in der
+  Schreibantwort als `null`.
+
+### Schreibwege
 
 - **Two write modes.** `HQ_WRITE_DIR` set (the box): the file goes to
   `${HQ_WRITE_DIR}/products` (worktree on `app/edits`), then `git add` + `git commit -- <file>`

@@ -5,8 +5,8 @@
  * including the bytes it wrote for each save.
  *
  * Values are compared too, not only shapes: same files, same products.
- * The real API adds `pendingApproval` (D6) and, on the management view
- * `/api/hq-products[/:id]`, `rawDescription` (F4) - extra keys, allowed.
+ * The real API adds `pendingApproval` (D6), `vegan` (TASK-080) and, on the
+ * management view `/api/hq-products[/:id]`, `rawDescription` (F4).
  * Writes must leave the same bytes on disk as the mock wrote.
  */
 import * as fs from 'fs'
@@ -51,9 +51,11 @@ function mockFile(name: string, tag = ''): string {
   return recordedValue<string>(SUITE, `file:${tag}${tag ? ':' : ''}${name}`)
 }
 
-function withoutPending(body: unknown): unknown {
+function withoutAddedFields(body: unknown): unknown {
   return JSON.parse(JSON.stringify(body), (key, value) =>
-    key === 'pendingApproval' || key === 'rawDescription' ? undefined : value
+    ['pendingApproval', 'rawDescription', 'vegan'].includes(key)
+      ? undefined
+      : value
   )
 }
 
@@ -68,7 +70,7 @@ describe('hq products contract (recorded mock vs. real API)', () => {
       expect(result.mock.status).toBe(200)
       expect(result.differences).toEqual([])
       expect((result.mock.body as { count: number }).count).toBeGreaterThan(0)
-      expect(withoutPending(result.real.body)).toEqual(result.mock.body)
+      expect(withoutAddedFields(result.real.body)).toEqual(result.mock.body)
     }
   )
 
@@ -78,7 +80,7 @@ describe('hq products contract (recorded mock vs. real API)', () => {
       apps()
     )
     expect(result.differences).toEqual([])
-    expect(withoutPending(result.real.body)).toEqual(result.mock.body)
+    expect(withoutAddedFields(result.real.body)).toEqual(result.mock.body)
   })
 
   it('GET /api/hq-products/:id unknown: 404 with error + message on both', async () => {
@@ -97,7 +99,7 @@ describe('hq products contract (recorded mock vs. real API)', () => {
     expect(mockRes.status).toBe(404)
     const realRes = await request(realApp).get('/api/hq-products').set(auth)
     const shop = await request(mock).get('/api/products')
-    expect(withoutPending(realRes.body)).toEqual(shop.body)
+    expect(withoutAddedFields(realRes.body)).toEqual(shop.body)
   })
 
   it.each([
@@ -130,7 +132,7 @@ describe('hq products contract (recorded mock vs. real API)', () => {
       )
       expect(result.mock.status).toBe(200)
       expect(result.differences).toEqual([])
-      expect(withoutPending(result.real.body)).toEqual({
+      expect(withoutAddedFields(result.real.body)).toEqual({
         ...(result.mock.body as object),
         pending: false,
       })
@@ -174,7 +176,7 @@ describe('hq products contract (recorded mock vs. real API)', () => {
     )
     expect(result.mock.status).toBe(201)
     expect(result.differences).toEqual([])
-    expect(withoutPending(result.real.body)).toEqual({
+    expect(withoutAddedFields(result.real.body)).toEqual({
       ...(result.mock.body as object),
       pending: false,
     })
@@ -211,7 +213,7 @@ describe('hq products contract (recorded mock vs. real API)', () => {
     expect(
       (result.mock.body as { data: { description: string } }).data.description
     ).toBe('')
-    expect(withoutPending(result.real.body)).toEqual({
+    expect(withoutAddedFields(result.real.body)).toEqual({
       ...(result.mock.body as object),
       pending: false,
     })

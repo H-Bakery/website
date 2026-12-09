@@ -37,6 +37,7 @@ export interface HqProduct {
   allergens: string[] | null
   allergens_source: string | null
   allergen_recipe: string | null
+  vegan: boolean | null
   description: string
 }
 

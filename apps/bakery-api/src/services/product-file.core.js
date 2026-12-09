@@ -17,6 +17,10 @@ const FRONTMATTER_ORDER = [
   'tags',
   'image',
   'short_description',
+  'allergens',
+  'allergens_source',
+  'allergen_recipe',
+  'vegan',
 ]
 const ALWAYS_QUOTED = new Set(['image', 'short_description'])
 

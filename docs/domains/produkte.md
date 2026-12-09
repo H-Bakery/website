@@ -89,6 +89,19 @@ serverseitig aus `HQ_PRODUCTS_DIR` (`hqProductsFs.ts`, dasselbe Verzeichnis wie 
 Produktliste steht unter **Sortiment › Produkte**. Unten auf **Heute** zeigt die Statuszeile
 die Anzahl der Produkte aus `/api/products` (freigegebener Stand).
 
+## Angabe „vegan“ (TASK-080)
+
+- Der Inhaber pflegt „vegan“ erst nach Prüfung aller Zutaten einschließlich Trennmittel,
+  Streiche und Füllung. Das Formular bietet „offen“, „ja, geprüft“ und „nein“. Tags, Rezepte und
+  Allergene dienen nicht zur Ableitung dieser Angabe.
+- hq speichert die Angabe als optionales `vegan: true` oder `vegan: false` nach `allergen_recipe`.
+  Ohne Schlüssel oder bei einem ungültigen Dateiwert liefern beide API-Sichten `vegan: null`
+  („offen“). `false` bedeutet „geprüft, nicht vegan“.
+- Die Verwaltung sendet das Feld bei Änderungen. Die Auswahl „offen“ entfernt einen zuvor
+  gespeicherten Wert. Ein unverändertes Speichern lässt die Datei bytegleich. Die Produktliste
+  zeigt den Chip „vegan“ ausschließlich bei `true`.
+- Für die hq-Prüfung wird `vegan` in einem separaten hq-PR als optionaler Schlüssel ergänzt.
+
 ## Preisliste (Export)
 
 Auf der Produktseite öffnet „Preisliste“ einen Dialog: ganzes Sortiment oder Kategorien, Laden oder
@@ -137,7 +150,8 @@ speichern“) und ein CSV für Excel (Semikolon, Dezimalkomma, BOM).
 
 `apps/bakery-api/tests/unit/{hqProductsCore,productFileSerializer,productInputValidation}.test.js`,
 `tests/integration/hqProducts.test.ts` (u. a. Null-Diff mit `rawDescription`),
-`tests/contract/hqProducts.contract.test.ts`; Management-App `admin/products/{page,productsApi}.spec.tsx`.
+`tests/contract/hqProducts.contract.test.ts`; Management-App `admin/products/{page,productsApi}.spec.tsx`
+(u. a. Formular und Chip für „vegan“).
 Preisliste: `tests/unit/priceListCore.test.js`, `tests/integration/priceList.test.ts`; Management-App
 `lib/priceListApi.spec.ts`, `admin/products/preisliste/*.spec.tsx` (Dokument aus dem echten Core,
 `lib/priceListFixtures.ts`).

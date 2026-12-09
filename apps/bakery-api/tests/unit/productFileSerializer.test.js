@@ -1,57 +1,85 @@
 const matter = require('gray-matter')
 const { serializeProductFile } = require('../../src/services/product-file.core')
+const { applyProductUpdate } = require('../../src/services/hq-products.core')
+const { parsePrice } = require('../../src/services/product-input.core')
 
 /**
- * Ein Produktdatei-Inhalt so, wie er in hq/products/ wirklich steht -
- * inklusive der Inline-Liste, die eine spaetere Allergen-Erfassung ergaenzt.
+ * Synthetische Produktdatei in der Schlüsselreihenfolge der hq-Vorlage.
  */
 const FILE = `---
-id: kornbrot-500g
-numeric_id: 1
-name: Kornbrot 500g
+id: testbrot-hell-500-g
+numeric_id: 99
+name: Testbrot Hell 500 g
 category: brot
-price: 2.5
+price: 2.35
+weight: 500g
 available: true
 seasonal: false
-image: "/assets/images/products/kornbrot.svg"
-short_description: "Kernig & saftig — unser Kornbrot mit vollem Getreidegeschmack."
-allergens: [gluten, roggen, sesam, weizen]
+tags: [muster]
+image: "/bilder/testbrot.svg"
+short_description: "Ein helles Testbrot."
+allergens: [gluten, weizen]
 allergens_source: rezept
-allergen_recipe: Kornbrot
+allergen_recipe: Testrezept Hell
 ---
 
-# Kornbrot 500g
+# Testbrot Hell 500 g
 
-Ein kraeftiges Mischbrot mit ganzen Koernern.
+Ein erfundenes Produkt für den Dateitest.
 `
 
-/** Speichern ohne Aenderung: parsen und unveraendert zurueckschreiben. */
-function roundTrip(raw) {
+const FILE_WITH_VEGAN = FILE.replace(
+  'allergen_recipe: Testrezept Hell\n',
+  'allergen_recipe: Testrezept Hell\nvegan: true\n'
+)
+
+/** Wie ein PUT: die Datei parsen, Felder anwenden und zurückschreiben. */
+function roundTrip(raw, input = {}) {
   const parsed = matter(raw)
-  return serializeProductFile(parsed.data, parsed.content)
+  const { data, body } = applyProductUpdate(
+    parsed.data,
+    parsed.content,
+    input,
+    parsePrice
+  )
+  return serializeProductFile(data, body)
 }
 
 describe('serializeProductFile', () => {
-  it('schreibt eine unveraenderte Datei Byte fuer Byte zurueck', () => {
+  it('schreibt eine Datei ohne vegan beim No-op-Save bytegleich zurück', () => {
     expect(roundTrip(FILE)).toBe(FILE)
+    expect(roundTrip(FILE, { vegan: null })).toBe(FILE)
+  })
+
+  it('schreibt auch eine Datei mit vegan beim No-op-Save bytegleich zurück', () => {
+    expect(roundTrip(FILE_WITH_VEGAN)).toBe(FILE_WITH_VEGAN)
+  })
+
+  it('fügt genau eine Zeile nach allergen_recipe ein und entfernt nur diese', () => {
+    expect(roundTrip(FILE, { vegan: true })).toBe(FILE_WITH_VEGAN)
+    expect(roundTrip(FILE_WITH_VEGAN, { vegan: null })).toBe(FILE)
   })
 
   it('behaelt Inline-Listen als Inline-Listen', () => {
     // Der eigentliche Regressionsschutz: Block-Syntax (`- gluten` je Zeile)
     // wuerde aus jedem Speichern einen Mehrzeilen-Diff in hq machen.
     const out = roundTrip(FILE)
-    expect(out).toContain('allergens: [gluten, roggen, sesam, weizen]')
+    expect(out).toContain('allergens: [gluten, weizen]')
     expect(out).not.toContain('  - gluten')
   })
 
   it('haelt die feste Schluesselreihenfolge ein', () => {
     const shuffled = {
+      vegan: false,
+      allergen_recipe: 'Testrezept Hell',
       short_description: 'Teaser',
+      allergens_source: 'rezept',
       name: 'Testbrot',
       id: 'testbrot',
       price: 1.5,
       numeric_id: 99,
       category: 'brot',
+      allergens: ['gluten'],
     }
     const lines = serializeProductFile(shuffled, '# Testbrot').split('\n')
     // Nur der Frontmatter-Block zwischen den beiden `---`-Zeilen.
@@ -65,18 +93,19 @@ describe('serializeProductFile', () => {
       'category',
       'price',
       'short_description',
+      'allergens',
+      'allergens_source',
+      'allergen_recipe',
+      'vegan',
     ])
   })
 
   it('haengt unbekannte Schluessel hinten an, statt sie zu verlieren', () => {
-    // Andere Sessions ergaenzen das Frontmatter (z. B. Allergene). Ein Speichern
-    // aus der Verwaltung darf solche Felder nicht stillschweigend loeschen.
     const out = serializeProductFile(
-      { id: 'x', name: 'X', allergens: ['gluten'], allergen_recipe: 'X' },
+      { zweiter_test: 'A', id: 'x', erster_test: 'B', name: 'X', vegan: true },
       '# X'
     )
-    expect(out).toContain('allergens: [gluten]')
-    expect(out).toContain('allergen_recipe: X')
+    expect(out).toContain('vegan: true\nzweiter_test: A\nerster_test: B\n---')
   })
 
   it('setzt image und short_description immer in Anfuehrungszeichen', () => {

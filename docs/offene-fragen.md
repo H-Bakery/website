@@ -113,6 +113,12 @@ Vor dem Agenten kommt Phase 0: die Daten (Rezeptkosten, Einkaufspreise, weniger 
 8. Schwerpunkt der ersten drei Monate (Vorschlag: Rest/Überproduktion + CAP).
 9. Werkzeug-Code im öffentlichen `website` (nur synthetische Tests) oder im privaten `hq`?
 
+## TASK-080 - Angabe „vegan“
+
+1. **hq-Vorlage:** Soll `products/_template.md` die auskommentierte Zeile `# vegan: true` bekommen?
+   **Vorgabe:** ja, als Hinweis zur bewussten Freigabe. Der separate hq-PR ergänzt in jedem Fall
+   `vegan` in `OPTIONAL_KEYS` von `scripts/validate/validate-products.js`.
+
 ## TASK-050 - Navigation der Verwaltung (entschieden)
 
 Entschieden am 29.11.2026 („passt so"): das Konzept

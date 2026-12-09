@@ -33,6 +33,7 @@ function valuesOf(product: ManagementProduct): ProductFormValues {
     category: product.categoryKey,
     price: formatPriceInput(product.price),
     status: product.status,
+    vegan: product.vegan,
     image: product.rawImage,
     shortDescription: product.shortDescription,
     description: product.description,
@@ -111,6 +112,7 @@ export default function ProductEditClient({
           image: values.image.trim(),
           available: values.status !== 'unavailable',
           seasonal: values.status === 'seasonal',
+          ...(values.vegan !== current?.vegan ? { vegan: values.vegan } : {}),
         }
       )
 

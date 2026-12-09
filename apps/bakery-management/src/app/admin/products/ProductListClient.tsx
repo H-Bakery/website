@@ -208,6 +208,15 @@ export default function ProductListClient({
               </Typography>
             </Box>
           )}
+          {product.vegan === true && (
+            <Chip
+              label="vegan"
+              color="success"
+              size="small"
+              variant="outlined"
+              sx={{ mt: 0.5, mr: 0.5 }}
+            />
+          )}
           {product.pendingApproval && (
             <Chip
               label={PENDING_APPROVAL_LABEL}

@@ -27,6 +27,21 @@ const validProduct = {
   seasonal: false,
 }
 
+describe('validateProductInput (vegan)', () => {
+  it.each([true, false, null])('akzeptiert %p bei PUT und POST', (vegan) => {
+    expect(partial({ vegan })).toBeNull()
+    expect(full({ ...validProduct, vegan })).toBeNull()
+  })
+
+  it.each([['ja'], ['true'], ['false'], [0], [1], [[]], [{}]])(
+    'lehnt %p bei PUT und POST ab',
+    (vegan) => {
+      expect(partial({ vegan })).toBe(MESSAGES.vegan)
+      expect(full({ ...validProduct, vegan })).toBe(MESSAGES.vegan)
+    }
+  )
+})
+
 describe('validateProductInput (partial, PUT)', () => {
   it('lässt einen leeren Body und gültige Teiländerungen durch', () => {
     expect(partial({})).toBeNull()

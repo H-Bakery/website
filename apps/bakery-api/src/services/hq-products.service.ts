@@ -298,8 +298,9 @@ export class HqProductsService {
     const pending =
       writeFile !== null && writeFile.raw !== this.approvedRaw(writeFile.file)
     const product: ManagedProduct = {
-      ...current.product,
-      ...(core.managedFields(current.content) as { rawDescription: string }),
+      ...(core.managedFields(current.product, current.content) as HqProduct & {
+        rawDescription: string
+      }),
       pendingApproval: pending,
     }
     if (pending) {
