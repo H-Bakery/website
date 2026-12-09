@@ -32,12 +32,12 @@ function greatestCommonDivisor(a, b) {
 }
 
 class BigDecimal {
-  #coefficient
-  #scale
+  // Keine #privaten Felder: die Babel-Konfiguration der Frontend-Tests
+  // (bakery-management, bakery-landing) übersetzt sie nicht.
 
   constructor(coefficient, scale) {
-    this.#coefficient = coefficient
-    this.#scale = scale
+    this._coefficient = coefficient
+    this._scale = scale
   }
 
   static ZERO = new BigDecimal(0n, 0)
@@ -47,7 +47,7 @@ class BigDecimal {
   static ROUND_DOWN = ROUND_DOWN
   static ROUND_HALF_UP = ROUND_HALF_UP
 
-  static #parse(text) {
+  static _parse(text) {
     const [, sign, whole, fraction = '', exponent = '0'] =
       /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text)
     return new BigDecimal(
@@ -59,14 +59,14 @@ class BigDecimal {
   /** Dezimale PAP-Eingaben dürfen als Zahl oder dezimale Zeichenfolge vorliegen. */
   static from(value, name) {
     if (typeof value === 'string' && /^[+-]?\d+(?:\.\d+)?$/.test(value)) {
-      return BigDecimal.#parse(value)
+      return BigDecimal._parse(value)
     }
     if (
       typeof value === 'number' &&
       Number.isFinite(value) &&
       (!Number.isInteger(value) || Number.isSafeInteger(value))
     ) {
-      return BigDecimal.#parse(String(value))
+      return BigDecimal._parse(String(value))
     }
     throw new TypeError(`PAP-Eingabe ${name} muss eine Dezimalzahl sein.`)
   }
@@ -93,51 +93,51 @@ class BigDecimal {
     const abs = Math.abs(value)
     if (abs !== 0 && (abs < 0.001 || abs >= 10000000)) {
       const [mantissa, exponent] = value.toExponential().split('e')
-      return BigDecimal.#parse(
+      return BigDecimal._parse(
         `${mantissa.includes('.') ? mantissa : mantissa + '.0'}e${exponent}`
       )
     }
-    return BigDecimal.#parse(
+    return BigDecimal._parse(
       Number.isInteger(value) ? `${value}.0` : String(value)
     )
   }
 
   scale() {
-    return this.#scale
+    return this._scale
   }
 
-  #atScale(scale) {
-    return this.#coefficient * POW10(scale - this.#scale)
+  _atScale(scale) {
+    return this._coefficient * POW10(scale - this._scale)
   }
 
   add(other) {
-    const scale = Math.max(this.#scale, other.#scale)
-    return new BigDecimal(this.#atScale(scale) + other.#atScale(scale), scale)
+    const scale = Math.max(this._scale, other._scale)
+    return new BigDecimal(this._atScale(scale) + other._atScale(scale), scale)
   }
 
   subtract(other) {
-    const scale = Math.max(this.#scale, other.#scale)
-    return new BigDecimal(this.#atScale(scale) - other.#atScale(scale), scale)
+    const scale = Math.max(this._scale, other._scale)
+    return new BigDecimal(this._atScale(scale) - other._atScale(scale), scale)
   }
 
   multiply(other) {
     return new BigDecimal(
-      this.#coefficient * other.#coefficient,
-      this.#scale + other.#scale
+      this._coefficient * other._coefficient,
+      this._scale + other._scale
     )
   }
 
   divide(other, scale, mode) {
-    let numerator = this.#coefficient
-    let denominator = other.#coefficient
+    let numerator = this._coefficient
+    let denominator = other._coefficient
     if (denominator === 0n) throw new RangeError('Division durch null im PAP.')
     if (denominator < 0n) {
       numerator = -numerator
       denominator = -denominator
     }
-    const preferredScale = this.#scale - other.#scale
+    const preferredScale = this._scale - other._scale
     if (scale === undefined) {
-      return BigDecimal.#divideExactly(numerator, denominator, preferredScale)
+      return BigDecimal._divideExactly(numerator, denominator, preferredScale)
     }
 
     const shift = scale - preferredScale
@@ -146,7 +146,7 @@ class BigDecimal {
     return new BigDecimal(roundedQuotient(numerator, denominator, mode), scale)
   }
 
-  static #divideExactly(numerator, denominator, preferredScale) {
+  static _divideExactly(numerator, denominator, preferredScale) {
     const divisor = greatestCommonDivisor(numerator, denominator)
     numerator /= divisor
     denominator /= divisor
@@ -174,28 +174,28 @@ class BigDecimal {
   }
 
   setScale(scale, mode) {
-    if (scale >= this.#scale) return new BigDecimal(this.#atScale(scale), scale)
+    if (scale >= this._scale) return new BigDecimal(this._atScale(scale), scale)
     return new BigDecimal(
-      roundedQuotient(this.#coefficient, POW10(this.#scale - scale), mode),
+      roundedQuotient(this._coefficient, POW10(this._scale - scale), mode),
       scale
     )
   }
 
   compareTo(other) {
-    const scale = Math.max(this.#scale, other.#scale)
-    const left = this.#atScale(scale)
-    const right = other.#atScale(scale)
+    const scale = Math.max(this._scale, other._scale)
+    const left = this._atScale(scale)
+    const right = other._atScale(scale)
     if (left === right) return 0
     return left < right ? -1 : 1
   }
 
   longValue() {
-    return BigInt.asIntN(64, this.setScale(0, ROUND_DOWN).#coefficient)
+    return BigInt.asIntN(64, this.setScale(0, ROUND_DOWN)._coefficient)
   }
 
   toSafeInteger() {
     const whole = this.setScale(0, ROUND_DOWN)
-    const number = Number(whole.#coefficient)
+    const number = Number(whole._coefficient)
     if (!Number.isSafeInteger(number) || this.compareTo(whole) !== 0) {
       throw new RangeError(
         'PAP-Ausgabe liegt nicht in ganzen, sicheren Cent vor.'
