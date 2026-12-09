@@ -65,6 +65,7 @@ describe('createTestApp', () => {
       '20270410000000-voice-usage.js',
       '20270420000000-employee-contracts.js',
       '20270501000000-zeiterfassung-lesekopie.js',
+      '20270605000000-employee-trainings.js',
       '20270620000000-dienstplan-shift-batches.js',
       '20270710000000-grundlohn-stufen.js',
       '20270711000000-zuschlagsregeln.js',
