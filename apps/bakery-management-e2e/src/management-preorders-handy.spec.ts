@@ -463,6 +463,17 @@ test('Verkauf erfasst, ändert und übergibt eine Telefonbestellung', async ({
       channel: 'telefon',
       pickupDate: retryDate,
     })
+
+    // Auch die Liste, die die Verkäuferin sieht, zeigt genau eine Bestellung.
+    await press(page, backToList)
+    await fill(page, page.getByLabel('Suche', { exact: true }), retryName)
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get('q'))
+      .toBe(retryName)
+    await expect(
+      page.getByRole('main').getByText(retryName, { exact: true })
+    ).toHaveCount(1)
+    await expect(byPath(`/admin/preorders/${afterRetry[0].id}`)).toHaveCount(1)
     await expectNoHorizontalScroll(page)
   })
 })
