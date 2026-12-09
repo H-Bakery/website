@@ -210,6 +210,37 @@ describe('GET /api/price-list', () => {
     ])
   })
 
+  it('shows a selected unavailable product only with includeUnavailable', async () => {
+    const hidden = await get('verkauf', '/api/price-list?products=ausverkauft')
+    expect(hidden.status).toBe(200)
+    expect(hidden.body.data).toMatchObject({
+      status: 'no-data',
+      categories: [],
+    })
+
+    const shown = await get(
+      'verkauf',
+      '/api/price-list?products=ausverkauft&includeUnavailable=1'
+    )
+    expect(shown.status).toBe(200)
+    expect(shown.body.data.categories[0].rows[0]).toMatchObject({
+      unavailable: true,
+      vegan: true,
+      variants: [expect.objectContaining({ productId: 'ausverkauft' })],
+    })
+  })
+
+  it('rejects a product selection for the partner list', async () => {
+    expectError(
+      await get(
+        'inhaber',
+        '/api/price-list?audience=partner&partnerId=1&products=kornbrot-500g'
+      ),
+      400,
+      'invalid_products'
+    )
+  })
+
   it.each(['', 'unbekannt'])(
     'keeps an explicit product selection empty (%s)',
     async (ids) => {

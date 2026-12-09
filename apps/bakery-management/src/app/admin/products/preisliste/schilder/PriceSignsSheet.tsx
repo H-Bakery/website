@@ -25,9 +25,10 @@ const SIGN_SX = {
   overflowWrap: 'anywhere',
   textAlign: 'center',
   p: '5mm 6mm 4mm',
-  // An den Blattkanten ist kein Schnitt nötig.
+  // Links, rechts und oben ist die Blattkante der Schnitt. Unten bleibt 1 mm
+  // (4 × 74 = 296 mm), deshalb auch unter der letzten Reihe eine Linie.
   '&:nth-of-type(odd)': { borderRight: '0.25mm dashed #555' },
-  '&:nth-of-type(-n+6)': { borderBottom: '0.25mm dashed #555' },
+  borderBottom: '0.25mm dashed #555',
   '& h2': { m: 0, fontSize: '22pt', lineHeight: 1.08 },
   '& p': { m: '1.5mm 0 0' },
   '& small': { display: 'block' },
