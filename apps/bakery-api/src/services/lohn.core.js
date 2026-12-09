@@ -385,6 +385,37 @@ function socialInsurance({
       `SV-Tage müssen als ganze Zahl zwischen 1 und ${SV_DAYS_PER_MONTH} angegeben werden.`
     )
   }
+  // § 163 Abs. 8 SGB VI, Geringfügigkeits-Richtlinien 2026 C 3.2.1:
+  // Im Kalendermonat ohne Arbeitsentgelt fällt kein RV-Mindestbeitrag an.
+  // Auch die übrigen entgeltabhängigen Beiträge sind bei 0 Cent Entgelt 0.
+  if (
+    svGrossCents === 0 &&
+    (employment === 'minijob' ||
+      employment === 'midijob' ||
+      employment === 'versicherungspflichtig')
+  ) {
+    const shares = withTotal({ kv: 0, rv: 0, av: 0, pv: 0 })
+    return {
+      ...context,
+      status: 'ok',
+      kind:
+        employment === 'minijob'
+          ? 'minijob'
+          : employment === 'midijob'
+          ? 'uebergangsbereich'
+          : 'regulaer',
+      bases: {
+        kvCents: 0,
+        rvCents: 0,
+        avCents: 0,
+        pvCents: 0,
+        ...(employment === 'minijob' ? { employeeMinijobRvCents: 0 } : {}),
+        ...(employment === 'midijob' ? { employeeTransitionCents: 0 } : {}),
+      },
+      an: shares,
+      ag: shares,
+    }
+  }
   if (employment === 'minijob') {
     if (insuranceProfile.healthInsurance == null) {
       context.assumptions.push(
@@ -551,7 +582,9 @@ function employerCost({
         ? null
         : percentToRate(override)
     const label = levy.toUpperCase()
-    if (rate === null) {
+    if (baseCents === 0) {
+      levies[levy] = 0
+    } else if (rate === null) {
       missing.push(levy)
       notes.push(`Umlagesatz ${label} offen.`)
     } else {
@@ -732,12 +765,13 @@ function employedTermsInMonth(month, contracts, countedTo = month.to) {
   return { dates, terms }
 }
 
-function benefitExitOpen(month) {
+/** Der Audit-Tag legt nur fest, ab welchem Monat der Austritt offen ist. */
+function employmentExitOpen(monthFrom, employee) {
   return (
-    month.active === false &&
-    !month.exitDate &&
-    (!month.deactivatedOn ||
-      month.from.slice(0, 7) >= month.deactivatedOn.slice(0, 7))
+    employee.active === false &&
+    !employee.exitDate &&
+    (!employee.deactivatedOn ||
+      monthFrom.slice(0, 7) >= employee.deactivatedOn.slice(0, 7))
   )
 }
 
@@ -828,7 +862,7 @@ function mealBenefit(month, contracts, params, override, countedTo) {
     : sumKnown(
         amounts.filter((_, index) => terms[index]?.employmentType === 'minijob')
       )
-  const exitOpen = benefitExitOpen(month)
+  const exitOpen = employmentExitOpen(month.from, month)
   const minijobAmount = exitOpen && minijobCents !== 0 ? null : minijobCents
   if (amountCents === null) {
     return mealResult(
@@ -965,7 +999,7 @@ function monthBenefits(
   const grant = grantAt(contract)
   const benefit = benefitCheck(month, [grant], params)
   let minijobVoucher = grant.minijob
-  if (benefitExitOpen(employmentMonth)) {
+  if (employmentExitOpen(month.from, employee)) {
     // Der Audit-Tag ersetzt kein Austrittsdatum. Ohne Abweichung ist auch
     // möglich, dass in diesem Monat kein Sachbezug mehr gewährt wurde.
     const possibleTerms = new Set(terms)
@@ -1457,13 +1491,18 @@ function monthWindowMinutes({
   const segments = []
   const warnings = []
   const byDate = new Map()
-  const nightByDate = new Map()
+  const nightWithoutSurcharge = []
   let missingProfile = false
   for (const shift of shifts) {
     if (shift.employeeId !== employee.id) continue
     const worked = shiftSegments(shift, getDayInfo)
-    const nightWork = isNightWork(worked)
+    const nightMinutes = worked.reduce(
+      (sum, part) => sum + (part.arbzgNight ? part.minutes : 0),
+      0
+    )
+    const nightWork = nightMinutes > ARBZG_NIGHT_WORK_MINUTES
     let missingNightProfile = false
+    let uncoveredNightMinutes = 0
     let partialNight = false
     for (const segment of worked) {
       const { date } = segment
@@ -1482,17 +1521,18 @@ function monthWindowMinutes({
         })
       }
       const { rules, base, minijob, profileMissing } = byDate.get(date)
-      if (payroll && segment.arbzgNight) {
-        nightByDate.set(date, (nightByDate.get(date) ?? 0) + segment.minutes)
-      }
       if (Object.keys(rules).length === 0) {
         // In der Abrechnung ist ohne zugewiesene Regel kein Zuschlag vereinbart.
         // Ein Verweis auf ein fehlendes Profil hält die Beträge offen.
         missingProfile ||= !payroll || profileMissing
         missingNightProfile ||= nightWork && segment.arbzgNight
+        if (payroll && segment.arbzgNight)
+          uncoveredNightMinutes += segment.minutes
         continue
       }
       for (const part of paidSegments(segment, rules)) {
+        if (payroll && part.arbzgNight && !part.night)
+          uncoveredNightMinutes += part.minutes
         partialNight ||=
           config &&
           part.nightKind === 'nacht_0_4' &&
@@ -1511,6 +1551,16 @@ function monthWindowMinutes({
         shiftId: shift.id,
         message: NIGHT_WORK_MESSAGE,
       })
+    if (payroll && nightWork && uncoveredNightMinutes > 0) {
+      nightWithoutSurcharge.push({
+        code: 'night_work_without_profile',
+        date: shift.date,
+        shiftId: shift.id,
+        minutes: nightMinutes,
+        uncoveredMinutes: uncoveredNightMinutes,
+        message: NIGHT_WORK_MESSAGE,
+      })
+    }
     if (partialNight)
       warnings.push({
         code: 'night_start_not_before_midnight',
@@ -1531,23 +1581,7 @@ function monthWindowMinutes({
       : 0,
     minutes: windowMinutes(segments, Boolean(config)),
     warnings,
-    ...(payroll
-      ? {
-          nightWithoutSurcharge: [...nightByDate]
-            .filter(
-              ([date, minutes]) =>
-                minutes > ARBZG_NIGHT_WORK_MINUTES &&
-                Object.keys(byDate.get(date).rules).length === 0
-            )
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([date, minutes]) => ({
-              date,
-              minutes,
-              code: 'night_work_without_profile',
-              message: NIGHT_WORK_MESSAGE,
-            })),
-        }
-      : {}),
+    ...(payroll ? { nightWithoutSurcharge } : {}),
   }
 }
 
@@ -1793,8 +1827,10 @@ function wageComparisonAt(employee, date, wages) {
  * Die gerundeten Tagesbeträge des PAP werden mit taxDays multipliziert.
  * Die Steuerklasse, der Faktor (IV), Kinder-, Kirchen- und PV-Merkmale sowie
  * der Monatsfreibetrag gehen direkt in den PAP, siehe Anlage 1, Abschnitt 3.1.
- * PV wird für das Saarland berechnet (PVS = 0). Versorgungsbezüge, sonstige
- * Bezüge und der Altersentlastungsbetrag (ALTER1 = 0) bleiben unberücksichtigt.
+ * PV wird für das Saarland berechnet (PVS = 0). Altersentlastungsbetrag
+ * (ALTER1 = 0) und Versorgungsbezüge werden in der Schätzung nicht
+ * unterstützt. Die App speichert dafür nach Konzept 4.8 weder Geburtsdatum
+ * noch Versorgungsmerkmale. Sonstige Bezüge bleiben bis P12 unberücksichtigt.
  * Bei status 'ok' nennt missing die offenen Merkmale. Unbekannte
  * Kirchensteuerpflicht lässt Kirchensteuer und deren Basis offen.
  * Unbekannte Kinderfreibeträge lassen Soli, Kirchensteuer und deren Basis offen.
@@ -2020,6 +2056,8 @@ function wageTax({
 }
 
 module.exports = {
+  roundRatio,
+  employmentExitOpen,
   MEAL_FIELDS,
   contractMeals,
   mealBenefit,

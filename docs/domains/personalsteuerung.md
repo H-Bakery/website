@@ -457,8 +457,18 @@ Vertragsstand:
   gesondert zum Satz des jeweiligen Tages, ohne Zuschläge. Die frühesten Schichtminuten
   füllen das verbleibende Arbeitssoll. Minuten darüber gelten als Mehrarbeit zum Satz am
   letzten Beschäftigungstag des Monats. Tagesgewichte und die Rundung des Arbeitssolls
-  bleiben wie in der Stundenansicht. Die Cent-Rundung des Grundlohns erfolgt nach der Summe
-  aus Normalarbeit und bezahlter Abwesenheit.
+  bleiben wie in der Stundenansicht. Die Schätzung führt gebrochene Abwesenheitsminuten
+  als exakte Brüche. Sie rundet die Summe aus Normalarbeit und bezahlter Abwesenheit
+  kaufmännisch auf Cent.
+- **Fehlendes Soll:** Bei Auszahlung und unverändertem Stundensatz kann die Schätzung
+  alle Schichtminuten zum Tagessatz im Brutto berücksichtigen. Die Aufteilung in
+  Grundlohn und Überstunden bleibt offen. Bei Freizeitausgleich oder Satzwechsel ist
+  der Schichtlohn offen. Aushilfen ohne Soll erhalten alle Schichtminuten als Normalarbeit.
+  Ohne Tagessoll bleibt bezahlte Abwesenheit offen.
+- **Offener Austritt:** Ab dem Monat der Deaktivierung bleiben ohne Austrittsdatum
+  beschäftigungsabhängige Ansprüche wie bezahlte Abwesenheit, Monatszulage und Verpflegung
+  offen. Als Untergrenze zählen belegte Beträge, etwa bewertbare geplante Schichten bei
+  Auszahlung und gleichem Satz oder erfasste Sachbezugsabweichungen.
 
 ### 5.2 Zeitfenster aus den Schichten
 
@@ -634,9 +644,10 @@ offen ist. Eine fehlende Auswahl ergibt keinen Sachbezug.
   sich aber nicht sicher - mit dem Steuerberater bestätigen); es gilt also § 6 Abs. 5 ArbZG. Der
   Inhaber zahlt einen Nachtzuschlag nach ArbZG (P3, Abschnitt 4.3). Die App zeigt bei Personen mit regelmäßiger Nachtarbeit ohne
   Zuschlagsprofil einen Prüfhinweis („Ausgleich für Nachtarbeit geregelt? Zuschlag oder freie
-  Tage“). Die Monatsschätzung (TASK-065) sammelt dafür je Kalendertag die gearbeiteten
-  ArbZG-Nachtminuten aus allen Schichten. Sie meldet Tage mit mehr als 120 Minuten und ohne
-  wirksames Zuschlagsprofil. Ein Monat allein reicht nicht aus, um die Regelmäßigkeit im
+  Tage“). Die Monatsschätzung prüft die gearbeiteten ArbZG-Nachtminuten je Schicht über
+  Mitternacht hinweg. Bei mehr als 120 Minuten weist sie auf Nachtminuten ohne wirksame
+  Nachtregel hin. Sonntags- oder Feiertagsregeln decken die Nachtminuten für diese
+  Prüfung nicht ab. Ein Monat allein reicht nicht aus, um die Regelmäßigkeit im
   ganzen Jahr oder eine Wechselschicht festzustellen.
 
 ## 6. Rechenkern
@@ -701,8 +712,10 @@ werden in Abschnitt 6.3 ermittelt.
   Die 2 % Pauschsteuer trägt der Arbeitgeber (Abschnitt 6.3).
 - **Grenzen der Monatsschätzung.** Private Krankenversicherung bei versicherungspflichtiger
   Beschäftigung und kurzfristige Beschäftigung liefern `unsupported`. Altersentlastungsbetrag
-  und Versorgungsbezüge bleiben unberücksichtigt. Die App speichert dafür kein Geburtsdatum.
-  Sonstige Bezüge bleiben bis zur Umsetzung von P12 unberücksichtigt.
+  und Versorgungsbezüge sind in der Schätzung nicht unterstützt. Entsprechend Abschnitt 4.8
+  speichert die App dafür weder Geburtsdatum noch Versorgungsmerkmale. Der PAP läuft mit
+  `ALTER1 = 0` und den Standardwerten für Versorgungsbezüge. Sonstige Bezüge bleiben bis
+  zur Umsetzung von P12 unberücksichtigt.
 - **Eintritt/Austritt im Monat und „bis heute“.** Bei einem Teilmonat rechnet `wageTax`
   mit `LZZ = 4`. Der laufende steuerpflichtige Lohn wird durch die Kalendertage des
   Teillohnzahlungszeitraums geteilt. Für den Tagesfreibetrag wird der ELStAM-Monatsfreibetrag
@@ -750,6 +763,9 @@ werden in Abschnitt 6.3 ermittelt.
   Midijob liefern `unsupported`. Im Minijob entfällt die KV-Pauschale bei privater Versicherung.
   Fehlen Angaben, erscheinen die Annahmen zur gesetzlichen KV und zur RV-Pflicht unter
   `assumptions`. Die RV-Mindestbemessung für mehrere Beschäftigungen ist nicht unterstützt.
+- Bei einem Kalendermonat ohne Arbeitsentgelt fallen keine entgeltabhängigen SV-Beiträge
+  an. Im Minijob greift dann auch die RV-Mindestbemessung nach § 163 Abs. 8 SGB VI nicht.
+  [Geringfügigkeits-Richtlinien 2026, C 3.2.1](https://www.minijob-zentrale.de/SharedDocs/Downloads/DE/Rundschreiben/Geringfuegigkeitsrichtlinien-2026.pdf?__blob=publicationFile#page=72)
 - Die Typen, Status und Ergebnisfelder stehen in der [JSDoc von `lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js).
   Der BG-Beitrag ist offen (P13) und in den Arbeitgeberkosten nicht enthalten. Ist die SV
   insgesamt offen, kann die Monatsschätzung das bekannte Brutto als Untergrenze der

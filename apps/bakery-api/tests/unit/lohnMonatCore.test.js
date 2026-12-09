@@ -4,7 +4,7 @@ const {
 } = require('../../src/services/lohn-monat.core')
 const { wageTax } = require('../../src/services/lohn.core')
 const { lohnsteuer2026 } = require('../../src/services/lohnsteuer-2026.core')
-const { monthOf } = require('../../src/services/vacation.core')
+const { monthOf, monthHours } = require('../../src/services/vacation.core')
 
 const february = monthOf('2026-02-01')
 const validFrom = '2026-01-01'
@@ -327,20 +327,50 @@ it('liefert beide Gutscheinvarianten und verwendet Monatsabweichungen vor Vertra
   expect(over.taxGrossCents).toBe(over.grossCents)
 })
 
-it('meldet Nachtarbeit tageweise über zwei Stunden und ist bei Mindestlohn ein Prüfhinweis', () => {
+it('prüft Nachtarbeit je Schicht über Mitternacht und trennt den Mindestlohn-Hinweis', () => {
   const { full } = payroll({
     contracts: [terms('teilzeit', { hourlyWageCents: 1100 })],
     shifts: [
       shift('2026-02-04', '01:00', '03:00'),
       shift('2026-02-04', '04:00', '05:00'),
-      shift('2026-02-05', '02:00', '04:00'),
+      shift('2026-02-07', '22:30', '01:30'),
     ],
   })
   expect(full.checks.nightWithoutSurcharge).toMatchObject([
-    { date: '2026-02-04', minutes: 180 },
+    { date: '2026-02-07', minutes: 180, uncoveredMinutes: 180 },
   ])
   expect(full.checks.minimumWage).toHaveLength(1)
   expect(full.components.surchargeTaxFree).toBe(0)
+})
+
+it.each([
+  ['Sonntagsregel', [{ validFrom, kind: 'sonntag', percent: 50 }], 180],
+  [
+    'teilweise Nachtregel',
+    [
+      {
+        validFrom,
+        kind: 'nacht_0_4',
+        fromTime: '00:00',
+        toTime: '04:00',
+        percent: 40,
+      },
+    ],
+    90,
+  ],
+  ['volle Nachtregel', surchargeProfiles[0].rules, 0],
+])('prüft die Nachtminuten mit %s', (_label, rules, uncoveredMinutes) => {
+  const { full } = payroll({
+    contracts: [terms('teilzeit', { surchargeProfileId: 1 })],
+    shifts: [shift('2026-02-07', '22:30', '01:30')],
+    surchargeProfiles: [{ id: 1, rules }],
+  })
+  expect(full.checks.nightWithoutSurcharge).toMatchObject(
+    uncoveredMinutes ? [{ minutes: 180, uncoveredMinutes }] : []
+  )
+  expect(full.checks.nightWithoutSurcharge).toHaveLength(
+    uncoveredMinutes ? 1 : 0
+  )
 })
 
 it('liefert bis heute und den ganzen Monat, für die Zukunft nur die Planung', () => {
@@ -505,4 +535,202 @@ it('nutzt Grundlohn, Stunden- und Monatszulage aus den datierten Tabellen', () =
     allowance: 0,
     overtime: 33000,
   })
+})
+
+it('lässt bei fehlendem Soll die Aufteilung offen und schätzt bei gleichem Satz den Auszahlungsfall', () => {
+  const input = {
+    contracts: [terms('teilzeit', { weeklyHours: null })],
+    shifts: [shift('2026-02-03')],
+  }
+  const paid = payroll(input).full
+  expect(paid).toMatchObject({
+    status: 'open',
+    missing: ['target-hours'],
+    grossCents: 12800,
+    components: { base: null, overtime: null },
+    hours: {
+      plannedMinutes: 480,
+      targetMinutes: null,
+      normalWorkMinutes: null,
+      overtimeMinutes: null,
+    },
+  })
+  expect(paid.assumptions).toContain(
+    'Soll offen – Aufteilung Grundlohn/Überstunden offen.'
+  )
+  expect(payroll({ ...input, overtimeMode: 'freizeit' }).full).toMatchObject({
+    status: 'open',
+    grossCents: null,
+    overtimeCreditMinutes: null,
+    components: { base: null, overtime: null },
+    missing: expect.arrayContaining(['target-hours']),
+  })
+  expect(
+    payroll({
+      ...input,
+      contracts: [
+        ...input.contracts,
+        terms('teilzeit', {
+          validFrom: '2026-02-15',
+          weeklyHours: null,
+          hourlyWageCents: 1800,
+        }),
+      ],
+    }).full
+  ).toMatchObject({
+    status: 'open',
+    grossCents: null,
+    wageChangedInMonth: true,
+    components: { base: null, overtime: null },
+    hours: { overtimeMinutes: null },
+  })
+})
+
+it('lässt bezahlte Abwesenheit ohne Tagessoll auch bei bekanntem Schichtlohn offen', () => {
+  const { full } = payroll({
+    shifts: [shift('2026-02-03')],
+    contracts: [terms('teilzeit', { weeklyHours: null })],
+    absences: [
+      {
+        employeeId: 1,
+        type: 'urlaub',
+        startDate: '2026-02-04',
+        endDate: '2026-02-04',
+      },
+    ],
+  })
+  expect(full).toMatchObject({
+    status: 'open',
+    grossCents: null,
+    missing: expect.arrayContaining(['target-hours']),
+    hours: { paidAbsenceMinutes: null },
+  })
+})
+
+it('lässt nach einer Deaktivierung im Februar ohne Austrittsdatum die Ansprüche im Mai offen', () => {
+  const input = {
+    month: monthOf('2026-05-01'),
+    today: '2026-06-01',
+    employee: {
+      id: 1,
+      displayName: 'Vera Beispiel',
+      active: false,
+      deactivatedOn: '2026-02-12',
+    },
+    contracts: [
+      terms('teilzeit', { mealBreakfast: true, responsibilityLevelId: 1 }),
+    ],
+    wages: {
+      levels: [{ id: 1, versions: [{ validFrom, centsPerMonth: 4500 }] }],
+    },
+    absences: [
+      {
+        employeeId: 1,
+        type: 'urlaub',
+        startDate: '2026-05-05',
+        endDate: '2026-05-05',
+      },
+    ],
+  }
+  const withoutShifts = payroll({ ...input, shifts: [] })
+  expect(withoutShifts.full).toMatchObject({
+    status: 'no-exit',
+    missing: expect.arrayContaining(['exit-date']),
+    grossCents: null,
+    grossMinimumCents: null,
+    employerTotalCents: null,
+    hours: { paidAbsenceMinutes: null, plannedMinutes: 0, targetMinutes: null },
+    components: {
+      allowance: null,
+      mealBenefit: null,
+      base: null,
+      overtime: null,
+    },
+  })
+  const withShift = payroll({
+    ...input,
+    shifts: [shift('2026-05-06', '08:00', '10:00')],
+  })
+  expect(withShift.full).toMatchObject({
+    status: 'no-exit',
+    grossCents: null,
+    grossMinimumCents: 3200,
+    employerTotalCents: 3200,
+    minimum: true,
+    hours: {
+      paidAbsenceMinutes: null,
+      plannedMinutes: 120,
+      targetMinutes: null,
+    },
+  })
+  expect(
+    monthPayrollOverview([withoutShifts, withShift]).full.grossCents
+  ).toEqual({
+    value: 3200,
+    minimum: true,
+    openCount: 2,
+  })
+})
+
+it('zieht im RV-pflichtigen Minijob ohne Entgelt keine Beiträge von der Auszahlung ab', () => {
+  const { full } = payroll({
+    contracts: [terms('minijob', { weeklyHours: 6 })],
+    taxProfiles: [{ ...profile, rvExemptMinijob: false }],
+    shifts: [],
+  })
+  expect(full).toMatchObject({
+    status: 'ok',
+    grossCents: 0,
+    svGrossCents: 0,
+    netCents: 0,
+    payoutCents: 0,
+    employerTotalCents: 0,
+    sv: { an: { total: 0 }, ag: { total: 0 } },
+  })
+})
+
+it('rundet 160,2 Minuten Urlaub zu 14,50 €/h kaufmännisch auf 3.872 Cent', () => {
+  const vacation = {
+    employeeId: 1,
+    type: 'urlaub',
+    startDate: '2026-02-04',
+    endDate: '2026-02-04',
+  }
+  const input = {
+    contracts: [
+      terms('teilzeit', { weeklyHours: '16.02', hourlyWageCents: 1450 }),
+    ],
+    shifts: [],
+  }
+  const { full } = payroll({ ...input, absences: [vacation] })
+  expect(full.hours.paidAbsenceMinutes).toBe(160.2)
+  expect(full.components.base).toBe(3872)
+  expect(
+    monthHours({
+      month: february,
+      today: '2026-03-01',
+      employee: { id: 1, contracts: input.contracts },
+      shifts: [],
+      absences: [vacation],
+    })
+  ).toMatchObject({
+    targetMinutes: 3685,
+    wageCost: { full: { amountCents: 0 } },
+  })
+
+  const nextDay = {
+    ...vacation,
+    startDate: '2026-02-05',
+    endDate: '2026-02-05',
+  }
+  expect(
+    payroll({ ...input, absences: [vacation, nextDay] }).full.components.base
+  ).toBe(7743)
+  expect(
+    payroll({
+      ...input,
+      absences: [vacation],
+      shifts: [shift('2026-02-03', '08:00', '09:00')],
+    }).full.components.base
+  ).toBe(5322)
 })

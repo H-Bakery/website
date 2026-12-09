@@ -52,6 +52,7 @@ const {
   monthBenefits,
   minimumWageWarnings,
   minimumWageCheck,
+  roundRatio,
 } = require('./lohn.core')
 const { normalizeClosedWeekdays } = require('./targets.core')
 const { openingHoursForWeekday } = require('./opening-hours.core')
@@ -1439,9 +1440,10 @@ function validFromWithinEmployment(validFrom, entryDate, exitDate) {
 /**
  * Soll-Minuten je Öffnungstag: Wochenstunden ÷ Zahl der offenen Wochentage
  * (6 beim Ruhetag Montag - dieselbe 6-Tage-Woche wie beim Urlaub). `null`
- * ohne Wochenstunden oder ohne offenen Wochentag.
+ * ohne Wochenstunden oder ohne offenen Wochentag. Für bezahlte Abwesenheit
+ * mit Tagesgewicht liefert die Funktion einen exakten Minutenbruch.
  */
-function dailyTargetMinutes(weeklyHours, closedWeekdays) {
+function dailyTargetMinutes(weeklyHours, closedWeekdays, paidWeight) {
   if (
     typeof weeklyHours !== 'number' ||
     !Number.isFinite(weeklyHours) ||
@@ -1451,6 +1453,13 @@ function dailyTargetMinutes(weeklyHours, closedWeekdays) {
   }
   const openWeekdays = 7 - closedSet(closedWeekdays).size
   if (openWeekdays <= 0) return null
+  if (paidWeight !== undefined) {
+    // Vertragsstunden sind Hundertstelstunden, Tagesgewichte ganze oder halbe Tage.
+    return {
+      numerator: Math.round(weeklyHours * 100) * 60 * (paidWeight * 2),
+      denominator: 200 * openWeekdays,
+    }
+  }
   return (weeklyHours * 60) / openWeekdays
 }
 
@@ -1514,10 +1523,8 @@ function plannedHours(input) {
     if (!withinEmployment(date, employee.entryDate, employee.exitDate)) continue
     const day = dayInfo(date, input.closedWeekdays)
     const w = day.weight
-    const perDay = dailyTargetMinutes(
-      contractNumber(termsAt(employee, date)?.weeklyHours),
-      input.closedWeekdays
-    )
+    const weeklyHours = contractNumber(termsAt(employee, date)?.weeklyHours)
+    const perDay = dailyTargetMinutes(weeklyHours, input.closedWeekdays)
     const worked = workedDates && workedDates.has(date)
     const absence = credited.find((a) => absenceCovers(a, date))
     const credit =
@@ -1525,9 +1532,17 @@ function plannedHours(input) {
     if (input.payrollDays && !worked) {
       const paidWeight = day.holidayName && !day.restDay ? 1 : credit
       if (paidWeight > 0) {
+        const minuteRatio = dailyTargetMinutes(
+          weeklyHours,
+          input.closedWeekdays,
+          paidWeight
+        )
         paidAbsenceDays.push({
           date,
-          minutes: perDay === null ? null : perDay * paidWeight,
+          minuteRatio,
+          minutes: minuteRatio
+            ? minuteRatio.numerator / minuteRatio.denominator
+            : null,
         })
       }
     }
@@ -1734,11 +1749,15 @@ function monthPhase(month, today) {
  * nach Mitternacht mit dem Lohn des Folgetags); `input.shiftDays` (aus
  * `shiftDaysInPeriod`) ersetzt `shifts`. Bei mehreren Sätzen gibt es keinen einzelnen
  * `hourlyWageCents` für die Lohnkosten. Gerundet wird nach dem Summieren.
+ * `minuteRatio` hält die Minuten bezahlter Abwesenheit für die Lohnschätzung
+ * als exakten Bruch fest.
  *   `{ status: 'ok' | 'no-wage', plannedMinutes, hourlyWageCents, amountCents }`
  */
 function wageCost(plannedMinutes, hourlyWageCents, input) {
   let wage = knownWage(hourlyWageCents)
   let centMinutes = wage === null ? 0 : plannedMinutes * wage
+  let fractionalCentMinutes = 0n
+  let minuteDenominator = 1n
   let missingWage = plannedMinutes > 0 && wage === null
   if (input?.employee.contracts) {
     const { employee, shifts, from, to, wages } = input
@@ -1754,7 +1773,19 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
         break
       }
       rates.add(dayWage)
-      centMinutes += day.minutes * dayWage
+      if (day.minuteRatio) {
+        const numerator = BigInt(day.minuteRatio.numerator) * BigInt(dayWage)
+        const denominator = BigInt(day.minuteRatio.denominator)
+        if (minuteDenominator === denominator) {
+          fractionalCentMinutes += numerator
+        } else {
+          fractionalCentMinutes =
+            fractionalCentMinutes * denominator + numerator * minuteDenominator
+          minuteDenominator *= denominator
+        }
+      } else {
+        centMinutes += day.minutes * dayWage
+      }
     }
     wage =
       rates.size === 0
@@ -1765,15 +1796,20 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
   }
   const allowance = input?.monthlyAllowanceCents
   const missingExit = allowance === null
+  const amountCents =
+    minuteDenominator === 1n
+      ? Math.round(centMinutes / 60)
+      : roundRatio(
+          BigInt(centMinutes) * minuteDenominator + fractionalCentMinutes,
+          minuteDenominator * 60n
+        )
   return {
     ...(missingExit || allowance ? { monthlyAllowanceCents: allowance } : {}),
     status: missingWage || missingExit ? 'no-wage' : 'ok',
     plannedMinutes,
     hourlyWageCents: missingWage ? null : wage,
     amountCents:
-      missingWage || missingExit
-        ? null
-        : Math.round(centMinutes / 60) + (allowance ?? 0),
+      missingWage || missingExit ? null : amountCents + (allowance ?? 0),
   }
 }
 
@@ -1870,7 +1906,8 @@ function minijobCheck(cost, year, input) {
   const base = outcome(voucherCents)
   if (limitCents === null) return { ...base, status: 'no-limit' }
   if (cost.monthlyAllowanceCents === null) return { ...base, status: 'no-exit' }
-  if (cost.amountCents === null) return { ...base, status: 'no-wage' }
+  if (cost.amountCents === null)
+    return { ...base, status: cost.status ?? 'no-wage' }
   if (surchargeCents == null) return { ...base, status: 'no-surcharges' }
   if (base.plannedCostCents === null) {
     return {

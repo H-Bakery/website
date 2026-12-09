@@ -14,6 +14,7 @@ const { listDates } = require('./dienstplan-datum.core')
 const {
   benefitCheck,
   employerCost,
+  employmentExitOpen,
   hourlyRateAt,
   minimumWageWarnings,
   monthBenefits,
@@ -35,6 +36,8 @@ const EMPLOYMENT = {
 }
 const OVERTIME_MODES = Object.freeze(['auszahlung', 'freizeit'])
 const DEDUCTIONS_CENTS = 0
+const OPEN_TARGET_ASSUMPTION =
+  'Soll offen – Aufteilung Grundlohn/Überstunden offen.'
 
 function sumKnown(...amounts) {
   return amounts.some((amount) => amount == null)
@@ -72,7 +75,7 @@ function payrollHours({ employee, shifts, absences, closedWeekdays, period }) {
     }
     remaining -= minutes
   }
-  return { hours, normalDays, paidAbsenceDays, overtimeDays }
+  return { hours, shiftDays, normalDays, paidAbsenceDays, overtimeDays }
 }
 
 function normalPay(days, employee, wages) {
@@ -91,8 +94,10 @@ function minijobPayrollCheck({
   month,
   period,
   wages,
-  base,
+  payCents,
   baseDays,
+  allowanceOpen,
+  targetHoursMissing,
   overtimeDays,
   overtimeMode,
   overtimePayResult,
@@ -101,13 +106,9 @@ function minijobPayrollCheck({
 }) {
   const isMinijob = ({ date }) =>
     termsAt(employee, date)?.employmentType === 'minijob'
-  const allowance = monthlyAllowanceCents(
-    employee,
-    month,
-    wages,
-    period.to,
-    'minijob'
-  )
+  const allowance = allowanceOpen
+    ? null
+    : monthlyAllowanceCents(employee, month, wages, period.to, 'minijob')
   const minijobBaseDays = baseDays.filter(isMinijob)
   const minijobOvertimeMinutes = overtimeDays
     .filter(isMinijob)
@@ -128,14 +129,18 @@ function minijobPayrollCheck({
     month: period,
     taxProfileMonth: month,
     payrollCost: {
-      amountCents: sumKnown(
-        minijobBaseDays.length === baseDays.length
-          ? base
-          : normalPay(minijobBaseDays, employee, wages),
-        allowance,
-        minijobOvertime
-      ),
+      amountCents:
+        targetHoursMissing && payCents === null
+          ? null
+          : sumKnown(
+              minijobBaseDays.length === baseDays.length
+                ? payCents
+                : normalPay(minijobBaseDays, employee, wages),
+              allowance,
+              minijobOvertime
+            ),
       monthlyAllowanceCents: allowance,
+      ...(targetHoursMissing && { status: 'no-target' }),
     },
     minijobSvLiableCents: surcharges.minijobSvLiableCents,
     benefits,
@@ -162,6 +167,7 @@ function minijobPayrollCheck({
 function deductionsAndCosts({
   commonGrossCents,
   grossCents,
+  grossMinimumCents,
   components,
   meal,
   benefit,
@@ -267,6 +273,7 @@ function deductionsAndCosts({
       'no-tax-profile',
       'Netto offen – Steuer- und SV-Merkmale fehlen.',
     ],
+    components.targetHoursMissing && ['open', 'Sollstunden offen.'],
     benefit.status === 'open' &&
       benefit.taxableCents === null && [
         'open',
@@ -282,12 +289,14 @@ function deductionsAndCosts({
   // Auch bei offenen AG-Anteilen ist das bekannte Brutto eine Untergrenze.
   const employerTotalCents =
     cost?.totalCents ??
+    grossMinimumCents ??
     (benefit.status === 'open' && svGrossCents === null ? null : grossCents)
   return {
     estimated: true,
     status,
     ...(message ? { message } : {}),
     grossCents,
+    grossMinimumCents,
     taxGrossCents,
     svGrossCents,
     tax,
@@ -322,9 +331,7 @@ function deductionsAndCosts({
         ...(missingProfile ? ['tax-profile'] : []),
         ...(!params && hasEmployment ? ['parameter'] : []),
         ...(wageMissing ? ['hourly-wage'] : []),
-        ...(components.base === null && !components.wageMissing
-          ? ['target-hours']
-          : []),
+        ...(components.targetHoursMissing ? ['target-hours'] : []),
         ...(exitMissing ? ['exit-date'] : []),
         ...(surcharges.contractStatus === 'no-profile'
           ? ['surcharge-profile']
@@ -365,19 +372,15 @@ function payrollPeriod(input, to) {
       : null
   const employment = EMPLOYMENT[lastContract?.employmentType] ?? null
   const profile = lastContract ? taxProfileAt(employee.taxProfiles, last) : null
-  const openExit =
-    dates.length > 0 &&
-    employee.active === false &&
-    !employee.exitDate &&
-    (!employee.deactivatedOn ||
-      employee.deactivatedOn.slice(0, 7) <= month.from.slice(0, 7))
-  const { hours, normalDays, paidAbsenceDays, overtimeDays } = payrollHours({
-    employee,
-    shifts,
-    absences,
-    closedWeekdays,
-    period,
-  })
+  const openExit = dates.length > 0 && employmentExitOpen(month.from, employee)
+  const { hours, shiftDays, normalDays, paidAbsenceDays, overtimeDays } =
+    payrollHours({
+      employee,
+      shifts,
+      absences,
+      closedWeekdays,
+      period,
+    })
   const overtimePayResult = overtimePay(
     hours,
     hourlyRateAt(employee, last, wages),
@@ -385,27 +388,53 @@ function payrollPeriod(input, to) {
     { ...month, to: last },
     wages
   )
-  const { overtimeMinutes, amountCents, wageChangedInMonth } = overtimePayResult
-  const overtime =
-    overtimeMode === 'freizeit' || hours.targetMinutes === null
-      ? 0
-      : amountCents
-  const paidDays = paidAbsenceDays.filter(({ date }) => {
-    const contract = termsAt(employee, date)
-    return (
-      contract?.employmentType !== 'aushilfe' || contract.weeklyHours != null
+  const { amountCents, wageChangedInMonth } = overtimePayResult
+  const allAushilfe =
+    employment === 'kurzfristig' &&
+    dates.every(
+      (date) => termsAt(employee, date)?.employmentType === 'aushilfe'
     )
-  })
-  const baseDays = [...normalDays, ...paidDays]
+  const noWeeklyHours = dates.some(
+    (date) => termsAt(employee, date)?.weeklyHours == null
+  )
+  const noTargetAushilfe =
+    allAushilfe && (hours.targetMinutes === null || noWeeklyHours)
+  const targetMissing =
+    !openExit && !allAushilfe && (hours.targetMinutes === null || noWeeklyHours)
+  const targetOpen = openExit || targetMissing
+  const overtimeMinutes = targetOpen
+    ? null
+    : noTargetAushilfe
+    ? 0
+    : overtimePayResult.overtimeMinutes ?? 0
+  const overtime = targetOpen
+    ? null
+    : overtimeMode === 'freizeit' || noTargetAushilfe
+    ? 0
+    : amountCents
+  const paidDays = openExit ? [] : paidAbsenceDays
+  const targetHoursMissing =
+    targetMissing || paidDays.some((day) => day.minutes === null)
+  const normalWorkDays = noTargetAushilfe ? shiftDays : normalDays
+  const baseDays = [...(targetOpen ? shiftDays : normalWorkDays), ...paidDays]
+  const canPayWithoutTarget =
+    overtimeMode === 'auszahlung' && !wageChangedInMonth
   const missingDailyWage =
     baseDays.some(
       ({ date, minutes }) =>
         minutes > 0 && hourlyRateAt(employee, date, wages) === null
     ) ||
-    (dates.length > 0 &&
+    (!openExit &&
+      dates.length > 0 &&
       dates.every((date) => hourlyRateAt(employee, date, wages) === null))
-  const base = missingDailyWage ? null : normalPay(baseDays, employee, wages)
-  const allowance = monthlyAllowanceCents(employee, month, wages, to)
+  const payCents =
+    missingDailyWage || (targetOpen && !canPayWithoutTarget)
+      ? null
+      : normalPay(baseDays, employee, wages)
+  const base = targetOpen ? null : payCents
+  const contractAllowance = monthlyAllowanceCents(employee, month, wages, to)
+  const allowance =
+    openExit && contractAllowance !== 0 ? null : contractAllowance
   const surcharges = monthWindowMinutes({
     employee,
     shifts,
@@ -430,13 +459,28 @@ function payrollPeriod(input, to) {
   const benefit = dates.length
     ? benefits.benefit
     : benefitCheck(month, [], params)
-  const commonGrossCents = sumKnown(base, allowance, overtime)
+  const commonGrossCents = openExit
+    ? null
+    : sumKnown(allowance, targetMissing ? payCents : sumKnown(base, overtime))
   const grossCents = sumKnown(
     commonGrossCents,
     surcharges.contractualCents,
     meal.grossCents,
     benefit.grossCents
   )
+  // Ohne Austrittsdatum zählen für die Untergrenze nur belegte Schichten
+  // und erfasste Monatsabweichungen. Der Audit-Tag belegt keinen Anspruch.
+  const grossMinimumCents = openExit
+    ? [
+        payCents,
+        // Bei offener Monatszulage kann auch die Zuschlagsbasis offen sein.
+        allowance === 0 ? surcharges.contractualCents : null,
+        employee.benefitOverride?.mealCents != null ? meal.grossCents : null,
+        employee.benefitOverride?.benefitCents != null
+          ? benefit.grossCents
+          : null,
+      ].reduce((sum, amount) => sum + (amount ?? 0), 0) || null
+    : null
   const components = {
     base,
     allowance,
@@ -457,9 +501,11 @@ function payrollPeriod(input, to) {
     deductionsAndCosts({
       commonGrossCents,
       grossCents,
+      grossMinimumCents,
       components: {
         ...components,
-        wageMissing: missingDailyWage || overtime === null,
+        wageMissing: missingDailyWage || (!targetOpen && overtime === null),
+        targetHoursMissing,
       },
       meal,
       benefit: variant,
@@ -493,8 +539,18 @@ function payrollPeriod(input, to) {
     employment,
     hours: {
       ...hours,
-      normalWorkMinutes: normalDays.reduce((sum, day) => sum + day.minutes, 0),
-      paidAbsenceMinutes: sumKnown(...paidDays.map(({ minutes }) => minutes)),
+      ...((targetOpen || noTargetAushilfe) && {
+        status: 'no-target',
+        targetMinutes: null,
+        diffMinutes: null,
+      }),
+      ...(openExit && { targetDays: null, creditedDays: null }),
+      normalWorkMinutes: targetOpen
+        ? null
+        : normalWorkDays.reduce((sum, day) => sum + day.minutes, 0),
+      paidAbsenceMinutes: openExit
+        ? null
+        : sumKnown(...paidDays.map(({ minutes }) => minutes)),
       overtimeMinutes,
     },
     overtimeMode,
@@ -506,10 +562,11 @@ function payrollPeriod(input, to) {
     assumptions: [
       ...result.assumptions,
       'Sonstige Abzüge nicht berücksichtigt.',
+      ...(targetMissing && payCents !== null ? [OPEN_TARGET_ASSUMPTION] : []),
       ...(employment && !lastContract.employmentConfirmed
         ? ['Beschäftigungsart nicht bestätigt.']
         : []),
-      ...(paidDays.length
+      ...(paidDays.some((day) => day.minutes > 0)
         ? [
             'Bezahlte Abwesenheit geschätzt aus dem Tagessoll. Der 13-Wochen-Durchschnitt für Urlaubsentgelt ist nicht berücksichtigt.',
           ]
@@ -531,9 +588,11 @@ function payrollPeriod(input, to) {
         month,
         period,
         wages,
-        base,
+        payCents,
         baseDays,
-        overtimeDays,
+        allowanceOpen: openExit,
+        targetHoursMissing,
+        overtimeDays: targetOpen ? [] : overtimeDays,
         overtimeMode,
         overtimePayResult,
         surcharges,
@@ -607,7 +666,6 @@ function periodTotals(rows) {
   return {
     ...fields(
       [
-        'grossCents',
         'taxGrossCents',
         'svGrossCents',
         'netCents',
@@ -616,6 +674,11 @@ function periodTotals(rows) {
         'overtimeCreditMinutes',
       ],
       (row) => row
+    ),
+    grossCents: total(
+      rows,
+      (row) => row.grossCents ?? row.grossMinimumCents,
+      (row) => row.grossCents === null
     ),
     employerTotalCents: total(
       rows,

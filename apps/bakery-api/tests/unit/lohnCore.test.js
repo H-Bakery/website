@@ -187,6 +187,25 @@ describe.each([2026, 2027])('Sozialversicherung %i', (year) => {
     })
   })
 
+  it('setzt im RV-pflichtigen Minijob ohne Arbeitsentgelt auch die Mindestbemessung auf null Cent', () => {
+    const zero = { kv: 0, rv: 0, av: 0, pv: 0, total: 0 }
+    expect(
+      socialInsurance({
+        ...minijob,
+        year,
+        svGrossCents: 0,
+        profile: { healthInsurance: 'gesetzlich', rvExemptMinijob: false },
+      })
+    ).toMatchObject({
+      status: 'ok',
+      kind: 'minijob',
+      missing: [],
+      bases: { rvCents: 0, employeeMinijobRvCents: 0 },
+      an: zero,
+      ag: zero,
+    })
+  })
+
   it('rundet den AN-RV-Eigenanteil oberhalb der Mindestbemessung separat', () => {
     // 175,03 € × 3,6 % = 6,30108 € → 6,30 €; AG: 175,03 € × 15 % → 26,25 €.
     expect(

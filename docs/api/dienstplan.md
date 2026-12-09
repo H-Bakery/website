@@ -231,7 +231,7 @@ an der Bestätigung zählen dabei nicht.
   mindestens bis zum Datum des letzten Standes nach der Verschiebung reichen. Bestehende Schichten und
   Abwesenheiten müssen weiterhin vollständig in der Beschäftigungszeit liegen.
 - **Vertragsstand anlegen oder bearbeiten.** `validFrom` (JJJJ-MM-TT) ist beim Anlegen
-  erforderlich. `employmentType` ist `vollzeit`, `teilzeit`, `minijob`, `aushilfe` oder
+  erforderlich. `employmentType` ist `vollzeit`, `teilzeit`, `midijob`, `minijob`, `aushilfe` oder
   `null`. `weeklyHours` liegt zwischen 0 und 60, mit zwei Dezimalstellen gespeichert.
   `hourlyWageCents` ist eine ganze Zahl zwischen 1 und 99999. Die beiden Zahlenfelder
   akzeptieren auch Zahlen als Text mit Dezimalpunkt. `null` bedeutet jeweils „offen“.
@@ -535,6 +535,7 @@ zeigen die Planung einschließlich prognostizierter Mehrarbeit in `full`.
 | `overtimeMode`, `overtimeCreditMinutes`, `wageChangedInMonth`            | Auszahlungswahl, Zeitguthaben bei Freizeitausgleich und Hinweis auf geänderten Satz.                                                                                                                                        |
 | `components`                                                             | `base`, `allowance`, `overtime`, `surchargeTaxFree`, `surchargeTaxable`, `mealBenefit`, `benefit` (Cent).                                                                                                                   |
 | `grossCents`, `taxGrossCents`, `svGrossCents`, `surcharges`              | Gesamtbrutto und Bemessung für Steuer und SV. Zuschläge weisen die Steuer- und SV-Anteile getrennt aus. Ein möglicher Rundungscent bei der Aufteilung des gerundeten Gesamtzuschlags steht in der steuerfreien Bruttozeile. |
+| `grossMinimumCents`                                                      | Bei offenem Austritt die belegte Brutto-Untergrenze in Cent, sonst `null`. Ohne belegten Betrag bleibt auch die Untergrenze offen.                                                                                          |
 | `tax`, `sv`                                                              | `tax: { status, lohnsteuer, soli, kirchensteuer }`. `sv: { status, an, ag, levies, flatTaxCents }` mit SV-Anteilen je Zweig und Seite sowie U1, U2 und Insolvenzgeldumlage.                                                 |
 | `netCents`, `payoutCents`, `deductionsCents`                             | Netto nach Lohnsteuer und AN-SV. Für die Auszahlung gehen Verpflegung, Gutschein und sonstige Abzüge ab. Sonstige Abzüge werden in dieser Stufe mit 0 Cent angesetzt und als Annahme genannt.                               |
 | `employerTotalCents`, `minimum`                                          | Brutto zuzüglich bekannter AG-SV, Umlagen und ggf. Minijob-Pauschsteuer. `minimum: true` kennzeichnet die Untergrenze bei offenen Arbeitgeberanteilen. Der BG-Beitrag ist nicht enthalten.                                  |
@@ -549,11 +550,24 @@ Zeitraum beginnt, gilt für die Steuerschätzung bis heute der Tages-PAP, für d
 die anteilige Bemessungsgrenze. Maßgeblich für die Merkmale bleibt der Stichtag
 am Monatsende bzw. am früheren Austritt.
 
+Bei fehlendem Soll bleibt für reguläre Beschäftigungen die Aufteilung in Normalstunden und
+Überstunden offen (`missing: ['target-hours']`, ggf. mit weiteren Schlüsseln).
+Bei Auszahlung und durchgehend gleichem Satz kann das Brutto den Schichtlohn trotzdem
+enthalten. Bei Freizeitausgleich, Satzwechsel oder ungeklärtem Tagessoll für bezahlte
+Abwesenheit bleibt das Brutto offen. Kurzfristige Aushilfen ohne Soll erhalten den
+Tagessatz für alle geplanten Schichtminuten.
+
+Für `checks.nightWithoutSurcharge` zählt pro Schicht die gearbeitete Nachtzeit von 22 bis
+5 Uhr einschließlich der Teile nach Mitternacht. Bei mehr als 120 Minuten meldet die
+Schätzung betroffene Schichten mit `minutes` (Nachtminuten der Schicht) und
+`uncoveredMinutes` (Nachtminuten im Abfragezeitraum ohne greifende Nachtregel).
+
 `totals.full` und im laufenden Monat `totals.toDate` summieren die Felder der jeweiligen
 gefilterten Zeilen. Jedes Summenfeld hat `{ value, minimum, openCount }`. `value` summiert
 die bekannten Werte und ist `null`, wenn bei vorhandenen Zeilen alle Werte offen sind.
-`openCount` zählt offene Werte sowie bereits als Untergrenze ausgewiesene
-Arbeitgeberkosten. `minimum: true` steht für „mind.“.
+Die Bruttosumme übernimmt bei offenem Austritt die belegte Untergrenze, sofern vorhanden.
+`openCount` zählt offene Werte und Zeilen mit einer Untergrenze. `minimum: true` steht für
+„mind.“.
 
 ### Schätzstatus
 
@@ -565,7 +579,9 @@ Arbeitgeberkosten. `minimum: true` steht für „mind.“.
 - `no-tax-profile` – Steuer-/SV-Merkmale fehlen ganz oder die nötige Steuerklasse fehlt.
   Ohne Profil enthält `missing` den Schlüssel `tax-profile`. Das Netto bleibt
   `null`. Bei der AG-Schätzung kann der durchschnittliche KV-Zusatzbeitrag gelten.
-- `no-exit` – das für die Schätzung benötigte Austrittsdatum fehlt.
+- `no-exit` – das für die Schätzung benötigte Austrittsdatum fehlt. Ab dem Monat der
+  Deaktivierung bleiben beschäftigungsabhängige Ansprüche offen. Belegte Beträge können
+  als Brutto-Untergrenze in die Bruttosumme und in die Arbeitgeberkosten eingehen.
 - `no-employment` – keine Beschäftigung im betrachteten Zeitraum.
 - `unsupported` – etwa bei kurzfristiger Beschäftigung oder privater Krankenversicherung
   in versicherungspflichtiger Beschäftigung. Bekannte Teile wie das Brutto werden geliefert.
