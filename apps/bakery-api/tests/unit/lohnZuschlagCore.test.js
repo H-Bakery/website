@@ -219,6 +219,32 @@ it('behandelt gleiche oder leere Uhrzeiten als ganztägig und begrenzt Steuer un
   }
 })
 
+it('begrenzt den gezahlten Betrag auch bei einem niedrigeren Vertragssatz', () => {
+  const lowerNight = { ...night, percent: 20 }
+  expect(
+    split(shift(saturday, '04:00', '05:00'), [lowerNight], 6000)
+  ).toMatchObject({
+    contractualCents: 1200,
+    taxFreeCents: 1200,
+    svFreeCents: 625,
+    taxableCents: 0,
+    svLiableCents: 575,
+  })
+  const sunday = {
+    ...rules.find((rule) => rule.kind === 'sonntag'),
+    percent: 70,
+  }
+  expect(
+    split(shift('2027-01-10', '04:00', '05:00'), [lowerNight, sunday], 6000)
+  ).toMatchObject({
+    contractualCents: 5400,
+    taxFreeCents: 3700,
+    svFreeCents: 1875,
+    taxableCents: 1700,
+    svLiableCents: 3525,
+  })
+})
+
 const employee = {
   id: 12,
   contracts: [
@@ -256,8 +282,8 @@ it('nutzt die Zulage je Vertragsdatum und den Stundensatz allein bei fehlenden W
   expect(
     month([work], { employee: { ...employee, contracts: [contract] }, wages })
   ).toMatchObject({
-    contractualCents: 413,
-    taxFreeCents: 413,
+    contractualCents: 412,
+    taxFreeCents: 412,
     hourlyOnly: false,
   })
   expect(

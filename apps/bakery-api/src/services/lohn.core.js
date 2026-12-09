@@ -917,13 +917,14 @@ function surchargeBaseAt(employee, date, wages) {
   const terms = termsAt(employee, date)
   const monthly = responsibilityAt(terms, date, wages)?.centsPerMonth ?? 0
   const weekly = Math.round(Number(terms?.weeklyHours) * 100)
-  const denominator = weekly > 0 ? BigInt(weekly) * 13n : 1n
+  // R 3b Abs. 2 LStR: Wochenstunden × 4,35. Beide Faktoren sind mit 100 skaliert.
+  const denominator = weekly > 0 ? BigInt(weekly) * 435n : 1n
   return {
     numerator:
       hourly === null
         ? null
         : BigInt(hourly) * denominator +
-          (weekly > 0 ? BigInt(monthly) * 300n : 0n),
+          (weekly > 0 ? BigInt(monthly) * 10000n : 0n),
     denominator,
     hourlyOnly: !(weekly > 0),
   }
@@ -934,7 +935,7 @@ function limitedBase(base, cap) {
   return base.numerator < limit ? base.numerator : limit
 }
 
-function taxRateFor(segment, config) {
+function exemptSurcharge(segment, base, cappedBase, config) {
   const night = {
     [SURCHARGE_BUCKETS.nacht]: config.night.rate,
     [SURCHARGE_BUCKETS.nacht_0_4]: config.nightAfterMidnight.rate,
@@ -944,9 +945,14 @@ function taxRateFor(segment, config) {
     [SURCHARGE_BUCKETS.feiertag]: config.holidayRate,
     [SURCHARGE_BUCKETS.feiertag_hoch]: config.specialHolidayRate,
   }
+  const exempt = (paidRate, statutoryRate) => {
+    const paid = base * BigInt(paidRate)
+    const limit = cappedBase * BigInt(statutoryRate ?? 0)
+    return paid < limit ? paid : limit
+  }
   return (
-    Math.min(segment.night, night[segment.taxNight] ?? 0) +
-    Math.min(segment.day, day[segment.taxDay] ?? 0)
+    exempt(segment.night, night[segment.taxNight]) +
+    exempt(segment.day, day[segment.taxDay])
   )
 }
 
@@ -971,15 +977,25 @@ function surchargeAmounts(parts, config, missingProfile = false) {
     const minutes = BigInt(segment.minutes)
     const contractual =
       minutes * base.numerator * BigInt(segment.night + segment.day)
-    const eligible = config ? minutes * BigInt(taxRateFor(segment, config)) : 0n
     const taxFree = config
-      ? eligible * limitedBase(base, config.taxHourlyLimitCents)
+      ? minutes *
+        exemptSurcharge(
+          segment,
+          base.numerator,
+          limitedBase(base, config.taxHourlyLimitCents),
+          config
+        )
       : 0n
     const svFree = config
-      ? eligible *
-        limitedBase(
-          base,
-          Math.min(config.taxHourlyLimitCents, config.svHourlyLimitCents)
+      ? minutes *
+        exemptSurcharge(
+          segment,
+          base.numerator,
+          limitedBase(
+            base,
+            Math.min(config.taxHourlyLimitCents, config.svHourlyLimitCents)
+          ),
+          config
         )
       : 0n
     const totals = groups.get(base.denominator) ?? [0n, 0n, 0n, 0n, 0n]
@@ -1075,15 +1091,17 @@ function monthWindowMinutes({
       if (date < month.from || date > month.to) continue
       segments.push(segment)
       if (!byDate.has(date)) {
-        const profileId = termsAt(employee, date)?.surchargeProfileId
+        const terms = termsAt(employee, date)
+        const profileId = terms?.surchargeProfileId
         const profile = profiles.find((row) => row.id === profileId)
         const rules = surchargeRulesAt(profile?.rules ?? [], date)
         byDate.set(date, {
           rules,
+          minijob: terms?.employmentType === 'minijob',
           base: surchargeBaseAt(employee, date, wages),
         })
       }
-      const { rules, base } = byDate.get(date)
+      const { rules, base, minijob } = byDate.get(date)
       if (Object.keys(rules).length === 0) {
         missingProfile = true
         missingNightProfile ||= nightWork && segment.arbzgNight
@@ -1098,7 +1116,7 @@ function monthWindowMinutes({
           part.from < config.nightAfterMidnight.untilHour * 60 &&
           part.night === config.nightAfterMidnight.rate &&
           part.night > config.night.rate
-        parts.push({ segment: part, base })
+        parts.push({ segment: part, base, minijob })
       }
     }
     if (missingNightProfile)
@@ -1118,8 +1136,15 @@ function monthWindowMinutes({
           'Beginn vor 0 Uhr nicht erfasst - 40 % nur teilweise steuerfrei',
       })
   }
+  // Minijob-Tage ohne Profil zahlen keinen Zuschlag: sie tragen 0 bei, nicht „offen“.
+  const minijobParts = parts.filter(
+    (part) => part.minijob && part.segment.night + part.segment.day > 0
+  )
   return {
     ...surchargeAmounts(parts, config, missingProfile),
+    minijobSvLiableCents: minijobParts.length
+      ? surchargeAmounts(minijobParts, config).svLiableCents
+      : 0,
     minutes: windowMinutes(segments, Boolean(config)),
     warnings,
   }

@@ -402,14 +402,14 @@ function MinijobNotice({ overview }: { overview: HoursOverview }) {
     >
       {t.overCount > 0 && (
         <Box component="span" sx={{ display: 'block' }}>
-          Über der Minijob-Grenze ({limit} im Monat, geplante Lohnkosten des
-          ganzen Monats): <strong>{names(['over'])}</strong>.
+          Über der Minijob-Grenze ({limit} im Monat, geplanter Minijob-Verdienst
+          des ganzen Monats): <strong>{names(['over'])}</strong>.
         </Box>
       )}
       {t.openCount > 0 && (
         <Box component="span" sx={{ display: 'block' }}>
-          Minijob-Grenze nicht prüfbar (Stundenlohn oder Grenze offen):{' '}
-          {names(['no-wage', 'no-exit', 'no-limit'])}.
+          Minijob-Grenze offen für{' '}
+          {names(['no-wage', 'no-exit', 'no-limit', 'no-surcharges'])}.
         </Box>
       )}
     </Alert>
@@ -1017,10 +1017,10 @@ export function HoursDrawer({
               )}
 
               <Typography variant="caption" color="text.secondary">
-                Geschätzt nach Plan: noch keine Ist-Stunden, ohne Zuschläge -
-                keine Lohnabrechnung. Bezahlt wird der Monat: Minusstunden einer
-                Woche gleichen Überstunden einer anderen im selben Monat aus;
-                die Woche ist nur ein Richtwert. Kein Übertrag zwischen Monaten.
+                Geschätzt nach Plan, keine Lohnabrechnung. Bezahlt wird der
+                Monat: Minusstunden einer Woche gleichen Überstunden einer
+                anderen im selben Monat aus; die Woche ist nur ein Richtwert.
+                Kein Übertrag zwischen Monaten.
               </Typography>
 
               <Box>
@@ -1174,7 +1174,7 @@ export function MonthDetails({
         component="h4"
         sx={{ display: 'block', mt: 1.5, fontWeight: 600 }}
       >
-        Lohnkosten (geschätzt)
+        Lohnkosten (geschätzt, ohne Zuschläge)
         <InfoButton info="lohnkosten" />
       </Typography>
       <PeriodMinimumWageNotes period={month} />
@@ -1203,19 +1203,21 @@ export function MonthDetails({
             }
           />
         )}
-        {month.minijob && (
+      </DrawerList>
+      {month.minijob && (
+        <DrawerList>
           <DrawerRow
             label={withInfo('Minijob-Grenze', 'minijob', {
               minijobLimitCents: month.minijob.limitCents,
               year: month.from.slice(0, 4),
             })}
-            hint="geplante Lohnkosten des ganzen Monats"
+            hint="geplanter Minijob-Verdienst des ganzen Monats"
             value={minijobText(month.minijob, month.from.slice(0, 4))}
             tone={month.minijob.status === 'over' ? 'warning' : undefined}
             testId="drawer-minijob"
           />
-        )}
-      </DrawerList>
+        </DrawerList>
+      )}
     </Box>
   )
 }

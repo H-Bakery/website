@@ -164,18 +164,18 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
     nennen den vertraglichen, steuerfreien, beitragsfreien, steuerpflichtigen und beitragspflichtigen
     Betrag. Stundenlohn und Monatszulage gelten am Kalendertag der Minute. Bei fehlenden
     Wochenstunden weist die Ansicht auf die Berechnung allein mit dem Stundensatz hin.
-    Lohnkosten und die bisherige Minijob-Prüfung basieren weiterhin auf Stundenlohn und
-    Monatszulage. Die gemeinsame Brutto- und SV-Prognose folgt mit TASK-065.
   - **Lohnkosten (geschätzt)** = Plan-Stunden × Stundensatz plus anteilige Monatszulage
-    (brutto, ohne Arbeitgeberanteile) je Person für den Monat: bis heute und ganzer Monat geplant, dazu die
+    (brutto, ohne Arbeitgeberanteile und Zuschläge) je Person für den Monat: bis heute und ganzer Monat geplant, dazu die
     Summe. Ohne Lohn bei geplanten Stunden „Stundenlohn offen“ (nie 0 €), die Summe dann
     „mind. … €“ mit „n × Stundenlohn offen“. Ohne geplante Stunden können anteilige
     Monatszulagen anfallen.
-  - **Minijob-Grenze** (vorläufig): bei Beschäftigung **Minijob** warnt die Seite, wenn die
-    geplanten Lohnkosten des **ganzen Monats** über der Grenze liegen (genau die Grenze ist noch in
-    Ordnung). Grenze **2026: 603 €, 2027: 633 € im Monat**, einmal in `MINIJOB_LIMIT_CENTS` (`vacation.core.js`,
+  - **Minijob-Grenze** (vorläufig): bei Beschäftigung **Minijob** warnt die Seite, wenn
+    der geplante Verdienst des **ganzen Monats** über der Grenze liegt. Er umfasst die
+    Lohnkosten und beitragspflichtigen Zuschläge der Tage mit Minijob-Vertrag. Genau
+    die Grenze ist noch in Ordnung. Grenze **2026: 603 €, 2027: 633 € im Monat**, einmal in `MINIJOB_LIMIT_CENTS` (`vacation.core.js`,
     je Jahr; Mindestlohn × 130 ÷ 3). Ein Jahr ohne Wert prüft nichts („Minijob-Grenze … nicht
-    hinterlegt“), ohne Stundenlohn „Minijob-Grenze offen“. Die Beschäftigung (Vollzeit, Teilzeit,
+    hinterlegt“). Bei fehlendem Stundenlohn oder offenen beitragspflichtigen Zuschlägen
+    steht „Minijob-Grenze offen“. Die Beschäftigung (Vollzeit, Teilzeit,
     Minijob, Aushilfe; leer = „offen“) gab es schon im Profil (`employment_type`) - keine Migration.
   - **Woche und Monat:** die Woche (Mo-So) und **der Monat ihres Donnerstags** (wie die
     Kalenderwoche; KW 49/2026 = 30.11.-06.12. gehört zum Dezember, die Seite sagt das). Jeder Tag
@@ -213,8 +213,8 @@ angerechneten Abwesenheitstagen offen. Fehlt für eine geplante Schicht der Lohn
 die Lohnkosten der Person für den Zeitraum offen. Bei Lohnwechseln
 bewertet die API die Monatsüberstunden mit dem Lohn am Monatsletzten und kennzeichnet das
 Ergebnis mit `pay.wageChangedInMonth`. Ein beschäftigter Tag mit Minijob-Stand löst die
-Minijob-Prüfung für den Monat aus. Dafür zählen die Lohnkosten der Schichten mit
-Minijob-Stand am jeweiligen Schichtdatum.
+Minijob-Prüfung für den Monat aus. Sie verwendet den Schichtlohn, die anteilige
+Monatszulage und die beitragspflichtigen Zuschläge der Tage mit Minijob-Stand.
 
 Die Stammdaten in der API zeigen den heute auf der Box gültigen Stand. Vertragsänderungen
 brauchen ein Gültigkeitsdatum oder eine ausdrücklich als Korrektur gesendete Änderung.

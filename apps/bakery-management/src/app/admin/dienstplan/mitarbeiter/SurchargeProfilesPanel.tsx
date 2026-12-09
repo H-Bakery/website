@@ -169,7 +169,12 @@ function ProfileEditor({
   const titleId = React.useId()
   const [name, setName] = React.useState(profile?.name ?? '')
   const [date, setDate] = React.useState('')
-  const [drafts, setDrafts] = React.useState<DraftRule[]>([])
+  const [proposedRules, setProposedRules] = React.useState<DraftRule[]>([])
+  // null hält eine bewusst entfernte Regel auch beim Laden eines neuen Vorschlags entfernt.
+  const [manualRules, setManualRules] = React.useState<
+    Partial<Record<SurchargeKind, DraftRule | null>>
+  >({})
+  const proposalRequest = React.useRef(0)
   const [proposal, setProposal] = React.useState<
     'loading' | 'ok' | 'no-config' | 'error'
   >(profile ? 'ok' : 'loading')
@@ -179,34 +184,44 @@ function ProfileEditor({
   const latest = profile?.rules.at(-1)?.validFrom
 
   const loadProposal = React.useCallback(async (validFrom?: string) => {
+    const request = ++proposalRequest.current
     setProposal('loading')
+    setProposedRules([])
     try {
       const result = await fetchSurchargeProposal(validFrom)
-      setDate(result.validFrom)
-      setDrafts(result.rules?.map(draftRule) ?? [])
+      if (request !== proposalRequest.current) return
+      if (validFrom === undefined) setDate(result.validFrom)
+      setProposedRules(result.rules?.map(draftRule) ?? [])
       setProposal(result.status)
     } catch {
-      setProposal('error')
+      if (request === proposalRequest.current) setProposal('error')
     }
   }, [])
 
   React.useEffect(() => {
     if (!profile) void loadProposal()
+    return () => {
+      proposalRequest.current += 1
+    }
   }, [profile, loadProposal])
 
-  const changeRule = (ruleKind: SurchargeKind, fields: Partial<DraftRule>) =>
-    setDrafts((rows) =>
-      rows.map((rule) =>
-        rule.kind === ruleKind ? { ...rule, ...fields } : rule
-      )
-    )
+  const drafts = kinds.flatMap((ruleKind) => {
+    const manual = manualRules[ruleKind]
+    const rule =
+      manual === undefined
+        ? proposedRules.find((row) => row.kind === ruleKind)
+        : manual
+    return rule ? [rule] : []
+  })
+  const changeRule = (rule: DraftRule, fields: Partial<DraftRule>) =>
+    setManualRules((rows) => ({ ...rows, [rule.kind]: { ...rule, ...fields } }))
   const addRule = () => {
     if (drafts.some((rule) => rule.kind === kind)) return
     const previous =
       profile && [...profile.rules].reverse().find((rule) => rule.kind === kind)
-    setDrafts((rows) => [
+    setManualRules((rows) => ({
       ...rows,
-      previous
+      [kind]: previous
         ? draftRule(previous)
         : {
             kind,
@@ -215,7 +230,17 @@ function ProfileEditor({
             percent: '',
             requiresStartBeforeMidnight: kind === 'nacht_0_4',
           },
-    ])
+    }))
+  }
+  const changeDate = (nextDate: string) => {
+    setDate(nextDate)
+    if (
+      !profile &&
+      isIsoDate(nextDate) &&
+      nextDate.slice(0, 4) !== date.slice(0, 4)
+    ) {
+      void loadProposal(nextDate)
+    }
   }
 
   const rules = drafts.map((rule) => ({
@@ -318,7 +343,7 @@ function ProfileEditor({
                 type="date"
                 InputLabelProps={{ shrink: true }}
                 value={date}
-                onChange={(event) => setDate(event.target.value)}
+                onChange={(event) => changeDate(event.target.value)}
                 disabled={busy || proposal === 'loading'}
                 error={Boolean(date && dateInvalid)}
               />
@@ -356,7 +381,7 @@ function ProfileEditor({
                       value={rule.fromTime ?? ''}
                       InputLabelProps={{ shrink: true }}
                       onChange={(event) =>
-                        changeRule(rule.kind, {
+                        changeRule(rule, {
                           fromTime: event.target.value || null,
                         })
                       }
@@ -367,7 +392,7 @@ function ProfileEditor({
                       value={rule.toTime ?? ''}
                       InputLabelProps={{ shrink: true }}
                       onChange={(event) =>
-                        changeRule(rule.kind, {
+                        changeRule(rule, {
                           toTime: event.target.value || null,
                         })
                       }
@@ -377,7 +402,7 @@ function ProfileEditor({
                       value={rule.percent}
                       inputProps={{ inputMode: 'decimal' }}
                       onChange={(event) =>
-                        changeRule(rule.kind, { percent: event.target.value })
+                        changeRule(rule, { percent: event.target.value })
                       }
                       error={
                         !!rule.percent &&
@@ -391,7 +416,7 @@ function ProfileEditor({
                       <Checkbox
                         checked={rule.requiresStartBeforeMidnight}
                         onChange={(_, checked) =>
-                          changeRule(rule.kind, {
+                          changeRule(rule, {
                             requiresStartBeforeMidnight: checked,
                           })
                         }
@@ -402,9 +427,10 @@ function ProfileEditor({
                     <Button
                       sx={touch}
                       onClick={() =>
-                        setDrafts((rows) =>
-                          rows.filter((entry) => entry.kind !== rule.kind)
-                        )
+                        setManualRules((rows) => ({
+                          ...rows,
+                          [rule.kind]: null,
+                        }))
                       }
                     >
                       Aus Entwurf entfernen

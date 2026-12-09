@@ -534,10 +534,10 @@ export interface WageCost {
 
 /**
  * Minijob-Grenze des Monats (`minijobCheck`): geplante Lohnkosten des ganzen
- * Monats gegen die Grenze des Jahres. `no-wage` / `no-limit`: Prüfung offen.
+ * Monats einschließlich beitragspflichtiger Zuschläge gegen die Jahresgrenze.
  */
 export interface MinijobCheck {
-  status: 'ok' | 'over' | 'no-wage' | 'no-exit' | 'no-limit'
+  status: 'ok' | 'over' | 'no-wage' | 'no-exit' | 'no-limit' | 'no-surcharges'
   limitCents: number | null
   plannedCostCents: number | null
   overCents: number | null
@@ -1426,6 +1426,8 @@ export function minijobText(check: MinijobCheck, year?: string): string {
       return `innerhalb der Minijob-Grenze${limit}`
     case 'no-exit':
       return 'Minijob-Grenze offen · Austritt fehlt'
+    case 'no-surcharges':
+      return 'Minijob-Grenze offen · beitragspflichtige Zuschläge offen'
     case 'no-wage':
       return 'Minijob-Grenze offen: Stundenlohn fehlt'
     default:

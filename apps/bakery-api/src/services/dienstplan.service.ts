@@ -2028,23 +2028,25 @@ export class DienstplanService {
     const monthTo = core.addDays(core.addMonths(monthFrom, 1), -1)
     const from = weekFrom < monthFrom ? weekFrom : monthFrom
     const to = weekTo > monthTo ? weekTo : monthTo
-    const [shifts, absences, deactivated] = await Promise.all([
-      Shift.findAll({
-        // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag mit.
-        where: {
-          employeeId: employee.id,
-          date: { [Op.between]: [core.addDays(from, -1), to] },
-        },
-      }),
-      Absence.findAll({
-        where: {
-          employeeId: employee.id,
-          startDate: { [Op.lte]: to },
-          endDate: { [Op.gte]: from },
-        },
-      }),
-      deactivationDates([employee]),
-    ])
+    const [shifts, absences, deactivated, surchargeProfiles] =
+      await Promise.all([
+        Shift.findAll({
+          // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag mit.
+          where: {
+            employeeId: employee.id,
+            date: { [Op.between]: [core.addDays(from, -1), to] },
+          },
+        }),
+        Absence.findAll({
+          where: {
+            employeeId: employee.id,
+            startDate: { [Op.lte]: to },
+            endDate: { [Op.gte]: from },
+          },
+        }),
+        deactivationDates([employee]),
+        loadSurchargeProfiles(),
+      ])
     const overview = core.hoursOverview({
       periods: {
         week: { from: weekFrom, to: weekTo },
@@ -2055,6 +2057,7 @@ export class DienstplanService {
         employeeForHours(employee, today, deactivated.get(employee.id)),
       ],
       wages,
+      surchargeProfiles,
       shifts: shifts.map(plainShift),
       absences: absences.map(absenceShape),
       closedWeekdays,
@@ -3188,7 +3191,7 @@ export class DienstplanService {
       .sort()
       .reverse()[0]
     const closed = this.closedWeekdays()
-    const [employees, fetchedShifts, absences, wages, profiles] =
+    const [employees, fetchedShifts, absences, wages, surchargeProfiles] =
       await Promise.all([
         // Die Lohnhistorien werden einmal für die gesamte Ansicht geladen.
         Employee.findAll({ include: ['contracts'] }),
@@ -3225,25 +3228,16 @@ export class DienstplanService {
     const people = shown.map((employee) =>
       employeeForHours(employee, today, deactivated.get(employee.id))
     )
-    const plannedShifts = shifts.map(plainShift)
     const overview = core.hoursOverview({
       periods,
       today,
       wages,
       employees: people,
-      shifts: plannedShifts,
+      shifts: shifts.map(plainShift),
+      surchargeProfiles,
       absences: absences.map(absenceShape),
       closedWeekdays: closed.weekdays,
     })
-    for (const [index, employee] of people.entries()) {
-      overview.rows[index].month.surcharges = lohn.monthWindowMinutes({
-        employee,
-        shifts: plannedShifts,
-        month: periods.month,
-        profiles,
-        wages,
-      })
-    }
     return {
       data: {
         today,

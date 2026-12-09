@@ -527,6 +527,36 @@ it('Minijob über der Grenze: Hinweis über der Tabelle, in der Zeile und in der
   )
 })
 
+it('zeigt eine offene Minijob-Prüfung bei fehlenden Zuschlagsbeträgen an', async () => {
+  const base = overview({ month: '2026-11' })
+  const minijob = {
+    status: 'no-surcharges' as const,
+    limitCents: 60300,
+    plannedCostCents: null,
+    overCents: null,
+  }
+  api.fetchHoursOverview.mockResolvedValue({
+    ...base,
+    rows: base.rows.map((row) =>
+      row.employeeId === 4 ? { ...row, month: { ...row.month, minijob } } : row
+    ),
+    totals: {
+      ...base.totals,
+      month: {
+        ...base.totals.month,
+        minijob: { count: 1, overCount: 0, openCount: 1, limitCents: 60300 },
+      },
+    },
+  })
+  renderHours()
+  expect(await screen.findByTestId('minijob-notice')).toHaveTextContent(
+    'Minijob-Grenze offen für Max Muster'
+  )
+  expect(screen.getByTestId('overview-minijob-4')).toHaveTextContent(
+    'beitragspflichtige Zuschläge offen'
+  )
+})
+
 it('Info-Knopf erklärt die Minijob-Grenze mit dem Wert aus der API', async () => {
   api.fetchHoursOverview.mockImplementation(async (period) => {
     const base = overview(period)
@@ -559,7 +589,9 @@ it('Info-Knopf erklärt die Minijob-Grenze mit dem Wert aus der API', async () =
   })
   expect(popover).toHaveTextContent('höchstens 633,00 € verdienen')
   expect(popover).toHaveTextContent('Stand 2026')
-  expect(popover).toHaveTextContent('geplanten Lohnkosten des ganzen Monats')
+  expect(popover).toHaveTextContent(
+    'geplanten Verdienst des ganzen Monats einschließlich beitragspflichtiger Zuschläge'
+  )
   expect(popover).not.toHaveTextContent('603')
   fireEvent.keyDown(popover, { key: 'Escape' })
   await waitFor(() =>
@@ -788,6 +820,14 @@ it('zeigt die Zuschlagsprognose, Nachtarbeitshinweise und getrennte Beträge', a
   )
   fireEvent.click(screen.getByTestId('hours-open-3'))
   const details = within(await screen.findByTestId('drawer-month'))
+  expect(
+    details.getByRole('heading', {
+      name: /Lohnkosten \(geschätzt, ohne Zuschläge\)/,
+    })
+  ).toBeVisible()
+  expect(
+    screen.getByText(/Geschätzt nach Plan, keine Lohnabrechnung/)
+  ).not.toHaveTextContent('ohne Zuschläge')
   expect(details.getByText('Steuerfrei')).toBeVisible()
   expect(details.getByText('Beitragsfrei')).toBeVisible()
   expect(details.getByText('Steuerpflichtig')).toBeVisible()

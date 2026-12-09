@@ -189,8 +189,9 @@ Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derse
   Beschäftigungsart. Die API liefert für Stammdaten den am Box-Datum gültigen Stand.
   Sie rechnet Soll und Schichtlohn tageweise. Bei einem Lohnwechsel zählt für die geschätzte
   Überstundenbezahlung der Lohn am Monatsletzten. Die Minijob-Prüfung läuft, wenn an mindestens
-  einem beschäftigten Tag des Monats ein Minijob-Stand gilt. Dafür zählen die Lohnkosten der
-  Schichten mit Minijob-Stand am jeweiligen Schichtdatum. Bei einer Änderung der Beschäftigungsart
+  einem beschäftigten Tag des Monats ein Minijob-Stand gilt. Dafür zählen der Lohn und die
+  beitragspflichtigen Zuschläge der Schichten sowie die anteilige Monatszulage an Tagen mit
+  Minijob-Stand. Bei einer Änderung der Beschäftigungsart
   ohne mitgesendete Bestätigung wird die Bestätigung zurückgesetzt. Eine offene Beschäftigungsart
   kann nicht bestätigt werden.
 - **Migration.** Je Person entsteht ein erster Stand aus `employment_type`, `weekly_hours`
@@ -458,14 +459,17 @@ der Regel, nicht die ArbZG-Nachtzeit.
 
 ### 5.3 Steuerfreier und beitragsfreier Teil (§ 3b EStG, § 1 SvEV)
 
-- Je Minute: steuerfreier Satz = min(vertraglicher Satz, Satz nach § 3b für dieses Fenster).
-  Nachtzuschlag kann **zusätzlich** zu Sonntag oder Feiertag steuerfrei sein; Sonntag und Feiertag
-  zusammen nicht (es gilt nur der Feiertagssatz).
+- Je Minute und Zuschlagsart gilt der kleinere Betrag aus vertraglichem Zuschlag und
+  gesetzlichem Höchstbetrag. Der Höchstbetrag ergibt sich aus dem Satz nach § 3b für das
+  Fenster, multipliziert mit dem auf die jeweilige Grenze gedeckelten Grundlohn.
+  Die Steuer- und SV-Befreiung werden getrennt berechnet. Nacht und Sonntag oder Feiertag
+  werden einzeln verglichen. An einem Feiertag hat der Feiertagssatz Vorrang vor Sonntag.
 - Basis ist der **Grundlohn im Sinn von § 3b Abs. 2 EStG und R 3b LStR**: der laufende
   Arbeitslohn für die regelmäßige Arbeitszeit, auf eine Stunde umgerechnet - also Grundlohn +
   Zulage je Stunde plus regelmäßige Monatszulagen geteilt durch die Monatsstunden
-  (Wochenstunden × 13/3). Der Kern begrenzt die Basis auf 50 €/h für die Steuer und auf
-  25 €/h für die Beitragsfreiheit. Die Grenzwerte kommen aus den Jahresparametern.
+  (Wochenstunden × 4,35 bei monatlicher Abrechnung). Der Kern begrenzt die Basis auf
+  50 €/h für die Steuer und auf 25 €/h für die Beitragsfreiheit. Die Grenzwerte kommen
+  aus den Jahresparametern.
   [Amtliches Lohnsteuer-Handbuch § 3b und R 3b](https://lsth.bundesfinanzministerium.de/lsth/2026/A-Einkommensteuergesetz/II-Einkommen-2-24b/2-Steuerfreie-Einnahmen-3-3c/Paragraf-3b/inhalt.html),
   [§ 1 SvEV](https://www.gesetze-im-internet.de/svev/__1.html).
 - Der Kern gibt **vertraglich**, **steuerfrei**, **beitragsfrei**, **steuerpflichtig** und
@@ -473,10 +477,10 @@ der Regel, nicht die ArbZG-Nachtzeit.
   Ergebnisposten kaufmännisch auf Cent. Bei fehlenden Wochenstunden basiert die
   Prognose allein auf dem Stundensatz und weist darauf hin. Bei fehlendem Profil
   oder Stundensatz bleiben betroffene Beträge offen. Fehlen die Jahresparameter,
-  bleiben die Steuer- und SV-Teile mit `no-config` offen. Liegt der
-  Grundlohn über 25 €/h, ist ein Teil des steuerfreien Zuschlags beitragspflichtig und zählt dann
-  auch zum Minijob-Verdienst; darunter zählen steuerfreie Zuschläge weder zum SV-Brutto noch zum
-  Minijob-Verdienst.
+  bleiben die Steuer- und SV-Teile mit `no-config` offen. Zum SV-Brutto und zum
+  Minijob-Verdienst zählt der beitragspflichtige Teil. Er kann steuerfreie Teile
+  umfassen, wenn der vertragliche Zuschlag den SV-Höchstbetrag überschreitet.
+  [Deutsche Rentenversicherung zu § 8 SGB IV](https://rvrecht.deutsche-rentenversicherung.de/SharedDocs/rvRecht/01_GRA_SGB/04_SGB_IV/pp_0001_25/gra_sgb004_p_0008.html).
 - Die Steuerfreiheit gilt nur für **tatsächlich geleistete** Arbeit zu den begünstigten Zeiten. Aus
   geplanten Schichten mit verorteter Pause ist die Aufteilung eine **Prognose** und so beschriftet;
   belastbar wird sie erst mit Ist-Zeiten (Abschnitt 9). Zuschläge für Urlaub/Feiertag ohne Arbeit
@@ -531,6 +535,9 @@ Bank vergleicht deshalb Auszahlung, nie Netto.
   Prognose des Jahresverdiensts aus Vertragsstand und Plan gegen die Grenze, Monatswerte als
   **Hinweis**. Gelegentliches, nicht vorhersehbares Überschreiten (höchstens zwei Monate im
   Zeitjahr, § 8 Abs. 1b SGB IV) bewertet der Steuerberater.
+- **Monatsprüfung im Dienstplan (TASK-059):** Geplanter Lohn und anteilige Monatszulage
+  werden um beitragspflichtige Zuschläge der gearbeiteten Minuten an Tagen mit Minijob-Vertrag
+  ergänzt. Sind diese Zuschlagsbeträge offen, bleibt die Grenzprüfung offen.
 - **Minijob bei einem anderen Arbeitgeber** (gesehen 04.12.2026, Beispiel erfunden): Mehrere
   Minijobs bei verschiedenen Arbeitgebern werden zusammengerechnet (§ 8 Abs. 2 SGB IV); liegt die
   Summe über der Grenze, sind beide nicht mehr geringfügig. Beispiel: Mia hat einen zweiten Minijob,

@@ -800,12 +800,14 @@ describe('Schichten über Mitternacht (TASK-075)', () => {
         weeklyHours: 6,
         hourlyWageCents: 1200,
         employmentType: 'minijob',
+        surchargeProfileId: 1,
       },
       {
         validFrom: '2027-02-01',
         weeklyHours: 6,
         hourlyWageCents: 1800,
         employmentType: 'teilzeit',
+        surchargeProfileId: 1,
       },
     ]
     const employee = {
@@ -821,6 +823,20 @@ describe('Schichten über Mitternacht (TASK-075)', () => {
         today: '2027-03-15',
         employee,
         shifts,
+        surchargeProfiles: [
+          {
+            id: 1,
+            rules: [
+              {
+                kind: 'nacht',
+                fromTime: '20:00',
+                toTime: '06:00',
+                percent: 30,
+                validFrom: '2027-01-01',
+              },
+            ],
+          },
+        ],
         absences: [],
         closedWeekdays: MONDAY,
       })
@@ -830,12 +846,13 @@ describe('Schichten über Mitternacht (TASK-075)', () => {
       amountCents: 2400,
     })
     // Minijob check counts only the January part (minijob contract)
-    expect(jan.minijob).toMatchObject({ plannedCostCents: 2400 })
+    expect(jan.minijob).toMatchObject({ plannedCostCents: 2520 })
     const feb = month('2027-02-01')
     expect(feb.wageCost.full).toMatchObject({
       plannedMinutes: 360,
       amountCents: 10800,
     })
+    expect(feb.surcharges.svLiableCents).toBe(180)
     expect(feb.minijob).toBeNull()
     // a night shift into the first day of a contract keeps the target open
     // only if a day has no contract at all
@@ -1858,10 +1875,35 @@ describe('Monat bis heute, Verrechnung, Lohnkosten, Minijob (monthHours, hoursOv
       shift('2026-11-24', '06:00', '14:00'),
       shift('2026-11-25', '06:00', '15:00'),
     ]
-    const mini = month('2026-11-14', shifts, {
+    const surchargeProfiles = [
+      {
+        id: 1,
+        rules: [
+          {
+            kind: 'nacht',
+            fromTime: '20:00',
+            toTime: '06:00',
+            percent: 25,
+            validFrom: NOVEMBER.from,
+          },
+        ],
+      },
+    ]
+    const minijobEmployee = person({
       employmentType: 'minijob',
       hourlyWageCents: 1500,
+      surchargeProfileId: 1,
     })
+    const minijobMonth = (plannedShifts) =>
+      core.monthHours({
+        month: NOVEMBER,
+        today: '2026-11-14',
+        employee: minijobEmployee,
+        shifts: plannedShifts,
+        closedWeekdays: MONDAY,
+        surchargeProfiles,
+      })
+    const mini = minijobMonth(shifts)
     expect(mini.wageCost.toDate.amountCents).toBe(12000)
     expect(mini.minijob).toEqual({
       status: 'over',
@@ -1869,12 +1911,7 @@ describe('Monat bis heute, Verrechnung, Lohnkosten, Minijob (monthHours, hoursOv
       plannedCostCents: 61500,
       overCents: 1200,
     })
-    expect(
-      month('2026-11-14', shifts.slice(0, 4), {
-        employmentType: 'minijob',
-        hourlyWageCents: 1500,
-      }).minijob.status
-    ).toBe('ok')
+    expect(minijobMonth(shifts.slice(0, 4)).minijob.status).toBe('ok')
     expect(
       month('2026-11-14', shifts, {
         employmentType: 'minijob',
@@ -1889,11 +1926,12 @@ describe('Monat bis heute, Verrechnung, Lohnkosten, Minijob (monthHours, hoursOv
       periods: { month: NOVEMBER },
       today: '2026-11-14',
       employees: [
-        person({ id: 7, employmentType: 'minijob', hourlyWageCents: 1500 }),
+        minijobEmployee,
         person({ id: 8, employmentType: 'minijob', hourlyWageCents: null }),
         person({ id: 9, employmentType: null, hourlyWageCents: 1500 }),
       ],
       shifts: [...shifts, shift('2026-11-11', '06:00', '08:00', 8)],
+      surchargeProfiles,
       absences: [],
       closedWeekdays: MONDAY,
     })
@@ -2456,5 +2494,49 @@ describe('Wochenmuster wiederholen', () => {
         ])
       ).toEqual({ ok: true })
     }
+  })
+})
+
+describe('Minijob-Prüfung ohne Zuschlagsprofil (TASK-059)', () => {
+  it('zählt keine Zuschläge und bleibt prüfbar, wenn kein Profil zugeordnet ist', () => {
+    const employee = {
+      id: 1,
+      entryDate: '2026-01-01',
+      exitDate: null,
+      active: true,
+      contracts: [
+        {
+          validFrom: '2026-01-01',
+          employmentType: 'minijob',
+          weeklyHours: 5,
+          wageMode: 'individuell',
+          hourlyWageCents: 1500,
+        },
+      ],
+    }
+    const result = core.monthHours({
+      month: { from: '2026-03-01', to: '2026-03-31' },
+      today: '2026-03-15',
+      employee,
+      shifts: [
+        {
+          id: 1,
+          employeeId: 1,
+          date: '2026-03-10',
+          startTime: '21:00',
+          endTime: '23:00',
+          breakMinutes: 0,
+        },
+      ],
+      absences: [],
+      closedWeekdays: [],
+      wages: { wageRates: [], levels: [] },
+      surchargeProfiles: [],
+    })
+    expect(result.surcharges.contractStatus).toBe('no-profile')
+    expect(result.minijob).toMatchObject({
+      status: 'ok',
+      plannedCostCents: 3000,
+    })
   })
 })

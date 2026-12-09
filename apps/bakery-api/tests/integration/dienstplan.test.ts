@@ -1385,6 +1385,20 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
   })
 
   it('GET /hours: current month through today, net overtime, wage costs and the Minijob limit', async () => {
+    const profile = await as()
+      .post('/api/dienstplan/surcharge-profiles', {
+        name: 'Fahrdienst Muster',
+        rules: [
+          {
+            kind: 'nacht',
+            fromTime: '20:00',
+            toTime: '06:00',
+            percent: 25,
+            validFrom: '2026-11-01',
+          },
+        ],
+      })
+      .expect(201)
     const mona = await employee({
       displayName: 'Mona Mini',
       entryDate: '2026-11-01',
@@ -1392,6 +1406,7 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
       employmentType: 'minijob',
       weeklyHours: 6,
       hourlyWageCents: 1500,
+      surchargeProfileId: profile.body.data.id,
     })
     const max = await employee({
       displayName: 'Max Minus',
@@ -3457,6 +3472,108 @@ describe('Zuschlagsprofile und Monatsprognose (TASK-059)', () => {
       { action: 'update', data: {} },
       { action: 'delete', data: {} },
     ])
+  })
+
+  it('prüft den Minijob einschließlich beitragspflichtiger Zuschläge nur für Tage mit Minijob-Vertrag', async () => {
+    const id = await employee({
+      displayName: 'Vera Beispiel',
+      area: 'backstube',
+      entryDate: '2027-01-01',
+      employmentType: 'minijob',
+      hourlyWageCents: 1500,
+    })
+    for (const date of ['02', '04', '06', '08', '10', '12', '14']) {
+      await as()
+        .post(`${base}/shifts`, {
+          employeeId: id,
+          date: `2027-01-${date}`,
+          startTime: '00:00',
+          endTime: '06:00',
+        })
+        .expect(201)
+    }
+    const overview = async () => {
+      const { body } = await as()
+        .get(`${base}/hours?month=2027-01&area=backstube`)
+        .expect(200)
+      return {
+        month: body.data.rows.find(
+          (row: { employeeId: number }) => row.employeeId === id
+        ).month,
+        minijobs: body.data.totals.month.minijob,
+      }
+    }
+    // Ohne Zuschlagsprofil wird kein Zuschlag gezahlt: die Prüfung bleibt möglich.
+    const unprofiled = await overview()
+    expect(unprofiled.month.minijob).toMatchObject({
+      status: 'ok',
+      limitCents: 63300,
+      plannedCostCents: 63000,
+      overCents: null,
+    })
+
+    const created = await as()
+      .post(profiles, {
+        name: 'Nacht Muster Minijob',
+        rules: [{ ...night, fromTime: '00:00', toTime: '05:00', percent: 30 }],
+      })
+      .expect(201)
+    const surchargeProfileId = created.body.data.id
+    const contracts = `${base}/employees/${id}/contracts`
+    const [first] = (await as().get(contracts).expect(200)).body.data
+    await as()
+      .patch(`${contracts}/${first.id}`, { surchargeProfileId })
+      .expect(200)
+    const over = await overview()
+    expect(over.month).toMatchObject({
+      wageCost: { full: { amountCents: 63000 } },
+      surcharges: { svFreeCents: 13125, svLiableCents: 2625 },
+      minijob: {
+        status: 'over',
+        limitCents: 63300,
+        plannedCostCents: 65625,
+        overCents: 2325,
+      },
+    })
+    expect(over.minijobs).toMatchObject({
+      overCount: unprofiled.minijobs.overCount + 1,
+      openCount: unprofiled.minijobs.openCount,
+    })
+
+    const regular = await as()
+      .post(contracts, {
+        validFrom: '2027-01-20',
+        employmentType: 'teilzeit',
+        hourlyWageCents: 1500,
+      })
+      .expect(201)
+    await as()
+      .post(`${base}/shifts`, {
+        employeeId: id,
+        date: '2027-01-21',
+        startTime: '02:00',
+        endTime: '06:00',
+      })
+      .expect(201)
+    const mixedOpen = (await overview()).month
+    expect(mixedOpen.surcharges.svLiableCents).toBeNull()
+    expect(mixedOpen.minijob).toEqual(over.month.minijob)
+
+    await as()
+      .patch(`${contracts}/${regular.body.data.id}`, { surchargeProfileId })
+      .expect(200)
+    const mixed = (await overview()).month
+    expect(mixed.surcharges.svLiableCents).toBe(2850)
+    expect(mixed.minijob).toEqual(over.month.minijob)
+
+    const previousToday = today
+    try {
+      today = '2027-01-31'
+      const { body } = await as().get(`${base}/employees/${id}`).expect(200)
+      expect(body.data.hours.month.minijob).toEqual(mixed.minijob)
+    } finally {
+      today = previousToday
+    }
   })
 
   it('zählt nur geplante Arbeit von Beschäftigten und warnt bei ArbZG-Nachtarbeit ohne Profil', async () => {

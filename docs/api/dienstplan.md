@@ -228,8 +228,8 @@ steht bei den Lohnkosten `hourlyWageCents: null` neben dem berechneten Gesamtbet
 Die geschätzte Überstundenbezahlung verwendet den Lohn am Monatsletzten (als Wochenrichtwert
 den Lohn am Sonntag). `pay.wageChangedInMonth: true` kennzeichnet einen Wechsel im Monat.
 Die Minijob-Prüfung läuft, sobald an einem beschäftigten Tag des Monats ein Minijob-Stand
-gilt. Für die Monatsgrenze zählen die Lohnkosten der Schichten mit Minijob-Stand am
-jeweiligen Schichtdatum.
+gilt. Für die Monatsgrenze zählen Schichtlohn, anteilige Monatszulage und
+beitragspflichtige Zuschläge an den Tagen mit Minijob-Stand.
 
 Die additive Migration `20270420000000-employee-contracts.js` legt `employee_contracts`
 mit eindeutigem Index je Person und `valid_from` an. Sie übernimmt die drei bisherigen
@@ -350,6 +350,13 @@ die Jahresparameter, bleiben die steuerlichen Minuten und die Steuer- und SV-Pos
 `null` mit `taxStatus: 'no-config'`. `hourlyOnly: true` kennzeichnet Zuschläge, für
 die bei fehlenden Wochenstunden der Stundensatz allein verwendet wurde. `warnings`
 liefert Prüfhinweise mit `code`, `date`, `shiftId` und deutscher `message`.
+
+Die Minijob-Prüfung rechnet nur den beitragspflichtigen Zuschlag der Minuten mit
+Minijob-Vertrag zum geplanten Monatsverdienst. Tage ohne Zuschlagsprofil tragen keinen Zuschlag
+bei (0, nicht offen). Sind die Zuschläge offen (Stundensatz oder § 3b-Parameter fehlen), gilt bei
+hinterlegter Jahresgrenze und bekanntem Grundverdienst `minijob.status: 'no-surcharges'`
+mit `plannedCostCents: null`. Das zählt zu `totals.month.minijob.openCount`.
+Die geschätzten Lohnkosten (`wageCost`) enthalten weiterhin Stundenlohn und Monatszulage.
 
 Die Berechnung und die eigenständig nutzbaren Plan-Buckets stehen in `lohn.core.js`.
 Die additive Migration `20270711000000-zuschlagsregeln.js` ergänzt die beiden Profiltabellen
@@ -543,7 +550,7 @@ diffMinutes, targetDays, creditedDays, status }`. Plan = Σ (end − start − b
   heute (`null` bei künftigem Monat) und für den ganzen Monat. Die Kosten folgen den
   Vertragsständen der Schichttage. Ohne geplante Schichten beträgt der Betrag 0.
   Für Minijobs enthält `minijob` die Prüfung des geplanten Monatsbetrags
-  `{ status: ok | over | no-wage | no-limit, limitCents, plannedCostCents, overCents }`.
+  `{ status: ok | over | no-wage | no-exit | no-limit | no-surcharges, limitCents, plannedCostCents, overCents }`.
   `over` bedeutet über der Grenze. Die Grenze kommt aus `MINIJOB_LIMIT_CENTS` für das jeweilige
   Jahr. `hoursOverview({ periods: { week?, month? }, today, employees, shifts, absences,
 closedWeekdays })` runs `plannedHours` + `overtimePay` for the week and `monthHours` for the

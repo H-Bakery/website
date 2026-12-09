@@ -221,6 +221,86 @@ describe('Dienstplan - Mitarbeiterliste', () => {
     expect(api.updateEmployee).not.toHaveBeenCalled()
   })
 
+  it('lädt den Vorschlag bei einem Jahreswechsel neu und behält manuell geänderte Regeln', async () => {
+    const validFrom = '2027-01-01'
+    const night: dienstplanApi.SurchargeRuleInput = {
+      kind: 'nacht',
+      fromTime: '20:00',
+      toTime: '06:00',
+      percent: 25,
+      validFrom,
+      requiresStartBeforeMidnight: false,
+    }
+    api.fetchSurchargeProposal
+      .mockResolvedValueOnce({
+        validFrom,
+        status: 'ok',
+        rules: [
+          night,
+          {
+            ...night,
+            kind: 'sonntag',
+            fromTime: null,
+            toTime: null,
+            percent: 50,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        validFrom: '2028-01-01',
+        status: 'no-config',
+        rules: null,
+      })
+    api.saveSurchargeProfile.mockResolvedValue({
+      id: 8,
+      name: 'Nacht Muster',
+      rules: [],
+    })
+
+    renderList()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Neues Zuschlagsprofil' })
+    )
+    const d = dialog()
+    expect(await d.findByText(/Vorschlag für Nacht/)).toBeVisible()
+    fireEvent.change(d.getByLabelText('Profilname'), {
+      target: { value: 'Nacht Muster' },
+    })
+    fireEvent.change(d.getByLabelText('Gültig ab'), {
+      target: { value: '2027-02-01' },
+    })
+    expect(api.fetchSurchargeProposal).toHaveBeenCalledTimes(1)
+    fireEvent.change(d.getAllByLabelText('Prozent')[0], {
+      target: { value: '22,5' },
+    })
+    fireEvent.change(d.getByLabelText('Gültig ab'), {
+      target: { value: '2028-01-01' },
+    })
+
+    expect(
+      await d.findByText(/keine Parameter für einen Vorschlag/)
+    ).toBeVisible()
+    expect(d.queryByText(/Vorschlag für Nacht/)).not.toBeInTheDocument()
+    expect(api.fetchSurchargeProposal).toHaveBeenLastCalledWith('2028-01-01')
+    expect(d.getByLabelText('Prozent')).toHaveValue('22,5')
+    expect(
+      d.queryByText('Sonntag', { selector: 'legend' })
+    ).not.toBeInTheDocument()
+    fireEvent.click(
+      d.getByRole('button', { name: 'Profil bestätigen und speichern' })
+    )
+    expect(api.saveSurchargeProfile).toHaveBeenCalledWith(
+      {
+        name: 'Nacht Muster',
+        rules: [{ ...night, percent: 22.5, validFrom: '2028-01-01' }],
+      },
+      undefined
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    )
+  })
+
   it('zeigt den leeren Grundlohn und speichert einen Satz trotz Prüfhinweis', async () => {
     const warning = {
       code: 'below_minimum_wage',
