@@ -2,7 +2,7 @@
 id: TASK-065
 title: Personalsteuerung C5 - Lohnschätzung je Person und Monat (API)
 slug: lohnschaetzung-je-person-monat
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -21,7 +21,7 @@ depends_on:
   - TASK-064
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Personalsteuerung C5 - Lohnschätzung je Person und Monat (API)
@@ -63,12 +63,24 @@ allowance, overtime, surchargeTaxFree, surchargeTaxable, mealBenefit, benefit },
 
 ## Abnahme
 
-- [ ] Core-Tests mit erfundenen Personen: Vera Teilzeit ohne Zuschläge, Bernd Vollzeit mit Nacht
+- [x] Core-Tests mit erfundenen Personen: Vera Teilzeit ohne Zuschläge, Bernd Vollzeit mit Nacht
       und Sonntag, Mia Minijob, Theo Midijob, Person ohne Merkmale (Netto offen), Person mit
       Vertragswechsel im Monat, Monat mit Urlaub und Feiertag.
-- [ ] Test: Person mit Sachbezug Frühstück und Nachtzuschlag 25 % → Aufbau wie das Muster in
+- [x] Test: Person mit Sachbezug Frühstück und Nachtzuschlag 25 % → Aufbau wie das Muster in
       Konzept 4.5 (erfundene Zahlen); Überstunden mit `freizeit` → 0 € Überstundenlohn, Guthaben.
-- [ ] Netto = Brutto − Steuern − SV-AN und Auszahlung = Netto − Sachbezüge − Abzüge (Invarianten
+- [x] Netto = Brutto − Steuern − SV-AN und Auszahlung = Netto − Sachbezüge − Abzüge (Invarianten
       im Test für jeden Fall); Überstunden nie doppelt im Brutto (Test Plan > Soll).
-- [ ] Jahr ohne Parameter → `no-config` mit deutschem Hinweis; nie 0.
-- [ ] Integrationstest der Routen inkl. 401/403.
+- [x] Jahr ohne Parameter → `no-config` mit deutschem Hinweis; nie 0.
+- [x] Integrationstest der Routen inkl. 401/403.
+
+## Ergebnis (09.12.2026)
+
+- Monatsübersicht und Personendetail über die Dienstplan-API. Der Rechenkern
+  `lohn-monat.core.js` setzt Plan, Soll, Tageslohn, Monatszulage, Zuschläge, Sachbezüge,
+  Lohnsteuer, Sozialversicherung und Arbeitgeberkosten zusammen.
+- Monatswahl für Überstunden mit additiver Migration. Auszahlung gilt ohne Eintrag.
+  Das Audit nennt den Monat und die Auswahl.
+- Teilmonate verwenden den Tages-PAP und anteilige SV-Tage. Offene Beträge und beide
+  Gutscheinvarianten sind in der Antwort ausgewiesen.
+- Kern-, API- und Migrationstests decken die Abnahme ab. P24 hält die Vorgabe für einen
+  Wechsel der Beschäftigungsart im Monat fest. P12, P13 und P22 bleiben offen.

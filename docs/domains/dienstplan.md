@@ -426,6 +426,20 @@ erscheint „geändert seit Bestätigung“. Die Vorschau bietet Druck/PDF und C
 beim CSV-Download die gezeigte Fassung. Datenquelle und Regeln
 stehen unter [Personalsteuerung › 8.5](personalsteuerung.md#85-monatliche-stundenmeldung-an-den-steuerberater-umgesetzt-mit-task-076).
 
+### Lohnschätzung je Person und Monat (TASK-065)
+
+Die Lohn-API verwendet dieselbe Personenauswahl wie **Stunden & Lohn**. Sie bewertet
+geplante Normalstunden und bezahlte Abwesenheit mit dem jeweiligen Tagessatz. Überstunden
+erscheinen gesondert. Pro Person und Monat gilt Auszahlung als Vorgabe. Bei gewähltem
+Freizeitausgleich weist die Schätzung die zusätzlichen Minuten als Zeitguthaben aus.
+
+Für den laufenden Monat liefert die API den Stand bis heute und die Planung für den ganzen
+Monat. Brutto, Netto, Auszahlung und Arbeitgeberkosten werden separat ausgewiesen. Offene
+Beträge bleiben sichtbar, auch in den Summen. Die Werte kommen aus
+`lohn-monat.core.js`. Die [Rechenregeln](personalsteuerung.md#5-lohnmodell) und die
+[API](../api/dienstplan.md#lohnschätzung-je-person-und-monat-task-065) beschreiben den
+Aufbau. Die Lohnansicht folgt mit TASK-066.
+
 ## Oberfläche
 
 Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mitarbeiter**.

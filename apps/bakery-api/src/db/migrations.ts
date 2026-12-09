@@ -160,4 +160,8 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270720000000-payroll-statements.js',
     module: require('../../migrations/20270720000000-payroll-statements.js'),
   },
+  {
+    name: '20270801000000-overtime-choices.js',
+    module: require('../../migrations/20270801000000-overtime-choices.js'),
+  },
 ]

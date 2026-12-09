@@ -65,6 +65,7 @@ const TRAININGS = '20270605000000-employee-trainings.js'
 const GRUNDLOHN = '20270710000000-grundlohn-stufen.js'
 const SHIFT_BATCHES = '20270620000000-dienstplan-shift-batches.js'
 const ZUSCHLAEGE = '20270711000000-zuschlagsregeln.js'
+const OVERTIME = '20270801000000-overtime-choices.js'
 const PAYROLL = '20270720000000-payroll-statements.js'
 const SACHBEZUG = '20270712000000-sachbezug.js'
 const STEUER_SV = '20270713000000-steuer-sv-merkmale.js'
@@ -144,6 +145,7 @@ describe('pilot baseline on a fresh database', () => {
       STEUER_SV,
       STUNDENMELDUNG,
       PAYROLL,
+      OVERTIME,
     ])
   })
 
@@ -173,6 +175,7 @@ describe('pilot baseline on a fresh database', () => {
         'employee_tax_profiles',
         'hours_reports',
         'payroll_statements',
+        'overtime_choices',
         'SequelizeMeta',
       ].sort()
     )
@@ -704,6 +707,10 @@ describe('pilot baseline down()', () => {
   it('drops every baseline table (after B7 and B3 auth are undone)', async () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, quiet)
+    await MIGRATIONS.find((m) => m.name === OVERTIME)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
     await MIGRATIONS.find((m) => m.name === PAYROLL)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize

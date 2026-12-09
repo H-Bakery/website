@@ -20,7 +20,14 @@ it('ergänzt Abrechnungen mit CHECKs, lässt unvollständige Importe zu und baut
       VALUES (1, 'Vera Beispiel', 'buero', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
              (2, 'Bernd Muster', 'buero', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
     const before = (await qi.showAllTables()).sort()
-    expect((await runMigrations(sequelize, quiet)).executed).toEqual([name])
+    expect(
+      (
+        await runMigrations(sequelize, {
+          ...quiet,
+          migrations: MIGRATIONS.filter((m) => m.name <= name),
+        })
+      ).executed
+    ).toEqual([name])
     expect(await qi.showAllTables()).toContain('payroll_statements')
 
     const insert = (employeeId: number, month: string, source: string) =>

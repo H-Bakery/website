@@ -73,6 +73,7 @@ describe('createTestApp', () => {
       '20270713000000-steuer-sv-merkmale.js',
       '20270714000000-stundenmeldung.js',
       '20270720000000-payroll-statements.js',
+      '20270801000000-overtime-choices.js',
     ])
   })
 })

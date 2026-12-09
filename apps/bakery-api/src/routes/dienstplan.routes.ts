@@ -54,6 +54,7 @@ import {
   readHoursReport,
 } from '../services/stundenmeldung.service'
 import { sendError } from '../utils/http-error'
+import { createPayrollEstimateRouter } from './lohn.routes'
 import { createPayrollStatementRouter } from './lohn-abrechnung.routes'
 import { registerDienstplanTrainings } from './dienstplan-trainings.routes'
 
@@ -96,7 +97,12 @@ export function createDienstplanRouter(
   const service = new DienstplanService(options)
   const zeiterfassung = options.zeiterfassung ?? new ZeiterfassungSync()
   const router = Router()
+  router.use('/lohn', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store')
+    next()
+  })
   router.use(requireRole('inhaber'), requirePersonalSession)
+  router.use('/lohn', createPayrollEstimateRouter(service))
   router.use('/abrechnung', createPayrollStatementRouter())
   registerDienstplanTrainings(router, () => service.today(), handle)
 

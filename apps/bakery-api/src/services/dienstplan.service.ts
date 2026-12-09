@@ -314,19 +314,23 @@ export async function loadDeactivationDates(
   return dates
 }
 
-/** Für die Lohnschätzung brauchen nur Zulagen und Sachbezüge den Audit-Zeitpunkt. */
-function deactivationDates(employees: Employee[]) {
+/**
+ * Für Stunden brauchen nur Zulagen und Sachbezüge den Audit-Zeitpunkt; die
+ * Lohnschätzung (`includeAll`) braucht ihn für jede deaktivierte Person ohne Austritt.
+ */
+function deactivationDates(employees: Employee[], includeAll = false) {
   const ids = employees
     .filter(
       (e) =>
         !e.active &&
         !e.exitDate &&
-        e.contracts?.some(
-          (contract) =>
-            contract.responsibilityLevelId != null ||
-            (contract.benefitCents ?? 0) > 0 ||
-            Object.values(lohn.contractMeals(contract)).some(Boolean)
-        )
+        (includeAll ||
+          e.contracts?.some(
+            (contract) =>
+              contract.responsibilityLevelId != null ||
+              (contract.benefitCents ?? 0) > 0 ||
+              Object.values(lohn.contractMeals(contract)).some(Boolean)
+          ))
     )
     .map((e) => e.id)
   return loadDeactivationDates(ids)
@@ -868,6 +872,30 @@ function shiftsFrom(shifts: Shift[], from: string): Shift[] {
 }
 
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/
+const hoursYearOk = (year: number) => year >= 2000 && year <= 2100
+
+export function hoursMonth(
+  value: unknown
+): { from: string; to: string } | null {
+  const match =
+    typeof value === 'string' && value.length === 7
+      ? MONTH_RE.exec(value)
+      : null
+  return match && hoursYearOk(Number(match[1]))
+    ? core.monthOf(`${value}-01`)
+    : null
+}
+
+export function hoursArea(area: unknown): string {
+  if (area === undefined || area === '' || area === 'alle') return 'alle'
+  if (!(core.AREAS as readonly unknown[]).includes(area)) {
+    invalid(
+      `Bereich bitte als ${core.AREAS.join(', ')} oder alle angeben.`,
+      'invalid_area'
+    )
+  }
+  return area as string
+}
 
 /**
  * `?week=JJJJ-MM-TT` (ein Tag der Woche) → Woche und Monat ihres
@@ -884,17 +912,15 @@ function parseHoursPeriods(query: Record<string, unknown>): {
       'Zeitraum bitte als week=JJJJ-MM-TT oder month=JJJJ-MM angeben.',
       'invalid_period'
     )
-  const yearOk = (y: number) => y >= 2000 && y <= 2100
   if (week !== undefined && month === undefined) {
     if (!core.isValidDate(week)) bad()
     const day = week as string
-    if (!yearOk(Number(day.slice(0, 4)))) bad()
+    if (!hoursYearOk(Number(day.slice(0, 4)))) bad()
     return { week: core.weekOf(day), month: core.weekMonth(day) }
   }
   if (month !== undefined && week === undefined) {
-    const m = typeof month === 'string' ? MONTH_RE.exec(month) : null
-    if (!m || !yearOk(Number(m[1]))) bad()
-    return { month: core.monthOf(`${month as string}-01`) }
+    const range = hoursMonth(month)
+    if (range) return { month: range }
   }
   return bad()
 }
@@ -3507,25 +3533,49 @@ export class DienstplanService {
   async hours(req: Request): Promise<ServiceResult> {
     const query = req.query as Record<string, unknown>
     const periods = parseHoursPeriods(query)
-    const area = query['area']
-    if (
-      area !== undefined &&
-      area !== '' &&
-      area !== 'alle' &&
-      !(core.AREAS as readonly unknown[]).includes(area)
-    ) {
-      invalid(
-        `Bereich bitte als ${core.AREAS.join(', ')} oder alle angeben.`,
-        'invalid_area'
-      )
+    const area = hoursArea(query['area'])
+    const inputs = await this.hoursInputs(periods, area)
+    const overview = core.hoursOverview({
+      ...inputs,
+      periods,
+      closedWeekdays: inputs.closedWeekdays.weekdays,
+    })
+    return {
+      data: {
+        today: inputs.today,
+        area,
+        periods: { week: periods.week ?? null, month: periods.month },
+        closedWeekdays: inputs.closedWeekdays,
+        employees: inputs.shown.map((e) =>
+          plainEmployee(e, inputs.today, undefined, inputs.wages)
+        ),
+        rows: overview.rows,
+        totals: overview.totals,
+      },
     }
+  }
+
+  /** Gemeinsame Datengrundlage für Stundenansicht und Lohnschätzung. */
+  async hoursInputs(
+    periods: ReturnType<typeof parseHoursPeriods>,
+    area: string,
+    options: { payroll?: boolean; employeeId?: number } = {}
+  ) {
     const ranges = Object.values(periods) as { from: string; to: string }[]
     const from = ranges.map((r) => r.from).sort()[0]
     const to = ranges
       .map((r) => r.to)
       .sort()
       .reverse()[0]
-    const closed = this.closedWeekdays()
+    const closedWeekdays = this.closedWeekdays()
+    const { payroll, employeeId } = options
+    const employeeWhere =
+      employeeId === undefined
+        ? area === 'alle'
+          ? {}
+          : { area }
+        : { id: employeeId }
+    const entryWhere = employeeId === undefined ? {} : { employeeId }
     const [
       employees,
       fetchedShifts,
@@ -3535,29 +3585,33 @@ export class DienstplanService {
       benefitOverrides,
       taxProfiles,
     ] = await Promise.all([
-      // Die Lohnhistorien werden einmal für die gesamte Ansicht geladen.
-      Employee.findAll({ include: ['contracts'] }),
+      Employee.findAll({ where: employeeWhere, include: ['contracts'] }),
       // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag.
       Shift.findAll({
-        where: { date: { [Op.between]: [core.addDays(from, -1), to] } },
+        where: {
+          ...entryWhere,
+          date: { [Op.between]: [core.addDays(from, -1), to] },
+        },
       }),
       Absence.findAll({
-        where: { startDate: { [Op.lte]: to }, endDate: { [Op.gte]: from } },
+        where: {
+          ...entryWhere,
+          startDate: { [Op.lte]: to },
+          endDate: { [Op.gte]: from },
+        },
       }),
       loadWages(),
       loadSurchargeProfiles(),
       EmployeeBenefitOverride.findAll({
-        where: { month: periods.month.from.slice(0, 7) },
+        where: { ...entryWhere, month: periods.month.from.slice(0, 7) },
         logging: false,
       }),
-      minijobTaxProfiles(periods.month.to),
+      payroll ? undefined : minijobTaxProfiles(periods.month.to),
     ])
+    if (employeeId !== undefined && !employees.length) employeeNotFound()
     const shifts = shiftsFrom(fetchedShifts, from)
-    const inArea = employees.filter(
-      (e) => !area || area === 'alle' || e.area === area
-    )
     const today = this.today()
-    const deactivated = await deactivationDates(inArea)
+    const deactivated = await deactivationDates(employees, payroll)
     const overrides = new Map(
       benefitOverrides.map((row) => [row.employeeId, plainBenefitOverride(row)])
     )
@@ -3567,40 +3621,32 @@ export class DienstplanService {
         today,
         deactivated.get(e.id),
         overrides.get(e.id),
-        taxProfiles.get(e.id)
+        taxProfiles?.get(e.id)
       )
-    const shown = shownEmployees(inArea, shifts, absences, (e) => {
-      if (overrides.has(e.id)) return true
-      const person = forHours(e)
-      if (lohn.monthlyAllowanceCents(person, periods.month, wages) !== 0)
-        return true
-      const { meal, benefit } = lohn.monthBenefits(periods.month, person, wages)
-      return meal.amountCents !== 0 || benefit.status !== 'none'
-    })
-    const plainEmployees = shown.map((e) =>
-      plainEmployee(e, today, undefined, wages)
-    )
-    const people = shown.map(forHours)
-    const overview = core.hoursOverview({
-      periods,
+    const shown =
+      employeeId !== undefined
+        ? employees
+        : shownEmployees(employees, shifts, absences, (e) => {
+            if (overrides.has(e.id)) return true
+            const person = forHours(e)
+            if (lohn.monthlyAllowanceCents(person, periods.month, wages) !== 0)
+              return true
+            const { meal, benefit } = lohn.monthBenefits(
+              periods.month,
+              person,
+              wages
+            )
+            return meal.amountCents !== 0 || benefit.status !== 'none'
+          })
+    return {
+      shown,
       today,
       wages,
-      employees: people,
+      employees: shown.map(forHours),
       shifts: shifts.map(plainShift),
       surchargeProfiles,
       absences: absences.map(absenceShape),
-      closedWeekdays: closed.weekdays,
-    })
-    return {
-      data: {
-        today,
-        area: !area || area === 'alle' ? 'alle' : area,
-        periods: { week: periods.week ?? null, month: periods.month },
-        closedWeekdays: closed,
-        employees: plainEmployees,
-        rows: overview.rows,
-        totals: overview.totals,
-      },
+      closedWeekdays,
     }
   }
 }

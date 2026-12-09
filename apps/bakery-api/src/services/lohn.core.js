@@ -34,6 +34,7 @@ const { lohnsteuer2026 } = require('./lohnsteuer-2026.core')
 
 const RATE_SCALE = BigInt(100 * RATE_UNITS_PER_PERCENT)
 const PAP_BY_YEAR = { 2026: lohnsteuer2026 }
+const MINIJOB_FLAT_TAX_ASSUMPTION = 'Pauschalbesteuerung im Minijob angenommen.'
 
 /**
  * @typedef {NonNullable<ReturnType<typeof lohnParameter>>} PayrollParameters
@@ -317,8 +318,8 @@ function statutoryShares(bases, rates, adjustments) {
 }
 
 /**
- * Schätzt die Beiträge je Zweig in ganzen Cent. Dienstplan-Zuordnung für
- * TASK-065: vollzeit/teilzeit → versicherungspflichtig bzw. midijob laut
+ * Schätzt die Beiträge je Zweig in ganzen Cent. Dienstplan-Zuordnung:
+ * vollzeit/teilzeit → versicherungspflichtig bzw. midijob laut
  * bestätigtem Vertragsstand, minijob → minijob, aushilfe → kurzfristig.
  * Bei midijob bestimmt das auf den vollen Monat umgerechnete Entgelt die
  * Beitragsberechnung. Oberhalb der Übergangsgrenze gelten reguläre Beiträge.
@@ -489,7 +490,7 @@ function socialInsurance({
  * missing nennt die offenen Kostenpositionen. Die AN-Merkmale stehen in
  * sv.missing. Kann SV insgesamt nicht berechnet werden, ist totalCents null.
  * Die Minijob-Pauschsteuer verwendet das SV-Entgelt (R 40a.2 LStR).
- * Die BG-Schätzung folgt in TASK-065.
+ * Der BG-Beitrag ist nicht enthalten.
  * @param {EmployerCostInput} input
  * @returns {EmployerCostEstimate | EmployerCostUnavailable}
  */
@@ -563,6 +564,8 @@ function employerCost({
   let flatTaxCents = 0
   if (minijob && profile?.minijobFlatTax !== false) {
     flatTaxCents = contribution(svGrossCents, minijobRates.flatTaxRate)
+    if (profile?.minijobFlatTax == null)
+      assumptions.push(MINIJOB_FLAT_TAX_ASSUMPTION)
   }
 
   return {
@@ -717,10 +720,14 @@ function contractMeals(contract) {
   )
 }
 
-function employedTermsInMonth(month, contracts) {
+function employedTermsInMonth(month, contracts, countedTo = month.to) {
   const dates = listDates(month.from, month.to)
   const terms = dates
-    .filter((date) => withinEmployment(date, month.entryDate, month.exitDate))
+    .filter(
+      (date) =>
+        date <= countedTo &&
+        withinEmployment(date, month.entryDate, month.exitDate)
+    )
     .map((date) => contractAt(contracts, date))
   return { dates, terms }
 }
@@ -759,7 +766,7 @@ function mealResult(status, amountCents, minijobCents, message) {
  * `override.mealCents` ersetzt den Wert. Zuzahlungen (`coPaymentCents`)
  * und Pauschalversteuerung (`flatTax`) brauchen eine eigene Berechnung.
  */
-function mealBenefit(month, contracts, params, override) {
+function mealBenefit(month, contracts, params, override, countedTo) {
   if (override?.coPaymentCents > 0 || override?.flatTax === true) {
     return mealResult(
       'unsupported',
@@ -768,7 +775,7 @@ function mealBenefit(month, contracts, params, override) {
       'Zuzahlung und Pauschalversteuerung werden noch nicht berechnet.'
     )
   }
-  const { dates, terms } = employedTermsInMonth(month, contracts)
+  const { dates, terms } = employedTermsInMonth(month, contracts, countedTo)
   const minijobDays = terms.filter(
     (contract) => contract?.employmentType === 'minijob'
   ).length
@@ -923,7 +930,13 @@ function salaryConversionWarning(contracts, contract, wages) {
 }
 
 /** Monatsbetrag am letzten beschäftigten Tag, unabhängig von der Anzahl der Tage. */
-function monthBenefits(month, employee, wages, override) {
+function monthBenefits(
+  month,
+  employee,
+  wages,
+  override,
+  { countedTo, params = lohnParameter(Number(month.from.slice(0, 4))) } = {}
+) {
   const employmentMonth = {
     ...month,
     entryDate: employee.entryDate,
@@ -934,8 +947,13 @@ function monthBenefits(month, employee, wages, override) {
   const contracts = employee.contracts ?? [
     { ...employee, validFrom: employee.entryDate ?? month.from },
   ]
-  const params = lohnParameter(Number(month.from.slice(0, 4)))
-  const meal = mealBenefit(employmentMonth, contracts, params, override)
+  const meal = mealBenefit(
+    employmentMonth,
+    contracts,
+    params,
+    override,
+    countedTo
+  )
   const { terms } = employedTermsInMonth(employmentMonth, contracts)
   const grantAt = (contract) => ({
     amountCents: override?.benefitCents ?? contract?.benefitCents ?? 0,
@@ -1050,6 +1068,9 @@ const SURCHARGE_BUCKETS = {
 }
 const DAY_MINUTES = 24 * 60
 const ARBZG_NIGHT = [22 * 60, 5 * 60]
+const ARBZG_NIGHT_WORK_MINUTES = 2 * 60
+const NIGHT_WORK_MESSAGE =
+  'Ausgleich für Nachtarbeit geregelt? Zuschlag oder freie Tage (§ 6 Abs. 5 ArbZG)'
 
 function inWindow(minute, from, to) {
   if (from === to) return true
@@ -1428,12 +1449,15 @@ function monthWindowMinutes({
   profiles = [],
   wages,
   getDayInfo,
+  payroll = false,
+  params = lohnParameter(Number(month.from.slice(0, 4))),
 }) {
-  const config = lohnParameter(Number(month.from.slice(0, 4)))?.zuschlaege3b
+  const config = params?.zuschlaege3b
   const parts = []
   const segments = []
   const warnings = []
   const byDate = new Map()
+  const nightByDate = new Map()
   let missingProfile = false
   for (const shift of shifts) {
     if (shift.employeeId !== employee.id) continue
@@ -1452,13 +1476,19 @@ function monthWindowMinutes({
         const rules = surchargeRulesAt(profile?.rules ?? [], date)
         byDate.set(date, {
           rules,
+          profileMissing: profileId != null && !profile,
           minijob: terms?.employmentType === 'minijob',
           base: surchargeBaseAt(employee, date, wages),
         })
       }
-      const { rules, base, minijob } = byDate.get(date)
+      const { rules, base, minijob, profileMissing } = byDate.get(date)
+      if (payroll && segment.arbzgNight) {
+        nightByDate.set(date, (nightByDate.get(date) ?? 0) + segment.minutes)
+      }
       if (Object.keys(rules).length === 0) {
-        missingProfile = true
+        // In der Abrechnung ist ohne zugewiesene Regel kein Zuschlag vereinbart.
+        // Ein Verweis auf ein fehlendes Profil hält die Beträge offen.
+        missingProfile ||= !payroll || profileMissing
         missingNightProfile ||= nightWork && segment.arbzgNight
         continue
       }
@@ -1479,8 +1509,7 @@ function monthWindowMinutes({
         code: 'night_work_without_profile',
         date: shift.date,
         shiftId: shift.id,
-        message:
-          'Ausgleich für Nachtarbeit geregelt? Zuschlag oder freie Tage (§ 6 Abs. 5 ArbZG)',
+        message: NIGHT_WORK_MESSAGE,
       })
     if (partialNight)
       warnings.push({
@@ -1502,6 +1531,23 @@ function monthWindowMinutes({
       : 0,
     minutes: windowMinutes(segments, Boolean(config)),
     warnings,
+    ...(payroll
+      ? {
+          nightWithoutSurcharge: [...nightByDate]
+            .filter(
+              ([date, minutes]) =>
+                minutes > ARBZG_NIGHT_WORK_MINUTES &&
+                Object.keys(byDate.get(date).rules).length === 0
+            )
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([date, minutes]) => ({
+              date,
+              minutes,
+              code: 'night_work_without_profile',
+              message: NIGHT_WORK_MESSAGE,
+            })),
+        }
+      : {}),
   }
 }
 
@@ -1510,7 +1556,7 @@ function isNightWork(segments) {
     segments.reduce(
       (sum, part) => sum + (part.arbzgNight ? part.minutes : 0),
       0
-    ) > 120
+    ) > ARBZG_NIGHT_WORK_MINUTES
   )
 }
 
@@ -1722,13 +1768,14 @@ function wageComparisonAt(employee, date, wages) {
  * }} TaxProfile
  * @typedef {object} WageTaxInput
  * @property {number} year
- * @property {number} monthlyTaxGrossCents Laufender steuerpflichtiger Monatslohn in ganzen Cent
+ * @property {number | null} monthlyTaxGrossCents Laufender steuerpflichtiger Monatslohn in ganzen Cent bzw. offen
+ * @property {number} [taxDays] Kalendertage eines Teillohnzahlungszeitraums
  * @property {Employment} employment
  * @property {TaxProfile | null} [profile] Steuer- und SV-Merkmale zum Ende des Monats
  * @property {PayrollParameters | null} [params] Vorgabe: Jahresparameter aus lohnParameter
  * @typedef {Pick<InsuranceContext, 'year' | 'estimated' | 'assumptions' | 'missing'>} WageTaxContext
  * @typedef {WageTaxContext & {
- *   status: 'no-config' | 'no-tax-profile' | 'unsupported', message: string
+ *   status: 'no-config' | 'no-tax-profile' | 'unsupported' | 'open', message: string
  * }} WageTaxUnavailable
  * @typedef {WageTaxContext & {status: 'ok', lohnsteuerCents: number | null,
  *   soliCents: number | null, kirchensteuerCents: number | null,
@@ -1741,8 +1788,9 @@ function wageComparisonAt(employee, date, wages) {
 
 /**
  * Schätzt die Abzüge des Arbeitnehmers für laufenden Monatslohn (LZZ = 2).
- * Für Teilmonate kann der anteilige Monatslohn übergeben werden.
- * TASK-065 entscheidet über die Behandlung von Teillohnzahlungszeiträumen.
+ * Im Teilmonat gilt LZZ = 4. Laufenden Lohn durch Kalendertage und den
+ * Monatsfreibetrag durch 30 teilen, jeweils kaufmännisch auf Cent.
+ * Die gerundeten Tagesbeträge des PAP werden mit taxDays multipliziert.
  * Die Steuerklasse, der Faktor (IV), Kinder-, Kirchen- und PV-Merkmale sowie
  * der Monatsfreibetrag gehen direkt in den PAP, siehe Anlage 1, Abschnitt 3.1.
  * PV wird für das Saarland berechnet (PVS = 0). Versorgungsbezüge, sonstige
@@ -1757,7 +1805,7 @@ function wageComparisonAt(employee, date, wages) {
  * Die Steuerklasse wird nur für den PAP benötigt. Die Pauschsteuer des
  * Arbeitgebers steht in employerCost. assumptions nennt verwendete,
  * dokumentierte Vorgaben, etwa 0 bei fehlendem Monatsfreibetrag.
- * Bei no-config, no-tax-profile oder unsupported gibt es eine deutsche
+ * Bei no-config, no-tax-profile, unsupported oder offenem Brutto gibt es eine deutsche
  * message und keine Betragsfelder.
  * @param {WageTaxInput} input
  * @returns {WageTaxEstimate | WageTaxUnavailable}
@@ -1767,6 +1815,7 @@ function wageTax({
   monthlyTaxGrossCents,
   employment,
   profile,
+  taxDays,
   params = lohnParameter(year),
 }) {
   /** @type {WageTaxContext} */
@@ -1814,11 +1863,19 @@ function wageTax({
       missing: ['lohnsteuer'],
     }
   }
+  if (monthlyTaxGrossCents === null) {
+    return {
+      ...context,
+      status: 'open',
+      message: 'Das steuerpflichtige Brutto ist offen.',
+      missing: ['tax-gross'],
+    }
+  }
   const minijobFlatTax = profile?.minijobFlatTax
   if (minijob && minijobFlatTax !== false) {
     requireCents(monthlyTaxGrossCents, 'Der steuerpflichtige Monatslohn')
     if (minijobFlatTax == null)
-      context.assumptions.push('Pauschalbesteuerung im Minijob angenommen.')
+      context.assumptions.push(MINIJOB_FLAT_TAX_ASSUMPTION)
     return {
       ...context,
       status: 'ok',
@@ -1869,6 +1926,12 @@ function wageTax({
   }
   const allowance = taxAllowanceCents ?? 0
   requireCents(allowance, 'Der monatliche Lohnsteuer-Freibetrag')
+  if (
+    taxDays !== undefined &&
+    (!Number.isInteger(taxDays) || taxDays < 1 || taxDays > 31)
+  ) {
+    throw new RangeError('Die Kalendertage müssen zwischen 1 und 31 liegen.')
+  }
   if (taxAllowanceCents == null)
     context.assumptions.push('Kein Lohnsteuer-Freibetrag eingetragen.')
   if (churchTax == null) context.missing.push('kirchensteuer')
@@ -1907,8 +1970,11 @@ function wageTax({
   // bei RV-Befreiung auch der RV-Teilbetrag der Vorsorgepauschale.
   // https://lsth.bundesfinanzministerium.de/lsth/2026/B-Anhaenge/Anhang-30a/inhalt.html
   const papInput = {
-    LZZ: 2,
-    RE4: monthlyTaxGrossCents,
+    LZZ: taxDays === undefined ? 2 : 4,
+    RE4:
+      taxDays === undefined
+        ? monthlyTaxGrossCents
+        : roundRatio(BigInt(monthlyTaxGrossCents), BigInt(taxDays)),
     STKL: taxClass,
     af: useFactor ? 1 : 0,
     f: useFactor ? factor : 1,
@@ -1922,13 +1988,16 @@ function wageTax({
     PKPV: 0,
     KRV: minijob && rvExemptMinijob ? 1 : 0,
     ALV: minijob ? 1 : 0,
-    LZZFREIB: allowance,
+    LZZFREIB:
+      taxDays === undefined
+        ? allowance
+        : roundRatio(BigInt(allowance), BigInt(SV_DAYS_PER_MONTH)),
     ALTER1: 0,
   }
   const { LSTLZZ, SOLZLZZ, BK } = PAP_BY_YEAR[year](papInput)
   // Im PAP 2026 steht LSTLZZ vor der Korrektur um ZKF fest. R steuert nur BK.
   const kirchensteuerBaseCents =
-    churchTax == null || childAllowances == null ? null : BK
+    churchTax == null || childAllowances == null ? null : BK * (taxDays ?? 1)
   // Für die Schätzung bleiben Bruchteile eines Cents außer Ansatz.
   const kirchensteuerCents =
     kirchensteuerBaseCents === null
@@ -1942,8 +2011,8 @@ function wageTax({
     ...context,
     status: 'ok',
     kind: 'pap',
-    lohnsteuerCents: LSTLZZ,
-    soliCents: childAllowances == null ? null : SOLZLZZ,
+    lohnsteuerCents: LSTLZZ * (taxDays ?? 1),
+    soliCents: childAllowances == null ? null : SOLZLZZ * (taxDays ?? 1),
     kirchensteuerCents,
     kirchensteuerBaseCents,
     papInput,
