@@ -57,6 +57,7 @@ import {
 import { default as VacationEntitlement } from './VacationEntitlement'
 import { default as ShiftTemplate } from './ShiftTemplate'
 import { default as Shift } from './Shift'
+import { default as ShiftBatch } from './ShiftBatch'
 import { default as Absence } from './Absence'
 import { default as Invoice } from './Invoice'
 import { default as InvoiceLine } from './InvoiceLine'
@@ -103,6 +104,7 @@ export {
   ResponsibilityLevelRate,
   VacationEntitlement,
   ShiftTemplate,
+  ShiftBatch,
   Shift,
   Absence,
   Invoice,
@@ -139,6 +141,7 @@ export const PILOT_MODELS = [
   ResponsibilityLevelRate,
   VacationEntitlement,
   ShiftTemplate,
+  ShiftBatch,
   Shift,
   Absence,
   Invoice,

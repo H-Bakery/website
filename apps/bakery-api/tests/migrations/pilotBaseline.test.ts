@@ -62,6 +62,7 @@ const LEGACY: MigrationEntry[] = LEGACY_NAMES.map((name) => ({
 const CONTRACTS = '20270420000000-employee-contracts.js'
 const ZEITERFASSUNG = '20270501000000-zeiterfassung-lesekopie.js'
 const GRUNDLOHN = '20270710000000-grundlohn-stufen.js'
+const SHIFT_BATCHES = '20270620000000-dienstplan-shift-batches.js'
 const beforeContracts = MIGRATIONS.filter(
   (m) => m.name !== CONTRACTS && m.name !== GRUNDLOHN
 )
@@ -123,6 +124,7 @@ describe('pilot baseline on a fresh database', () => {
       '20270410000000-voice-usage.js',
       CONTRACTS,
       ZEITERFASSUNG,
+      SHIFT_BATCHES,
       GRUNDLOHN,
     ])
   })
@@ -145,6 +147,7 @@ describe('pilot baseline on a fresh database', () => {
         'wage_rates',
         'responsibility_levels',
         'responsibility_level_rates',
+        'shift_batches',
         'SequelizeMeta',
       ].sort()
     )
@@ -677,6 +680,10 @@ describe('pilot baseline down()', () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, quiet)
     await MIGRATIONS.find((m) => m.name === GRUNDLOHN)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
+    await MIGRATIONS.find((m) => m.name === SHIFT_BATCHES)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize
     )

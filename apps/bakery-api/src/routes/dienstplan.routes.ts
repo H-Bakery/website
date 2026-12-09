@@ -201,6 +201,10 @@ export function createDienstplanRouter(
     '/shifts',
     handle((req) => service.createShift(req))
   )
+  router.post(
+    '/shifts/repeat',
+    handle((req) => service.repeatShifts(req))
+  )
   router.patch(
     '/shifts/:id',
     handle((req) => service.updateShift(req))
@@ -208,6 +212,14 @@ export function createDienstplanRouter(
   router.delete(
     '/shifts/:id',
     handle((req) => service.deleteShift(req))
+  )
+  router.get(
+    '/shift-batches',
+    handle(() => service.listShiftBatches())
+  )
+  router.delete(
+    '/shift-batches/:id',
+    handle((req) => service.undoShiftBatch(req))
   )
 
   router.get(
