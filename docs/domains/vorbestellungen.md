@@ -248,7 +248,7 @@ Auf dem Ausdruck erfasste Übergaben und Zahlungen danach in der App nachtragen.
 
 ### Handy-Durchlauf im Laden
 
-Ausstehende Abnahme in [TASK-051](../../.mc/tasks/todo/TASK-051-abnahme-protokoll-realbetrieb.md).
+Ausstehende Abnahme in der [Checkliste für den Realbetrieb](../abnahmen.md).
 Eine Verkäuferin geht die Schritte mit der Rolle Verkauf am echten Handy im Laden-WLAN durch.
 Für die Probe nur erfundene Kundendaten verwenden.
 
