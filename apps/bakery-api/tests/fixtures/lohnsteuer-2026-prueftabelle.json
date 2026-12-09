@@ -1,0 +1,964 @@
+{
+  "quelle": "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile",
+  "stand": "12.11.2025 (endgültig)",
+  "seiten": {
+    "allgemein": 39,
+    "besonders": 40
+  },
+  "fussnoten": {
+    "1": "Allgemein mit ALV = 0, KRV = 0, PKV = 0 und KVZ = 2,90.",
+    "2": "Allgemein gilt in Steuerklasse II PVZ = 0, sonst PVZ = 1.",
+    "3": "Besonders mit ALV = 1, KRV = 1 und PKV = 1.",
+    "4": "Besonders gilt in Steuerklasse III PKPV = 50000, in VI PKPV = 0 und sonst PKPV = 30000 (Monatsbetrag in Cent)."
+  },
+  "allgemein": [
+    {
+      "jahresbruttoEuro": 5000,
+      "lstEuro": {
+        "I": 0,
+        "II": 0,
+        "III": 0,
+        "IV": 0,
+        "V": 372,
+        "VI": 558
+      }
+    },
+    {
+      "jahresbruttoEuro": 7500,
+      "lstEuro": {
+        "I": 0,
+        "II": 0,
+        "III": 0,
+        "IV": 0,
+        "V": 647,
+        "VI": 838
+      }
+    },
+    {
+      "jahresbruttoEuro": 10000,
+      "lstEuro": {
+        "I": 0,
+        "II": 0,
+        "III": 0,
+        "IV": 0,
+        "V": 922,
+        "VI": 1117
+      }
+    },
+    {
+      "jahresbruttoEuro": 12500,
+      "lstEuro": {
+        "I": 0,
+        "II": 0,
+        "III": 0,
+        "IV": 0,
+        "V": 1197,
+        "VI": 1397
+      }
+    },
+    {
+      "jahresbruttoEuro": 15000,
+      "lstEuro": {
+        "I": 0,
+        "II": 0,
+        "III": 0,
+        "IV": 0,
+        "V": 1472,
+        "VI": 1676
+      }
+    },
+    {
+      "jahresbruttoEuro": 17500,
+      "lstEuro": {
+        "I": 51,
+        "II": 0,
+        "III": 0,
+        "IV": 51,
+        "V": 1778,
+        "VI": 1956
+      }
+    },
+    {
+      "jahresbruttoEuro": 20000,
+      "lstEuro": {
+        "I": 380,
+        "II": 0,
+        "III": 0,
+        "IV": 380,
+        "V": 2234,
+        "VI": 2766
+      }
+    },
+    {
+      "jahresbruttoEuro": 22500,
+      "lstEuro": {
+        "I": 782,
+        "II": 32,
+        "III": 0,
+        "IV": 782,
+        "V": 3073,
+        "VI": 3604
+      }
+    },
+    {
+      "jahresbruttoEuro": 25000,
+      "lstEuro": {
+        "I": 1251,
+        "II": 359,
+        "III": 0,
+        "IV": 1251,
+        "V": 3911,
+        "VI": 4443
+      }
+    },
+    {
+      "jahresbruttoEuro": 27500,
+      "lstEuro": {
+        "I": 1742,
+        "II": 759,
+        "III": 0,
+        "IV": 1742,
+        "V": 4749,
+        "VI": 5281
+      }
+    },
+    {
+      "jahresbruttoEuro": 30000,
+      "lstEuro": {
+        "I": 2248,
+        "II": 1230,
+        "III": 0,
+        "IV": 2248,
+        "V": 5588,
+        "VI": 6120
+      }
+    },
+    {
+      "jahresbruttoEuro": 32500,
+      "lstEuro": {
+        "I": 2767,
+        "II": 1724,
+        "III": 0,
+        "IV": 2767,
+        "V": 6426,
+        "VI": 6952
+      }
+    },
+    {
+      "jahresbruttoEuro": 35000,
+      "lstEuro": {
+        "I": 3300,
+        "II": 2233,
+        "III": 294,
+        "IV": 3300,
+        "V": 7216,
+        "VI": 7682
+      }
+    },
+    {
+      "jahresbruttoEuro": 37500,
+      "lstEuro": {
+        "I": 3847,
+        "II": 2756,
+        "III": 628,
+        "IV": 3847,
+        "V": 7954,
+        "VI": 8436
+      }
+    },
+    {
+      "jahresbruttoEuro": 40000,
+      "lstEuro": {
+        "I": 4407,
+        "II": 3293,
+        "III": 1000,
+        "IV": 4407,
+        "V": 8720,
+        "VI": 9218
+      }
+    },
+    {
+      "jahresbruttoEuro": 42500,
+      "lstEuro": {
+        "I": 4982,
+        "II": 3843,
+        "III": 1406,
+        "IV": 4982,
+        "V": 9512,
+        "VI": 10030
+      }
+    },
+    {
+      "jahresbruttoEuro": 45000,
+      "lstEuro": {
+        "I": 5570,
+        "II": 4408,
+        "III": 1850,
+        "IV": 5570,
+        "V": 10334,
+        "VI": 10865
+      }
+    },
+    {
+      "jahresbruttoEuro": 47500,
+      "lstEuro": {
+        "I": 6172,
+        "II": 4987,
+        "III": 2324,
+        "IV": 6172,
+        "V": 11171,
+        "VI": 11703
+      }
+    },
+    {
+      "jahresbruttoEuro": 50000,
+      "lstEuro": {
+        "I": 6788,
+        "II": 5580,
+        "III": 2810,
+        "IV": 6788,
+        "V": 12010,
+        "VI": 12542
+      }
+    },
+    {
+      "jahresbruttoEuro": 52500,
+      "lstEuro": {
+        "I": 7417,
+        "II": 6186,
+        "III": 3302,
+        "IV": 7417,
+        "V": 12848,
+        "VI": 13380
+      }
+    },
+    {
+      "jahresbruttoEuro": 55000,
+      "lstEuro": {
+        "I": 8060,
+        "II": 6807,
+        "III": 3802,
+        "IV": 8060,
+        "V": 13687,
+        "VI": 14218
+      }
+    },
+    {
+      "jahresbruttoEuro": 57500,
+      "lstEuro": {
+        "I": 8718,
+        "II": 7442,
+        "III": 4308,
+        "IV": 8718,
+        "V": 14525,
+        "VI": 15057
+      }
+    },
+    {
+      "jahresbruttoEuro": 60000,
+      "lstEuro": {
+        "I": 9389,
+        "II": 8091,
+        "III": 4822,
+        "IV": 9389,
+        "V": 15364,
+        "VI": 15895
+      }
+    },
+    {
+      "jahresbruttoEuro": 62500,
+      "lstEuro": {
+        "I": 10073,
+        "II": 8754,
+        "III": 5342,
+        "IV": 10073,
+        "V": 16202,
+        "VI": 16734
+      }
+    },
+    {
+      "jahresbruttoEuro": 65000,
+      "lstEuro": {
+        "I": 10772,
+        "II": 9430,
+        "III": 5870,
+        "IV": 10772,
+        "V": 17040,
+        "VI": 17572
+      }
+    },
+    {
+      "jahresbruttoEuro": 67500,
+      "lstEuro": {
+        "I": 11484,
+        "II": 10121,
+        "III": 6402,
+        "IV": 11484,
+        "V": 17879,
+        "VI": 18410
+      }
+    },
+    {
+      "jahresbruttoEuro": 70000,
+      "lstEuro": {
+        "I": 12220,
+        "II": 10835,
+        "III": 6952,
+        "IV": 12220,
+        "V": 18729,
+        "VI": 19260
+      }
+    },
+    {
+      "jahresbruttoEuro": 72500,
+      "lstEuro": {
+        "I": 13062,
+        "II": 11647,
+        "III": 7574,
+        "IV": 13062,
+        "V": 19681,
+        "VI": 20213
+      }
+    },
+    {
+      "jahresbruttoEuro": 75000,
+      "lstEuro": {
+        "I": 13922,
+        "II": 12476,
+        "III": 8206,
+        "IV": 13922,
+        "V": 20633,
+        "VI": 21165
+      }
+    },
+    {
+      "jahresbruttoEuro": 77500,
+      "lstEuro": {
+        "I": 14799,
+        "II": 13323,
+        "III": 8846,
+        "IV": 14799,
+        "V": 21585,
+        "VI": 22117
+      }
+    },
+    {
+      "jahresbruttoEuro": 80000,
+      "lstEuro": {
+        "I": 15694,
+        "II": 14188,
+        "III": 9496,
+        "IV": 15694,
+        "V": 22538,
+        "VI": 23070
+      }
+    },
+    {
+      "jahresbruttoEuro": 82500,
+      "lstEuro": {
+        "I": 16607,
+        "II": 15071,
+        "III": 10154,
+        "IV": 16607,
+        "V": 23490,
+        "VI": 24022
+      }
+    },
+    {
+      "jahresbruttoEuro": 85000,
+      "lstEuro": {
+        "I": 17538,
+        "II": 15971,
+        "III": 10822,
+        "IV": 17538,
+        "V": 24443,
+        "VI": 24974
+      }
+    },
+    {
+      "jahresbruttoEuro": 87500,
+      "lstEuro": {
+        "I": 18486,
+        "II": 16890,
+        "III": 11498,
+        "IV": 18486,
+        "V": 25395,
+        "VI": 25927
+      }
+    },
+    {
+      "jahresbruttoEuro": 90000,
+      "lstEuro": {
+        "I": 19438,
+        "II": 17826,
+        "III": 12182,
+        "IV": 19438,
+        "V": 26347,
+        "VI": 26879
+      }
+    },
+    {
+      "jahresbruttoEuro": 92500,
+      "lstEuro": {
+        "I": 20390,
+        "II": 18777,
+        "III": 12876,
+        "IV": 20390,
+        "V": 27300,
+        "VI": 27831
+      }
+    },
+    {
+      "jahresbruttoEuro": 95000,
+      "lstEuro": {
+        "I": 21343,
+        "II": 19729,
+        "III": 13580,
+        "IV": 21343,
+        "V": 28252,
+        "VI": 28784
+      }
+    },
+    {
+      "jahresbruttoEuro": 97500,
+      "lstEuro": {
+        "I": 22295,
+        "II": 20682,
+        "III": 14292,
+        "IV": 22295,
+        "V": 29204,
+        "VI": 29736
+      }
+    },
+    {
+      "jahresbruttoEuro": 100000,
+      "lstEuro": {
+        "I": 23248,
+        "II": 21634,
+        "III": 15012,
+        "IV": 23248,
+        "V": 30157,
+        "VI": 30689
+      }
+    },
+    {
+      "jahresbruttoEuro": 102500,
+      "lstEuro": {
+        "I": 24243,
+        "II": 22629,
+        "III": 15774,
+        "IV": 24243,
+        "V": 31152,
+        "VI": 31684
+      }
+    },
+    {
+      "jahresbruttoEuro": 105000,
+      "lstEuro": {
+        "I": 25293,
+        "II": 23679,
+        "III": 16590,
+        "IV": 25293,
+        "V": 32202,
+        "VI": 32734
+      }
+    },
+    {
+      "jahresbruttoEuro": 107500,
+      "lstEuro": {
+        "I": 26343,
+        "II": 24729,
+        "III": 17416,
+        "IV": 26343,
+        "V": 33252,
+        "VI": 33784
+      }
+    },
+    {
+      "jahresbruttoEuro": 110000,
+      "lstEuro": {
+        "I": 27393,
+        "II": 25779,
+        "III": 18252,
+        "IV": 27393,
+        "V": 34302,
+        "VI": 34834
+      }
+    }
+  ],
+  "besonders": [
+    {
+      "jahresbruttoEuro": 5000,
+      "lstEuro": {
+        "I": 0,
+        "II": 0,
+        "III": 0,
+        "IV": 0,
+        "V": 18,
+        "VI": 700
+      }
+    },
+    {
+      "jahresbruttoEuro": 7500,
+      "lstEuro": {
+        "I": 0,
+        "II": 0,
+        "III": 0,
+        "IV": 0,
+        "V": 368,
+        "VI": 1050
+      }
+    },
+    {
+      "jahresbruttoEuro": 10000,
+      "lstEuro": {
+        "I": 0,
+        "II": 0,
+        "III": 0,
+        "IV": 0,
+        "V": 718,
+        "VI": 1400
+      }
+    },
+    {
+      "jahresbruttoEuro": 12500,
+      "lstEuro": {
+        "I": 0,
+        "II": 0,
+        "III": 0,
+        "IV": 0,
+        "V": 1068,
+        "VI": 1750
+      }
+    },
+    {
+      "jahresbruttoEuro": 15000,
+      "lstEuro": {
+        "I": 0,
+        "II": 0,
+        "III": 0,
+        "IV": 0,
+        "V": 1418,
+        "VI": 2359
+      }
+    },
+    {
+      "jahresbruttoEuro": 17500,
+      "lstEuro": {
+        "I": 40,
+        "II": 0,
+        "III": 0,
+        "IV": 40,
+        "V": 1768,
+        "VI": 3409
+      }
+    },
+    {
+      "jahresbruttoEuro": 20000,
+      "lstEuro": {
+        "I": 461,
+        "II": 0,
+        "III": 0,
+        "IV": 461,
+        "V": 2415,
+        "VI": 4459
+      }
+    },
+    {
+      "jahresbruttoEuro": 22500,
+      "lstEuro": {
+        "I": 995,
+        "II": 153,
+        "III": 0,
+        "IV": 995,
+        "V": 3465,
+        "VI": 5509
+      }
+    },
+    {
+      "jahresbruttoEuro": 25000,
+      "lstEuro": {
+        "I": 1604,
+        "II": 607,
+        "III": 0,
+        "IV": 1604,
+        "V": 4515,
+        "VI": 6559
+      }
+    },
+    {
+      "jahresbruttoEuro": 27500,
+      "lstEuro": {
+        "I": 2234,
+        "II": 1173,
+        "III": 0,
+        "IV": 2234,
+        "V": 5565,
+        "VI": 7514
+      }
+    },
+    {
+      "jahresbruttoEuro": 30000,
+      "lstEuro": {
+        "I": 2886,
+        "II": 1788,
+        "III": 0,
+        "IV": 2886,
+        "V": 6615,
+        "VI": 8460
+      }
+    },
+    {
+      "jahresbruttoEuro": 32500,
+      "lstEuro": {
+        "I": 3559,
+        "II": 2424,
+        "III": 76,
+        "IV": 3559,
+        "V": 7564,
+        "VI": 9446
+      }
+    },
+    {
+      "jahresbruttoEuro": 35000,
+      "lstEuro": {
+        "I": 4254,
+        "II": 3083,
+        "III": 466,
+        "IV": 4254,
+        "V": 8510,
+        "VI": 10473
+      }
+    },
+    {
+      "jahresbruttoEuro": 37500,
+      "lstEuro": {
+        "I": 4971,
+        "II": 3763,
+        "III": 914,
+        "IV": 4971,
+        "V": 9498,
+        "VI": 11523
+      }
+    },
+    {
+      "jahresbruttoEuro": 40000,
+      "lstEuro": {
+        "I": 5710,
+        "II": 4464,
+        "III": 1420,
+        "IV": 5710,
+        "V": 10529,
+        "VI": 12573
+      }
+    },
+    {
+      "jahresbruttoEuro": 42500,
+      "lstEuro": {
+        "I": 6470,
+        "II": 5188,
+        "III": 1982,
+        "IV": 6470,
+        "V": 11579,
+        "VI": 13623
+      }
+    },
+    {
+      "jahresbruttoEuro": 45000,
+      "lstEuro": {
+        "I": 7252,
+        "II": 5932,
+        "III": 2584,
+        "IV": 7252,
+        "V": 12629,
+        "VI": 14673
+      }
+    },
+    {
+      "jahresbruttoEuro": 47500,
+      "lstEuro": {
+        "I": 8055,
+        "II": 6699,
+        "III": 3198,
+        "IV": 8055,
+        "V": 13679,
+        "VI": 15723
+      }
+    },
+    {
+      "jahresbruttoEuro": 50000,
+      "lstEuro": {
+        "I": 8880,
+        "II": 7487,
+        "III": 3824,
+        "IV": 8880,
+        "V": 14729,
+        "VI": 16773
+      }
+    },
+    {
+      "jahresbruttoEuro": 52500,
+      "lstEuro": {
+        "I": 9727,
+        "II": 8297,
+        "III": 4458,
+        "IV": 9727,
+        "V": 15779,
+        "VI": 17823
+      }
+    },
+    {
+      "jahresbruttoEuro": 55000,
+      "lstEuro": {
+        "I": 10595,
+        "II": 9128,
+        "III": 5106,
+        "IV": 10595,
+        "V": 16829,
+        "VI": 18873
+      }
+    },
+    {
+      "jahresbruttoEuro": 57500,
+      "lstEuro": {
+        "I": 11485,
+        "II": 9981,
+        "III": 5762,
+        "IV": 11485,
+        "V": 17879,
+        "VI": 19923
+      }
+    },
+    {
+      "jahresbruttoEuro": 60000,
+      "lstEuro": {
+        "I": 12396,
+        "II": 10856,
+        "III": 6430,
+        "IV": 12396,
+        "V": 18929,
+        "VI": 20973
+      }
+    },
+    {
+      "jahresbruttoEuro": 62500,
+      "lstEuro": {
+        "I": 13330,
+        "II": 11752,
+        "III": 7110,
+        "IV": 13330,
+        "V": 19979,
+        "VI": 22023
+      }
+    },
+    {
+      "jahresbruttoEuro": 65000,
+      "lstEuro": {
+        "I": 14284,
+        "II": 12670,
+        "III": 7798,
+        "IV": 14284,
+        "V": 21029,
+        "VI": 23073
+      }
+    },
+    {
+      "jahresbruttoEuro": 67500,
+      "lstEuro": {
+        "I": 15261,
+        "II": 13610,
+        "III": 8500,
+        "IV": 15261,
+        "V": 22079,
+        "VI": 24123
+      }
+    },
+    {
+      "jahresbruttoEuro": 70000,
+      "lstEuro": {
+        "I": 16259,
+        "II": 14571,
+        "III": 9210,
+        "IV": 16259,
+        "V": 23129,
+        "VI": 25173
+      }
+    },
+    {
+      "jahresbruttoEuro": 72500,
+      "lstEuro": {
+        "I": 17279,
+        "II": 15554,
+        "III": 9932,
+        "IV": 17279,
+        "V": 24179,
+        "VI": 26223
+      }
+    },
+    {
+      "jahresbruttoEuro": 75000,
+      "lstEuro": {
+        "I": 18320,
+        "II": 16559,
+        "III": 10666,
+        "IV": 18320,
+        "V": 25229,
+        "VI": 27273
+      }
+    },
+    {
+      "jahresbruttoEuro": 77500,
+      "lstEuro": {
+        "I": 19370,
+        "II": 17585,
+        "III": 11410,
+        "IV": 19370,
+        "V": 26279,
+        "VI": 28323
+      }
+    },
+    {
+      "jahresbruttoEuro": 80000,
+      "lstEuro": {
+        "I": 20420,
+        "II": 18631,
+        "III": 12164,
+        "IV": 20420,
+        "V": 27329,
+        "VI": 29373
+      }
+    },
+    {
+      "jahresbruttoEuro": 82500,
+      "lstEuro": {
+        "I": 21470,
+        "II": 19681,
+        "III": 12930,
+        "IV": 21470,
+        "V": 28379,
+        "VI": 30423
+      }
+    },
+    {
+      "jahresbruttoEuro": 85000,
+      "lstEuro": {
+        "I": 22520,
+        "II": 20731,
+        "III": 13706,
+        "IV": 22520,
+        "V": 29429,
+        "VI": 31473
+      }
+    },
+    {
+      "jahresbruttoEuro": 87500,
+      "lstEuro": {
+        "I": 23570,
+        "II": 21781,
+        "III": 14492,
+        "IV": 23570,
+        "V": 30479,
+        "VI": 32523
+      }
+    },
+    {
+      "jahresbruttoEuro": 90000,
+      "lstEuro": {
+        "I": 24620,
+        "II": 22831,
+        "III": 15290,
+        "IV": 24620,
+        "V": 31529,
+        "VI": 33573
+      }
+    },
+    {
+      "jahresbruttoEuro": 92500,
+      "lstEuro": {
+        "I": 25670,
+        "II": 23881,
+        "III": 16098,
+        "IV": 25670,
+        "V": 32579,
+        "VI": 34623
+      }
+    },
+    {
+      "jahresbruttoEuro": 95000,
+      "lstEuro": {
+        "I": 26720,
+        "II": 24931,
+        "III": 16918,
+        "IV": 26720,
+        "V": 33629,
+        "VI": 35673
+      }
+    },
+    {
+      "jahresbruttoEuro": 97500,
+      "lstEuro": {
+        "I": 27770,
+        "II": 25981,
+        "III": 17748,
+        "IV": 27770,
+        "V": 34679,
+        "VI": 36723
+      }
+    },
+    {
+      "jahresbruttoEuro": 100000,
+      "lstEuro": {
+        "I": 28820,
+        "II": 27031,
+        "III": 18590,
+        "IV": 28820,
+        "V": 35729,
+        "VI": 37773
+      }
+    },
+    {
+      "jahresbruttoEuro": 102500,
+      "lstEuro": {
+        "I": 29870,
+        "II": 28081,
+        "III": 19442,
+        "IV": 29870,
+        "V": 36779,
+        "VI": 38823
+      }
+    },
+    {
+      "jahresbruttoEuro": 105000,
+      "lstEuro": {
+        "I": 30920,
+        "II": 29131,
+        "III": 20304,
+        "IV": 30920,
+        "V": 37829,
+        "VI": 39873
+      }
+    },
+    {
+      "jahresbruttoEuro": 107500,
+      "lstEuro": {
+        "I": 31970,
+        "II": 30181,
+        "III": 21178,
+        "IV": 31970,
+        "V": 38879,
+        "VI": 40923
+      }
+    },
+    {
+      "jahresbruttoEuro": 110000,
+      "lstEuro": {
+        "I": 33020,
+        "II": 31231,
+        "III": 22062,
+        "IV": 33020,
+        "V": 39929,
+        "VI": 41973
+      }
+    }
+  ]
+}

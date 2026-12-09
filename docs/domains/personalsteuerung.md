@@ -1,6 +1,6 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 09.12.2026 – C1 (TASK-061), B1 (TASK-058) und B2 (TASK-059) gebaut.** Die übrigen Teile sind hier als Konzept beschrieben.
+**Stand 09.12.2026 – C1 und C2 (TASK-061/062), B1 (TASK-058) und B2 (TASK-059) gebaut.** Die übrigen Teile sind hier als Konzept beschrieben.
 Aufgaben TASK-056 bis TASK-076 stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
@@ -58,8 +58,8 @@ stehen je Jahr im Rechenkern (Abschnitt 6.1). Für ein unbekanntes Jahr liefert 
 **Stand Sozialversicherung 09.12.2026.** Die KV- und PV-Beitragsbemessungsgrenzen für 2027
 unterscheiden sich nach geltendem Recht. Für den amtlichen Faktor F und die Vorgaben für
 U1/U2 steht die Veröffentlichung noch aus. Der Rechenkern weist auf die geplanten Änderungen
-durch das Pflegeneuordnungsgesetz und das Einkommensteuerreformgesetz 2027 hin. Die Umsetzung
-der Lohnsteuer folgt mit dem PAP des jeweiligen Jahres (TASK-062/063).
+durch das Pflegeneuordnungsgesetz und das Einkommensteuerreformgesetz 2027 hin. Die
+Lohnsteuerschätzung nach dem amtlichen PAP 2026 ist umgesetzt (TASK-062).
 
 ### 3.1 Lohnsteuer
 
@@ -74,8 +74,18 @@ der Lohnsteuer folgt mit dem PAP des jeweiligen Jahres (TASK-062/063).
 | Soli-Freigrenze (Jahreslohnsteuer)       | 20.350 € / 40.700 € (StKl III)                                                                 | unverändert im Entwurf                        | [§ 3 SolZG](https://www.gesetze-im-internet.de/solzg_1995/__3.html)                                                                                                                                                                                                                                                                                                                              |
 | Arbeitnehmer-Pauschbetrag                | 1.230 €                                                                                        | Entwurf 1.430 €                               | § 9a EStG, PAP                                                                                                                                                                                                                                                                                                                                                                                   |
 | Vorsorgepauschale                        | **ab 2026 ohne Mindestvorsorgepauschale**; KV/PV mit den tatsächlichen Sätzen, neu ein AV-Teil | gleiche Mechanik                              | PAP 2026 S. 2, 26-28                                                                                                                                                                                                                                                                                                                                                                             |
-| Kirchensteuer Saarland                   | 9 % der Lohnsteuer (Bemessungsgrundlage aus dem PAP)                                           | 9 %                                           | Saarländisches Kirchensteuergesetz                                                                                                                                                                                                                                                                                                                                                               |
+| Kirchensteuer Saarland                   | 9 % der Lohnsteuer (Bemessungsgrundlage aus dem PAP)                                           | 9 %                                           | [KiStG-Saar](https://kirchenrecht-evpfalz.de/document/14483), [Kirchensteuerbeschluss 2026](https://www.kirchenrecht-ekir.de/document/60934), [Kirchensteuerbeschluss 2027](https://kirchenrecht-rheinland.de/document/62124)                                                                                                                                                                    |
 | Aktivrente (über der Regelaltersgrenze)  | bis 2.000 €/Monat steuerfrei (§ 3 Nr. 21 EStG)                                                 | gilt weiter                                   | [BMF-FAQ Aktivrente](https://www.bundesfinanzministerium.de/Content/DE/FAQ/FAQ-zur-Aktivrente.html) - in Stufe 1 „nicht unterstützt“                                                                                                                                                                                                                                                             |
+
+**Stand 09.12.2026.** Für 2027 stehen der endgültige PAP und sein XML-Pseudocode aus. Die
+externe Schnittstelle des BMF-Rechners bietet 2027 noch nicht an. Für den amtlichen
+Lohnsteuerabzug verwenden Arbeitgeber ab Januar 2027 vorläufig die PAP 2026. Nach der
+Übergangsregelung ist der Abzug in der Regel nach § 41c EStG zu korrigieren.
+[BMF-Schreiben vom 04.12.2026, IV C 5 - S 2361/00025/017/034](https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2026-12-04-berechnung-ermittlung-LSt-ab-Januar-2027.pdf?__blob=publicationFile&v=3)
+
+Die Schätzung in der App bleibt für 2027 bis zum endgültigen PAP „offen“. Ob die App während der
+Übergangszeit ebenfalls den PAP 2026 verwenden soll, entscheidet der Inhaber.
+[Offene Frage P22](../offene-fragen.md#personalsteuerung)
 
 ### 3.2 Sozialversicherung
 
@@ -285,8 +295,8 @@ Zuschlag über dem steuerfreien Satz ist erlaubt; der Rest ist steuer- und beitr
 
 ### 4.4 Steuer- und SV-Merkmale - `employee_tax_profiles` (mit „gültig ab“)
 
-Nur, was die Schätzung braucht. Alles optional; fehlt etwas, sagt die Rechnung, womit sie
-stattdessen rechnet (Abschnitt 6.5).
+Alle Felder sind optional. Die Schätzung kennzeichnet offene Beträge und nennt verwendete
+Vorgaben (Abschnitt 6.5).
 
 | Feld                      | Inhalt                                                                                                                                                         |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -577,46 +587,68 @@ Bank vergleicht deshalb Auszahlung, nie Netto.
 Wie bei allen Formeln (CLAUDE.md): **genau einmal**, dependency-freies CommonJS in
 `apps/bakery-api/src/services/`, genutzt von API und Tests; die Verwaltung rechnet nichts.
 
-| Modul                                                                                 | Inhalt                                                                                                                                                                                                                     |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vacation.core.js` (besteht)                                                          | Soll/Plan je Tag, künftig mit dem gültigen Vertragsstand (`contractAt`). Re-exportiert `MINIJOB_LIMIT_CENTS` aus `lohn-parameter.core.js`.                                                                                 |
-| [`lohn-parameter.core.js`](../../apps/bakery-api/src/services/lohn-parameter.core.js) | Gebaut. `lohnParameter(year)` liefert tief eingefrorene Jahresparameter (Abschnitt 3) oder `null`. Geldbeträge stehen in Cent, Beitragssätze in Tausendstel Prozent und der Faktor F in Zehntausendsteln.                  |
-| `lohnsteuer-2026.core.js`, `lohnsteuer-2027.core.js`                                  | Lohnsteuer, Solidaritätszuschlag und Bemessungsgrundlage der Kirchensteuer nach dem **Programmablaufplan (PAP)** des BMF für das Jahr - aus dem XML-Pseudocode des BMF erzeugt, Ganzzahl-/Dezimalrechnung ohne Fremdpaket. |
-| [`lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js)                     | Gebaut sind Sozialversicherung und Arbeitgeberkosten (6.3) sowie Zuschlagsfenster und Aufteilung (5.2/5.3). Vorgesehen sind der gemeinsame Brutto-Aufbau, Netto, Brutto aus Netto und Szenario-Vergleich.                  |
+| Modul                                                                                 | Inhalt                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vacation.core.js` (besteht)                                                          | Soll/Plan je Tag, künftig mit dem gültigen Vertragsstand (`contractAt`). Re-exportiert `MINIJOB_LIMIT_CENTS` aus `lohn-parameter.core.js`.                                                                                                  |
+| [`lohn-parameter.core.js`](../../apps/bakery-api/src/services/lohn-parameter.core.js) | Gebaut. `lohnParameter(year)` liefert tief eingefrorene Jahresparameter (Abschnitt 3) oder `null`. Geldbeträge stehen in Cent, Beitragssätze in Tausendstel Prozent und der Faktor F in Zehntausendsteln.                                   |
+| `lohnsteuer-2026.core.js` (gebaut), `lohnsteuer-2027.core.js` (offen)                 | Lohnsteuer, Solidaritätszuschlag und Bemessungsgrundlage der Kirchensteuer nach dem **Programmablaufplan (PAP)** des BMF für das Jahr - aus dem XML-Pseudocode des BMF erzeugt, Ganzzahl-/Dezimalrechnung ohne Fremdpaket.                  |
+| [`lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js)                     | Gebaut sind `wageTax(input)` (6.2), `socialInsurance(input)` und `employerCost(input)` (6.3) sowie Zuschlagsfenster und Aufteilung (5.2/5.3). Vorgesehen sind der gemeinsame Brutto-Aufbau, Netto, Brutto aus Netto und Szenario-Vergleich. |
 
 ### 6.2 Lohnsteuer nach dem PAP
 
-- Der BMF veröffentlicht jedes Jahr den PAP mit Pseudocode (XML). Ein kleines Skript
-  (`tools/lohnsteuer/generate.mjs`, nur Entwicklungszeit) übersetzt ihn **einmal je Jahr** in
-  `lohnsteuer-JJJJ.core.js`; die erzeugte Datei wird eingecheckt und im PR gelesen. Kein
-  Laufzeit-Paket, keine zweite Implementierung.
-- Eingaben (Auszug aus dem PAP): Lohnzahlungszeitraum, laufender Arbeitslohn, Steuerklasse,
-  Faktor, Kinderfreibeträge, Kirchensteuer ja/nein, Zusatzbeitrag, PV-Zuschlag/-Abschlag,
-  gesetzlich versichert, Freibetrag. Ausgaben: Lohnsteuer, Soli, Bemessungsgrundlage der
-  Kirchensteuer (× 9 % Saarland).
-- **Zuordnung der übrigen PAP-Eingaben** (festgelegt im Generator-PR): `KRV`/`ALV` aus der Art der
-  Beschäftigung (rentenversicherungspflichtig, arbeitslosenversicherungspflichtig - Standard ja);
-  `ALTER1`/`AJAHR` (Altersentlastungsbetrag ab 64) und Versorgungsbezüge → **nicht unterstützt**,
-  weil die App kein Geburtsdatum speichert; Merkmal „über 64“ gibt es nicht, das Netto solcher
-  Personen bleibt „offen“. Merkmale gelten mit dem Stand am Ende des Lohnzahlungszeitraums.
-- **Eintritt/Austritt im Monat:** Teillohnzahlungszeitraum - Lohnsteuer nach dem PAP mit
-  Tageslohnzeitraum (LZZ Tag) × Kalendertage (R 39b.5 LStR), SV-Bemessungsgrenzen anteilig nach
-  SV-Tagen (§ 1 BVV, 30 Tage je voller Monat).
-- **Sonstige Bezüge** (Weihnachtsgeld, Einmalzahlungen) kennt der PAP; die erste Stufe rechnet nur
-  laufenden Monatslohn (P12).
-- **Vorsorgepauschale:** Seit 2026 gibt es keine Mindestvorsorgepauschale mehr; die Teilbeträge
-  (RV, KV mit ermäßigtem Satz und halbem Zusatzbeitrag, PV mit Zuschlag/Abschlag, AV) rechnet der
-  PAP nach **seinen** Regeln - nicht nach den echten Beiträgen aus 6.3. Darum braucht der PAP die
-  Merkmale aus 4.4 - ohne sie ist das Netto „offen“.
-- **Tests:** (a) die **Prüftabelle** im PAP-PDF (Jahreslohnsteuer je Steuerklasse für eine Reihe
-  von Jahreslöhnen); (b) 20-30 erfundene Monatsfälle (Steuerklassen I-VI, mit/ohne Kirche, Kinder,
-  Minijob individuell, Midijob, über der BBG), deren Sollwerte mit dem **Lohnsteuerrechner des
-  BMF** ermittelt und mit Datum und Rechner-Version in der Fixture stehen - die externe
-  Schnittstelle des Rechners ist ausdrücklich für Programmtests gedacht, nicht für den Betrieb;
-  die App ruft sie nie auf; (c) der Abgleich mit den echten Abrechnungen läuft **nur auf der Box** in der
-  App (Abschnitt 8), nie als Test im Repo.
-- Abweichungen von wenigen Cent zur Abrechnung sind erwartbar (z. B. Jahresausgleich im Dezember,
-  Rundung); der Abgleich hat dafür eine Toleranz.
+`wageTax` schätzt die Abzüge für laufenden Monatslohn. `PAP_BY_YEAR` wählt den veröffentlichten
+PAP für das Jahr. Der Generator übersetzt den amtlichen XML-Pseudocode von 2026 in
+`lohnsteuer-2026.core.js`. Der Kopf enthält Quelle, Version, Stand und SHA-256 der Originaldatei.
+Die BigDecimal-Rechenschritte des PAP laufen mit BigInt.
+Die Lohnsteuerberechnung folgt ausschließlich dem übersetzten PAP.
+
+**PAP eines neuen Jahres**
+
+1. Die amtliche XML-Datei unverändert als `tools/lohnsteuer/pap/LohnsteuerJJJJ.xml` ablegen.
+2. Mit `npm run lohnsteuer:generate` alle abgelegten XML-Dateien übersetzen. Die erzeugte
+   Jahresdatei einchecken. `npm run lohnsteuer:check` und der Jest-Test prüfen die Identität.
+3. Die Prüftabellen aus dem PAP-PDF und 20–30 erfundene Monatsfälle vom BMF-Steuerrechner als
+   Fixtures ergänzen. `tools/lohnsteuer/bmf-fixture.mjs` dient dem einmaligen manuellen Abruf
+   für Programmtests.
+   App, Tests und CI arbeiten ohne Aufrufe an die BMF-Schnittstelle.
+4. Den Jahres-PAP in `PAP_BY_YEAR` ergänzen und geänderte Merkmale gegen den endgültigen PAP prüfen.
+
+**Zuordnung für den laufenden Monatslohn**
+
+| PAP-Felder                  | Eingaben und Vorgaben                                                                                                                                                                                                             |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LZZ`, `RE4`, `STKL`        | `LZZ = 2` (Monat), `monthlyTaxGrossCents` in ganzen Cent, `taxClass` aus dem Profil. Eine fehlende Steuerklasse führt zu `no-tax-profile`.                                                                                        |
+| `af`, `f`, `ZKF`, `R`       | In Klasse IV aktiviert `factor` mit bis zu drei Nachkommastellen das Faktorverfahren. `childAllowances` ist der Kinderfreibetragszähler. `churchTax` setzt den Merker bei Kirchensteuerpflicht auf 1, bei bestätigtem Nein auf 0. |
+| `KVZ`, `PVZ`, `PVA`, `PVS`  | `kvAdditionalRate` in Prozent, sonst amtlicher Durchschnitt mit Annahmehinweis. `PVZ` und `PVA` nutzen dieselbe Ableitung aus `pvChildless` und `pvChildrenUnder25` wie die SV. `PVS = 0` für das Saarland.                       |
+| `PKV`, `KRV`, `ALV`, `PKPV` | Regulär und im Midijob gelten `PKV = KRV = ALV = 0`. Bei individuell besteuertem Minijob gelten `PKV = ALV = 1`, `PKPV = 0`, `KRV = 1` bei RV-Befreiung, sonst 0.                                                                 |
+| `LZZFREIB`, `ALTER1`        | `monthlyAllowanceCents` aus dem Profil. Ist kein ELStAM-Freibetrag eingetragen, gelten 0 Cent mit dem Hinweis „Kein Lohnsteuer-Freibetrag eingetragen.“ `ALTER1 = 0`. Weitere Felder verwenden ihre XML-Standardwerte.            |
+
+Die Merkmale gelten zum Ende des Lohnzahlungszeitraums. Für die Vorsorgepauschale gilt der
+Übergangsbereich steuerlich wie reguläre Beschäftigung. Im individuell besteuerten Minijob
+ohne AN-KV-Beitrag entfallen die KV/PV- und AV-Teilbeträge. Der PAP benötigt dafür keine
+PV-Merkmale. Bei RV-Befreiung entfällt auch der RV-Teilbetrag. Die tatsächlichen SV-Abzüge
+werden in Abschnitt 6.3 ermittelt.
+[PAP 2026, Anlage 1, Abschnitt 3.1](https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile),
+[BMF-Schreiben zur Vorsorgepauschale vom 14.08.2025, Rn. 7, 11 und 16](https://lsth.bundesfinanzministerium.de/lsth/2026/B-Anhaenge/Anhang-30a/inhalt.html)
+
+- **Ausgaben.** Der PAP liefert Lohnsteuer (`LSTLZZ`), Solidaritätszuschlag (`SOLZLZZ`) und die
+  Bemessungsgrundlage der Kirchenlohnsteuer (`BK`) in Cent. Im Saarland beträgt die
+  Kirchenlohnsteuer 9 % von `BK`. Die Schätzung rundet auf volle Cent ab. Die amtliche
+  Rundungsregel für das Saarland konnte bisher nicht bestätigt werden.
+- **Pauschal besteuerter Minijob.** `kind: 'pauschal'` liefert auch ohne Steuerklasse 0 Cent
+  für alle Steuerabzüge des Arbeitnehmers und die Kirchensteuerbasis. `papInput` ist `null`.
+  Die 2 % Pauschsteuer trägt der Arbeitgeber (Abschnitt 6.3).
+- **Grenzen der Monatsschätzung.** Private Krankenversicherung bei versicherungspflichtiger
+  Beschäftigung und kurzfristige Beschäftigung liefern `unsupported`. Altersentlastungsbetrag
+  und Versorgungsbezüge bleiben unberücksichtigt. Die App speichert dafür kein Geburtsdatum.
+  Sonstige Bezüge bleiben bis zur Umsetzung von P12 unberücksichtigt.
+- **Eintritt/Austritt im Monat.** `wageTax` verwendet den Monats-PAP (`LZZ = 2`) auch bei
+  Übergabe des anteiligen Monatslohns. Die Behandlung des Teillohnzahlungszeitraums
+  entscheidet TASK-065. Die SV-Bemessungsgrenzen gelten anteilig nach § 1 BVV.
+- **Prüfung.** 516 Jahreslohn-Werte aus beiden amtlichen Prüftabellen und 24 synthetische
+  Monatsfälle mit sämtlichen STANDARD- und DBA-Ausgaben laufen in Jest. Der Abgleich mit echten
+  Abrechnungen läuft auf der Box (Abschnitt 8). Kleine Rundungsabweichungen zur Abrechnung
+  berücksichtigt dessen Toleranz.
 
 ### 6.3 Sozialversicherung und Arbeitgeberkosten
 
@@ -675,6 +707,20 @@ Wie bei allen Formeln (CLAUDE.md): **genau einmal**, dependency-freies CommonJS 
   Zusatzbeitrag, sonst Durchschnitt), aber **Netto „offen“** - nie mit erfundener Steuerklasse.
   Ein ausdrücklich gewählter „Annahme“-Modus im Rechner (z. B. „Steuerklasse I, keine Kirche“)
   ist erlaubt und steht dann im Ergebnis.
+- `wageTax` liefert bei offenen Einzelmerkmalen `status: 'ok'` und für die betroffenen Beträge
+  `null`. `missing` nennt die offenen Merkmale. `assumptions` enthält Hinweise zu verwendeten
+  dokumentierten Vorgaben.
+
+  | Offenes Merkmal                       | Schlüssel in `missing` | Offene Ergebnisse                                                         |
+  | ------------------------------------- | ---------------------- | ------------------------------------------------------------------------- |
+  | Kirchensteuerpflicht                  | `kirchensteuer`        | Kirchensteuer und deren Bemessungsgrundlage                               |
+  | Kinderfreibeträge                     | `kinderfreibetraege`   | Soli, Kirchensteuer und deren Bemessungsgrundlage                         |
+  | PV-Merkmale für die Vorsorgepauschale | `pv-merkmale`          | Lohnsteuer, Soli, Kirchensteuer, deren Bemessungsgrundlage und `papInput` |
+
+  Im PAP 2026 legt `UPLSTLZZ` die laufende Lohnsteuer vor der Korrektur um `ZKF` fest.
+  `R` steuert in `MSOLZ` nur die Kirchensteuerbasis. Bei offenen Kirchensteuer- oder
+  Kindermerkmalen wird daher nur der jeweils unabhängige Teil der PAP-Ausgabe verwendet.
+
 - Summen über Personen mit offenen Werten heißen „mind. …“ wie beim Dienstplan.
 
 ## 7. Oberfläche
@@ -952,7 +998,7 @@ Jede Aufgabe ist klein (S = bis ein Tag, M = zwei bis drei Tage), einzeln testba
 |                   | TASK-059 Zuschlagsregeln und Zeitfenster aus Schichten      | M     | 056          |
 |                   | TASK-060 Sachbezug je Vertragsstand                         | S     | 056          |
 | **C Rechenkern**  | TASK-061 Lohn-Parameter 2026/2027 und Sozialversicherung    | M     | -            |
-|                   | TASK-062 Lohnsteuer nach PAP 2026 (Generator + Tests)       | M     | -            |
+|                   | TASK-062 Lohnsteuer nach PAP 2026 (umgesetzt)               | M     | -            |
 |                   | TASK-063 Lohnsteuer nach PAP 2027                           | S     | 062          |
 |                   | TASK-064 Steuer- und SV-Merkmale je Person                  | M     | 056          |
 |                   | TASK-065 Lohnschätzung je Person und Monat (API)            | M     | 058-062, 064 |
@@ -970,9 +1016,8 @@ Jede Aufgabe ist klein (S = bis ein Tag, M = zwei bis drei Tage), einzeln testba
 
 **Reihenfolge (entschieden 03.12.2026, P19):** A → C (061, 062 parallel zu A möglich) → TASK-070 früh (die echten
 Abrechnungen prüfen den Rechenkern, bevor Ansichten gebaut werden) → B → 065 → D → 071 → 072 → F.
-TASK-063 erst, wenn der **endgültige** PAP 2027 samt XML veröffentlicht ist (Stand 03.12.2026:
-nur Entwurf, XML fehlt) - bis dahin rechnet 2027 „Lohnsteuer offen“, Brutto, SV und
-Arbeitgeberkosten stehen trotzdem da.
+TASK-063 wartet auf den endgültigen PAP 2027 samt XML. Bis dahin bleibt die Lohnsteuer 2027
+„offen“, Brutto, SV und Arbeitgeberkosten sind separat verfügbar (Abschnitt 3.1).
 TASK-075: der Schichtteil (Schichten über Mitternacht, jede Minute an ihrem Kalendertag) ist
 vorgezogen und gebaut (12/2026, Nachtschichten ab Januar 2027 vor 0 Uhr). TASK-059 nutzt
 `shiftWorkIntervals` für Zeitfenster und Zuschläge über beide Tage.

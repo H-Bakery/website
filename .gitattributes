@@ -1,0 +1,3 @@
+# Das amtliche PAP-XML wird bytegetreu abgelegt und gehasht.
+tools/lohnsteuer/pap/*.xml -text -whitespace
+apps/bakery-api/src/services/lohnsteuer-*.core.js text eol=lf

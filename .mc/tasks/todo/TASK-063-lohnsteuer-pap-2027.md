@@ -16,18 +16,25 @@ depends_on:
   - TASK-062
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-09
 ---
 
 # Personalsteuerung C3 - Lohnsteuer nach dem PAP 2027
 
 ## Kontext
 
-Konzept Abschnitt 6.2. Gleiches Verfahren wie TASK-062 für das Jahr 2027. **Wartet:** Stand
-03.12.2026 gibt es nur den Entwurf des PAP 2027 (BMF, 08.10.2026), der XML-Pseudocode fehlt, und
-das Einkommensteuerreformgesetz 2027 (Grundfreibetrag, Pauschbetrag, Tarif) ist nicht
-beschlossen. Erst mit dem endgültigen PAP und seiner XML beginnen. Bis dahin ist die Lohnsteuer
-2027 in der App „offen“.
+Konzept Abschnitt 6.2. Gleiches Verfahren wie TASK-062 für das Jahr 2027.
+
+**Stand 09.12.2026 geprüft.** Der endgültige PAP 2027 und seine XML fehlen. Der BMF-Rechner
+bietet 2027 noch nicht an. Für den Lohnsteuerabzug ab Januar 2027 gelten vorläufig die PAP 2026,
+der Abzug ist später in der Regel nach § 41c EStG zu korrigieren. Die App zeigt bis zum endgültigen
+PAP oder einer anderslautenden Entscheidung des Inhabers „Lohnsteuer 2027 offen“ (P22).
+[BMF-Schreiben vom 04.12.2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2026-12-04-berechnung-ermittlung-LSt-ab-Januar-2027.pdf?__blob=publicationFile&v=3)
+
+Nach Veröffentlichung die Originaldatei als `tools/lohnsteuer/pap/Lohnsteuer2027.xml` ablegen und
+`npm run lohnsteuer:generate` ausführen. Die amtliche Prüftabelle und die Monatsfälle der
+BMF-Schnittstelle als Fixtures ergänzen, den PAP in `PAP_BY_YEAR` eintragen und mit
+`npm run lohnsteuer:check` sowie den gezielten Jest-Tests prüfen.
 
 ## Umfang
 

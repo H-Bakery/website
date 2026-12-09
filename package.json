@@ -31,6 +31,8 @@
     "serve:digitale-baeckerei": "nx serve-static bakery-digitale-baeckerei",
     "serve:api": "nx serve bakery-api",
     "build:api": "nx run bakery-api:bundle",
+    "lohnsteuer:generate": "node tools/lohnsteuer/generate.mjs",
+    "lohnsteuer:check": "npm run lohnsteuer:generate -- --check",
     "api:create-user": "node dist/apps/bakery-api/bundle/cli.js create-user",
     "api:import-partners": "node dist/apps/bakery-api/bundle/cli.js import-partners",
     "api:import-deliveries": "node dist/apps/bakery-api/bundle/cli.js import-deliveries",
