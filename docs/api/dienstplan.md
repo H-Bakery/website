@@ -231,7 +231,7 @@ an der Bestätigung zählen dabei nicht.
   mindestens bis zum Datum des letzten Standes nach der Verschiebung reichen. Bestehende Schichten und
   Abwesenheiten müssen weiterhin vollständig in der Beschäftigungszeit liegen.
 - **Vertragsstand anlegen oder bearbeiten.** `validFrom` (JJJJ-MM-TT) ist beim Anlegen
-  erforderlich. `employmentType` ist `vollzeit`, `teilzeit`, `minijob`, `aushilfe` oder
+  erforderlich. `employmentType` ist `vollzeit`, `teilzeit`, `midijob`, `minijob`, `aushilfe` oder
   `null`. `weeklyHours` liegt zwischen 0 und 60, mit zwei Dezimalstellen gespeichert.
   `hourlyWageCents` ist eine ganze Zahl zwischen 1 und 99999. Die beiden Zahlenfelder
   akzeptieren auch Zahlen als Text mit Dezimalpunkt. `null` bedeutet jeweils „offen“.
@@ -501,6 +501,94 @@ Der CSV-Aufruf kann mit `pruefsumme` die Fassung der Vorschau angeben. Bei abwei
 Prüfsumme liefert die API 409 mit `stundenmeldung_changed`. Eine ungültige Prüfsumme
 ergibt 400 mit `invalid_checksum`. Ein direkter Aufruf ohne Parameter liefert die
 aktuell berechnete CSV.
+
+## Lohnschätzung je Person und Monat (TASK-065)
+
+Für alle Routen sind eine persönliche Inhabersitzung und `Cache-Control: no-store` vorgesehen.
+Erfolgsantworten stehen unter `{ success: true, data }`. Fehler enthalten `error` und eine
+deutsche `message`. `monat` bzw. der Monat im Schreibpfad hat das Format `JJJJ-MM`
+(Jahre 2000–2100). Fehlende oder ungültige Monate ergeben `400 invalid_period`.
+
+| Methode und Pfad relativ zu `/api/dienstplan` | Antwort oder Wirkung                                                                                                                                                                                                                                                                                                         |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /lohn?monat=JJJJ-MM[&area=]`             | `{ month, period: { from, to }, today, area, phase, rows, totals }`. Gleiche Personenauswahl wie `/hours?month=`: aktive Personen und ausgeschiedene mit Einträgen, Monatszulage oder Sachbezug. `area` filtert Zeilen und Summen. Unbekannter Bereich ergibt `400 invalid_area`.                                            |
+| `GET /lohn/:employeeId?monat=JJJJ-MM`         | `{ month, period, today, ...row }`. Auch eine bekannte Person ohne Beschäftigung im gewählten Monat kann abgefragt werden. Unbekannte numerische ID ergibt `404 employee_not_found`.                                                                                                                                         |
+| `PUT /lohn/:employeeId/:month/ueberstunden`   | JSON `{ mode: 'auszahlung' \| 'freizeit' }`. Antwort `{ employeeId, month, mode }`. Auszahlung ist die Vorgabe und entfernt die Monatsabweichung. Wiederholung desselben Werts erzeugt keinen weiteren Audit-Eintrag. Ein anderer Modus ergibt `400 invalid_overtime_mode`, eine unbekannte Person `404 employee_not_found`. |
+
+Ohne Anmeldung antwortet die API mit `401`, anderen Rollen oder einem Inhaber an der
+PIN-Station mit `403`. Steuer- und SV-Merkmale und interne PAP-Eingaben stehen weder in
+der Übersicht noch in der Detailantwort.
+
+### Zeile und Zeitraum
+
+Eine Zeile hat `employeeId`, `displayName`, `area`, `estimated: true`, `phase`
+(`past`, `current`, `future`), `asOf` (heute im laufenden Monat, sonst `null`),
+`full` und `toDate`. `full` umfasst den ganzen Monat. `toDate` enthält im laufenden
+Monat denselben Aufbau bis einschließlich heute und ist sonst `null`. Künftige Monate
+zeigen die Planung einschließlich prognostizierter Mehrarbeit in `full`.
+
+| Feld im Zeitraum                                                         | Inhalt                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `estimated`, `status`, ggf. `message`, `missing`, `assumptions`, `notes` | Schätzstatus, Schlüssel offener Angaben und Hinweise.                                                                                                                                                                       |
+| `employment`                                                             | Beschäftigungsart für die Abzüge aus dem Stand am Monatsende bzw. früheren Austrittstag.                                                                                                                                    |
+| `hours`                                                                  | Arbeitssoll, Plan, Differenz, Normalarbeitsminuten, geschätzte bezahlte Abwesenheit und Mehrarbeit.                                                                                                                         |
+| `overtimeMode`, `overtimeCreditMinutes`, `wageChangedInMonth`            | Auszahlungswahl, Zeitguthaben bei Freizeitausgleich und Hinweis auf geänderten Satz.                                                                                                                                        |
+| `components`                                                             | `base`, `allowance`, `overtime`, `surchargeTaxFree`, `surchargeTaxable`, `mealBenefit`, `benefit` (Cent).                                                                                                                   |
+| `grossCents`, `taxGrossCents`, `svGrossCents`, `surcharges`              | Gesamtbrutto und Bemessung für Steuer und SV. Zuschläge weisen die Steuer- und SV-Anteile getrennt aus. Ein möglicher Rundungscent bei der Aufteilung des gerundeten Gesamtzuschlags steht in der steuerfreien Bruttozeile. |
+| `grossMinimumCents`                                                      | Bei offenem Austritt die belegte Brutto-Untergrenze in Cent, sonst `null`. Ohne belegten Betrag bleibt auch die Untergrenze offen.                                                                                          |
+| `tax`, `sv`                                                              | `tax: { status, lohnsteuer, soli, kirchensteuer }`. `sv: { status, an, ag, levies, flatTaxCents }` mit SV-Anteilen je Zweig und Seite sowie U1, U2 und Insolvenzgeldumlage.                                                 |
+| `netCents`, `payoutCents`, `deductionsCents`                             | Netto nach Lohnsteuer und AN-SV. Für die Auszahlung gehen Verpflegung, Gutschein und sonstige Abzüge ab. Sonstige Abzüge werden in dieser Stufe mit 0 Cent angesetzt und als Annahme genannt.                               |
+| `employerTotalCents`, `minimum`                                          | Brutto zuzüglich bekannter AG-SV, Umlagen und ggf. Minijob-Pauschsteuer. `minimum: true` kennzeichnet die Untergrenze bei offenen Arbeitgeberanteilen. Der BG-Beitrag ist nicht enthalten.                                  |
+| `checks`                                                                 | `minimumWage`, `minijob` (inklusive eines angegebenen weiteren Minijobs in der Summe), `benefitLimit`, `nightWithoutSurcharge`.                                                                                             |
+| `variants`                                                               | Bei offener Steuerfreiheit des Gutscheins zwei Berechnungen unter `ifFree` und `ifTaxable`, jeweils mit Bemessungsbrutto, Abzügen, Netto, Auszahlung und Arbeitgeberkosten. Die davon abhängigen Hauptwerte sind offen.     |
+
+In `toDate` zählen Schichten, Soll, bezahlte Abwesenheit, Zuschläge und anteilige
+Monatszulage bis einschließlich heute. Verpflegung zählt mit Tageswerten bis zum
+Stichtag. Ein erfasster Verpflegungswert ersetzt den berechneten Wert. Der Gutschein
+ist in beiden Ansichten der Monatswert. Sobald die vertragliche Beschäftigung im
+Zeitraum beginnt, gilt für die Steuerschätzung bis heute der Tages-PAP, für die SV
+die anteilige Bemessungsgrenze. Maßgeblich für die Merkmale bleibt der Stichtag
+am Monatsende bzw. am früheren Austritt.
+
+Bei fehlendem Soll bleibt für reguläre Beschäftigungen die Aufteilung in Normalstunden und
+Überstunden offen (`missing: ['target-hours']`, ggf. mit weiteren Schlüsseln).
+Bei Auszahlung und durchgehend gleichem Satz kann das Brutto den Schichtlohn trotzdem
+enthalten. Bei Freizeitausgleich, Satzwechsel oder ungeklärtem Tagessoll für bezahlte
+Abwesenheit bleibt das Brutto offen. Kurzfristige Aushilfen ohne Soll erhalten den
+Tagessatz für alle geplanten Schichtminuten.
+
+Für `checks.nightWithoutSurcharge` zählt pro Schicht die gearbeitete Nachtzeit von 22 bis
+5 Uhr einschließlich der Teile nach Mitternacht. Bei mehr als 120 Minuten meldet die
+Schätzung betroffene Schichten mit `minutes` (Nachtminuten der Schicht) und
+`uncoveredMinutes` (Nachtminuten im Abfragezeitraum ohne greifende Nachtregel).
+
+`totals.full` und im laufenden Monat `totals.toDate` summieren die Felder der jeweiligen
+gefilterten Zeilen. Jedes Summenfeld hat `{ value, minimum, openCount }`. `value` summiert
+die bekannten Werte und ist `null`, wenn bei vorhandenen Zeilen alle Werte offen sind.
+Die Bruttosumme übernimmt bei offenem Austritt die belegte Untergrenze, sofern vorhanden.
+`openCount` zählt offene Werte und Zeilen mit einer Untergrenze. `minimum: true` steht für
+„mind.“.
+
+### Schätzstatus
+
+- `ok` – Netto berechenbar. Offene Arbeitgeberanteile können die Arbeitgeberkosten
+  weiterhin auf eine Untergrenze beschränken.
+- `open` – einzelne Abzüge, Angaben oder die Steuerfreiheit eines Gutscheins offen.
+- `no-config` – Jahresparameter oder PAP fehlen. Für 2027 ist der PAP offen.
+- `no-wage` – der zur Berechnung benötigte Stundenlohn fehlt.
+- `no-tax-profile` – Steuer-/SV-Merkmale fehlen ganz oder die nötige Steuerklasse fehlt.
+  Ohne Profil enthält `missing` den Schlüssel `tax-profile`. Das Netto bleibt
+  `null`. Bei der AG-Schätzung kann der durchschnittliche KV-Zusatzbeitrag gelten.
+- `no-exit` – das für die Schätzung benötigte Austrittsdatum fehlt. Ab dem Monat der
+  Deaktivierung bleiben beschäftigungsabhängige Ansprüche offen. Belegte Beträge können
+  als Brutto-Untergrenze in die Bruttosumme und in die Arbeitgeberkosten eingehen.
+- `no-employment` – keine Beschäftigung im betrachteten Zeitraum.
+- `unsupported` – etwa bei kurzfristiger Beschäftigung oder privater Krankenversicherung
+  in versicherungspflichtiger Beschäftigung. Bekannte Teile wie das Brutto werden geliefert.
+
+Der Änderungs-Audit für die Überstundenwahl speichert unter `overtime_choice` zur
+Person nur einen Text wie „Überstunden 01/2027: Freizeitausgleich“. Er enthält
+keine Stunden, Beiträge oder Lohnbeträge.
 
 ## Abrechnung des Steuerberaters (TASK-070)
 

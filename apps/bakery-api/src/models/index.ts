@@ -49,6 +49,7 @@ import { default as DeliveryGeocache } from './DeliveryGeocache'
 import { default as RestCount } from './RestCount'
 import { default as Employee } from './Employee'
 import { default as EmployeeBenefitOverride } from './EmployeeBenefitOverride'
+import { OvertimeChoice } from './OvertimeChoice'
 import { EmployeeTaxProfile } from './EmployeeTaxProfile'
 import { default as EmployeeContract } from './EmployeeContract'
 import { default as PayrollStatement } from './PayrollStatement'
@@ -110,6 +111,7 @@ export {
   EmployeeTraining,
   EmployeeBenefitOverride,
   EmployeeTaxProfile,
+  OvertimeChoice,
   SurchargeProfile,
   SurchargeRule,
   WageRate,
@@ -154,6 +156,7 @@ export const PILOT_MODELS = [
   EmployeeTraining,
   EmployeeBenefitOverride,
   EmployeeTaxProfile,
+  OvertimeChoice,
   SurchargeProfile,
   SurchargeRule,
   WageRate,

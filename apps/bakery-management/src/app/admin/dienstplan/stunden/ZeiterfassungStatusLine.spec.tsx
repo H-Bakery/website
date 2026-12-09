@@ -93,7 +93,12 @@ describe('ZeiterfassungStatusLine', () => {
   beforeEach(() => api.fetchZeiterfassungStatus.mockReset())
 
   it('zeigt „verbunden“', async () => {
-    api.fetchZeiterfassungStatus.mockResolvedValue(status())
+    // Stand von heute: die Komponente rechnet mit der echten Uhr und zeigt
+    // an anderen Tagen zusätzlich das Datum.
+    const now = new Date().toISOString()
+    api.fetchZeiterfassungStatus.mockResolvedValue(
+      status({ lastAttemptAt: now, lastSuccessAt: now })
+    )
     render(<ZeiterfassungStatusLine />)
     expect(
       await screen.findByText(

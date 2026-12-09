@@ -82,6 +82,7 @@ export type Area = (typeof AREAS)[number]
 export const EMPLOYMENT_TYPES = [
   'vollzeit',
   'teilzeit',
+  'midijob',
   'minijob',
   'aushilfe',
 ] as const
@@ -1302,6 +1303,7 @@ export const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
   teilzeit: 'Teilzeit',
   minijob: 'Minijob',
   aushilfe: 'Aushilfe',
+  midijob: 'Midijob',
 }
 
 /** Dieselben Wörter wie `ABSENCE_TYPE_LABELS` in `vacation.core.js` (Spec prüft). */

@@ -339,6 +339,12 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     nach Abschnitt 5.4: Beide ausgewiesenen Sachbezüge mindern die Auszahlung gegenüber Netto.
     Die erfassten Werte bleiben auch bei einem Prüfhinweis speicherbar.
 
+24. **P24 Wechsel der Beschäftigungsart im Monat.** Soll die Schätzung bei einem Wechsel der
+    Beschäftigungsart den Aufbau für die Sozialversicherung nach Vertragsabschnitten trennen?
+    Vorgabe für TASK-065: Abzüge und Arbeitgeberkosten nach der Beschäftigungsart am letzten
+    Beschäftigungstag des Monats. Die Minijob-Grenzprüfung betrachtet weiterhin die Tage mit
+    Minijob-Stand. Mit dem Steuerberater abgleichen.
+
 ## TASK-081 - Produktinfo für den Verkauf
 
 1. **Zutaten aus dem Rezept:** Sollen die am Produkt verknüpften Rezepte die Quelle für die

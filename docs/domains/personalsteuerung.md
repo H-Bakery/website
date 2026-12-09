@@ -401,7 +401,7 @@ Steuer-ID, Sozialversicherungsnummer, IBAN, Geburtsdatum, Adresse, Telefonnummer
 Arbeitsunfähigkeit und andere Gesundheitsdaten, Schwerbehinderung, Pfändungen, Gehaltszettel als
 Datei (Stufe 1), ELStAM-Abrufe. Die App fragt nichts davon ab; die Felder gibt es nicht.
 
-### 4.9 Überstunden: Auszahlung oder Freizeitausgleich - `overtime_choices`
+### 4.9 Überstunden: Auszahlung oder Freizeitausgleich (umgesetzt mit TASK-065)
 
 Antwort des Inhabers (03.12.2026, P6): Die Beschäftigten dürfen wählen, ob Überstunden
 ausgezahlt oder abgefeiert werden; meist werden sie ausgezahlt.
@@ -409,19 +409,20 @@ ausgezahlt oder abgefeiert werden; meist werden sie ausgezahlt.
 - **Vorgabe: Auszahlung.** Ohne Eintrag gilt für jede Person und jeden Monat „ausgezahlt“.
 - `overtime_choices`: `employee_id`, `month`, `mode` (`auszahlung` | `freizeit`) - nur, wo ein
   Monat vom Vorgabewert abweicht. Bei `freizeit` kosten die Überstunden im Monat nichts und stehen
-  als Zeitguthaben da.
+  als Zeitguthaben da. Die API löscht beim Zurückstellen auf Auszahlung die Abweichung.
+  Das Audit nennt den Monat und die Auswahl, ohne Stunden oder Beträge.
 - Noch offen: Mehrarbeitszuschlag und Übertrag von Plus-/Minusstunden in den nächsten Monat (bis
   dahin ohne Zuschlag, kein Übertrag).
 
 ## 5. Lohnmodell
 
-### 5.1 Brutto eines Monats (geschätzt)
+### 5.1 Brutto eines Monats (geschätzt, umgesetzt mit TASK-065)
 
 **Umgesetzt mit TASK-058:** Der Dienstplan bewertet Schichtminuten mit dem am Kalendertag
 gültigen Stundenlohn einschließlich Stundenzulage. Bei einem Wechsel verwendet die
-Überstunden-Schätzung den Satz am Monatsletzten. Die Monatszulage steht gesondert in den
-geschätzten Lohnkosten. Dazu summiert der Kern die je Kalendertag gültigen Monatsbeträge
-innerhalb von Beschäftigung und zugeordnetem Vertragsstand. Er teilt die Summe durch
+Überstunden-Schätzung den Satz am Monatsletzten. Die Monatszulage steht gesondert im Brutto.
+Dazu summiert der Kern die je Kalendertag gültigen Monatsbeträge innerhalb von Beschäftigung
+und zugeordnetem Vertragsstand. Er teilt die Summe durch
 die Anzahl aller Kalendertage des Monats und rundet auf Cent. Bis heute zählt der Anteil der
 Tage bis einschließlich heute. Die Minijob-Prüfung zählt den Anteil der Tage mit Minijob-Stand.
 
@@ -448,7 +449,26 @@ Vertragsstand:
   die wegen des Feiertags ausfällt (§ 2 EFZG); die Schätzung setzt Wochenstunden ÷ offene
   Wochentage für einen Feiertag an, der auf einen sonst offenen Wochentag fällt.
 - **Schicht an einem Abwesenheitstag** (heute ein Hinweis, kein Fehler): bezahlt wird die Schicht,
-  die Abwesenheit des Tages zählt nicht zusätzlich.
+  die Abwesenheit des Tages zählt nicht zusätzlich. Für die Lohnschätzung bleibt in diesem
+  Fall das Tagessoll stehen. So wird die Schicht durch den Abwesenheitseintrag nicht in
+  Mehrarbeit umgewandelt.
+- **Herleitung:** Das reguläre Arbeitssoll aus `plannedHours` ist bereits um Urlaub und
+  „abwesend“ gekürzt. Diese Abwesenheitsminuten und Feiertagsminuten bezahlt die Schätzung
+  gesondert zum Satz des jeweiligen Tages, ohne Zuschläge. Die frühesten Schichtminuten
+  füllen das verbleibende Arbeitssoll. Minuten darüber gelten als Mehrarbeit zum Satz am
+  letzten Beschäftigungstag des Monats. Tagesgewichte und die Rundung des Arbeitssolls
+  bleiben wie in der Stundenansicht. Die Schätzung führt gebrochene Abwesenheitsminuten
+  als exakte Brüche. Sie rundet die Summe aus Normalarbeit und bezahlter Abwesenheit
+  kaufmännisch auf Cent.
+- **Fehlendes Soll:** Bei Auszahlung und unverändertem Stundensatz kann die Schätzung
+  alle Schichtminuten zum Tagessatz im Brutto berücksichtigen. Die Aufteilung in
+  Grundlohn und Überstunden bleibt offen. Bei Freizeitausgleich oder Satzwechsel ist
+  der Schichtlohn offen. Aushilfen ohne Soll erhalten alle Schichtminuten als Normalarbeit.
+  Ohne Tagessoll bleibt bezahlte Abwesenheit offen.
+- **Offener Austritt:** Ab dem Monat der Deaktivierung bleiben ohne Austrittsdatum
+  beschäftigungsabhängige Ansprüche wie bezahlte Abwesenheit, Monatszulage und Verpflegung
+  offen. Als Untergrenze zählen belegte Beträge, etwa bewertbare geplante Schichten bei
+  Auszahlung und gleichem Satz oder erfasste Sachbezugsabweichungen.
 
 ### 5.2 Zeitfenster aus den Schichten
 
@@ -557,7 +577,8 @@ Frühstück, so auf einem echten Gehaltszettel gesehen):
   fragt **„Bedingungen bestätigt (Steuerberater)“ ja/nein** ab. Ohne Bestätigung bleibt die
   Steuerfreiheit „offen“. `benefitCheck` liefert für beide Varianten den Beitrag zum
   Gesamtbrutto, zum steuerpflichtigen Brutto, zum SV-Brutto und zum Minijob-Verdienst sowie
-  die Kürzung der Auszahlung. Netto mit/ohne Steuerfreiheit rechnet TASK-065 mit diesen Varianten.
+  die Kürzung der Auszahlung. Die Monatsschätzung (TASK-065) weist mit diesen Varianten
+  das Netto mit und ohne Steuerfreiheit aus.
 - Maßgeblich ist der im Monat **tatsächlich gewährte** Betrag: Vorgabe der Betrag des Vertragsstands
   am Monatsende bzw. am letzten Beschäftigungstag. Auch bei Ein- oder Austritt zählt der volle
   Betrag. Ein abweichend gewährter Betrag lässt sich je Monat von Hand eintragen. Das Feld gilt
@@ -623,7 +644,11 @@ offen ist. Eine fehlende Auswahl ergibt keinen Sachbezug.
   sich aber nicht sicher - mit dem Steuerberater bestätigen); es gilt also § 6 Abs. 5 ArbZG. Der
   Inhaber zahlt einen Nachtzuschlag nach ArbZG (P3, Abschnitt 4.3). Die App zeigt bei Personen mit regelmäßiger Nachtarbeit ohne
   Zuschlagsprofil einen Prüfhinweis („Ausgleich für Nachtarbeit geregelt? Zuschlag oder freie
-  Tage“) - kein Urteil.
+  Tage“). Die Monatsschätzung prüft die gearbeiteten ArbZG-Nachtminuten je Schicht über
+  Mitternacht hinweg. Bei mehr als 120 Minuten weist sie auf Nachtminuten ohne wirksame
+  Nachtregel hin. Sonntags- oder Feiertagsregeln decken die Nachtminuten für diese
+  Prüfung nicht ab. Ein Monat allein reicht nicht aus, um die Regelmäßigkeit im
+  ganzen Jahr oder eine Wechselschicht festzustellen.
 
 ## 6. Rechenkern
 
@@ -632,15 +657,16 @@ offen ist. Eine fehlende Auswahl ergibt keinen Sachbezug.
 Wie bei allen Formeln (CLAUDE.md): **genau einmal**, dependency-freies CommonJS in
 `apps/bakery-api/src/services/`, genutzt von API und Tests; die Verwaltung rechnet nichts.
 
-| Modul                                                                                   | Inhalt                                                                                                                                                                                                                                      |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vacation.core.js` (besteht)                                                            | Soll/Plan je Tag, künftig mit dem gültigen Vertragsstand (`contractAt`). Re-exportiert `MINIJOB_LIMIT_CENTS` aus `lohn-parameter.core.js`.                                                                                                  |
-| [`lohn-parameter.core.js`](../../apps/bakery-api/src/services/lohn-parameter.core.js)   | Gebaut. `lohnParameter(year)` liefert tief eingefrorene Jahresparameter (Abschnitt 3) oder `null`. Geldbeträge stehen in Cent, Beitragssätze in Tausendstel Prozent und der Faktor F in Zehntausendsteln.                                   |
-| `lohnsteuer-2026.core.js` (gebaut), `lohnsteuer-2027.core.js` (offen)                   | Lohnsteuer, Solidaritätszuschlag und Bemessungsgrundlage der Kirchensteuer nach dem **Programmablaufplan (PAP)** des BMF für das Jahr - aus dem XML-Pseudocode des BMF erzeugt, Ganzzahl-/Dezimalrechnung ohne Fremdpaket.                  |
-| [`lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js)                       | Gebaut sind `wageTax(input)` (6.2), `socialInsurance(input)` und `employerCost(input)` (6.3) sowie Zuschlagsfenster und Aufteilung (5.2/5.3). Vorgesehen sind der gemeinsame Brutto-Aufbau, Netto, Brutto aus Netto und Szenario-Vergleich. |
-| [`lohn-abrechnung.core.js`](../../apps/bakery-api/src/services/lohn-abrechnung.core.js) | Feldreihenfolge, Validierung und Plausibilitätsprüfungen der erfassten Abrechnung sowie Summen mit Angabelücken für den späteren Abgleich (TASK-070).                                                                                       |
+| Modul                                                                                   | Inhalt                                                                                                                                                                                                                     |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vacation.core.js` (besteht)                                                            | Soll/Plan je Tag mit dem gültigen Vertragsstand (`contractAt`). Re-exportiert `MINIJOB_LIMIT_CENTS` aus `lohn-parameter.core.js`.                                                                                          |
+| [`lohn-parameter.core.js`](../../apps/bakery-api/src/services/lohn-parameter.core.js)   | Gebaut. `lohnParameter(year)` liefert tief eingefrorene Jahresparameter (Abschnitt 3) oder `null`. Geldbeträge stehen in Cent, Beitragssätze in Tausendstel Prozent und der Faktor F in Zehntausendsteln.                  |
+| `lohnsteuer-2026.core.js` (gebaut), `lohnsteuer-2027.core.js` (offen)                   | Lohnsteuer, Solidaritätszuschlag und Bemessungsgrundlage der Kirchensteuer nach dem **Programmablaufplan (PAP)** des BMF für das Jahr - aus dem XML-Pseudocode des BMF erzeugt, Ganzzahl-/Dezimalrechnung ohne Fremdpaket. |
+| [`lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js)                       | Gebaut sind `wageTax(input)` (6.2), `socialInsurance(input)` und `employerCost(input)` (6.3) sowie Zuschlagsfenster und Aufteilung (5.2/5.3). Brutto aus Netto und der Szenario-Vergleich folgen.                          |
+| [`lohn-monat.core.js`](../../apps/bakery-api/src/services/lohn-monat.core.js)           | TASK-065. Gemeinsamer Brutto-Aufbau aus Stunden, Vertragsständen und Sachbezügen, Schätzung der Abzüge und Arbeitgeberkosten sowie Summen mit Angabelücken.                                                                |
+| [`lohn-abrechnung.core.js`](../../apps/bakery-api/src/services/lohn-abrechnung.core.js) | Feldreihenfolge, Validierung und Plausibilitätsprüfungen der erfassten Abrechnung sowie Summen mit Angabelücken für den späteren Abgleich (TASK-070).                                                                      |
 
-### 6.2 Lohnsteuer nach dem PAP
+### 6.2 Lohnsteuer nach dem PAP (Teillohnzahlungszeitraum umgesetzt mit TASK-065)
 
 `wageTax` schätzt die Abzüge für laufenden Monatslohn. `PAP_BY_YEAR` wählt den veröffentlichten
 PAP für das Jahr. Der Generator übersetzt den amtlichen XML-Pseudocode von 2026 in
@@ -686,22 +712,35 @@ werden in Abschnitt 6.3 ermittelt.
   Die 2 % Pauschsteuer trägt der Arbeitgeber (Abschnitt 6.3).
 - **Grenzen der Monatsschätzung.** Private Krankenversicherung bei versicherungspflichtiger
   Beschäftigung und kurzfristige Beschäftigung liefern `unsupported`. Altersentlastungsbetrag
-  und Versorgungsbezüge bleiben unberücksichtigt. Die App speichert dafür kein Geburtsdatum.
-  Sonstige Bezüge bleiben bis zur Umsetzung von P12 unberücksichtigt.
-- **Eintritt/Austritt im Monat.** `wageTax` verwendet den Monats-PAP (`LZZ = 2`) auch bei
-  Übergabe des anteiligen Monatslohns. Die Behandlung des Teillohnzahlungszeitraums
-  entscheidet TASK-065. Die SV-Bemessungsgrenzen gelten anteilig nach § 1 BVV.
+  und Versorgungsbezüge sind in der Schätzung nicht unterstützt. Entsprechend Abschnitt 4.8
+  speichert die App dafür weder Geburtsdatum noch Versorgungsmerkmale. Der PAP läuft mit
+  `ALTER1 = 0` und den Standardwerten für Versorgungsbezüge. Sonstige Bezüge bleiben bis
+  zur Umsetzung von P12 unberücksichtigt.
+- **Eintritt/Austritt im Monat und „bis heute“.** Bei einem Teilmonat rechnet `wageTax`
+  mit `LZZ = 4`. Der laufende steuerpflichtige Lohn wird durch die Kalendertage des
+  Teillohnzahlungszeitraums geteilt. Für den Tagesfreibetrag wird der ELStAM-Monatsfreibetrag
+  durch 30 geteilt. Beide Tageswerte werden vor dem PAP kaufmännisch auf Cent gerundet.
+  Lohnsteuer, Soli und Kirchensteuerbasis des PAP werden mit den Kalendertagen multipliziert,
+  danach wird die Kirchensteuer aus der Basis berechnet. Für eine durchgehende Beschäftigung
+  im ganzen Monat bleibt `LZZ = 2`. Bei der SV zählen im vollen Monat 30 SV-Tage, sonst die
+  Kalendertage der Beschäftigung im Zeitraum, höchstens 30 (§ 1 BVV).
 - **Prüfung.** 516 Jahreslohn-Werte aus beiden amtlichen Prüftabellen und 24 synthetische
   Monatsfälle mit sämtlichen STANDARD- und DBA-Ausgaben laufen in Jest. Der Abgleich mit echten
   Abrechnungen läuft auf der Box (Abschnitt 8). Kleine Rundungsabweichungen zur Abrechnung
   berücksichtigt dessen Toleranz.
 
-### 6.3 Sozialversicherung und Arbeitgeberkosten
+### 6.3 Sozialversicherung und Arbeitgeberkosten (Monatsschätzung umgesetzt mit TASK-065)
 
 - `socialInsurance({ year, svGrossCents, employment, profile, svDays, params })` liefert
-  Bemessungsgrundlagen sowie AN- und AG-Anteile je Zweig in Cent. TASK-065 ordnet dem
-  Dienstplan `vollzeit`/`teilzeit` → `versicherungspflichtig` bzw. `midijob` laut
-  bestätigtem Vertragsstand, `minijob` → `minijob` und `aushilfe` → `kurzfristig` zu.
+  Bemessungsgrundlagen sowie AN- und AG-Anteile je Zweig in Cent. Die Monatsschätzung ordnet
+  `vollzeit`/`teilzeit` → `versicherungspflichtig`, `midijob` → `midijob`,
+  `minijob` → `minijob` und `aushilfe` → `kurzfristig` zu. Maßgeblich sind Vertragsstand
+  und Steuermerkmale am Monatsende bzw. am früheren Austrittstag, auch „bis heute“. Ein
+  unbestätigter Vertragsstand führt zum Hinweis „Beschäftigungsart nicht bestätigt“.
+  Beim Wechsel im Monat gelten für Abzüge und Arbeitgeberanteile die Merkmale und die
+  Beschäftigungsart dieses Stichtags für den gesamten Betrag (P24). Die Minijob-Grenzprüfung
+  berücksichtigt dagegen nur die Beträge an Tagen mit Minijob-Stand und den angegebenen
+  weiteren Minijob.
   Der Faktor F wird nur benötigt, wenn bei `midijob` das Monatsentgelt die Obergrenze
   des Übergangsbereichs nicht übersteigt. `svDays` umfasst 1 bis 30 Tage (Vorgabe 30).
   Der Parameter-Override dient amtlichen Vergleichsfällen in den Tests.
@@ -724,13 +763,17 @@ werden in Abschnitt 6.3 ermittelt.
   Midijob liefern `unsupported`. Im Minijob entfällt die KV-Pauschale bei privater Versicherung.
   Fehlen Angaben, erscheinen die Annahmen zur gesetzlichen KV und zur RV-Pflicht unter
   `assumptions`. Die RV-Mindestbemessung für mehrere Beschäftigungen ist nicht unterstützt.
+- Bei einem Kalendermonat ohne Arbeitsentgelt fallen keine entgeltabhängigen SV-Beiträge
+  an. Im Minijob greift dann auch die RV-Mindestbemessung nach § 163 Abs. 8 SGB VI nicht.
+  [Geringfügigkeits-Richtlinien 2026, C 3.2.1](https://www.minijob-zentrale.de/SharedDocs/Downloads/DE/Rundschreiben/Geringfuegigkeitsrichtlinien-2026.pdf?__blob=publicationFile#page=72)
 - Die Typen, Status und Ergebnisfelder stehen in der [JSDoc von `lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js).
-  Die BG-Schätzung aus dem Beitragsbescheid folgt in TASK-065. Für die spätere Netto-Schätzung
-  werden `netCents` und `payoutCents` getrennt ausgewiesen (Auszahlung = Netto − Sachbezüge − Abzüge).
+  Der BG-Beitrag ist offen (P13) und in den Arbeitgeberkosten nicht enthalten. Ist die SV
+  insgesamt offen, kann die Monatsschätzung das bekannte Brutto als Untergrenze der
+  Arbeitgeberkosten ausweisen.
 
 ### 6.4 Brutto ↔ Netto
 
-- **Netto aus Brutto:** Brutto-Aufbau → SV-Anteile → Lohnsteuer/Soli/KiSt (PAP) → Netto →
+- **Netto aus Brutto (umgesetzt mit TASK-065):** Brutto-Aufbau → SV-Anteile → Lohnsteuer/Soli/KiSt (PAP) → Netto →
   Auszahlung (Netto − Sachbezug − Abzüge; Abzüge erst mit P12).
 - **Brutto aus Netto:** **je Beschäftigungsart getrennt** (Minijob mit Pauschsteuer, Übergangsbereich,
   voll beitragspflichtig) - innerhalb einer Art steigt das Netto mit dem Brutto, über die Grenzen
@@ -745,10 +788,11 @@ werden in Abschnitt 6.3 ermittelt.
 
 ### 6.5 Fehlende Angaben und Beschriftung
 
-- Jede Ausgabe trägt `estimated: true` und einen Status: `ok`, `no-config` (Parameter des Jahres
-  fehlen), `no-wage` (Stundenlohn offen), `no-tax-profile`, `unsupported` (z. B. privat versichert,
-  Steuerklasse VI mit Hauptbeschäftigung anderswo ist unterstützt; Rentner und Beschäftigte über
-  der Regelaltersgrenze mit Aktivrente, Werkstudenten und Auszubildende nicht).
+- Seit TASK-065 trägt jede Schätzung `estimated: true`. Status und Angabenlücken sind in der
+  [Dienstplan-API](../api/dienstplan.md#lohnschätzung-je-person-und-monat-task-065) dokumentiert.
+  Der PAP 2027 bleibt bis TASK-063 bzw. der Entscheidung zu P22 offen.
+  Steuerklasse VI ist im PAP abgedeckt. Aktivrente, Werkstudium und Ausbildung benötigen
+  eigene Regeln für Steuer oder SV.
 - **Ohne Steuermerkmale** rechnet der Kern Brutto und Arbeitgeberkosten (die hängen nur am
   Zusatzbeitrag, sonst Durchschnitt), aber **Netto „offen“** - nie mit erfundener Steuerklasse.
   Ein ausdrücklich gewählter „Annahme“-Modus im Rechner (z. B. „Steuerklasse I, keine Kirche“)

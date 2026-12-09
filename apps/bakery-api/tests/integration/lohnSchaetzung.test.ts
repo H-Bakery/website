@@ -1,0 +1,323 @@
+import { once } from 'events'
+import { createServer } from 'http'
+import { QueryTypes } from 'sequelize'
+import request from 'supertest'
+import {
+  Employee,
+  EmployeeBenefitOverride,
+  EmployeeContract,
+  OvertimeChoice,
+  Shift,
+} from '../../src/models'
+import { bearer, createUser, login, sessionFor } from '../helpers/auth'
+import { createTestApp, TestApp } from '../helpers/createTestApp'
+
+const base = '/api/dienstplan/lohn'
+const month = '2026-02'
+const overview = `${base}?monat=${month}`
+let api: TestApp
+let server: ReturnType<typeof createServer>
+let owner: Record<string, string>
+let station: Record<string, string>
+let other: Record<string, string>
+let vera: Employee
+let bernd: Employee
+let inactive: Employee
+
+const detail = (id: number) => `${base}/${id}?monat=${month}`
+const choice = (id: number) => `${base}/${id}/${month}/ueberstunden`
+
+beforeAll(async () => {
+  api = await createTestApp({ app: { dienstplan: { today: '2026-02-15' } } })
+  server = createServer(api.app)
+  await once(server.listen(0, '127.0.0.1'), 'listening')
+  const user = await createUser({
+    username: 'test.monatslohn',
+    role: 'inhaber',
+    pin: '4842',
+  })
+  owner = bearer((await login(api.app, 'test.monatslohn')).token)
+  other = bearer(await sessionFor(api.app, 'test.lohn.verkauf', 'verkauf'))
+  const tablet = await request(server)
+    .post('/api/auth/stations')
+    .set(owner)
+    .send({ name: 'Teststation' })
+    .expect(201)
+  const pin = await request(server)
+    .post('/api/auth/pin')
+    .set('X-Station-Token', tablet.body.data.token)
+    .send({ userId: user.id, pin: '4842' })
+    .expect(200)
+  station = bearer(pin.body.data.token)
+  ;[vera, bernd, inactive] = await Employee.bulkCreate([
+    { displayName: 'Vera Beispiel', area: 'buero', entryDate: '2026-01-01' },
+    { displayName: 'Bernd Muster', area: 'backstube', entryDate: '2026-01-01' },
+    {
+      displayName: 'Mia Test',
+      area: 'buero',
+      entryDate: '2026-01-01',
+      exitDate: '2026-01-31',
+      active: false,
+    },
+  ])
+  await EmployeeContract.bulkCreate([
+    {
+      employeeId: vera.id,
+      validFrom: '2026-01-01',
+      employmentType: 'teilzeit',
+      employmentConfirmed: true,
+      weeklyHours: 1.5,
+      hourlyWageCents: 1600,
+      mealBreakfast: true,
+    },
+    {
+      employeeId: bernd.id,
+      validFrom: '2026-01-01',
+      employmentType: 'minijob',
+      weeklyHours: 6,
+      hourlyWageCents: 1800,
+    },
+    {
+      employeeId: inactive.id,
+      validFrom: '2026-01-01',
+      employmentType: 'teilzeit',
+      weeklyHours: 6,
+      hourlyWageCents: 1800,
+    },
+  ])
+  await Shift.bulkCreate([
+    {
+      employeeId: vera.id,
+      date: '2026-01-31',
+      startTime: '22:00',
+      endTime: '02:00',
+    },
+    {
+      employeeId: vera.id,
+      date: '2026-02-03',
+      startTime: '08:00',
+      endTime: '16:00',
+    },
+    {
+      employeeId: bernd.id,
+      date: '2026-02-18',
+      startTime: '08:00',
+      endTime: '16:00',
+    },
+  ])
+  await EmployeeBenefitOverride.create({
+    employeeId: vera.id,
+    month,
+    mealCents: 1250,
+    benefitCents: null,
+  })
+  await request(server)
+    .put(`/api/dienstplan/employees/${vera.id}/tax-profiles/2026-02-20`)
+    .set(owner)
+    .send({
+      taxClass: 4,
+      factor: 0.875,
+      childAllowances: 0.5,
+      churchTax: false,
+      kvAdditionalRate: 2.45,
+      healthInsurance: 'gesetzlich',
+      pvChildless: true,
+    })
+    .expect(201)
+}, 30000)
+
+afterAll(async () => {
+  if (server?.listening) await once(server.close(), 'close')
+  await api?.close()
+})
+
+it('erfordert Anmeldung und persönliche Inhabersitzung für alle drei Routen', async () => {
+  const calls = [
+    () => request(server).get(overview),
+    () => request(server).get(detail(vera.id)),
+    () => request(server).put(choice(vera.id)).send({ mode: 'freizeit' }),
+  ]
+  for (const call of calls) {
+    await call().expect('Cache-Control', 'no-store').expect(401)
+    await call().set(other).expect('Cache-Control', 'no-store').expect(403)
+    await call().set(station).expect('Cache-Control', 'no-store').expect(403)
+  }
+})
+
+it('filtert Personen und Summen wie Stunden, lädt den Vortag, Monatsabweichung und Monatsendmerkmal', async () => {
+  const {
+    body: { data },
+  } = await request(server)
+    .get(overview)
+    .set(owner)
+    .expect('Cache-Control', 'no-store')
+    .expect(200)
+  const hours = await request(server)
+    .get(`/api/dienstplan/hours?month=${month}`)
+    .set(owner)
+    .expect(200)
+  expect(
+    data.rows.map((row: { employeeId: number }) => row.employeeId)
+  ).toEqual(
+    hours.body.data.employees.map((person: { id: number }) => person.id)
+  )
+
+  const response = await request(server)
+    .get(`${overview}&area=buero`)
+    .set(owner)
+    .expect('Cache-Control', 'no-store')
+    .expect(200)
+  const individual = await request(server)
+    .get(detail(vera.id))
+    .set(owner)
+    .expect('Cache-Control', 'no-store')
+    .expect(200)
+  const [row] = response.body.data.rows
+  expect(response.body.data.rows).toHaveLength(1)
+  expect(individual.body.data).toMatchObject(row)
+  expect(row).toMatchObject({
+    employeeId: vera.id,
+    estimated: true,
+    phase: 'current',
+    asOf: '2026-02-15',
+    full: {
+      status: 'ok',
+      hours: { plannedMinutes: 600, overtimeMinutes: 240 },
+      components: { base: 9600, overtime: 6400, mealBenefit: 1250 },
+      grossCents: 17250,
+    },
+    toDate: { status: 'ok', hours: { plannedMinutes: 600 } },
+  })
+  expect(response.body.data.totals.full.grossCents).toEqual({
+    value: 17250,
+    minimum: false,
+    openCount: 0,
+  })
+  expect(JSON.stringify(data)).not.toMatch(
+    /taxClass|childAllowances|kvAdditionalRate|papInput|otherMinijobCents/
+  )
+  expect(
+    (await request(server).get(detail(inactive.id)).set(owner).expect(200)).body
+      .data.full.status
+  ).toBe('no-employment')
+})
+
+it('validiert Monat und Auswahl und hält den Lohn-Namensraum für weitere Routen frei', async () => {
+  for (const query of [
+    '',
+    '?monat=2026-13',
+    '?monat=2026-2',
+    '?monat=2026-02%0A',
+    '?monat=2026-02&monat=2026-03',
+  ]) {
+    const { body } = await request(server)
+      .get(base + query)
+      .set(owner)
+      .expect('Cache-Control', 'no-store')
+      .expect(400)
+    expect(body).toMatchObject({
+      error: 'invalid_period',
+      message: expect.stringContaining('JJJJ-MM'),
+    })
+  }
+  await request(server).get(`${overview}&area=anders`).set(owner).expect(400)
+  await request(server)
+    .get(`${base}/${vera.id}?monat=2027-13`)
+    .set(owner)
+    .expect(400)
+  const { body } = await request(server)
+    .get(detail(99999))
+    .set(owner)
+    .expect('Cache-Control', 'no-store')
+    .expect(404)
+  expect(body.error).toBe('employee_not_found')
+  for (const route of ['rechner', 'szenario', 'abgleich']) {
+    const res = await request(server)
+      .get(`${base}/${route}`)
+      .set(owner)
+      .expect(404)
+    expect(res.body.error).toBe('not_found')
+  }
+  await request(server)
+    .put(choice(99999))
+    .set(owner)
+    .send({ mode: 'freizeit' })
+    .expect(404)
+  await request(server)
+    .put(`${base}/${vera.id}/2026-13/ueberstunden`)
+    .set(owner)
+    .send({ mode: 'freizeit' })
+    .expect(400)
+  const invalid = await request(server)
+    .put(choice(vera.id))
+    .set(owner)
+    .send({ mode: 'unbekannt' })
+    .expect(400)
+  expect(invalid.body.error).toBe('invalid_overtime_mode')
+})
+
+it('speichert nur die Abweichung, berechnet Guthaben und protokolliert nur Monat und Auswahltext', async () => {
+  const put = (mode: string) =>
+    request(server)
+      .put(choice(vera.id))
+      .set(owner)
+      .send({ mode })
+      .expect('Cache-Control', 'no-store')
+      .expect(200)
+  await put('auszahlung')
+  for (const response of await Promise.all([
+    put('freizeit'),
+    put('freizeit'),
+  ])) {
+    expect(response.body.data).toEqual({
+      employeeId: vera.id,
+      month,
+      mode: 'freizeit',
+    })
+  }
+  expect(await OvertimeChoice.count()).toBe(1)
+  let response = await request(server)
+    .get(detail(vera.id))
+    .set(owner)
+    .expect(200)
+  expect(response.body.data.full).toMatchObject({
+    grossCents: 10850,
+    overtimeMode: 'freizeit',
+    overtimeCreditMinutes: 240,
+    components: { overtime: 0 },
+  })
+  await put('auszahlung')
+  await put('auszahlung')
+  expect(await OvertimeChoice.count()).toBe(0)
+  response = await request(server).get(detail(vera.id)).set(owner).expect(200)
+  expect(response.body.data.full.components.overtime).toBe(6400)
+  const events = await api.sequelize.query<{ data: string }>(
+    "SELECT data FROM audit_log WHERE entity = 'overtime_choice' ORDER BY id",
+    { type: QueryTypes.SELECT }
+  )
+  expect(events.map(({ data }) => JSON.parse(data))).toEqual([
+    { message: 'Überstunden 02/2026: Freizeitausgleich' },
+    { message: 'Überstunden 02/2026: Auszahlung' },
+  ])
+})
+
+it('akzeptiert Midijob in den Vertragsstammdaten', async () => {
+  const { body } = await request(server)
+    .post('/api/dienstplan/employees')
+    .set(owner)
+    .send({
+      displayName: 'Theo Probe',
+      area: 'buero',
+      entryDate: '2026-02-01',
+      employmentType: 'midijob',
+      weeklyHours: 24,
+      hourlyWageCents: 1600,
+      employmentConfirmed: true,
+    })
+    .expect(201)
+  const row = await request(server)
+    .get(detail(body.data.id))
+    .set(owner)
+    .expect(200)
+  expect(row.body.data.full.employment).toBe('midijob')
+})
