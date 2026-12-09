@@ -11,6 +11,25 @@ const json = `${base}/stundenmeldung?monat=${month}`
 const csv = `${base}/stundenmeldung.csv?monat=${month}`
 const confirm = `${base}/stundenmeldung/${month}/bestaetigung`
 
+const post = (url: string, value: Record<string, unknown>) =>
+  request(server).post(`${base}${url}`).set(owner).send(value).expect(201)
+const patch = (url: string, value: Record<string, unknown>) =>
+  request(server).patch(`${base}${url}`).set(owner).send(value).expect(200)
+const get = async (url = json) =>
+  (
+    await request(server)
+      .get(url)
+      .set(owner)
+      .expect(200)
+      .expect('Cache-Control', 'no-store')
+  ).body.data
+const confirmReport = (checksum: string, targetMonth = month) =>
+  request(server)
+    .put(`${base}/stundenmeldung/${targetMonth}/bestaetigung`)
+    .set(owner)
+    .send({ checksum })
+    .expect('Cache-Control', 'no-store')
+
 let api: TestApp
 let server: ReturnType<typeof createServer>
 let owner: Record<string, string>
@@ -98,27 +117,14 @@ it('meldet ungültige oder fehlende Monate und Prüfsummen auf Deutsch', async (
     .set(owner)
     .send({ checksum: 'Test' })
     .expect(400)
+  await request(server)
+    .get(csv)
+    .query({ pruefsumme: 'Test' })
+    .set(owner)
+    .expect(400)
 })
 
 it('liefert Monatswerte und CSV, bestätigt die Vorschau und erkennt Änderungen mit Audit ohne Werte', async () => {
-  const post = (url: string, value: Record<string, unknown>) =>
-    request(server).post(`${base}${url}`).set(owner).send(value).expect(201)
-  const patch = (url: string, value: Record<string, unknown>) =>
-    request(server).patch(`${base}${url}`).set(owner).send(value).expect(200)
-  const get = async (url = json) =>
-    (
-      await request(server)
-        .get(url)
-        .set(owner)
-        .expect(200)
-        .expect('Cache-Control', 'no-store')
-    ).body.data
-  const confirmReport = (checksum: string) =>
-    request(server)
-      .put(confirm)
-      .set(owner)
-      .send({ checksum })
-      .expect('Cache-Control', 'no-store')
   const worked = (
     await post('/employees', {
       displayName: '=Bernd; "Muster"',
@@ -222,6 +228,7 @@ it('liefert Monatswerte und CSV, bestätigt die Vorschau und erkennt Änderungen
 
   const file = await request(server)
     .get(csv)
+    .query({ pruefsumme: preview.checksum })
     .set(owner)
     .expect(200)
     .expect('Cache-Control', 'no-store')
@@ -268,6 +275,26 @@ it('liefert Monatswerte und CSV, bestätigt die Vorschau und erkennt Änderungen
     ).hours.base
   ).toBe(10.5)
   await confirmReport(preview.checksum).expect(409)
+  const staleCsv = await request(server)
+    .get(csv)
+    .query({ pruefsumme: confirmed.checksum })
+    .set(owner)
+    .expect(409)
+    .expect('Cache-Control', 'no-store')
+  expect(staleCsv.headers['content-disposition']).toBeUndefined()
+  expect(staleCsv.body).toMatchObject({
+    error: 'stundenmeldung_changed',
+    message: expect.stringContaining('Bitte prüfe die aktuelle Fassung'),
+  })
+  const currentCsv = await request(server)
+    .get(csv)
+    .query({ pruefsumme: changed.checksum })
+    .set(owner)
+    .expect(200)
+  expect(currentCsv.text).toContain(';10,50;')
+  expect((await request(server).get(csv).set(owner).expect(200)).text).toBe(
+    currentCsv.text
+  )
   expect(
     (await confirmReport(changed.checksum).expect(200)).body.data.status
   ).toBe('confirmed')
@@ -286,4 +313,89 @@ it('liefert Monatswerte und CSV, bestätigt die Vorschau und erkennt Änderungen
     { message: 'Stundenmeldung 01/2027 bestätigt' },
     { message: 'Stundenmeldung 01/2027 bestätigt' },
   ])
+})
+
+it('entwertet die Bestätigung bei gleichen Monatssummen und berücksichtigt beide Monate einer Nachtschicht', async () => {
+  const {
+    body: { data: employee },
+  } = await post('/employees', {
+    displayName: 'Nina Muster',
+    area: 'backstube',
+    entryDate: '2028-07-01',
+  })
+  const {
+    body: { data: daytimeShift },
+  } = await post('/shifts', {
+    employeeId: employee.id,
+    date: '2028-07-26',
+    startTime: '09:00',
+    endTime: '13:00',
+  })
+  const {
+    body: { data: nightShift },
+  } = await post('/shifts', {
+    employeeId: employee.id,
+    date: '2028-07-31',
+    startTime: '22:00',
+    endTime: '06:00',
+  })
+  const july = '2028-07'
+  const august = '2028-08'
+  const read = (targetMonth: string) =>
+    get(`${base}/stundenmeldung?monat=${targetMonth}`)
+  const before = await read(july)
+  const next = await read(august)
+  await confirmReport(before.checksum, july).expect(200)
+  await confirmReport(next.checksum, august).expect(200)
+
+  await patch(`/shifts/${daytimeShift.id}`, {
+    startTime: '10:00',
+    endTime: '14:00',
+  })
+  const changed = await read(july)
+  expect(changed.rows).toEqual(before.rows)
+  expect(changed.status).toBe('changed')
+  expect((await read(august)).status).toBe('confirmed')
+
+  await confirmReport(changed.checksum, july).expect(200)
+  await patch(`/shifts/${nightShift.id}`, { endTime: '07:00' })
+  const after = await read(july)
+  expect(after.rows).toEqual(before.rows)
+  expect(after.status).toBe('changed')
+  expect((await read(august)).status).toBe('changed')
+})
+
+it('behält beschäftigte Monate ohne Schichten nach einer späteren Deaktivierung bei', async () => {
+  const {
+    body: { data: employee },
+  } = await post('/employees', {
+    displayName: 'Ina Test',
+    area: 'verkauf',
+    entryDate: '2029-01-01',
+  })
+  const read = (targetMonth: string) =>
+    get(`${base}/stundenmeldung?monat=${targetMonth}`)
+  const before = await read('2029-01')
+  await confirmReport(before.checksum, '2029-01').expect(200)
+  await patch(`/employees/${employee.id}`, { active: false })
+  await api.sequelize.query(
+    "UPDATE audit_log SET created_at = :date WHERE entity = 'employee' AND entity_id = :id AND action = 'deactivate'",
+    {
+      replacements: {
+        date: '2029-03-15 10:00:00.000 +00:00',
+        id: String(employee.id),
+      },
+    }
+  )
+  const january = await read('2029-01')
+  expect(january.status).toBe('confirmed')
+  expect(january.rows).toEqual(before.rows)
+  const row = expect.objectContaining({
+    employeeId: employee.id,
+    hours: null,
+    cells: expect.arrayContaining(['keine Schichten geplant']),
+  })
+  expect(january.rows).toContainEqual(row)
+  expect((await read('2029-03')).rows).toContainEqual(row)
+  expect((await read('2029-04')).rows).not.toContainEqual(row)
 })

@@ -418,9 +418,12 @@ Im Reiter „Stunden & Lohn“ öffnet „Stundenmeldung“ die Monatsvorschau �
 Sie zeigt Arbeitsstunden nach Pause und Zuschlagsfenster, Frühstück im Vertragsstand und
 Urlaubs- bzw. Abwesenheitstage. Beschäftigte ohne geplante Schichten sind entsprechend
 gekennzeichnet. Bei Nachtschichten zählen die Minuten in dem Monat, in dem sie liegen.
+An Tagen mit Arbeitsminuten zählt die Schicht. Die Vorschau weist auf gleichzeitig
+eingetragenen Urlaub oder „abwesend“ hin.
 
-Der Inhaber bestätigt die geprüfte Fassung. Bei geänderten Meldungswerten erscheint
-„geändert seit Bestätigung“. Die Vorschau bietet Druck/PDF und CSV. Datenquelle und Regeln
+Der Inhaber bestätigt die geprüfte Fassung. Bei geänderten Schichten oder Meldungswerten
+erscheint „geändert seit Bestätigung“. Die Vorschau bietet Druck/PDF und CSV und prüft
+beim CSV-Download die gezeigte Fassung. Datenquelle und Regeln
 stehen unter [Personalsteuerung › 8.5](personalsteuerung.md#85-monatliche-stundenmeldung-an-den-steuerberater-umgesetzt-mit-task-076).
 
 ## Oberfläche

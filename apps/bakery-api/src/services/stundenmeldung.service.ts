@@ -12,7 +12,7 @@ import {
   User,
   getSequelize,
 } from '../models'
-import { DienstplanError } from './dienstplan.service'
+import { DienstplanError, loadDeactivationDates } from './dienstplan.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const { monthHoursReport } = require('./lohn.core')
@@ -22,6 +22,7 @@ const {
   listDates,
   monthOf,
   rangesOverlap,
+  shiftMinutesByDate,
 } = require('./vacation.core')
 const { csvCell, csvTextCell, deNumber } = require('./partner-stats.core')
 /* eslint-enable @typescript-eslint/no-var-requires */
@@ -47,10 +48,11 @@ type CalculatedRow = {
   source: 'plan'
   minutes: HourValues | null
   hours: HourValues | null
-  nightWindows: ([number, number] | null)[]
+  nightWindows: ([number, number, true?] | null)[]
   breakfast: boolean | null
   vacationDays: number
   absentDays: number
+  absenceConflicts: { date: string; type: 'urlaub' | 'abwesend' }[]
   nightWorkWarning: string | null
 }
 
@@ -78,24 +80,37 @@ function reportCells(row: CalculatedRow) {
   ]
 }
 
-function reportChecksum(month: string, rows: ReportRow[]) {
-  // Kanonische Reihenfolge, ungerundete Minuten und die fachlichen Merkmale
-  // der Meldung. Namen, Formatierung und Erstellungsdatum gehören nicht dazu.
+function reportChecksum(month: string, rows: ReportRow[], shifts: Shift[]) {
+  // Kanonische Reihenfolge, ungerundete Minuten und die Angaben der Meldung.
   const values = rows
     .slice()
     .sort((a, b) => a.employeeId - b.employeeId)
     .map((row) => [
       row.employeeId,
+      row.displayName,
       row.source,
       row.minutes && hourKeys.map((key) => row.minutes?.[key]),
       row.nightWindows,
       row.breakfast,
       row.vacationDays,
       row.absentDays,
-      Boolean(row.nightWorkWarning),
+      row.absenceConflicts.map(({ date, type }) => [date, type]),
+      row.nightWorkWarning,
+    ])
+  const revisions = shifts
+    .slice()
+    .sort((a, b) => a.id - b.id)
+    .map((shift) => [
+      shift.id,
+      shift.employeeId,
+      shift.date,
+      shift.startTime,
+      shift.endTime,
+      shift.breakMinutes,
+      shift.updatedAt,
     ])
   return createHash('sha256')
-    .update(JSON.stringify([month, values]))
+    .update(JSON.stringify([month, values, revisions]))
     .digest('hex')
 }
 
@@ -116,6 +131,36 @@ function reportMonth(value: unknown): string {
   return value
 }
 
+function checksumParam(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (
+    typeof value !== 'string' ||
+    value.length !== 64 ||
+    !/^[a-f0-9]{64}$/.test(value)
+  ) {
+    throw new DienstplanError(
+      400,
+      'invalid_checksum',
+      'Die Prüfsumme der Stundenmeldung ist ungültig.'
+    )
+  }
+  return value
+}
+
+function assertReportChecksum(
+  expected: string | undefined,
+  actual: string,
+  code: string
+) {
+  if (expected !== undefined && expected !== actual) {
+    throw new DienstplanError(
+      409,
+      code,
+      'Die Stundenmeldung hat sich geändert. Bitte prüfe die aktuelle Fassung.'
+    )
+  }
+}
+
 async function loadReport(
   month: string,
   closedWeekdays: number[],
@@ -124,7 +169,7 @@ async function loadReport(
   const period: { from: string; to: string } = monthOf(`${month}-01`)
   const previous = addDays(period.from, -1)
   const options = { transaction, logging: false }
-  const [employees, shifts, absences, rules, saved] = await Promise.all([
+  const [employees, fetchedShifts, absences, rules, saved] = await Promise.all([
     Employee.findAll({
       ...options,
       attributes: ['id', 'displayName', 'active', 'entryDate', 'exitDate'],
@@ -146,11 +191,13 @@ async function loadReport(
     Shift.findAll({
       ...options,
       attributes: [
+        'id',
         'employeeId',
         'date',
         'startTime',
         'endTime',
         'breakMinutes',
+        'updatedAt',
       ],
       where: { date: { [Op.between]: [previous, period.to] } },
     }),
@@ -173,44 +220,59 @@ async function loadReport(
   const days = listDates(previous, period.to).map((date: string) =>
     dayInfo(date, closedWeekdays)
   )
-  const rows = employees
-    .filter(({ entryDate, exitDate }) =>
-      rangesOverlap(
-        { startDate: period.from, endDate: period.to },
-        { startDate: entryDate ?? period.from, endDate: exitDate ?? period.to }
-      )
+  const shifts = fetchedShifts.filter((shift) =>
+    shiftMinutesByDate(shift).some(
+      ({ date }: { date: string }) => period.from <= date && date <= period.to
     )
+  )
+  const deactivated = await loadDeactivationDates(
+    employees.filter((e) => !e.active && !e.exitDate).map((e) => e.id),
+    transaction
+  )
+  const rows = employees
     .sort(
       (a, b) => a.displayName.localeCompare(b.displayName, 'de') || a.id - b.id
     )
     .flatMap((employee): ReportRow[] => {
+      const { id, entryDate, contracts, active, displayName } = employee
+      const exitDate = employee.exitDate ?? deactivated.get(id)
+      if (
+        !rangesOverlap(
+          { startDate: period.from, endDate: period.to },
+          {
+            startDate: entryDate ?? period.from,
+            endDate: exitDate ?? period.to,
+          }
+        )
+      )
+        return []
       const row: CalculatedRow = monthHoursReport({
         month: period,
-        employee,
+        employee: { id, entryDate, exitDate, contracts },
         shifts,
         absences,
         days,
         rules,
         closedWeekdays,
       })
-      // Ohne Austrittsdatum gilt bei deaktivierten Personen der belegte Monat.
+      // Fehlen Austritt und Audit-Zeitpunkt, gilt der belegte Monat.
       if (
-        !employee.active &&
-        !employee.exitDate &&
+        !active &&
+        !exitDate &&
         !row.minutes &&
-        !absences.some((absence) => absence.employeeId === employee.id)
+        !absences.some((absence) => absence.employeeId === id)
       )
         return []
       return [
         {
           ...row,
-          employeeId: employee.id,
-          displayName: employee.displayName,
+          employeeId: id,
+          displayName,
           cells: reportCells(row),
         },
       ]
     })
-  return { rows, checksum: reportChecksum(month, rows), saved }
+  return { rows, checksum: reportChecksum(month, rows, shifts), saved }
 }
 
 async function reportView(
@@ -250,9 +312,11 @@ async function reportView(
 
 export async function readHoursReport(
   rawMonth: unknown,
-  closedWeekdays: number[]
+  closedWeekdays: number[],
+  csvChecksum?: unknown
 ) {
   const month = reportMonth(rawMonth)
+  const expected = checksumParam(csvChecksum)
   return getSequelize().transaction(
     { type: Transaction.TYPES.DEFERRED, logging: false },
     async (transaction) => {
@@ -261,6 +325,7 @@ export async function readHoursReport(
         closedWeekdays,
         transaction
       )
+      assertReportChecksum(expected, checksum, 'stundenmeldung_changed')
       return reportView(month, rows, checksum, saved, transaction)
     }
   )
@@ -271,19 +336,7 @@ export async function confirmHoursReport(
   closedWeekdays: number[]
 ) {
   const month = reportMonth(req.params.month)
-  const expected = req.body?.checksum
-  if (
-    expected !== undefined &&
-    (typeof expected !== 'string' ||
-      expected.length !== 64 ||
-      !/^[a-f0-9]{64}$/.test(expected))
-  ) {
-    throw new DienstplanError(
-      400,
-      'invalid_checksum',
-      'Die Prüfsumme der Stundenmeldung ist ungültig.'
-    )
-  }
+  const expected = checksumParam(req.body?.checksum)
   const user = req.user
   if (!user)
     throw new DienstplanError(401, 'unauthorized', 'Bitte melde dich an.')
@@ -296,13 +349,7 @@ export async function confirmHoursReport(
         closedWeekdays,
         transaction
       )
-      if (expected !== undefined && expected !== checksum) {
-        throw new DienstplanError(
-          409,
-          'hours_report_changed',
-          'Die Stundenmeldung hat sich geändert. Bitte prüfe die aktuelle Fassung.'
-        )
-      }
+      assertReportChecksum(expected, checksum, 'hours_report_changed')
       if (saved?.checksum !== checksum) {
         const confirmation = {
           checksum,

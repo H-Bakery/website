@@ -472,17 +472,22 @@ Die JSON-Antwort enthält in `data` den Monat, `source: 'plan'`, die Quell- und 
 `confirmation` mit `confirmedAt`, `confirmedBy` und dem Anzeigenamen. Je Person enthalten
 `minutes` und `hours` die Grundzeit (`base`) und die fünf Zuschlags-Buckets. Ohne geplante
 Schichten sind beide `null`. `nightWindows` gibt die verwendeten 25-%-Fenster in Minuten
-seit Mitternacht an. Gleicher Beginn und Ende kennzeichnen ein ganztägiges Fenster,
-`null` ein fehlendes Fenster im zugewiesenen Profil. Die Zeile enthält außerdem
-`breakfast`, `vacationDays`, `absentDays`, `nightWorkWarning` und die formatierten
-`cells` in Spaltenreihenfolge.
+seit Mitternacht an. Ein dritter Wert `true` kennzeichnet die Bedingung „Nur bei Beginn
+vor 0 Uhr“. Gleicher Beginn und Ende kennzeichnen ein ganztägiges Fenster, `null` ein
+fehlendes Fenster im zugewiesenen Profil. Die Zeile enthält außerdem `breakfast`,
+`vacationDays`, `absentDays`, `absenceConflicts` (Datum und Art der eingetragenen
+Abwesenheit an einem Arbeitstag), `nightWorkWarning` und die formatierten `cells` in
+Spaltenreihenfolge.
 
 Der PUT kann `{ checksum }` aus der Vorschau mitsenden. Ist sie inzwischen veraltet,
 antwortet die API mit 409 und `hours_report_changed`. Die Bestätigung und das Audit
 werden gemeinsam gespeichert. Ein erneuter PUT mit derselben Fassung ist idempotent.
 Die Migration `20270714000000-stundenmeldung.js` legt `hours_reports` mit
 `month`, `confirmed_at`, `confirmed_by` und `checksum` an. Die Prüfsumme basiert auf
-den ungerundeten Monatswerten in stabiler Reihenfolge. In `audit_log.data` steht
+den ungerundeten Monatswerten, den Angaben der Vorschau und den Schichtrevisionen
+in stabiler Reihenfolge. Schichten mit Arbeitsminuten in zwei Monaten fließen in
+beide Prüfsummen ein. Ältere Bestätigungen können durch die Umstellung der
+Prüfsumme einmalig als geändert erscheinen. In `audit_log.data` steht
 beispielsweise „Stundenmeldung 01/2027 bestätigt“ ohne Meldungswerte. Die Anfrage-
 und Antwort-Bodies werden nicht protokolliert.
 
@@ -491,6 +496,11 @@ Trennzeichen. Stunden und Tage haben zwei Dezimalstellen mit Dezimalkomma. Die
 Spaltenreihenfolge ist Name, Grundstunden, Nacht 25 %, Nacht 40 %, Sonntag 50 %,
 Feiertag 125 %, Feiertag 150 %, Sachbezug Frühstück, Urlaubstage, „Abwesend“-Tage.
 Formelartige Namen werden als Text ausgegeben.
+
+Der CSV-Aufruf kann mit `pruefsumme` die Fassung der Vorschau angeben. Bei abweichender
+Prüfsumme liefert die API 409 mit `stundenmeldung_changed`. Eine ungültige Prüfsumme
+ergibt 400 mit `invalid_checksum`. Ein direkter Aufruf ohne Parameter liefert die
+aktuell berechnete CSV.
 
 ## Abrechnung des Steuerberaters (TASK-070)
 

@@ -294,10 +294,11 @@ function dayWeight(date, closedWeekdays) {
  * Urlaubstage, die eine Abwesenheit kostet - optional nur der Teil im
  * Fenster `window = { from, to }` (z. B. ein Kalenderjahr). Summe der
  * Tagesgewichte; mit `halfDay` zählt jeder Tag höchstens 0,5 (0 bleibt 0).
+ * Die Stundenmeldung nimmt Arbeitstage über `excludedDates` aus der Summe.
  * Die Art spielt hier keine Rolle - welche Arten Urlaub kosten, entscheidet
  * `vacationBalance` (nur `urlaub`).
  */
-function absenceDays(absence, closedWeekdays, window) {
+function absenceDays(absence, closedWeekdays, window, excludedDates) {
   if (!absence || !isValidDate(absence.startDate)) return 0
   const end = isValidDate(absence.endDate) ? absence.endDate : absence.startDate
   let from = absence.startDate
@@ -308,6 +309,7 @@ function absenceDays(absence, closedWeekdays, window) {
   }
   let sum = 0
   for (const date of listDates(from, to)) {
+    if (excludedDates?.has(date)) continue
     const w = dayWeight(date, closedWeekdays)
     sum += absence.halfDay ? Math.min(w, 0.5) : w
   }

@@ -47,6 +47,38 @@ it('zählt Sonntag und Nacht kumulativ', () => {
   })
 })
 
+it('prüft die Mitternachtsbedingung der Nachtregel und zählt 40 % weiterhin separat', () => {
+  const options = {
+    contracts: [{ validFrom: '2027-01-01', surchargeProfileId: 7 }],
+    rules: [
+      {
+        id: 7,
+        rules: [
+          {
+            ...narrowNightRule,
+            fromTime: '20:00',
+            toTime: '06:00',
+            requiresStartBeforeMidnight: true,
+          },
+        ],
+      },
+    ],
+  }
+  expect(
+    report([shift('2027-01-09', '02:00', '10:00', 30)], options)
+  ).toMatchObject({
+    hours: { base: 7.5, estg_night_25: 0, estg_night_40: 0 },
+    nightWindows: [[1200, 360, true]],
+  })
+  expect(
+    report([shift('2027-01-08', '23:00', '05:00')], options).hours
+  ).toMatchObject({
+    base: 6,
+    estg_night_25: 1,
+    estg_night_40: 4,
+  })
+})
+
 it('trennt Feiertage und Heiligabend/Silvester ab 14 Uhr und verdrängt den Sonntag', () => {
   const result = report(
     [
@@ -139,10 +171,47 @@ it('weist bei Nachtarbeit ohne Zuschlagsprofil nach demselben Grenzwert wie die 
       shift('2027-01-09', '02:00', '08:00'),
       shift('2027-01-16', '02:00', '08:00'),
     ]).nightWorkWarning
-  ).toMatch(/§ 6 Abs\. 5 ArbZG/)
+  ).toBe(
+    'Nachtarbeitnehmer haben nach § 6 Abs. 5 ArbZG Anspruch auf einen Zuschlag oder bezahlte freie Tage.'
+  )
+  expect(report([shift('2027-01-09', '02:00', '08:00')]).nightWorkWarning).toBe(
+    'Bitte prüfe, ob die Nachtarbeit regelmäßig anfällt (§ 6 Abs. 5 ArbZG).'
+  )
   expect(
     report([shift('2027-01-09', '03:00', '08:00')]).nightWorkWarning
   ).toBeNull()
+})
+
+it('lässt Abwesenheiten nur an gearbeiteten Kalendertagen entfallen und meldet die Konflikte', () => {
+  const absences = [
+    {
+      employeeId: 1,
+      type: 'urlaub',
+      startDate: '2027-01-08',
+      endDate: '2027-01-10',
+    },
+    { employeeId: 1, type: 'abwesend', startDate: '2027-01-12', halfDay: true },
+    { employeeId: 2, type: 'urlaub', startDate: '2027-01-12' },
+    { employeeId: 1, type: 'frei', startDate: '2027-01-09' },
+  ]
+  expect(
+    report(
+      [
+        shift('2027-01-08', '23:00', '05:00'),
+        shift('2027-01-12', '09:00', '13:00'),
+      ],
+      { absences }
+    )
+  ).toMatchObject({
+    hours: { base: 10 },
+    vacationDays: 1,
+    absentDays: 0,
+    absenceConflicts: [
+      { date: '2027-01-08', type: 'urlaub' },
+      { date: '2027-01-09', type: 'urlaub' },
+      { date: '2027-01-12', type: 'abwesend' },
+    ],
+  })
 })
 
 it('hält Lücken in einer zugewiesenen Nachtregel offen und rechnet Planfenster auch in Folgejahren', () => {

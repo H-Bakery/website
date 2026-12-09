@@ -312,7 +312,11 @@ export function createDienstplanRouter(
     handle(async (req) => ({ data: await readReport(req) }), reportError)
   )
   router.get('/stundenmeldung.csv', (req, res, next) => {
-    readReport(req)
+    readHoursReport(
+      req.query.monat,
+      service.closedWeekdays().weekdays,
+      req.query.pruefsumme
+    )
       .then((report) => {
         res.attachment(`stundenmeldung-${report.month}.csv`)
         res.type('text/csv; charset=utf-8').send(hoursReportCsv(report))

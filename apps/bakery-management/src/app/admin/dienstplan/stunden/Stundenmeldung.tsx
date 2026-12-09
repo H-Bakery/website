@@ -20,6 +20,7 @@ import {
   PrintDocument,
   PrintHeader,
 } from '../../../../components/finance/FinancePrint'
+import { formatDateDe } from '../../../../lib/dienstplanApi'
 import { monthLabel } from './lohnAbrechnungApi'
 import {
   confirmHoursReport,
@@ -49,13 +50,20 @@ function clock(minutes: number) {
     .join(':')
 }
 
-function windowLabel(window: [number, number] | null) {
+function windowLabel(window: [number, number, true?] | null) {
   if (!window) return 'offen'
-  const [from, to] = window
-  return from === to ? 'ganztägig' : `${clock(from)}–${clock(to)} Uhr`
+  const [from, to, overnight] = window
+  const time = from === to ? 'ganztägig' : `${clock(from)}–${clock(to)} Uhr`
+  return overnight ? `${time} (am Folgetag bei Beginn vor Mitternacht)` : time
 }
 
-function ReportRows({ report }: { report: HoursReport }) {
+function ReportRows({
+  report,
+  showAbsenceConflicts = false,
+}: {
+  report: HoursReport
+  showAbsenceConflicts?: boolean
+}) {
   if (!report.rows.length) return <p>Keine Beschäftigten in diesem Monat.</p>
   return report.rows.map((row) => (
     <Box
@@ -109,6 +117,20 @@ function ReportRows({ report }: { report: HoursReport }) {
       {row.nightWorkWarning && (
         <Typography variant="body2" sx={{ mt: 0.5 }}>
           {row.nightWorkWarning}
+        </Typography>
+      )}
+      {showAbsenceConflicts && row.absenceConflicts?.length > 0 && (
+        <Typography variant="body2" sx={{ mt: 0.5 }}>
+          Schicht und eingetragene Abwesenheit am{' '}
+          {row.absenceConflicts
+            .map(
+              ({ date, type }) =>
+                `${formatDateDe(date)} (${
+                  type === 'urlaub' ? 'Urlaub' : 'Abwesend'
+                })`
+            )
+            .join(', ')}
+          . Für diese Tage zählen die Schichtstunden.
         </Typography>
       )}
     </Box>
@@ -193,7 +215,11 @@ function ReportDialog({
       await action()
     } catch (issue) {
       setActionError(describeAuthError(issue, fallback))
-      if (issue instanceof ApiError && issue.code === 'hours_report_changed') {
+      if (
+        issue instanceof ApiError &&
+        (issue.code === 'hours_report_changed' ||
+          issue.code === 'stundenmeldung_changed')
+      ) {
         setSaved(null)
         reload()
       }
@@ -233,7 +259,7 @@ function ReportDialog({
           </Alert>
         )}
         {actionError && <Alert severity="error">{actionError}</Alert>}
-        {report && (
+        {report && !loading && !error && (
           <>
             <Typography role="status" fontWeight={700}>
               {statusText(report)}
@@ -241,8 +267,8 @@ function ReportDialog({
             <Typography variant="body2" color="text.secondary">
               {report.sourceLabel} · {report.pauseNote}
             </Typography>
-            <ReportRows report={report} />
-            {!loading && !error && <PrintReport report={report} />}
+            <ReportRows report={report} showAbsenceConflicts />
+            <PrintReport report={report} />
           </>
         )}
       </DialogContent>
@@ -253,12 +279,13 @@ function ReportDialog({
         <Button
           sx={{ minHeight: 44 }}
           disabled={!usable}
-          onClick={() =>
+          onClick={() => {
+            if (!report) return
             void perform(
-              () => downloadHoursReport(month),
+              () => downloadHoursReport(month, report.checksum),
               'Die CSV-Datei konnte nicht geladen werden.'
             )
-          }
+          }}
         >
           CSV herunterladen
         </Button>

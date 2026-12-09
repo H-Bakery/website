@@ -10,8 +10,9 @@ export interface HoursReport {
     employeeId: number
     displayName: string
     cells: string[]
-    nightWindows: ([number, number] | null)[]
+    nightWindows: ([number, number, true?] | null)[]
     nightWorkWarning: string | null
+    absenceConflicts: { date: string; type: 'urlaub' | 'abwesend' }[]
   }[]
   checksum: string
   status: 'open' | 'confirmed' | 'changed'
@@ -41,9 +42,8 @@ export async function confirmHoursReport(month: string, checksum: string) {
   )
 }
 
-export async function downloadHoursReport(month: string) {
-  const { blob, filename } = await apiClient.getBlob(
-    `${BASE}.csv?monat=${encodeURIComponent(month)}`
-  )
+export async function downloadHoursReport(month: string, checksum: string) {
+  const query = new URLSearchParams({ monat: month, pruefsumme: checksum })
+  const { blob, filename } = await apiClient.getBlob(`${BASE}.csv?${query}`)
   saveBlob(blob, filename || `stundenmeldung-${month}.csv`)
 }

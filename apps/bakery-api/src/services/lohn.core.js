@@ -1091,11 +1091,10 @@ function calendarSurcharge(day, previous, minute, followUntil, windows) {
   )
 }
 
-function taxNight(minute, startedPreviousDay, followUntil, nightWindow) {
-  if (startedPreviousDay && minute < followUntil)
+function taxNight(segment, minute, followUntil, nightRule) {
+  if (segment.startedPreviousDay && minute < followUntil)
     return SURCHARGE_BUCKETS.nacht_0_4
-  if (nightWindow && inWindow(minute, ...nightWindow))
-    return SURCHARGE_BUCKETS.nacht
+  if (ruleMatches(nightRule, segment, minute)) return SURCHARGE_BUCKETS.nacht
   return null
 }
 
@@ -1118,15 +1117,18 @@ function shiftSegments(shift, getDayInfo, reportNightAt) {
     const taxFollowUntil =
       (config?.nightAfterMidnight.untilHour ??
         (reportNightAt ? windows.afterMidnightUntilHour : 0)) * 60
-    const nightWindow = reportNightAt
+    const nightRule = reportNightAt
       ? reportNightAt(date)
-      : config && [config.night.fromHour * 60, config.night.untilHour * 60]
+      : config && {
+          from: config.night.fromHour * 60,
+          to: config.night.untilHour * 60,
+        }
     const boundaries = [
       ...ARBZG_NIGHT,
       followUntil,
       windows.eveFromHour * 60,
       taxFollowUntil,
-      ...(nightWindow ?? []),
+      ...(nightRule ? [nightRule.from, nightRule.to] : []),
     ]
     return windowParts(part.from, part.to, boundaries).map(([from, to]) => {
       const calendarKind = calendarSurcharge(
@@ -1143,12 +1145,7 @@ function shiftSegments(shift, getDayInfo, reportNightAt) {
         minutes: to - from,
         startedPreviousDay,
         calendarKind,
-        taxNight: taxNight(
-          from,
-          startedPreviousDay,
-          taxFollowUntil,
-          nightWindow
-        ),
+        taxNight: taxNight(part, from, taxFollowUntil, nightRule),
         taxDay:
           config || reportNightAt
             ? SURCHARGE_BUCKETS[calendarKind] ?? null
@@ -1519,6 +1516,8 @@ function isNightWork(segments) {
 
 const NIGHT_WORK_NOTICE =
   'Nachtarbeitnehmer haben nach § 6 Abs. 5 ArbZG Anspruch auf einen Zuschlag oder bezahlte freie Tage.'
+const SINGLE_NIGHT_WORK_NOTICE =
+  'Bitte prüfe, ob die Nachtarbeit regelmäßig anfällt (§ 6 Abs. 5 ArbZG).'
 
 /**
  * Monatsmeldung je Beschäftigtem. Die Plan-Minuten sind die Quelle für alle
@@ -1542,29 +1541,23 @@ function monthHoursReport({
   const nightAt = (date) => {
     if (!byDate.has(date)) {
       const profileId = contractAt(contracts, date)?.surchargeProfileId
-      const rule =
+      byDate.set(
+        date,
         profileId == null
-          ? null
+          ? {
+              from: DEFAULT_NIGHT_WINDOW.fromHour * 60,
+              to: DEFAULT_NIGHT_WINDOW.untilHour * 60,
+            }
           : surchargeRulesAt(
               rules.find((profile) => profile.id === profileId)?.rules ?? [],
               date
-            ).nacht
-      byDate.set(
-        date,
-        rule
-          ? [rule.from, rule.to]
-          : profileId == null
-          ? [
-              DEFAULT_NIGHT_WINDOW.fromHour * 60,
-              DEFAULT_NIGHT_WINDOW.untilHour * 60,
-            ]
-          : null
+            ).nacht ?? null
       )
     }
     return byDate.get(date)
   }
   const segments = []
-  let nightWork = false
+  let nightWorkShifts = 0
   for (const shift of shifts) {
     if (shift.employeeId !== employee.id) continue
     const worked = shiftSegments(
@@ -1576,16 +1569,21 @@ function monthHoursReport({
       ({ date }) => period.from <= date && date <= period.to
     )
     segments.push(...inMonth)
-    nightWork ||= inMonth.some((part) => part.arbzgNight) && isNightWork(worked)
+    if (inMonth.some((part) => part.arbzgNight) && isNightWork(worked))
+      nightWorkShifts++
   }
+  const workedDates = new Set(segments.map(({ date }) => date))
   const windows = new Map()
-  for (const { date } of segments) {
-    const window = nightAt(date)
+  for (const date of workedDates) {
+    const rule = nightAt(date)
+    const window = rule
+      ? rule.requiresStartBeforeMidnight
+        ? [rule.from, rule.to, true]
+        : [rule.from, rule.to]
+      : null
     windows.set(JSON.stringify(window), window)
   }
-  const nightWindows = [...windows.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([, window]) => window)
+  const nightWindows = [...windows.keys()].sort().map((key) => windows.get(key))
   let minutes = null
   if (segments.length) {
     const { arbzg_night: _arbzgNight, ...buckets } = windowMinutes(
@@ -1608,16 +1606,23 @@ function monthHoursReport({
     ? false
     : null
   const absenceTotals = { urlaub: 0, abwesend: 0 }
+  const absenceConflicts = []
   for (const absence of absences) {
     if (
-      absence.employeeId === employee.id &&
-      Object.hasOwn(absenceTotals, absence.type)
+      absence.employeeId !== employee.id ||
+      !Object.hasOwn(absenceTotals, absence.type)
     )
-      absenceTotals[absence.type] += vacation.absenceDays(
-        absence,
-        closedWeekdays,
-        period
-      )
+      continue
+    absenceTotals[absence.type] += vacation.absenceDays(
+      absence,
+      closedWeekdays,
+      period,
+      workedDates
+    )
+    for (const date of workedDates) {
+      if (vacation.absenceCovers(absence, date))
+        absenceConflicts.push({ date, type: absence.type })
+    }
   }
   return {
     source: 'plan',
@@ -1634,7 +1639,15 @@ function monthHoursReport({
     breakfast,
     vacationDays: absenceTotals.urlaub,
     absentDays: absenceTotals.abwesend,
-    nightWorkWarning: nightWork ? NIGHT_WORK_NOTICE : null,
+    absenceConflicts: absenceConflicts.sort(
+      (a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type)
+    ),
+    nightWorkWarning:
+      nightWorkShifts > 1
+        ? NIGHT_WORK_NOTICE
+        : nightWorkShifts === 1
+        ? SINGLE_NIGHT_WORK_NOTICE
+        : null,
   }
 }
 

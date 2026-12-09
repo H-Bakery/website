@@ -27,7 +27,8 @@ const report: api.HoursReport = {
       employeeId: 1,
       displayName: 'Bernd Muster',
       cells: ['7,50', '3,75', 'ja'],
-      nightWindows: [[1200, 360]],
+      nightWindows: [[1200, 360, true]],
+      absenceConflicts: [{ date: '2027-01-09', type: 'urlaub' }],
       nightWorkWarning:
         'Nachtarbeitnehmer haben nach § 6 Abs. 5 ArbZG Anspruch auf einen Zuschlag oder bezahlte freie Tage.',
     },
@@ -36,6 +37,7 @@ const report: api.HoursReport = {
       displayName: 'Mia Test',
       cells: ['keine Schichten geplant', '–', 'nein'],
       nightWindows: [],
+      absenceConflicts: [],
       nightWorkWarning: null,
     },
   ],
@@ -83,6 +85,14 @@ it('zeigt Planquelle, Nachtfenster, Prüfhinweis und den Bestätigungsstatus und
       )
     ).toBeVisible()
     expect(dialog.getByText(/20:00–06:00 Uhr/)).toBeVisible()
+    expect(
+      dialog.getByText(/am Folgetag bei Beginn vor Mitternacht/)
+    ).toBeVisible()
+    expect(
+      dialog.getByText(
+        /09\.01\.2027 \(Urlaub\).*Für diese Tage zählen die Schichtstunden/
+      )
+    ).toBeVisible()
     expect(dialog.getByText(/§ 6 Abs\. 5 ArbZG/)).toBeVisible()
     expect(mock.fetchHoursReport).toHaveBeenCalledWith('2027-01')
 
@@ -98,7 +108,10 @@ it('zeigt Planquelle, Nachtfenster, Prüfhinweis und den Bestätigungsstatus und
 
     fireEvent.click(dialog.getByRole('button', { name: 'CSV herunterladen' }))
     await waitFor(() =>
-      expect(mock.downloadHoursReport).toHaveBeenCalledWith('2027-01')
+      expect(mock.downloadHoursReport).toHaveBeenCalledWith(
+        '2027-01',
+        confirmed.checksum
+      )
     )
     const printButton = dialog.getByRole('button', {
       name: 'Drucken / als PDF speichern',
@@ -121,6 +134,44 @@ it('zeigt Planquelle, Nachtfenster, Prüfhinweis und den Bestätigungsstatus und
   } finally {
     print.mockRestore()
   }
+})
+
+it('lädt bei einem veralteten CSV-Stand neu und verwendet beim nächsten Download die neue Prüfsumme', async () => {
+  const changed: api.HoursReport = {
+    ...confirmed,
+    status: 'changed',
+    checksum: 'b'.repeat(64),
+  }
+  mock.fetchHoursReport
+    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValue(changed)
+  mock.downloadHoursReport.mockRejectedValueOnce(
+    new ApiError(
+      'Bitte prüfe die aktuelle Fassung.',
+      409,
+      'stundenmeldung_changed'
+    )
+  )
+  const dialog = await openReport()
+  await dialog.findByText(/bestätigt am .* von Vera Beispiel/)
+  const csv = dialog.getByRole('button', { name: 'CSV herunterladen' })
+  fireEvent.click(csv)
+  expect(await dialog.findByText('geändert seit Bestätigung')).toBeVisible()
+  expect(dialog.getByRole('alert')).toHaveTextContent(
+    'Bitte prüfe die aktuelle Fassung.'
+  )
+  expect(mock.downloadHoursReport).toHaveBeenCalledTimes(1)
+  expect(mock.downloadHoursReport).toHaveBeenCalledWith(
+    '2027-01',
+    confirmed.checksum
+  )
+  fireEvent.click(csv)
+  await waitFor(() =>
+    expect(mock.downloadHoursReport).toHaveBeenLastCalledWith(
+      '2027-01',
+      changed.checksum
+    )
+  )
 })
 
 it('lädt nach einer zwischenzeitlichen Änderung die Meldung neu und lässt sie erneut prüfen', async () => {
