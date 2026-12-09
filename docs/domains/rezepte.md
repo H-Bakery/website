@@ -24,6 +24,11 @@ Verwaltung (`apps/bakery-management/src`): Seiten `app/admin/rezepte/**` · Clie
 Die API setzt das durch (`requireRole`); die Oberfläche führt nur. Eine PIN-Sitzung am
 Backstube-Tablet reicht.
 
+Für die [Produktinfo](produkte.md#produktinfo-für-den-verkauf-task-081) darf `verkauf` über
+`GET /api/products/info` und `GET /api/products/:id/info` ausschließlich die Zutatennamen und
+den Dateistand freigegebener, am Produkt verknüpfter Rezepte sehen. Die Rezept-Endpunkte bleiben
+für diese Rolle gesperrt.
+
 ## Formate
 
 In hq gibt es drei Formate; das Modell der API ist für alle dasselbe (Titel, „Ergibt“, Zutaten in

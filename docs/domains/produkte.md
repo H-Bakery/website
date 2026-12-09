@@ -102,6 +102,29 @@ die Anzahl der Produkte aus `/api/products` (freigegebener Stand).
   zeigt den Chip „vegan“ ausschließlich bei `true`.
 - Für die hq-Prüfung wird `vegan` in einem separaten hq-PR als optionaler Schlüssel ergänzt.
 
+## Produktinfo für den Verkauf (TASK-081)
+
+Über den Knopf **Produktinfo** auf der Produktseite (`/admin/products/info`, kein eigener Menüeintrag) finden Verkauf und Inhaber das
+freigegebene Sortiment mit Namenssuche und Kategorien. Die Karten zeigen den Preis, den Kurztext
+und die Beschreibung aus dem Produkt-Body. Nicht verfügbare Produkte sind gekennzeichnet.
+„vegan“ und „nicht vegan“ erscheinen nur bei einer gepflegten Angabe. Bei fehlenden Allergenen
+steht „bitte nachfragen“ mit dem gemeinsamen Hinweistext.
+
+Die API liest `allergen_recipe` als Rezept-Titel in `HQ_RECIPES_DIR`. Die Namen folgen der
+Rezeptreihenfolge und erscheinen einmal je Produkt. Aufgelöste Teigverweise liefern die Namen
+aus dem jeweiligen Teig. Der Rezeptstand ist die jüngste Dateiänderung der beteiligten Rezepte im
+Lese-Klon. Ist das Rezept nicht eindeutig lesbar, steht „Zutaten: bitte in der Backstube
+nachfragen“. Die Allergene kommen weiterhin aus dem Produkt-Frontmatter und werden unabhängig
+von der Zutatenliste angezeigt.
+
+**Infoblatt vorbereiten** öffnet die helle A4-Druckansicht für die gewählten Kategorien oder das
+gesamte Sortiment. Die Namenssuche gilt für die Bildschirmansicht. Die Vorschau misst die
+Produktblöcke und hält jeden auf einer Seite. Passt ein einzelner Block nicht auf A4, nennt die
+Vorschau das Produkt und sperrt den Druck dieser Auswahl. Über **Drucken / als PDF speichern**
+öffnet sich der Druckdialog des Browsers.
+
+API-Vertrag: [Produktinfo](../api/hq-products.md#produktinfo-für-den-verkauf-task-081).
+
 ## Preisliste (Export)
 
 Auf der Produktseite öffnet „Preisliste“ einen Dialog: ganzes Sortiment oder Kategorien, Laden oder

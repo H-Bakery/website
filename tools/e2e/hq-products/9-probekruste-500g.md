@@ -8,6 +8,7 @@ available: true
 seasonal: false
 image: "/assets/images/products/brot-rund.svg"
 short_description: "Krustenbrot in der kleinen Größe."
+allergen_recipe: Musterkruste
 ---
 
 # Probekruste 500g

@@ -2,7 +2,7 @@
 id: TASK-081
 title: Produktinfo für den Verkauf - Ansicht und Infoblatt zum Drucken
 slug: produktinfo-fuer-den-verkauf
-status: backlog
+status: done
 priority: 2
 owner: ''
 projects: []
@@ -15,7 +15,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Produktinfo für den Verkauf - Ansicht und Infoblatt zum Drucken
@@ -55,11 +55,11 @@ Nährwerte, belegte Brötchen (deren Festlegung ist Inhalt in hq, kein App-Teil)
 
 ## Abnahme
 
-- [ ] Integrationstest: `verkauf` liest die Info eines Produkts mit Rezept → Zutatennamen ohne
+- [x] Integrationstest: `verkauf` liest die Info eines Produkts mit Rezept → Zutatennamen ohne
       Mengen; Antwort enthält keine Menge, keinen Schritt; Produkt ohne Rezept → Zutaten `null`.
-- [ ] Integrationstest: `fahrer`/`backstube` nach Rolle wie festgelegt (Vorgabe: nur
+- [x] Integrationstest: `fahrer`/`backstube` nach Rolle wie festgelegt (Vorgabe: nur
       `verkauf`, `inhaber`; sonst 403).
-- [ ] Komponenten-Test: Produkt ohne Allergene zeigt „bitte nachfragen“, nie „keine“; Suche filtert.
-- [ ] Druck-Test (`page.pdf()` wie bei der Preisliste): kein Block über zwei Seiten.
-- [ ] `npx nx test bakery-api`, `npx nx test bakery-management`, Lint, Typprüfung grün; nur
+- [x] Komponenten-Test: Produkt ohne Allergene zeigt „bitte nachfragen“, nie „keine“; Suche filtert.
+- [x] Druck-Test (`page.pdf()` wie bei der Preisliste): kein Block über zwei Seiten.
+- [x] `npx nx test bakery-api`, `npx nx test bakery-management`, Lint, Typprüfung grün; nur
       erfundene Produkte und Rezepte (`tools/e2e/hq-recipes/`).

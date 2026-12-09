@@ -166,7 +166,7 @@ const BACKSTUBE_ROUTES: readonly RouteRule[] = [
  *   der Abgleich Produktion ↔ Kasse (`/admin/abgleich`, API `/api/abgleich`).
  * - verkauf: Vorbestellungen (M1, inkl. Abholliste darunter), Sammelstelle
  *   Mörsbach, Produkte nur lesen
- *   (Liste und Preisliste, ohne Bearbeiten/Neu), Backschrank, Backzettel nur lesen (Z5, ohne
+ *   (Liste, Produktinfo und Preisliste), Backschrank, Backzettel nur lesen (Z5, ohne
  *   Grundmengen). Start: /admin („Heute“).
  * - backstube: Backzettel, Backstube-Tablet, Rezepte nur lesen (ohne
  *   Anlegen/Bearbeiten). Start: /backstube.
@@ -186,6 +186,7 @@ export const ROLE_ACCESS: Record<PilotRole, RoleAccess> = {
       { path: '/admin/products', exact: true },
       // Preisliste (Laden) ansehen, drucken, als CSV - ohne Bearbeiten/Neu.
       '/admin/products/preisliste',
+      '/admin/products/info',
       '/admin/partners',
       // Z5: nur lesen (die API erlaubt jeder Sitzung GET /api/backzettel) -
       // im Laden sieht man, was gebacken wird. Planen/Freigeben verweigert

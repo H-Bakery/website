@@ -54,6 +54,22 @@ or an unchanged save of a file without description writes the teaser into its bo
   ungültiger Dateiwert, der bei einer anderen Änderung erhalten bleibt, erscheint auch in der
   Schreibantwort als `null`.
 
+### Produktinfo für den Verkauf (TASK-081)
+
+- `GET /api/products/info` liefert `{ success, data, count }` für das gesamte freigegebene
+  Sortiment. `GET /api/products/:id/info` liefert `{ success, data }` für einen Slug oder eine
+  `numeric_id`. Ein unbekanntes Produkt ergibt 404 `not_found`.
+- Beide Endpunkte verlangen eine Sitzung (401) mit Rolle `verkauf` oder `inhaber` (sonst 403).
+  Das gilt auch bei eingeschaltetem `PUBLIC_CATALOGUE`.
+- Felder je Produkt: `id`, `name`, `category`, `priceText` (deutsches Preisformat oder `null`),
+  `available`, `shortDescription`, `rawDescription` (Produkt-Body ohne Überschrift), `allergens`,
+  `allergensSource`, `vegan` (`true | false | null`), `ingredients` (`string[] | null`) und
+  `recipeModifiedAt` (ISO-Zeitstempel der jüngsten beteiligten Rezeptdatei im Lese-Klon oder
+  `null`).
+- `allergen_recipe` verweist auf den Titel aus `HQ_RECIPES_DIR`. Der bestehende Rezeptparser
+  liefert die Zutatengruppen. Die Antwort enthält daraus ausschließlich Zutatennamen und
+  Dateistand. Ohne eindeutiges, lesbares Rezept sind beide Zutatenfelder `null`.
+
 ### Schreibwege
 
 - **Two write modes.** `HQ_WRITE_DIR` set (the box): the file goes to

@@ -56,6 +56,7 @@ import {
   InvoicesRouterOptions,
 } from './routes/invoices.routes'
 import { createRecipesRouter } from './routes/recipes.routes'
+import { createProductInfoRouter } from './routes/product-info.routes'
 import { RecipesOptions } from './services/recipes.service'
 import { createRestRouter } from './routes/rest.routes'
 import { createSpracheRouter } from './routes/sprache.routes'
@@ -400,6 +401,10 @@ export function createApp(options: CreateAppOptions = {}): Application {
     ...options.recipes,
   })
   app.use('/api/recipes', recipes.router)
+  app.use(
+    '/api/products',
+    createProductInfoRouter(hqProducts.service.productsDir, recipes.service)
+  )
   // Ausgangsrechnungen (ZUGFeRD/Factur-X), inhaber only; ein Entwurf kann
   // aus einer Vorbestellung vorbelegt werden
   app.use(

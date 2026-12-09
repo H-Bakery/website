@@ -375,6 +375,132 @@ function renderListIngredient(v, marker) {
   return `${marker}${parts.join(' ')}`
 }
 
+// Die Verkaufssicht lässt auch Mengen weg, die im Rezeptmodell absichtlich
+// als Text stehen bleiben (z. B. „1/2 TL“ oder „3–6 g“).
+const SALE_NUMBER = String.raw`\d+(?:[.,]\d+)*(?:\s*\/\s*\d+)?`
+const SALE_UNITS = `kilogramm|milligramm|gramm|milliliter|liter|teelöffel|esslöffel|${UNIT_SOURCE}`
+const SALE_QUANTITY = new RegExp(
+  `^(?:ca\\.?\\s*)?${SALE_NUMBER}(?:\\s*(?:[x×–—-]|bis)\\s*${SALE_NUMBER})?(?:\\s*(?:${SALE_UNITS}))?(?=\\s|\\(|$)`,
+  'i'
+)
+const INLINE_QUANTITY = new RegExp(
+  `\\d\\s*(?:${SALE_UNITS}|°\\s*[cf]|%)(?![a-zäöüß])`,
+  'i'
+)
+const LEADING_SALE_UNIT = new RegExp(`^(?:${SALE_UNITS})(?:\\s+|$)`, 'i')
+
+function withoutSaleQuantity(text) {
+  return text
+    .trim()
+    .replace(/^\*+|\*+$/g, '')
+    .replace(/^optional:\s*/i, '')
+    .replace(SALE_QUANTITY, '')
+    .trim()
+}
+
+function saleIngredientName(text) {
+  return text
+    .split(/\s*\(|\s+(?:zum|zur)\s|\s*;/i, 1)[0]
+    .trim()
+    .replace(/\*+$/, '')
+    .trim()
+}
+
+/**
+ * Zutatennamen für den Verkauf aus bereits geparsten Rezepten. Lokale
+ * Teiggruppen werden an ihrer Stelle gelesen, verknüpfte Teige am Verweis
+ * und Grundteige vor dem Zusatz. Bei einem unlesbaren oder mehrdeutigen
+ * Rezept gibt es keine Teilliste.
+ */
+function recipeIngredientsForSale(title, recipes) {
+  const keyOf = (text) => text.trim().normalize('NFC').toLowerCase()
+  const lookup = (key, candidates) => {
+    const matches = candidates.filter(
+      (recipe) =>
+        keyOf(recipe.doc.model.title) === key ||
+        (recipe.id && keyOf(recipe.id) === key)
+    )
+    return matches.length === 1
+      ? matches[0]
+      : matches.length === 0
+      ? undefined
+      : null
+  }
+  const roots = recipes.filter(
+    ({ doc }) => keyOf(doc.model.title) === keyOf(title)
+  )
+  if (roots.length !== 1) return null
+
+  const doughs = recipes.filter(({ doc }) => doc.format === 'teig')
+  const names = new Map()
+  const visiting = new Set()
+  const done = new Set()
+  let modifiedAt = ''
+
+  function collect(recipe) {
+    if (done.has(recipe)) return true
+    const { doc } = recipe
+    if (
+      visiting.has(recipe) ||
+      (!doc.editable && doc.format !== 'teig') ||
+      !doc.model.parts.some((part) =>
+        part.ingredients.some(({ name }) => name.trim())
+      )
+    )
+      return false
+
+    visiting.add(recipe)
+    modifiedAt = recipe.modifiedAt > modifiedAt ? recipe.modifiedAt : modifiedAt
+    const baseId =
+      doc.format === 'teig' &&
+      doc.model.meta.find(({ key }) => key === 'teig')?.value
+    if (baseId) {
+      const base = lookup(keyOf(baseId), doughs)
+      if (!base || !collect(base)) return false
+    }
+
+    const groups = new Set(
+      doc.model.parts
+        .filter(
+          (part) =>
+            part.title && part.ingredients.some(({ name }) => name.trim())
+        )
+        .map((part) => keyOf(saleIngredientName(part.title)))
+    )
+    for (const part of doc.model.parts) {
+      const partKey = part.title ? keyOf(saleIngredientName(part.title)) : ''
+      for (const ingredient of part.ingredients) {
+        const text =
+          ingredient.amount !== null && ingredient.unit === null
+            ? ingredient.name.replace(LEADING_SALE_UNIT, '')
+            : ingredient.name
+        for (const item of text.split(
+          /\s*\+\s*(?=(?:ca\.?\s*)?\d)|\s+\+\s+/i
+        )) {
+          const withoutQuantity = withoutSaleQuantity(item)
+          const name = saleIngredientName(withoutQuantity)
+          if (!name) continue
+          if (INLINE_QUANTITY.test(name) || /[!:?]/.test(name)) return false
+          const key = keyOf(name)
+          if (groups.has(key) && partKey !== key) continue
+          const exactDough = lookup(keyOf(withoutQuantity), doughs)
+          const dough =
+            exactDough === undefined ? lookup(key, doughs) : exactDough
+          if (dough === null || (dough && !collect(dough))) return false
+          if (!dough && !names.has(key)) names.set(key, name)
+        }
+      }
+    }
+    visiting.delete(recipe)
+    done.add(recipe)
+    return true
+  }
+
+  return collect(roots[0]) && names.size > 0
+    ? { names: [...names.values()], modifiedAt: modifiedAt || null }
+    : null
+}
+
 /** Tabellenzeile `| Zucker | 120 g (nach Bedarf) |` → Zutat. */
 function parseTableIngredient(cells, defaultUnit) {
   const name = (cells[0] || '').trim()
@@ -2723,6 +2849,7 @@ module.exports = {
   parseRecipeFile,
   partTotalCheck,
   readQuantity,
+  recipeIngredientsForSale,
   recipeInputOf,
   referenceKey,
   scanIngredientTables,

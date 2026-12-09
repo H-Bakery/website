@@ -22,6 +22,8 @@ const KEEP = [
   '/admin/products',
   '/admin/products/new',
   '/admin/products/roggenbrot-beispiel',
+  '/admin/products/info',
+  '/admin/products/info/drucken',
   '/admin/delivery/preorders',
   '/admin/delivery/preorders/new',
   '/admin/delivery/preorders/backliste',

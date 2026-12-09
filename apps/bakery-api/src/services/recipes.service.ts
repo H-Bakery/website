@@ -282,6 +282,12 @@ interface ParsedRecipe {
   readOnlyReason: string | null
 }
 
+interface PublishedRecipe {
+  id: string | null
+  doc: ParsedRecipe
+  modifiedAt: string
+}
+
 interface FileOnDisk {
   category: string
   fileName: string
@@ -363,7 +369,9 @@ function filesIn(root: string | null): Map<string, FileOnDisk> {
   return out
 }
 
-function readText(full: string): { text: string; lossless: boolean } | null {
+function readText(
+  full: string
+): { text: string; lossless: boolean; modifiedAt: string } | null {
   try {
     const stat = fs.statSync(full)
     if (!stat.isFile() || stat.size > RECIPE_MAX_BYTES) return null
@@ -371,6 +379,7 @@ function readText(full: string): { text: string; lossless: boolean } | null {
     const text = buffer.toString('utf-8')
     return {
       text,
+      modifiedAt: stat.mtime.toISOString(),
       lossless:
         !text.includes('\u0000') && Buffer.from(text, 'utf-8').equals(buffer),
     }
@@ -891,6 +900,27 @@ export class RecipesService {
     )
     if (!entry) return null
     return this.recipeOf(entry, this.references())
+  }
+
+  /** Zutatenquelle für die Produktinfo: derselbe Lese-Klon wie beim Sortiment. */
+  publishedForProductInfo(): PublishedRecipe[] {
+    const recipes: PublishedRecipe[] = []
+    for (const { full, fileName } of filesIn(this.recipesDir).values()) {
+      const read = readText(full)
+      if (!read?.lossless) continue
+      const doc: ParsedRecipe = core.parseRecipeFile(read.text, {
+        fileStem: core.fileStem(fileName),
+      })
+      recipes.push({
+        id:
+          doc.format === 'teig'
+            ? doc.model.meta.find(({ key }) => key === 'id')?.value ?? null
+            : null,
+        doc,
+        modifiedAt: read.modifiedAt,
+      })
+    }
+    return recipes
   }
 
   // ------------------------------------------------------------ Schreiben

@@ -310,3 +310,10 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
 21. **P21 Minijobs 2027:** Der Entwurf zur Einkommensteuerreform 2027 sieht für Minijobs eine
     höhere Pauschsteuer vor (noch nicht beschlossen). Vorgabe: die App rechnet mit dem
     beschlossenen Recht und stellt um, sobald das Gesetz steht.
+
+## TASK-081 - Produktinfo für den Verkauf
+
+1. **Zutaten aus dem Rezept:** Sollen die am Produkt verknüpften Rezepte die Quelle für die
+   Zutatenliste in der Produktinfo und im Infoblatt sein? **Vorgabe: ja.** Die Liste zeigt
+   Zutatennamen in Rezeptreihenfolge und den Dateistand. Fehlt ein lesbares Rezept, verweist sie
+   an die Backstube. Die Allergenangaben bleiben separat in hq gepflegt.

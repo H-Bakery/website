@@ -38,7 +38,7 @@ export function isPilotMode(
 export const PILOT_ALLOWED_ROUTES: readonly string[] = [
   '/admin', // Heute
   '/admin/login',
-  '/admin/products',
+  '/admin/products', // inkl. Produktinfo und Infoblatt
   '/admin/delivery/preorders', // Sammelstelle Mörsbach - nicht /admin/delivery
   '/admin/partners', // Backschrank CAP-Markt
   '/admin/reports',
