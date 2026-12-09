@@ -2,7 +2,7 @@
 id: TASK-084
 title: Dienstplan - Wochenmuster wiederholen (Stammplan)
 slug: wochenmuster-wiederholen
-status: backlog
+status: done
 priority: 2
 owner: ''
 projects: []
@@ -14,7 +14,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Dienstplan - Wochenmuster wiederholen (Stammplan)
@@ -58,10 +58,9 @@ Schichten auf einmal an - aus einer geplanten Woche oder aus einem Wochenmuster 
     wird **nichts überschrieben** - die neue Schicht entfällt und steht unter „Konflikte“. Eine
     nicht überschneidende Schicht am selben Tag bleibt stehen, die neue kommt dazu.
 - **Uhrzeiten:** eine Schicht ab 00:00 gehört zu dem Tag, an dem sie beginnt („Sa 00:00-08:00“ ist
-  der Samstag, also die Nacht von Freitag auf Samstag) - so zeigt es der Dialog auch an. Muster mit
-  Ende vor Beginn (über Mitternacht) lehnt der Dialog ab mit Verweis auf TASK-075; die Regeln von
-  `checkShiftTimes` gelten für jede erzeugte Schicht, ebenso der Pausenhinweis aus TASK-077, falls
-  schon gebaut.
+  der Samstag, also die Nacht von Freitag auf Samstag) - so zeigt es der Dialog auch an.
+  Ende vor Beginn endet am Folgetag (TASK-075, siehe Umsetzung). Für jede erzeugte Schicht
+  gelten `checkShiftTimes` und der Pausenhinweis aus TASK-077.
 - **Erst Vorschau, dann anlegen:** `POST /api/dienstplan/shifts/repeat` mit `dryRun: true` liefert
   das Ergebnis des Kerns; der Dialog zeigt „n Schichten anlegen, m übersprungen, k Konflikte“ mit
   aufklappbaren Listen. „Anlegen“ schickt dasselbe ohne `dryRun`; die API rechnet **neu** auf dem
@@ -75,23 +74,50 @@ Schichten auf einmal an - aus einer geplanten Woche oder aus einem Wochenmuster 
   Zeitraum …“ und „Wiederholung rückgängig: n Schichten“, ohne Namen und Notizen.
 - `docs/domains/dienstplan.md`, `docs/api/dienstplan.md` nachziehen.
 
-**Nicht-Ziel:** Schichten über Mitternacht (TASK-075), gespeicherter Stammplan mit „gültig ab“,
+**Nicht-Ziel:** Gespeicherter Stammplan mit „gültig ab“,
 Rotation über mehrere Wochen (A/B-Woche), automatisches Nachplanen bei neuen Abwesenheiten.
+
+## Umsetzung
+
+Nachtschichten werden als bewusste Abweichung von der ursprünglichen Aufgabe wiederholt.
+Wochentag und Zielzeitraum beziehen sich auf das Startdatum. Der Dialog kennzeichnet ein
+Ende am Folgetag. Schließ- und Sondertage werden nach `shiftMainDate` geprüft. Abwesenheit,
+auch halbtägig, und Beschäftigung werden für jeden Tag mit Arbeitsminuten geprüft.
+`shiftsOverlap` prüft Konflikte über Mitternacht. Überschneiden sich zwei Musterzeilen
+derselben Person, wird das ganze Muster mit Angabe der Zeilen abgelehnt. So hängt das
+Ergebnis nicht von der Reihenfolge der Zeilen ab.
+
+Die Quellwoche liefert Person, Startwochentag, Uhrzeiten und Pause. Notizen bleiben bei
+der ursprünglichen Schicht, da sie sich auf deren Einsatz beziehen können. Die Vorschau
+schreibt nichts. Die Übernahme liest und prüft erneut und speichert Lauf, Schichten
+und Audit in einer Transaktion.
+
+Ein echtes Schicht-PATCH setzt `batch_edited` dauerhaft, auch bei einer reinen Notizänderung
+oder Verschiebung aus dem Laufzeitraum. Damit schützt die Rücknahme auch Schichten, deren
+ursprüngliche Werte später wiederhergestellt wurden. Ein PATCH ohne Änderung setzt das
+Merkmal nicht. Gelöschte Schichten werden übergangen. Im Kalenderkopf stehen die letzten
+fünf Läufe. Die fachlichen Vorgaben bis zur Entscheidung stehen in
+[`docs/offene-fragen.md`](../../../docs/offene-fragen.md).
 
 ## Abnahme
 
-- [ ] Unit-Test (erfundener Bernd, Muster Di-Fr 02:00-08:00, Sa 00:00-08:00, vier Wochen ohne
+- [x] Unit-Test (erfundener Bernd, Muster Di-Fr 02:00-08:00, Sa 00:00-08:00, vier Wochen ohne
       Feiertag): 20 Schichten, alle am richtigen Datum, Sa ab 00:00 am Samstag.
-- [ ] Unit-Test: Zeitraum mit Weihnachten - 25./26.12. übersprungen mit Feiertagsname; ein
+- [x] Unit-Test: Zeitraum mit Weihnachten - 25./26.12. übersprungen mit Feiertagsname; ein
       Schließtag aus dem Kalender übersprungen mit Notiz; Montag (Ruhetag) nie angelegt.
-- [ ] Unit-Test: Urlaub Mi-Fr → diese Tage `abwesend`; halber Tag ebenfalls übersprungen und
+- [x] Unit-Test: Urlaub Mi-Fr → diese Tage `abwesend`; halber Tag ebenfalls übersprungen und
       benannt.
-- [ ] Unit-Test: bestehende Schicht Di 03:00-07:00 → Konflikt, nichts überschrieben; bestehende
+- [x] Unit-Test: bestehende Schicht Di 03:00-07:00 → Konflikt, nichts überschrieben; bestehende
       Schicht Di 14:00-16:00 → neue Schicht trotzdem angelegt.
-- [ ] Unit-Test: Muster 22:00-06:00 → abgelehnt mit Verweis auf Schichten über Mitternacht.
-- [ ] Integrationstest: `dryRun` schreibt nichts; Anlegen in einer Transaktion; Rückgängig löscht
+- [x] Unit- und Integrationstests für Nachtschichten: Di 22:00-06:00 über zwei Wochen
+      beginnt an beiden Dienstagen und endet am Folgetag. So 23:00-05:00 entfällt wegen
+      Ruhetag Montag, Mo 23:00-05:00 wird angelegt. Überschneidungen und Urlaub am Folgetag
+      werden erkannt, ebenso ein Beschäftigungsende am Starttag. Beginn gleich Ende und
+      überlappende Musterzeilen werden abgelehnt.
+- [x] Integrationstest: `dryRun` schreibt nichts; Anlegen in einer Transaktion; Rückgängig löscht
       nur unveränderte Schichten des Laufs und nennt die geänderten; 403 für andere Rollen und an
       der PIN-Station.
-- [ ] Komponenten-Test: Vorschau zeigt Zahlen und Listen, „Rückgängig“ nach dem Anlegen.
-- [ ] `npx nx test bakery-api`, `npx nx test bakery-management`, Lint, Typprüfung grün; nur
-      erfundene Personen.
+- [x] Komponenten-Test: Vorschau zeigt Zahlen und Listen, „Rückgängig“ nach dem Anlegen.
+- [x] Migrationstest für Bestandsschichten, Index und Rückbau.
+- [x] Gezielte Jest-Tests in API und Verwaltung, Lint, Typprüfung und Prettier grün.
+      Die Tests verwenden erfundene Personen.

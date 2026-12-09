@@ -80,6 +80,75 @@ gesamte Schicht, auch über Mitternacht. Bei mehr als 6 bis einschließlich 9 St
 30 Minuten Pause nötig, bei mehr als 9 Stunden 45 Minuten. Der Schicht- und der Vorlagendialog
 nutzen denselben Kern für die Live-Vorschau gültiger Zeiten. [§ 4 ArbZG](https://www.gesetze-im-internet.de/arbzg/__4.html)
 
+## Wochenmuster und Wiederholungsläufe (TASK-084)
+
+Die drei Endpunkte unter `/api/dienstplan` erfordern eine persönliche Sitzung mit
+der Rolle `inhaber`. Andere Rollen und PIN-Sitzungen erhalten HTTP 403.
+
+**`POST /shifts/repeat`** akzeptiert `from` und `to` als inklusive Startdaten
+(`JJJJ-MM-TT`, höchstens 26 Wochen) und genau eine der beiden Quellen:
+
+- `pattern: [{ employeeId, weekdays, startTime, endTime, breakMinutes? }]`.
+  `weekdays` enthält ISO-Wochentage von 1 (Montag) bis 7 (Sonntag).
+  Die Pause ist standardmäßig 0 Minuten. Zeiten aus einer Schichtvorlage werden
+  vom Dialog als Uhrzeiten und Pause gesendet.
+- `sourceWeek` ist ein Datum in der Quellwoche (Mo–So). Die API liest die Schichten
+  nach deren Startdatum. `employeeIds` filtert optional nach Personen, `area` nach
+  einem Bereich. Bei beiden Angaben müssen beide Bedingungen passen. Schichtnotizen
+  werden beim Ableiten des Musters ausgelassen.
+
+Mit `dryRun: true` liefert die API HTTP 200 und das Ergebnis eines Lese-Snapshots.
+Ohne `dryRun` oder mit `false` berechnet sie das Ergebnis auf dem aktuellen Stand in
+einer Schreibtransaktion neu. Lauf, Schichten und Audit werden gemeinsam gespeichert
+(HTTP 201). Ergibt die neue Prüfung keine anzulegenden Schichten, antwortet der
+Endpunkt mit HTTP 200 ohne Lauf oder Audit. Die Antwort enthält in `data` folgende Felder.
+
+- `batchId`, die ID des gespeicherten Laufs oder `null`.
+- `create[]` mit `employeeId`, `date`, `startTime`, `endTime`, `breakMinutes`,
+  `minutes`, `endsNextDay`, `endDate` und `breakWarning` wie bei einer Einzelschicht.
+  Gespeicherte Einträge enthalten zusätzlich `id` und `note: null`.
+- `skipped[]` mit Startdatum, Person, Uhrzeiten, Pause und `reasonDate` für das
+  maßgebliche Datum. `reason` ist `nicht_beschaeftigt` (inaktiv oder außerhalb der
+  Beschäftigung), `geschlossen` oder `sondertag` (beide mit `detail` aus `dayInfo`)
+  oder `abwesend` (mit `halfDay`). Geprüft werden in dieser Reihenfolge
+  Beschäftigung, Tagestyp und Abwesenheit. Ein Teigtag gilt als Sondertag.
+- `conflicts[]` mit Startdatum, Person, Uhrzeiten und Pause der zu wiederholenden
+  Schicht sowie `existingShiftId`, `existingShiftDate` und `existingShiftTimes`
+  für die kollidierende Bestandsschicht. Die Bestandsschicht bleibt erhalten.
+
+**Abweichung von der ursprünglichen TASK-084-Beschreibung.** Ende vor Beginn
+bedeutet Ende am Folgetag (TASK-075). Die API prüft Schließ- und Sondertage nach
+`shiftMainDate` und Abwesenheit sowie Beschäftigung an jedem Tag mit Arbeitsminuten.
+Überschneidungen werden mit `shiftsOverlap` auch jenseits der Tagesgrenze geprüft.
+Überschneidungen innerhalb des Wochenmusters, einschließlich Sonntag auf Montag,
+liefern HTTP 400 `repeat_pattern_overlap` mit den betroffenen Zeilen. So hat keine
+Musterzeile vom Platz in der Liste abhängig Vorrang. Ungültige Uhrzeiten, gleicher
+Beginn und gleiches Ende oder eine ungültige Pause liefern die Fehler von
+`checkShiftTimes` (`invalid_time`, `same_start_end`, `invalid_break`).
+Ein ungültiger oder zu langer Zeitraum liefert HTTP 400 `invalid_range`.
+
+**`GET /shift-batches`** liefert die letzten fünf Läufe, neueste zuerst, mit
+`{ id, from, to, count, remainingCount, undone }`. `remainingCount` zählt alle
+noch verknüpften Schichten, einschließlich der erhaltenen Änderungen.
+
+**`DELETE /shift-batches/:id`** antwortet mit `{ id, deletedCount, kept[] }`.
+`kept[]` nennt die erhaltenen geänderten Schichten mit ID, Person und Anzeigename,
+Startdatum, Zeiten und Pausenhinweis. Eine unbekannte ID liefert
+HTTP 404 `shift_batch_not_found`. Bereits einzeln gelöschte Schichten zählen nicht
+mit. Weitere Rücknahmen desselben Laufs löschen nichts und erzeugen keinen neuen
+Audit-Eintrag.
+
+Die additive Migration `20270620000000-dienstplan-shift-batches.js` legt
+`shift_batches` mit Erstellungszeit, Ersteller, angefragtem Zeitraum, ursprünglicher
+Anzahl und Rücknahmezeit an. `shifts.batch_id` ist nullable und indiziert. Bei jeder
+tatsächlichen Änderung einer verknüpften Schicht setzt die API in derselben
+Transaktion `shifts.batch_edited`. Das Merkmal bleibt beim Zurückändern bestehen
+und schützt auch eine auf ein anderes Datum oder eine andere Person verschobene
+Schicht. Ein PATCH ohne Änderung setzt es nicht. Rücknahme, Markierung des Laufs
+und Audit erfolgen in einer Transaktion. Das Audit für `shift_batch` enthält
+„Wochenmuster übernommen: …“ mit Anzahl und Zeitraum bzw. „Wiederholung rückgängig:
+…“ mit Anzahl. Anzeigenamen und Notizen erscheinen darin nicht.
+
 ## Vertragsstände (TASK-056)
 
 Mitarbeiterliste, Profil, Kalender und Stundenübersicht liefern `weeklyHours`,

@@ -23,6 +23,7 @@ import type { Request } from 'express'
 import {
   ForeignKeyConstraintError,
   Op,
+  QueryTypes,
   Transaction,
   UniqueConstraintError,
   WhereOptions,
@@ -39,6 +40,7 @@ import {
   WageRate,
   getSequelize,
   Shift,
+  ShiftBatch,
   ShiftTemplate,
   User,
   VacationEntitlement,
@@ -251,9 +253,14 @@ async function deactivationDates(
   return dates
 }
 
-function plainShift(s: Shift) {
+type RepeatShift = Pick<
+  Shift,
+  'employeeId' | 'date' | 'startTime' | 'endTime' | 'breakMinutes'
+>
+type RepeatPatternRow = Omit<RepeatShift, 'date'> & { weekdays: number[] }
+
+function shiftDetails(s: RepeatShift) {
   return {
-    id: s.id,
     employeeId: s.employeeId,
     date: s.date,
     startTime: s.startTime,
@@ -264,8 +271,11 @@ function plainShift(s: Shift) {
     // TASK-075: Ende vor Beginn = Ende am Folgetag; angezeigt am Starttag.
     endsNextDay: core.shiftEndsNextDay(s),
     endDate: core.shiftEndDate(s),
-    note: s.note ?? null,
   }
+}
+
+function plainShift(s: Shift) {
+  return { id: s.id, ...shiftDetails(s), note: s.note ?? null }
 }
 
 function shiftWriteResult(
@@ -526,6 +536,14 @@ function shiftNotFound(): never {
   throw new DienstplanError(404, 'shift_not_found', 'Schicht nicht gefunden.')
 }
 
+function shiftBatchNotFound(): never {
+  throw new DienstplanError(
+    404,
+    'shift_batch_not_found',
+    'Wiederholung nicht gefunden.'
+  )
+}
+
 function absenceNotFound(): never {
   throw new DienstplanError(
     404,
@@ -543,7 +561,10 @@ function templateNotFound(): never {
 }
 
 /** `?from=&to=` - both required, `from ≤ to`, at most `MAX_RANGE_DAYS`. */
-export function parseRange(query: Record<string, unknown>): {
+export function parseRange(
+  query: Record<string, unknown>,
+  limit = { days: MAX_RANGE_DAYS, label: `${MAX_RANGE_DAYS} Tage` }
+): {
   from: string
   to: string
 } {
@@ -558,13 +579,44 @@ export function parseRange(query: Record<string, unknown>): {
   const days = core.daysInclusive(from, to)
   if (days < 1)
     invalid('„from“ muss vor oder gleich „to“ sein.', 'invalid_range')
-  if (days > MAX_RANGE_DAYS) {
+  if (days > limit.days) {
     invalid(
-      `Der Zeitraum darf höchstens ${MAX_RANGE_DAYS} Tage lang sein.`,
+      `Der Zeitraum darf höchstens ${limit.label} lang sein.`,
       'invalid_range'
     )
   }
   return { from: from as string, to: to as string }
+}
+
+function parseRepeatPattern(raw: unknown): RepeatPatternRow[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    invalid('Bitte mindestens eine Zeile für das Wochenmuster angeben.')
+  }
+  return raw.map((entry, index) => {
+    const line = `Musterzeile ${index + 1}`
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      invalid(`${line} ist ungültig.`)
+    }
+    const row = entry as Record<string, unknown>
+    const employeeId = idField(row, 'employeeId', `${line}: Mitarbeiter`, {
+      required: true,
+    }) as number
+    const weekdays = row['weekdays']
+    if (
+      !Array.isArray(weekdays) ||
+      weekdays.length === 0 ||
+      weekdays.some((d) => !Number.isInteger(d) || d < 1 || d > 7)
+    ) {
+      invalid(`${line}: Bitte mindestens einen Wochentag (1–7) angeben.`)
+    }
+    return {
+      employeeId,
+      weekdays: [...new Set<number>(weekdays)],
+      startTime: row['startTime'] as string,
+      endTime: row['endTime'] as string,
+      breakMinutes: (row['breakMinutes'] ?? 0) as number,
+    }
+  })
 }
 
 function parseYear(raw: unknown, fallback: number): number {
@@ -2011,6 +2063,257 @@ export class DienstplanService {
     return { data: rows.map(plainShift) }
   }
 
+  private async loadRepeatPattern(
+    body: Record<string, unknown>,
+    transaction: Transaction
+  ): Promise<RepeatPatternRow[]> {
+    if (!has(body, 'sourceWeek')) return parseRepeatPattern(body['pattern'])
+    if (has(body, 'pattern')) {
+      invalid('Bitte entweder eine Quellwoche oder ein Wochenmuster angeben.')
+    }
+    const source = dateField(body, 'sourceWeek', 'Quellwoche', {
+      required: true,
+    }) as string
+    const area = oneOf(body, 'area', 'Bereich', core.AREAS)
+    const selected = body['employeeIds']
+    if (
+      selected !== undefined &&
+      (!Array.isArray(selected) ||
+        selected.some((id) => !Number.isInteger(id) || id <= 0))
+    ) {
+      invalid('Die Auswahl der Mitarbeiter ist ungültig.')
+    }
+    const week = core.weekOf(source)
+    if (!core.isValidDate(week.from) || !core.isValidDate(week.to)) {
+      invalid(
+        'Die Quellwoche liegt außerhalb des unterstützten Kalenders.',
+        'invalid_range'
+      )
+    }
+    const shifts = await Shift.findAll({
+      attributes: [
+        'employeeId',
+        'date',
+        'startTime',
+        'endTime',
+        'breakMinutes',
+      ],
+      where: {
+        date: { [Op.between]: [week.from, week.to] },
+        ...(selected !== undefined ? { employeeId: selected } : {}),
+      },
+      include: area
+        ? [{ association: 'employee', attributes: [], where: { area } }]
+        : [],
+      order: [
+        ['date', 'ASC'],
+        ['startTime', 'ASC'],
+        ['id', 'ASC'],
+      ],
+      transaction,
+    })
+    return core.repeatPatternFromShifts(shifts)
+  }
+
+  async repeatShifts(req: Request): Promise<ServiceResult> {
+    const body = bodyOf(req)
+    const { from, to } = parseRange(body, {
+      days: core.MAX_REPEAT_DAYS,
+      label: '26 Wochen',
+    })
+    const previousDay = core.addDays(from, -1)
+    const nextDay = core.addDays(to, 1)
+    if (!core.isValidDate(previousDay) || !core.isValidDate(nextDay)) {
+      invalid(
+        'Der Zeitraum liegt außerhalb des unterstützten Kalenders.',
+        'invalid_range'
+      )
+    }
+    const dryRun = body['dryRun']
+    if (dryRun !== undefined && typeof dryRun !== 'boolean') {
+      invalid('Für die Vorschau dryRun als true oder false angeben.')
+    }
+    const sequelize = getSequelize()
+    // Für die Vorschau reicht ein Lese-Snapshot. Beim Speichern hält
+    // BEGIN IMMEDIATE die Schreibsperre schon während der neuen Prüfung.
+    return sequelize.transaction(
+      {
+        type: dryRun ? Transaction.TYPES.DEFERRED : Transaction.TYPES.IMMEDIATE,
+      },
+      async (transaction) => {
+        const pattern = await this.loadRepeatPattern(body, transaction)
+        const check = core.checkRepeatPattern(pattern)
+        if (!check.ok) invalid(check.message, check.code)
+        const employeeIds = [...new Set(pattern.map((row) => row.employeeId))]
+        const closedWeekdays = this.closedWeekdays().weekdays
+        const calendar = this.calendarData()
+        const days = [...core.listDates(from, to), nextDay].map((date) =>
+          core.dayInfo(date, closedWeekdays, calendar)
+        )
+        const [employees, absences, existingShifts] = await Promise.all([
+          Employee.findAll({
+            attributes: ['id', 'active', 'entryDate', 'exitDate'],
+            where: { id: employeeIds },
+            transaction,
+          }),
+          Absence.findAll({
+            attributes: ['employeeId', 'startDate', 'endDate', 'halfDay'],
+            where: {
+              employeeId: employeeIds,
+              startDate: { [Op.lte]: nextDay },
+              endDate: { [Op.gte]: from },
+            },
+            order: [['startDate', 'ASC']],
+            transaction,
+          }),
+          Shift.findAll({
+            attributes: ['id', 'employeeId', 'date', 'startTime', 'endTime'],
+            where: {
+              employeeId: employeeIds,
+              date: { [Op.between]: [previousDay, nextDay] },
+            },
+            order: [
+              ['date', 'ASC'],
+              ['startTime', 'ASC'],
+              ['id', 'ASC'],
+            ],
+            transaction,
+          }),
+        ])
+        const {
+          create,
+          skipped,
+          conflicts,
+        }: {
+          create: RepeatShift[]
+          skipped: unknown[]
+          conflicts: unknown[]
+        } = core.repeatShifts({
+          pattern,
+          from,
+          to,
+          days,
+          employees,
+          absences,
+          existingShifts,
+        })
+        if (dryRun || create.length === 0) {
+          return {
+            data: {
+              batchId: null,
+              create: create.map(shiftDetails),
+              skipped,
+              conflicts,
+            },
+          }
+        }
+        const batch = await ShiftBatch.create(
+          {
+            createdBy: req.user?.id ?? null,
+            fromDate: from,
+            toDate: to,
+            shiftCount: create.length,
+          },
+          { transaction }
+        )
+        const saved = await Shift.bulkCreate(
+          create.map((shift) => ({ ...shift, batchId: batch.id })),
+          { transaction }
+        )
+        await audit(
+          req,
+          'create',
+          'shift_batch',
+          batch.id,
+          {
+            count: saved.length,
+            from,
+            to,
+            message: `Wochenmuster übernommen: ${saved.length} Schichten, Zeitraum ${from} bis ${to}`,
+          },
+          { transaction }
+        )
+        return {
+          status: 201,
+          data: {
+            batchId: batch.id,
+            create: saved.map(plainShift),
+            skipped,
+            conflicts,
+          },
+        }
+      }
+    )
+  }
+
+  async listShiftBatches(): Promise<ServiceResult> {
+    const rows = await getSequelize().query<{
+      id: number
+      from: string
+      to: string
+      count: number
+      remainingCount: number
+      undone: 0 | 1
+    }>(
+      `SELECT b.id, b.from_date AS "from", b.to_date AS "to",
+              b.shift_count AS count, b.undone_at IS NOT NULL AS undone,
+              (SELECT COUNT(*) FROM shifts s WHERE s.batch_id = b.id) AS remainingCount
+       FROM shift_batches b ORDER BY b.created_at DESC, b.id DESC LIMIT 5`,
+      { type: QueryTypes.SELECT }
+    )
+    return {
+      data: rows.map((row) => ({ ...row, undone: Boolean(row.undone) })),
+    }
+  }
+
+  async undoShiftBatch(req: Request): Promise<ServiceResult> {
+    const id = pathId(req.params['id'], shiftBatchNotFound)
+    return getSequelize().transaction(async (transaction) => {
+      const batch = await ShiftBatch.findByPk(id, { transaction })
+      if (!batch) shiftBatchNotFound()
+      const kept = await Shift.findAll({
+        where: { batchId: id, batchEdited: true },
+        include: [{ association: 'employee', attributes: ['displayName'] }],
+        order: [
+          ['date', 'ASC'],
+          ['startTime', 'ASC'],
+          ['id', 'ASC'],
+        ],
+        transaction,
+      })
+      let deletedCount = 0
+      if (!batch.undoneAt) {
+        deletedCount = await Shift.destroy({
+          where: { batchId: id, batchEdited: false },
+          transaction,
+        })
+        await batch.update({ undoneAt: new Date() }, { transaction })
+        await audit(
+          req,
+          'delete',
+          'shift_batch',
+          id,
+          {
+            count: deletedCount,
+            message: `Wiederholung rückgängig: ${deletedCount} Schichten`,
+          },
+          { transaction }
+        )
+      }
+      return {
+        data: {
+          id,
+          deletedCount,
+          kept: kept.map((shift) => ({
+            id: shift.id,
+            ...shiftDetails(shift),
+            displayName: shift.employee?.displayName ?? null,
+          })),
+        },
+      }
+    })
+  }
+
   private queryEmployeeId(req: Request): number | null {
     const raw = req.query['employeeId']
     if (raw === undefined || raw === '') return null
@@ -2260,7 +2563,13 @@ export class DienstplanService {
         const warnings = timesSame
           ? []
           : await this.checkShift(input, id, transaction)
-        await current.update(input, { transaction })
+        await current.update(
+          {
+            ...input,
+            ...(current.batchId !== null ? { batchEdited: true } : {}),
+          },
+          { transaction }
+        )
         await audit(
           req,
           'update',

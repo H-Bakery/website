@@ -2143,3 +2143,318 @@ describe('dayInfo with the bakery calendar (Z14, kalender.core.js)', () => {
     )
   })
 })
+
+describe('Wochenmuster wiederholen', () => {
+  const { normalizeKalender } = require('../../src/services/kalender.core')
+  const bernd = { id: 1, displayName: 'Bernd Beispiel', active: true }
+  const row = (weekdays, startTime = '02:00', endTime = '08:00') => ({
+    employeeId: bernd.id,
+    weekdays,
+    startTime,
+    endTime,
+    breakMinutes: 0,
+  })
+  const run = (input) =>
+    core.repeatShifts({
+      employees: [bernd],
+      absences: [],
+      existingShifts: [],
+      ...input,
+      days: core
+        .listDates(input.from, core.addDays(input.to, 1))
+        .map((date) => core.dayInfo(date, [1], input.calendar)),
+    })
+
+  it('legt 20 Schichten an vier richtigen Wochen an, Samstag beginnt um 00:00', () => {
+    const { create, skipped, conflicts } = run({
+      pattern: [row([2, 3, 4, 5]), row([6], '00:00')],
+      from: '2027-02-01',
+      to: '2027-02-28',
+    })
+    expect(create.map(({ date }) => date)).toEqual([
+      '2027-02-02',
+      '2027-02-03',
+      '2027-02-04',
+      '2027-02-05',
+      '2027-02-06',
+      '2027-02-09',
+      '2027-02-10',
+      '2027-02-11',
+      '2027-02-12',
+      '2027-02-13',
+      '2027-02-16',
+      '2027-02-17',
+      '2027-02-18',
+      '2027-02-19',
+      '2027-02-20',
+      '2027-02-23',
+      '2027-02-24',
+      '2027-02-25',
+      '2027-02-26',
+      '2027-02-27',
+    ])
+    expect(
+      create
+        .filter(({ startTime }) => startTime === '00:00')
+        .map(({ date }) => date)
+    ).toEqual(['2027-02-06', '2027-02-13', '2027-02-20', '2027-02-27'])
+    expect(skipped).toEqual([])
+    expect(conflicts).toEqual([])
+  })
+
+  it('benennt Ruhetag, Inventur und Weihnachtsfeiertage und lässt Sondertage manuell planen', () => {
+    const calendar = normalizeKalender({
+      version: 1,
+      bundesland: 'saarland',
+      feiertage: {
+        2026: core
+          .holidaysSaarland(2026)
+          .map(({ date, name }) => ({ datum: date, name })),
+      },
+      tage: [
+        { datum: '2026-12-22', typ: 'geschlossen', notiz: 'Inventur' },
+        { datum: '2026-12-23', typ: 'sonderoeffnung', wie: 6 },
+        { datum: '2026-12-24', typ: 'wie-sonntag' },
+        { datum: '2026-12-27', typ: 'teigtag', notiz: 'Versuchsteig' },
+      ],
+    })
+    const { create, skipped } = run({
+      pattern: [row([1, 2, 3, 4, 5, 6, 7])],
+      from: '2026-12-21',
+      to: '2026-12-27',
+      calendar,
+    })
+    expect(create).toEqual([])
+    expect(skipped).toMatchObject([
+      { date: '2026-12-21', reason: 'geschlossen', detail: 'Ruhetag' },
+      {
+        date: '2026-12-22',
+        reason: 'geschlossen',
+        detail: expect.stringContaining('Inventur'),
+      },
+      {
+        date: '2026-12-23',
+        reason: 'sondertag',
+        detail: expect.stringContaining('Sonderöffnung'),
+      },
+      {
+        date: '2026-12-24',
+        reason: 'sondertag',
+        detail: expect.stringContaining('Sonntag'),
+      },
+      {
+        date: '2026-12-25',
+        reason: 'geschlossen',
+        detail: expect.stringContaining(core.holidayName('2026-12-25')),
+      },
+      {
+        date: '2026-12-26',
+        reason: 'geschlossen',
+        detail: expect.stringContaining(core.holidayName('2026-12-26')),
+      },
+      {
+        date: '2026-12-27',
+        reason: 'sondertag',
+        detail: expect.stringContaining('Versuchsteig'),
+      },
+    ])
+  })
+
+  it('überspringt geplanten Urlaub und kennzeichnet den genehmigten halben Tag', () => {
+    const { create, skipped } = run({
+      pattern: [row([2, 3, 4, 5, 6])],
+      from: '2027-02-01',
+      to: '2027-02-07',
+      absences: [
+        {
+          employeeId: 1,
+          startDate: '2027-02-03',
+          endDate: '2027-02-05',
+          type: 'urlaub',
+          status: 'geplant',
+        },
+        {
+          employeeId: 1,
+          startDate: '2027-02-06',
+          endDate: '2027-02-06',
+          halfDay: true,
+          type: 'frei',
+          status: 'genehmigt',
+        },
+      ],
+    })
+    expect(create.map(({ date }) => date)).toEqual(['2027-02-02'])
+    expect(skipped).toMatchObject([
+      { date: '2027-02-03', reason: 'abwesend', halfDay: false },
+      { date: '2027-02-04', reason: 'abwesend', halfDay: false },
+      { date: '2027-02-05', reason: 'abwesend', halfDay: false },
+      { date: '2027-02-06', reason: 'abwesend', halfDay: true },
+    ])
+  })
+
+  it('meldet nur echte Überschneidungen mit bestehenden Schichten', () => {
+    const existing = {
+      id: 31,
+      employeeId: 1,
+      date: '2027-02-02',
+      startTime: '03:00',
+      endTime: '07:00',
+    }
+    const input = {
+      pattern: [row([2])],
+      from: '2027-02-02',
+      to: '2027-02-02',
+    }
+    const blocked = run({ ...input, existingShifts: [existing] })
+    expect(blocked.create).toEqual([])
+    expect(blocked.conflicts).toMatchObject([
+      { date: '2027-02-02', employeeId: 1, existingShiftId: 31 },
+    ])
+    const allowed = run({
+      ...input,
+      existingShifts: [{ ...existing, startTime: '14:00', endTime: '16:00' }],
+    })
+    expect(allowed.create).toHaveLength(1)
+    expect(allowed.conflicts).toEqual([])
+    expect(existing).toMatchObject({ startTime: '03:00', endTime: '07:00' })
+  })
+
+  it('plant zwei Nachtschichten ab Dienstag, auch wenn das letzte Ende außerhalb des Zeitraums liegt', () => {
+    const pattern = [row([2], '22:00', '06:00')]
+    expect(core.checkRepeatPattern(pattern)).toEqual({ ok: true })
+    const { create } = run({ pattern, from: '2027-01-27', to: '2027-02-09' })
+    expect(create.map((s) => [s.date, core.shiftEndDate(s)])).toEqual([
+      ['2027-02-02', '2027-02-03'],
+      ['2027-02-09', '2027-02-10'],
+    ])
+  })
+
+  it('bewertet Sonntag- und Montagnacht nach dem Tag mit den meisten Arbeitsminuten', () => {
+    const { create, skipped } = run({
+      pattern: [row([7, 1], '23:00', '05:00')],
+      from: '2027-02-07',
+      to: '2027-02-08',
+    })
+    expect(create).toMatchObject([{ date: '2027-02-08' }])
+    expect(skipped).toMatchObject([
+      {
+        date: '2027-02-07',
+        reason: 'geschlossen',
+        reasonDate: '2027-02-08',
+        detail: 'Ruhetag',
+      },
+    ])
+  })
+
+  it('prüft beide Datumsgrenzen auf bestehende Schichten', () => {
+    const shift = {
+      employeeId: 1,
+      date: '2027-02-03',
+      startTime: '04:00',
+      endTime: '10:00',
+    }
+    const night = {
+      employeeId: 1,
+      date: '2027-02-02',
+      startTime: '23:00',
+      endTime: '05:00',
+    }
+    expect(
+      run({
+        pattern: [row([2], '23:00', '05:00')],
+        from: night.date,
+        to: night.date,
+        existingShifts: [{ id: 41, ...shift }],
+      }).conflicts
+    ).toMatchObject([
+      { date: night.date, existingShiftDate: shift.date, existingShiftId: 41 },
+    ])
+    expect(
+      run({
+        pattern: [row([3], '04:00', '10:00')],
+        from: shift.date,
+        to: shift.date,
+        existingShifts: [{ id: 42, ...night }],
+      }).conflicts
+    ).toMatchObject([
+      { date: shift.date, existingShiftDate: night.date, existingShiftId: 42 },
+    ])
+  })
+
+  it.each([false, true])(
+    'überspringt Urlaub am Folgetag (halber Tag: %s)',
+    (halfDay) => {
+      const { skipped } = run({
+        pattern: [row([2], '23:00', '05:00')],
+        from: '2027-02-02',
+        to: '2027-02-02',
+        absences: [
+          {
+            employeeId: 1,
+            startDate: '2027-02-03',
+            endDate: '2027-02-03',
+            halfDay,
+            type: 'urlaub',
+            status: 'genehmigt',
+          },
+        ],
+      })
+      expect(skipped).toMatchObject([
+        {
+          date: '2027-02-02',
+          reason: 'abwesend',
+          reasonDate: '2027-02-03',
+          halfDay,
+        },
+      ])
+    }
+  )
+
+  it('prüft Beschäftigung an beiden Arbeitstagen und den aktiven Status', () => {
+    const input = {
+      pattern: [row([2], '23:00', '05:00')],
+      from: '2027-02-02',
+      to: '2027-02-02',
+    }
+    for (const [employee, reasonDate] of [
+      [{ ...bernd, active: false }, '2027-02-02'],
+      [{ ...bernd, entryDate: '2027-02-03' }, '2027-02-02'],
+      [{ ...bernd, exitDate: '2027-02-02' }, '2027-02-03'],
+    ]) {
+      expect(run({ ...input, employees: [employee] }).skipped).toMatchObject([
+        { reason: 'nicht_beschaeftigt', reasonDate },
+      ])
+    }
+  })
+
+  it('lehnt Gleichstand sowie überlappende Musterzeilen ab, auch von Sonntag auf Montag', () => {
+    expect(core.checkRepeatPattern([row([2], '08:00', '08:00')])).toMatchObject(
+      {
+        ok: false,
+        code: 'same_start_end',
+      }
+    )
+    for (const weekdays of [
+      [2, 3],
+      [7, 1],
+    ]) {
+      const [first, second] = weekdays
+      expect(
+        core.checkRepeatPattern([
+          row([first], '23:00', '05:00'),
+          row([second], '04:00', '10:00'),
+        ])
+      ).toMatchObject({
+        ok: false,
+        code: 'repeat_pattern_overlap',
+        message: expect.stringMatching(/Zeile 1.*Zeile 2/),
+      })
+      expect(
+        core.checkRepeatPattern([
+          row([first], '23:00', '05:00'),
+          row([second], '05:00', '10:00'),
+        ])
+      ).toEqual({ ok: true })
+    }
+  })
+})

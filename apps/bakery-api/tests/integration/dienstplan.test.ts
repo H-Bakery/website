@@ -14,7 +14,7 @@ import * as path from 'path'
 import request from 'supertest'
 import { QueryTypes } from 'sequelize'
 
-import { AuditLog, Employee } from '../../src/models'
+import { AuditLog, Employee, Shift, ShiftBatch } from '../../src/models'
 import { bearer, createUser, login, sessionFor } from '../helpers/auth'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
 
@@ -120,6 +120,7 @@ const PATHS = [
   '/api/dienstplan/employees',
   '/api/dienstplan/shift-templates',
   '/api/dienstplan/shifts?from=2026-11-09&to=2026-11-15',
+  '/api/dienstplan/shift-batches',
   '/api/dienstplan/absences?from=2026-11-09&to=2026-11-15',
   '/api/dienstplan/balance?year=2026',
   '/api/dienstplan/hours?week=2026-11-09',
@@ -2847,4 +2848,332 @@ describe('Grundlohn und Verantwortungsstufen', () => {
       expect(july.total.missingWageCount).toBeGreaterThanOrEqual(1)
     }
   )
+})
+
+describe('Wochenmuster und Schichtläufe', () => {
+  const shiftsPath = '/api/dienstplan/shifts'
+  const repeatPath = `${shiftsPath}/repeat`
+  const batchesPath = '/api/dienstplan/shift-batches'
+  const input = (employeeId: number) => ({
+    from: '2027-02-02',
+    to: '2027-02-24',
+    pattern: [
+      { employeeId, weekdays: [2], startTime: '22:00', endTime: '06:00' },
+    ],
+  })
+
+  it('schützt Anlegen und Rückgängig vor anderen Rollen und vor PIN-Sitzungen', async () => {
+    for (const [headers, error] of [
+      ...Object.values(tokens).map((token) => [token, 'forbidden'] as const),
+      [ownerStation, 'personal_session_required'] as const,
+    ]) {
+      for (const res of [
+        await request(server).post(repeatPath).set(headers).send(input(1)),
+        await request(server).delete(`${batchesPath}/1`).set(headers),
+      ]) {
+        expect(res.status).toBe(403)
+        expect(res.body).toMatchObject({ error, message: expect.any(String) })
+      }
+    }
+  })
+
+  it('begrenzt Startdaten auf 26 Wochen und validiert Zeiten sowie Musterkonflikte', async () => {
+    const employeeId = await employee({
+      displayName: 'Bernd Beispiel',
+      area: 'backstube',
+    })
+    const body = input(employeeId)
+    for (const [payload, error, message] of [
+      [{ ...body, to: '2027-08-03' }, 'invalid_range', /26 Wochen/],
+      [
+        { ...body, pattern: [{ ...body.pattern[0], endTime: '22:00' }] },
+        'same_start_end',
+        /Beginn und Ende/,
+      ],
+      [
+        { ...body, pattern: [{ ...body.pattern[0], breakMinutes: 480 }] },
+        'invalid_break',
+        /Pause/,
+      ],
+      [
+        {
+          ...body,
+          pattern: [
+            ...body.pattern,
+            { employeeId, weekdays: [3], startTime: '04:00', endTime: '10:00' },
+          ],
+        },
+        'repeat_pattern_overlap',
+        /Zeile 1.*Zeile 2/,
+      ],
+    ] as const) {
+      const res = await as().post(repeatPath, { ...payload, dryRun: true })
+      expect(res.status).toBe(400)
+      expect(res.body).toMatchObject({
+        error,
+        message: expect.stringMatching(message),
+      })
+    }
+    const exact = await as().post(repeatPath, {
+      ...body,
+      to: '2027-08-02',
+      dryRun: true,
+    })
+    expect(exact.status).toBe(200)
+  })
+
+  it('zeigt Nachtschichten samt Pausenhinweis, rechnet neu und macht nur unveränderte Schichten rückgängig', async () => {
+    const employeeId = await employee({
+      displayName: 'Vera Beispiel',
+      area: 'backstube',
+    })
+    const body = { ...input(employeeId), to: '2027-03-03' }
+    const counts = async () =>
+      Promise.all([Shift.count(), ShiftBatch.count(), AuditLog.count()])
+    const before = await counts()
+    const preview = await as().post(repeatPath, { ...body, dryRun: true })
+    expect(preview.status).toBe(200)
+    expect(await counts()).toEqual(before)
+    expect(preview.body.data.batchId).toBeNull()
+    expect(preview.body.data.create).toMatchObject([
+      { date: '2027-02-02', endsNextDay: true, endDate: '2027-02-03' },
+      { date: '2027-02-09', endsNextDay: true, endDate: '2027-02-10' },
+      { date: '2027-02-16', endsNextDay: true, endDate: '2027-02-17' },
+      { date: '2027-02-23', endsNextDay: true, endDate: '2027-02-24' },
+      { date: '2027-03-02', endsNextDay: true, endDate: '2027-03-03' },
+    ])
+    const conflict = await as().post(shiftsPath, {
+      employeeId,
+      date: '2027-02-24',
+      startTime: '04:00',
+      endTime: '12:00',
+    })
+    expect(conflict.status).toBe(201)
+    const saved = await as().post(repeatPath, body)
+    expect(saved.status).toBe(201)
+    const { batchId, create, conflicts } = saved.body.data
+    expect(conflicts).toMatchObject([
+      {
+        date: '2027-02-23',
+        existingShiftId: conflict.body.data.id,
+        existingShiftDate: '2027-02-24',
+      },
+    ])
+    expect(create).toHaveLength(4)
+    expect(create[0].breakWarning).toEqual(conflict.body.data.breakWarning)
+    for (const shift of create) {
+      const expected = preview.body.data.create.find(
+        (entry: { date: string }) => entry.date === shift.date
+      )
+      expect(shift).toMatchObject(expected)
+    }
+    expect(await ShiftBatch.findByPk(batchId)).toMatchObject({
+      createdBy: expect.any(Number),
+      shiftCount: 4,
+    })
+
+    const noChange = create[0]
+    const edited = create[1]
+    const moved = create[2]
+    const movedDate = '2027-03-16'
+    expect(
+      (
+        await as().patch(`${shiftsPath}/${noChange.id}`, {
+          date: noChange.date,
+        })
+      ).status
+    ).toBe(200)
+    // Eine Änderung zurück auf die ursprünglichen Werte bleibt geschützt.
+    expect(
+      (await as().patch(`${shiftsPath}/${edited.id}`, { note: 'Testnotiz' }))
+        .status
+    ).toBe(200)
+    expect(
+      (await as().patch(`${shiftsPath}/${edited.id}`, { note: null })).status
+    ).toBe(200)
+    expect(
+      (await as().patch(`${shiftsPath}/${moved.id}`, { date: movedDate }))
+        .status
+    ).toBe(200)
+    expect((await as().delete(`${shiftsPath}/${create[3].id}`)).status).toBe(
+      200
+    )
+
+    const list = await as().get(batchesPath)
+    expect(list.body.data[0]).toEqual({
+      id: batchId,
+      from: body.from,
+      to: body.to,
+      count: 4,
+      remainingCount: 3,
+      undone: false,
+    })
+    const undo = await as().delete(`${batchesPath}/${batchId}`)
+    expect(undo.status).toBe(200)
+    expect(undo.body.data).toMatchObject({
+      id: batchId,
+      deletedCount: 1,
+      kept: [
+        { id: edited.id, displayName: 'Vera Beispiel', date: edited.date },
+        { id: moved.id, displayName: 'Vera Beispiel', date: movedDate },
+      ],
+    })
+    expect(await Shift.findByPk(noChange.id)).toBeNull()
+    expect(await Shift.findByPk(edited.id)).not.toBeNull()
+    expect(await Shift.findByPk(moved.id)).toMatchObject({ date: movedDate })
+    expect(await Shift.findByPk(conflict.body.data.id)).not.toBeNull()
+    expect((await as().get(batchesPath)).body.data[0]).toMatchObject({
+      id: batchId,
+      remainingCount: 2,
+      undone: true,
+    })
+    expect(
+      (await as().delete(`${batchesPath}/${batchId}`)).body.data
+    ).toMatchObject({
+      id: batchId,
+      deletedCount: 0,
+      kept: [{ id: edited.id }, { id: moved.id }],
+    })
+    const audits = await AuditLog.findAll({
+      where: { entity: 'shift_batch', entityId: String(batchId) },
+      order: [['id', 'ASC']],
+    })
+    expect(audits.map((entry) => entry.data)).toEqual([
+      {
+        count: 4,
+        from: body.from,
+        to: body.to,
+        message:
+          'Wochenmuster übernommen: 4 Schichten, Zeitraum 2027-02-02 bis 2027-03-03',
+      },
+      { count: 1, message: 'Wiederholung rückgängig: 1 Schichten' },
+    ])
+  })
+
+  it('rollt bereits geschriebene Schichten und den Lauf bei einem Fehler zurück', async () => {
+    const employeeId = await employee({
+      displayName: 'Nina Beispiel',
+      area: 'backstube',
+    })
+    const beforeBatches = await ShiftBatch.count()
+    const writeAudit = jest
+      .spyOn(AuditLog, 'create')
+      .mockRejectedValueOnce(new Error('Audit-Testfehler'))
+    const logError = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined)
+    try {
+      const res = await as().post(repeatPath, input(employeeId))
+      expect(res.status).toBe(500)
+      expect(res.body).toMatchObject({
+        error: expect.any(String),
+        message: expect.any(String),
+      })
+      expect(writeAudit).toHaveBeenCalledTimes(1)
+      expect(await Shift.count({ where: { employeeId } })).toBe(0)
+      expect(await ShiftBatch.count()).toBe(beforeBatches)
+    } finally {
+      writeAudit.mockRestore()
+      logError.mockRestore()
+    }
+  })
+
+  it('übernimmt die Quellwoche nach Startdatum und filtert nach Personen und Bereich', async () => {
+    const vera = await employee({
+      displayName: 'Vera Muster',
+      area: 'backstube',
+    })
+    const bernd = await employee({
+      displayName: 'Bernd Probe',
+      area: 'backstube',
+    })
+    const max = await employee({ displayName: 'Max Muster', area: 'verkauf' })
+    for (const shift of [
+      {
+        employeeId: vera,
+        date: '2027-01-31',
+        startTime: '23:00',
+        endTime: '05:00',
+      },
+      {
+        employeeId: vera,
+        date: '2027-02-01',
+        startTime: '23:00',
+        endTime: '05:00',
+      },
+      {
+        employeeId: vera,
+        date: '2027-02-06',
+        startTime: '00:00',
+        endTime: '08:00',
+      },
+      {
+        employeeId: bernd,
+        date: '2027-02-03',
+        startTime: '04:00',
+        endTime: '08:00',
+      },
+      {
+        employeeId: max,
+        date: '2027-02-04',
+        startTime: '09:00',
+        endTime: '13:00',
+      },
+      {
+        employeeId: vera,
+        date: '2027-02-08',
+        startTime: '07:00',
+        endTime: '13:00',
+      },
+    ]) {
+      expect(
+        (
+          await as().post(shiftsPath, {
+            ...shift,
+            note: 'Erfundene Quellnotiz',
+          })
+        ).status
+      ).toBe(201)
+    }
+    const res = await as().post(repeatPath, {
+      sourceWeek: '2027-02-05',
+      from: '2027-02-15',
+      to: '2027-02-21',
+      area: 'backstube',
+      employeeIds: [vera, max],
+    })
+    expect(res.status).toBe(201)
+    expect(res.body.data.create).toMatchObject([
+      {
+        employeeId: vera,
+        date: '2027-02-15',
+        startTime: '23:00',
+        endDate: '2027-02-16',
+        note: null,
+      },
+      { employeeId: vera, date: '2027-02-20', startTime: '00:00', note: null },
+    ])
+    expect(res.body.data.skipped).toEqual([])
+    expect(res.body.data.conflicts).toEqual([])
+  })
+
+  it('schreibt bei gleichzeitiger Übernahme jede Schicht höchstens einmal', async () => {
+    const employeeId = await employee({
+      displayName: 'Mia Beispiel',
+      area: 'backstube',
+    })
+    const body = { ...input(employeeId), to: '2027-02-02' }
+    const results = await Promise.all([
+      as().post(repeatPath, body),
+      as().post(repeatPath, body),
+    ])
+    expect(results.map((res) => res.status).sort()).toEqual([200, 201])
+    const second = results.find((res) => res.status === 200)
+    expect(second?.body.data).toMatchObject({
+      batchId: null,
+      create: [],
+      conflicts: [{ date: '2027-02-02', existingShiftId: expect.any(Number) }],
+    })
+    expect(await Shift.count({ where: { employeeId } })).toBe(1)
+  })
 })

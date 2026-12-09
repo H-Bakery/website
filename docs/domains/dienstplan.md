@@ -268,6 +268,51 @@ Austrittsdatum bleibt die Zulage ab dem Folgemonat offen und die Übersicht zeig
 „Austritt fehlt“. Fehlt auch der Audit-Zeitpunkt, gilt der Hinweis für alle Monate,
 in denen eine Monatszulage anfallen würde.
 
+## Wochenmuster wiederholen (TASK-084)
+
+**Wiederholen** im Kalenderkopf öffnet zwei Wege für den Inhaber mit persönlicher Sitzung:
+
+- **Woche übernehmen** verwendet in der Wochenansicht die gezeigte Woche (Mo–So). In Monat
+  und Jahr lässt sich die Quellwoche über ein Datum auswählen. Jede Schicht der Quellwoche
+  liefert Person, Wochentag des Beginns, Uhrzeiten und Pause. Die Auswahl lässt sich nach
+  Personen und Bereich eingrenzen. Persönliche Notizen bleiben bei der Quellschicht, weil
+  sie sich auf deren konkreten Einsatz beziehen können. Der Zielzeitraum beginnt
+  standardmäßig am Montag nach der Quellwoche.
+- **Wochenmuster je Person** erlaubt mehrere Zeilen pro Person mit Wochentagen, Beginn, Ende
+  und Pause. Eine Schichtvorlage füllt die Zeiten zum Bearbeiten vor. Der Zielzeitraum beginnt
+  standardmäßig am heutigen Datum der Box. Das eingegebene Muster wird nach dem Lauf verworfen.
+
+Der Zielzeitraum umfasst einschließlich Anfang und Ende höchstens 26 Wochen. Maßgeblich ist
+das **Startdatum**. Eine Schicht ab `00:00` beginnt am gewählten Wochentag. Anders als in der
+ursprünglichen TASK-084-Beschreibung unterstützt die Wiederholung seit TASK-075 auch Schichten
+über Mitternacht. Dienstag `22:00–06:00 (+1)` beginnt am Dienstag und endet am Mittwoch,
+auch wenn der Dienstag der letzte Tag des Zielzeitraums ist. Der Dialog zeigt das Ende am
+Folgetag an. Gleicher Beginn und gleiches Ende sind unzulässig.
+
+Inaktive Personen und Schichten außerhalb der Beschäftigung werden übersprungen. Jeder Tag
+mit Arbeitsminuten muss in der Beschäftigungszeit liegen. Schließtage, Ruhetage und Feiertage
+zählen nach dem Tag mit den meisten Arbeitsminuten (`shiftMainDate`, bei Gleichstand der
+Starttag). So wird Sonntag `23:00–05:00` bei Ruhetag Montag übersprungen, Montag
+`23:00–05:00` kann für Dienstag angelegt werden. Sonderöffnung, „wie Sonntag“ und Teigtag
+bleiben Handarbeit. Eine geplante oder genehmigte Abwesenheit an einem der Arbeitstage
+überspringt die Schicht, auch ein halber Tag. Der Dialog zeigt die Gründe und bei halber
+Abwesenheit den Zusatz „halber Tag“.
+
+Bestehende Schichten bleiben erhalten. Überschneidungen derselben Person erscheinen als
+Konflikte, auch über Mitternacht. Überschneiden sich bereits zwei Zeilen des Musters, lehnt
+die API das ganze Muster mit Angabe der Zeilen ab, damit keine Zeile zufällig Vorrang bekommt.
+Die Vorschau listet geplante Schichten, übersprungene Schichten und Konflikte zum Aufklappen
+und zeigt Pausenhinweise wie bei Einzelschichten. Beim Anlegen prüft die API die Daten erneut
+und speichert alle erzeugten Schichten zusammen. Der Kalender meldet das tatsächliche Ergebnis.
+
+**Rückgängig** ist direkt in der Erfolgsmeldung und über **Letzte Wiederholungen** im
+Kalenderkopf verfügbar. Dort stehen die letzten fünf Läufe mit Zeitraum, ursprünglicher
+Anzahl und Anzahl noch vorhandener Schichten. Rückgängig löscht die unveränderten Schichten
+des Laufs. Eine tatsächliche Änderung, auch nur der Notiz oder des Datums, markiert die
+Schicht dauerhaft und schützt sie bei der Rücknahme. Das gilt auch, wenn die ursprünglichen
+Werte später wiederhergestellt werden. Die Rückmeldung nennt die erhaltenen Schichten.
+Bereits einzeln gelöschte Schichten werden bei der Rücknahme übergangen.
+
 ## Oberfläche
 
 Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mitarbeiter**.

@@ -129,6 +129,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     module: require('../../migrations/20270501000000-zeiterfassung-lesekopie.js'),
   },
   {
+    name: '20270620000000-dienstplan-shift-batches.js',
+    module: require('../../migrations/20270620000000-dienstplan-shift-batches.js'),
+  },
+  {
     name: '20270710000000-grundlohn-stufen.js',
     module: require('../../migrations/20270710000000-grundlohn-stufen.js'),
   },

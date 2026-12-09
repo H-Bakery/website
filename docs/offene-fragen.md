@@ -317,3 +317,12 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
    Zutatenliste in der Produktinfo und im Infoblatt sein? **Vorgabe: ja.** Die Liste zeigt
    Zutatennamen in Rezeptreihenfolge und den Dateistand. Fehlt ein lesbares Rezept, verweist sie
    an die Backstube. Die Allergenangaben bleiben separat in hq gepflegt.
+
+## TASK-084 - Wochenmuster im Dienstplan
+
+1. **Gespeicherter Stammplan gewünscht?** Vorgabe ist die einmalige Übernahme einer gezeigten
+   Woche oder eines im Dialog erfassten Wochenmusters.
+2. **Sondertage automatisch übernehmen?** Bis zur Entscheidung werden Sonderöffnung,
+   „wie Sonntag“ und Teigtag übersprungen und von Hand geplant.
+3. **Wie soll ein halber Abwesenheitstag beim Wiederholen zählen?** Bis zur Entscheidung
+   entfällt die ganze Schicht. Die Vorschau kennzeichnet den halben Tag.

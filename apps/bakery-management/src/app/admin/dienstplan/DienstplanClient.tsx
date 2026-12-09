@@ -42,13 +42,16 @@ import {
   formatShiftTimes,
   formatMinutes,
   groupByArea,
+  undoShiftBatch,
   type Absence,
   type Besetzung,
   type Calendar,
   type CalendarDay,
   type DienstplanWarning,
   type Employee,
+  type RepeatShiftResult,
   type Shift,
+  type ShiftBatchUndo,
   type ShiftTemplate,
 } from '../../../lib/dienstplanApi'
 import { formatDateShort, todayIso } from '../../../lib/backzettelFormat'
@@ -96,6 +99,11 @@ import { messageOf } from './mitarbeiter/EmployeeDialog'
 import AbsenceDialog from './AbsenceDialog'
 import ShiftDialog from './ShiftDialog'
 import ShiftTemplatesDialog from './ShiftTemplatesDialog'
+import RepeatShiftsDialog, {
+  RepeatResults,
+  shiftCountText,
+} from './RepeatShiftsDialog'
+import ShiftBatchesDialog from './ShiftBatchesDialog'
 import MonthView from './MonthView'
 import YearView, { type YearBalances } from './YearView'
 import { HoursDrawer, WeekHoursSection } from './HoursOverview'
@@ -140,6 +148,8 @@ interface CellMenu {
 interface Notice {
   message: string
   warnings: DienstplanWarning[]
+  batchId?: number
+  details?: React.ReactNode
 }
 
 /**
@@ -327,6 +337,9 @@ export default function DienstplanClient({
     null
   )
   const [templatesOpen, setTemplatesOpen] = React.useState(false)
+  const [repeatOpen, setRepeatOpen] = React.useState(false)
+  const [batchesOpen, setBatchesOpen] = React.useState(false)
+  const [undoing, setUndoing] = React.useState(false)
   const [cellMenu, setCellMenu] = React.useState<CellMenu | null>(null)
   const [hoursFor, setHoursFor] = React.useState<number | null>(null)
   const [openHoursWeek, setOpenHoursWeek] = React.useState<string | null>(null)
@@ -461,12 +474,70 @@ export default function DienstplanClient({
     router.replace(dienstplanHref(state), { scroll: false })
   }
 
-  const done = (message: string, warnings: DienstplanWarning[] = []) => {
+  const done = (
+    message: string,
+    warnings: DienstplanWarning[] = [],
+    extra?: Pick<Notice, 'batchId' | 'details'>
+  ) => {
     setDialog(null)
     setError(null)
-    setNotice({ message, warnings })
+    setNotice({ message, warnings, ...extra })
     setHoursRevision((revision) => revision + 1)
     void reload()
+  }
+
+  const repeatDone = (result: RepeatShiftResult, employees: Employee[]) => {
+    setRepeatOpen(false)
+    done(`${shiftCountText(result.create.length)} angelegt.`, [], {
+      batchId: result.batchId ?? undefined,
+      details: <RepeatResults result={result} employees={employees} saved />,
+    })
+  }
+
+  const undoDone = ({ deletedCount, kept }: ShiftBatchUndo) => {
+    setBatchesOpen(false)
+    done(
+      `Wiederholung rückgängig: ${shiftCountText(deletedCount)} gelöscht.`,
+      kept.length
+        ? [
+            {
+              code: 'shift_batch_edited',
+              message:
+                kept.length === 1
+                  ? '1 geänderte Schicht bleibt erhalten.'
+                  : `${kept.length} geänderte Schichten bleiben erhalten.`,
+            },
+          ]
+        : [],
+      {
+        details: kept.length > 0 && (
+          <Box component="ul" sx={{ my: 0.5, pl: 3 }}>
+            {kept.map((shift) => (
+              <li key={shift.id}>
+                {shift.displayName ?? `Person ${shift.employeeId}`} ·{' '}
+                {formatDateWithWeekday(shift.date)} · {formatShiftTimes(shift)}
+              </li>
+            ))}
+          </Box>
+        ),
+      }
+    )
+  }
+
+  const undoLatest = async (batchId: number) => {
+    setUndoing(true)
+    try {
+      undoDone(await undoShiftBatch(batchId))
+    } catch (err) {
+      setError(
+        messageOf(
+          err,
+          'Die Wiederholung konnte nicht rückgängig gemacht werden.'
+        )
+      )
+    } finally {
+      setUndoing(false)
+    }
   }
 
   const removeShift = async (shift: Shift, employee: Employee) => {
@@ -595,6 +666,7 @@ export default function DienstplanClient({
   // Abschnitt statt eines (leeren) Rasters. Scheitert nur das Auffrischen
   // einer geladenen Woche, steht er oben und das Raster bleibt.
   const blockingError = shownCalendar === null && loadError && !loading
+  const undoBatchId = notice?.batchId
 
   return (
     <DienstplanPageLayout
@@ -671,6 +743,20 @@ export default function DienstplanClient({
           >
             Schichtvorlagen
           </Button>
+          <Button
+            size="small"
+            sx={{ textTransform: 'none' }}
+            onClick={() => setRepeatOpen(true)}
+          >
+            Wiederholen
+          </Button>
+          <Button
+            size="small"
+            sx={{ textTransform: 'none' }}
+            onClick={() => setBatchesOpen(true)}
+          >
+            Letzte Wiederholungen
+          </Button>
         </Box>
       </Box>
       {/* Ein Platz für Fehler (höchstens zwei Hinweise mit der Meldung):
@@ -693,6 +779,17 @@ export default function DienstplanClient({
           onClose={() => setNotice(null)}
         >
           {notice.message}
+          {undoBatchId !== undefined && (
+            <Button
+              size="small"
+              color="inherit"
+              disabled={undoing}
+              onClick={() => void undoLatest(undoBatchId)}
+              sx={{ ml: 1 }}
+            >
+              Rückgängig
+            </Button>
+          )}
           {notice.warnings.map((w) => (
             <Box
               key={`${w.code}:${w.message}`}
@@ -702,6 +799,7 @@ export default function DienstplanClient({
               Hinweis: {w.message}
             </Box>
           ))}
+          {notice.details}
         </Alert>
       )}
 
@@ -851,6 +949,26 @@ export default function DienstplanClient({
             setTemplates(list)
             setTemplatesError(null)
           }}
+        />
+      )}
+      {repeatOpen && (
+        <RepeatShiftsDialog
+          sourceWeek={
+            view === 'woche' ? start : switchPeriod(view, start, 'woche', today)
+          }
+          chooseSourceWeek={view !== 'woche'}
+          area={area}
+          today={today}
+          templates={templates}
+          templatesError={templatesError}
+          onClose={() => setRepeatOpen(false)}
+          onDone={repeatDone}
+        />
+      )}
+      {batchesOpen && (
+        <ShiftBatchesDialog
+          onClose={() => setBatchesOpen(false)}
+          onUndo={undoDone}
         />
       )}
       {dialog?.kind === 'shift' && (

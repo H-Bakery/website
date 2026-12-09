@@ -44,6 +44,9 @@ const core = require('../../../bakery-api/src/services/vacation.core') as {
     breakMinutes: number
   ) => { ok: boolean }
   breakWarning: (shift: ShiftTimes) => BreakWarning | null
+  shiftEndsNextDay: (
+    times: Pick<ShiftTimes, 'startTime' | 'endTime'>
+  ) => boolean
 }
 
 export const { contractAt, changedContractFields } = core
@@ -257,6 +260,54 @@ export interface ShiftInput {
   breakMinutes?: number
   templateId?: number
   note?: string | null
+}
+
+export type RepeatPatternRow = ShiftTimes & {
+  employeeId: number
+  weekdays: number[]
+}
+
+export type RepeatShiftInput = { from: string; to: string } & (
+  | { pattern: RepeatPatternRow[] }
+  | { sourceWeek: string; area?: Area; employeeIds?: number[] }
+)
+
+type RepeatShift = Omit<Shift, 'id' | 'note'>
+
+export interface RepeatShiftResult {
+  batchId: number | null
+  create: (RepeatShift & Partial<Pick<Shift, 'id' | 'note'>>)[]
+  skipped: (ShiftTimes & {
+    date: string
+    employeeId: number
+    reasonDate: string
+  } & (
+      | { reason: 'geschlossen' | 'sondertag'; detail: string }
+      | { reason: 'abwesend'; halfDay: boolean }
+      | { reason: 'nicht_beschaeftigt' }
+    ))[]
+  conflicts: (ShiftTimes & {
+    date: string
+    employeeId: number
+    existingShiftId: number
+    existingShiftDate: string
+    existingShiftTimes: string
+  })[]
+}
+
+export interface ShiftBatch {
+  id: number
+  from: string
+  to: string
+  count: number
+  remainingCount: number
+  undone: boolean
+}
+
+export interface ShiftBatchUndo {
+  id: number
+  deletedCount: number
+  kept: (RepeatShift & { id: number; displayName: string | null })[]
 }
 
 export interface Absence {
@@ -819,6 +870,30 @@ export async function createShift(
   return withWarnings(await apiClient.post<Shift>(`${BASE}/shifts`, input))
 }
 
+export async function repeatShifts(
+  input: RepeatShiftInput,
+  dryRun = false
+): Promise<RepeatShiftResult> {
+  return unwrap(
+    await apiClient.post<RepeatShiftResult>(
+      `${BASE}/shifts/repeat`,
+      dryRun ? { ...input, dryRun: true } : input
+    )
+  )
+}
+
+export async function fetchShiftBatches(): Promise<ShiftBatch[]> {
+  return unwrap(await apiClient.get<ShiftBatch[]>(`${BASE}/shift-batches`))
+}
+
+export async function undoShiftBatch(batchId: number): Promise<ShiftBatchUndo> {
+  return unwrap(
+    await apiClient.delete<ShiftBatchUndo>(
+      `${BASE}/shift-batches/${id(batchId)}`
+    )
+  )
+}
+
 export async function updateShift(
   shiftId: number,
   changes: ShiftInput
@@ -1043,29 +1118,21 @@ export function formatAbsenceRange(
   return absence.halfDay ? `${range} (halber Tag)` : range
 }
 
-/** `450` Minuten → `7:30 h`. */
-/**
- * Endet eine Schicht (oder Vorlage) am Folgetag? Ende vor Beginn - dieselbe
- * Regel wie `shiftEndsNextDay` in `vacation.core.js` (TASK-075); hier nur
- * für die Anzeige und die Eingabe, bevor die API antwortet.
- */
-export function endsNextDay(times: {
-  startTime: string
-  endTime: string
-}): boolean {
-  return times.endTime < times.startTime
-}
+/** Ende am Folgetag für die Anzeige und Live-Eingabe. */
+export const endsNextDay = core.shiftEndsNextDay
 
 /** „22:00–06:00 (+1)“: Zeiten einer Schicht, am Folgetag endend mit „(+1)“. */
 export function formatShiftTimes(times: {
   startTime: string
   endTime: string
+  endsNextDay?: boolean
 }): string {
   return `${times.startTime}–${times.endTime}${
-    endsNextDay(times) ? ' (+1)' : ''
+    times.endsNextDay ?? endsNextDay(times) ? ' (+1)' : ''
   }`
 }
 
+/** `450` Minuten → `7:30 h`. */
 export function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60)
   const m = minutes % 60

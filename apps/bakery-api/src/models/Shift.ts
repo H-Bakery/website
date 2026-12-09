@@ -1,7 +1,6 @@
 /**
- * A shift (TASK-042): any area (since 2026-11-08), one day, end after start (no
- * shift past midnight), no two overlapping shifts of the same person - the
- * API checks all of it (`vacation.core.js`).
+ * A shift by its start date, including shifts over midnight. The API checks
+ * overlaps for the same person (`vacation.core.js`).
  */
 import {
   CreationOptional,
@@ -9,8 +8,10 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
+  NonAttribute,
   Sequelize,
 } from 'sequelize'
+import type Employee from './Employee'
 
 export class Shift extends Model<
   InferAttributes<Shift>,
@@ -23,6 +24,9 @@ export class Shift extends Model<
   declare endTime: string
   declare breakMinutes: CreationOptional<number>
   declare note: CreationOptional<string | null>
+  declare batchId: CreationOptional<number | null>
+  declare batchEdited: CreationOptional<boolean>
+  declare employee?: NonAttribute<Employee>
   declare createdAt: CreationOptional<Date>
   declare updatedAt: CreationOptional<Date>
 
@@ -40,6 +44,12 @@ export class Shift extends Model<
           defaultValue: 0,
         },
         note: { type: DataTypes.TEXT, allowNull: true },
+        batchId: { type: DataTypes.INTEGER, allowNull: true },
+        batchEdited: {
+          type: DataTypes.BOOLEAN,
+          allowNull: false,
+          defaultValue: false,
+        },
         createdAt: DataTypes.DATE,
         updatedAt: DataTypes.DATE,
       },

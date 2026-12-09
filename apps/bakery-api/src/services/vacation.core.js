@@ -780,6 +780,177 @@ function shiftMainDate(shift) {
   return main.date
 }
 
+const MAX_REPEAT_DAYS = 26 * 7
+const REPEAT_SPECIAL_DAYS = ['sonderoeffnung', 'wie-sonntag', 'teigtag']
+const WEEKDAY_NAMES = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+
+/** Zeiten der Quellwoche, je Person und Wochentag des Beginns. */
+function repeatPatternFromShifts(shifts) {
+  return shifts.map(
+    ({ employeeId, date, startTime, endTime, breakMinutes }) => ({
+      employeeId,
+      weekdays: [isoWeekday(date)],
+      startTime,
+      endTime,
+      breakMinutes,
+    })
+  )
+}
+
+/** Validiert Uhrzeiten und Überschneidungen im zyklischen Wochenmuster. */
+function checkRepeatPattern(pattern) {
+  const byEmployee = new Map()
+  // Ein beliebiger Montag genügt. Die letzte Schicht wird auch gegen den
+  // Anfang der nächsten Woche geprüft (So auf Mo).
+  const monday = '2027-01-04'
+  for (const [index, row] of pattern.entries()) {
+    const check = checkShiftTimes(row.startTime, row.endTime, row.breakMinutes)
+    if (!check.ok) {
+      return { ...check, message: `Musterzeile ${index + 1}: ${check.message}` }
+    }
+    if (!byEmployee.has(row.employeeId)) byEmployee.set(row.employeeId, [])
+    for (const weekday of row.weekdays) {
+      byEmployee.get(row.employeeId).push({
+        ...row,
+        date: addDays(monday, weekday - 1),
+        weekday,
+        line: index + 1,
+      })
+    }
+  }
+  for (const shifts of byEmployee.values()) {
+    shifts.sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)
+    )
+    const nextWeek = { ...shifts[0], date: addDays(shifts[0].date, 7) }
+    for (const [index, shift] of shifts.entries()) {
+      const next = shifts[index + 1] ?? nextWeek
+      if (shiftsOverlap(shift, next)) {
+        const describe = (s) =>
+          `Zeile ${s.line} (${WEEKDAY_NAMES[s.weekday - 1]} ${shiftTimeText(
+            s
+          )})`
+        return {
+          ok: false,
+          code: 'repeat_pattern_overlap',
+          message: `Im Wochenmuster überschneiden sich ${describe(
+            shift
+          )} und ${describe(next)} für dieselbe Person.`,
+        }
+      }
+    }
+  }
+  return { ok: true }
+}
+
+/**
+ * Löst ein geprüftes Wochenmuster in Startdaten auf. `days` enthält `dayInfo`
+ * bis einschließlich des Folgetags, `existingShifts` auch den Vortag.
+ */
+function repeatShifts({
+  pattern,
+  from,
+  to,
+  days,
+  employees,
+  absences,
+  existingShifts,
+}) {
+  const byDate = new Map(days.map((day) => [day.date, day]))
+  const byEmployee = new Map(
+    employees.map((employee) => [employee.id, employee])
+  )
+  const shiftKey = (employeeId, date) => `${employeeId}/${date}`
+  const existingByDate = new Map()
+  for (const shift of existingShifts) {
+    const key = shiftKey(shift.employeeId, shift.date)
+    if (!existingByDate.has(key)) existingByDate.set(key, [])
+    existingByDate.get(key).push(shift)
+  }
+  const absencesByEmployee = new Map()
+  for (const absence of absences) {
+    if (!absencesByEmployee.has(absence.employeeId)) {
+      absencesByEmployee.set(absence.employeeId, [])
+    }
+    absencesByEmployee.get(absence.employeeId).push(absence)
+  }
+
+  const result = { create: [], skipped: [], conflicts: [] }
+  for (const date of listDates(from, to)) {
+    const weekday = isoWeekday(date)
+    for (const {
+      employeeId,
+      weekdays,
+      startTime,
+      endTime,
+      breakMinutes = 0,
+    } of pattern) {
+      if (!weekdays.includes(weekday)) continue
+      const shift = { date, employeeId, startTime, endTime, breakMinutes }
+      const employee = byEmployee.get(employeeId)
+      const workDates = shiftMinutesByDate(shift).map((part) => part.date)
+      const outside = workDates.find(
+        (day) =>
+          employee &&
+          !withinEmployment(day, employee.entryDate, employee.exitDate)
+      )
+      if (!employee?.active || outside) {
+        result.skipped.push({
+          ...shift,
+          reason: 'nicht_beschaeftigt',
+          reasonDate: outside ?? date,
+        })
+        continue
+      }
+      const mainDate = shiftMainDate(shift)
+      const day = byDate.get(mainDate)
+      const special = REPEAT_SPECIAL_DAYS.includes(day.kind)
+      if (special || day.closed) {
+        result.skipped.push({
+          ...shift,
+          reason: special ? 'sondertag' : 'geschlossen',
+          reasonDate: mainDate,
+          detail: [day.kindLabel, day.kindDetail].filter(Boolean).join(' · '),
+        })
+        continue
+      }
+      const personAbsences = absencesByEmployee.get(employeeId) ?? []
+      const absent = workDates
+        .map((reasonDate) => ({
+          reasonDate,
+          absence: personAbsences.find((entry) =>
+            absenceCovers(entry, reasonDate)
+          ),
+        }))
+        .find(({ absence }) => absence)
+      if (absent) {
+        result.skipped.push({
+          ...shift,
+          reason: 'abwesend',
+          reasonDate: absent.reasonDate,
+          halfDay: Boolean(absent.absence.halfDay),
+        })
+        continue
+      }
+      const clash = [addDays(date, -1), date, addDays(date, 1)]
+        .flatMap((day) => existingByDate.get(shiftKey(employeeId, day)) ?? [])
+        .find((existing) => shiftsOverlap(existing, shift))
+      if (clash) {
+        result.conflicts.push({
+          ...shift,
+          existingShiftId: clash.id,
+          existingShiftDate: clash.date,
+          existingShiftTimes: shiftTimeText(clash),
+        })
+        continue
+      }
+      result.create.push(shift)
+    }
+  }
+  return result
+}
+
 /**
  * Arbeitsminuten der Schichten einer Person je Kalendertag im Zeitraum
  * `from`…`to`: `[{ shift, date, minutes }]`. Eine Schicht vom Vortag des
@@ -1219,8 +1390,11 @@ function hoursByEmployee(
 
 /** Woche (Mo-So) um `date`. */
 function weekOf(date) {
-  const from = addDays(date, 1 - isoWeekday(date))
-  return { from, to: addDays(from, 6) }
+  const startOffset = 1 - isoWeekday(date)
+  return {
+    from: addDays(date, startOffset),
+    to: addDays(date, startOffset + 6),
+  }
 }
 
 /** Kalendermonat um `date` (Erster bis Letzter). */
@@ -1769,6 +1943,10 @@ module.exports = {
   shiftPresenceIntervals,
   shiftMinutesByDate,
   shiftMainDate,
+  MAX_REPEAT_DAYS,
+  repeatPatternFromShifts,
+  checkRepeatPattern,
+  repeatShifts,
   shiftDaysInPeriod,
   verkaufBesetzt,
   verkaufCoverage,
