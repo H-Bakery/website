@@ -323,6 +323,11 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     die Vorschau zur Abrechnung passt, oder „offen“ zeigen? **Vorgabe „offen“.**
     [BMF-Schreiben vom 04.12.2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2026-12-04-berechnung-ermittlung-LSt-ab-Januar-2027.pdf?__blob=publicationFile&v=3)
 
+23. **P23 Sachbezug mit Freigrenze auf dem Gehaltszettel:** Steht der Gutschein im Gesamtbrutto
+    und wird er vor der Auszahlung wieder abgezogen? Vorgabe für die Plausibilitätsprüfung
+    nach Abschnitt 5.4: Beide ausgewiesenen Sachbezüge mindern die Auszahlung gegenüber Netto.
+    Die erfassten Werte bleiben auch bei einem Prüfhinweis speicherbar.
+
 ## TASK-081 - Produktinfo für den Verkauf
 
 1. **Zutaten aus dem Rezept:** Sollen die am Produkt verknüpften Rezepte die Quelle für die

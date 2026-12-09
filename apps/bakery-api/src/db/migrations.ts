@@ -140,4 +140,8 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270711000000-zuschlagsregeln.js',
     module: require('../../migrations/20270711000000-zuschlagsregeln.js'),
   },
+  {
+    name: '20270720000000-payroll-statements.js',
+    module: require('../../migrations/20270720000000-payroll-statements.js'),
+  },
 ]

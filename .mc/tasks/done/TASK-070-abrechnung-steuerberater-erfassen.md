@@ -2,7 +2,7 @@
 id: TASK-070
 title: Personalsteuerung E1 - Abrechnung des Steuerberaters von Hand erfassen
 slug: abrechnung-steuerberater-erfassen
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -16,7 +16,7 @@ depends_on:
   - TASK-055
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Personalsteuerung E1 - Abrechnung des Steuerberaters von Hand erfassen
@@ -43,6 +43,17 @@ stimmt, und braucht kein Importformat. Offene Fragen P8, P9.
 
 ## Abnahme
 
-- [ ] Integrationstests: erfassen, ändern, löschen, Prüfhinweise, 403 an der Station.
-- [ ] Audit ohne Beträge (Test liest `audit_log.data`).
-- [ ] Jest des Formulars; nur erfundene Gehaltszettel.
+- [x] Integrationstests: erfassen, ändern, löschen, Prüfhinweise, 403 an der Station.
+- [x] Audit ohne Beträge (Test liest `audit_log.data`).
+- [x] Jest des Formulars; nur erfundene Gehaltszettel.
+
+## Ergebnis
+
+- Manuelle Abrechnung je Person und Monat im Reiter „Stunden & Lohn“, am Handy mit
+  einem Schritt pro Person. Der Dialog zeigt die Prüfhinweise und das Monatsprotokoll.
+- Migration und API erhalten leere Felder als `null`. Erfassung und Löschung werden gemeinsam
+  mit dem Audit-Eintrag gespeichert.
+- `statementsForMonths` und `statementTotals` liefern die Grundlage für TASK-071.
+  Das Schema erlaubt unvollständige Abrechnungen aus dem späteren Import (TASK-072).
+- Die Fragen P8, P9 und P23 sind in [offene-fragen.md](../../../docs/offene-fragen.md#personalsteuerung)
+  festgehalten.

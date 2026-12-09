@@ -362,6 +362,78 @@ Die Berechnung und die eigenständig nutzbaren Plan-Buckets stehen in `lohn.core
 Die additive Migration `20270711000000-zuschlagsregeln.js` ergänzt die beiden Profiltabellen
 und `employee_contracts.surcharge_profile_id`. Bestehende Vertragsstände starten mit `null`.
 
+## Abrechnung des Steuerberaters (TASK-070)
+
+Die Routen unter `/api/dienstplan/abrechnung` sind nur für `inhaber` mit persönlicher Sitzung
+zugänglich. Alle Antworten tragen `Cache-Control: no-store`. Die Request-Bodies werden nicht
+protokolliert.
+
+| Route                         | Antwort in `data`                                                                                                                                                                                                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET …?monat=JJJJ-MM`         | `{ month, employees, months, audit }`. Je Person `{ id, displayName, employmentType, statement, checks, checkStatuses }`. `months` enthält `{ month, count }` für die erfassten Monate des gewählten Jahres. `audit` enthält die Änderungen des gewählten Monats, jüngste zuerst. |
+| `PUT …/:employeeId/:month`    | Legt die Abrechnung an oder ersetzt sie vollständig mit `source: 'manuell'`. Antwort `{ statement, checks, checkStatuses, audit }`. Bei unveränderten Werten ist `audit: null`.                                                                                                   |
+| `DELETE …/:employeeId/:month` | Löscht die Abrechnung. Antwort `{ stillEmployedInMonth, checks, checkStatuses, audit }` mit dem neuen Prüfstatus der leeren Abrechnung.                                                                                                                                           |
+
+Der GET liefert Personen, deren Eintritt und Austritt den Monat einschließen oder berühren,
+auch wenn sie inzwischen deaktiviert sind. Fehlende Beschäftigungsgrenzen gelten als offen.
+Eine vorhandene Abrechnung nimmt die Person unabhängig vom Beschäftigungszeitraum in die Liste
+auf. `employmentType` stammt aus dem Vertragsstand am Monatsende bzw. am früheren Austritt.
+`statement: null` steht für eine fehlende Abrechnung.
+
+Die PUT-Felder und Reihenfolge stammen aus `STATEMENT_FIELDS` in `lohn-abrechnung.core.js`.
+
+| Gruppe           | Eingabefelder                                                                                                                                                                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stunden          | `hours` (0 bis 744, höchstens zwei Nachkommastellen)                                                                                                                                                                                               |
+| Bezüge           | **`grossCents`**, `taxGrossCents`, `svGrossCents`, `taxFreeSurchargesCents`, `mealBenefitCents`, `benefitCents`                                                                                                                                    |
+| Steuern          | `lohnsteuerCents`, `soliCents`, `kirchensteuerCents`                                                                                                                                                                                               |
+| SV Arbeitnehmer  | `kvAnCents`, `rvAnCents`, `avAnCents`, `pvAnCents`                                                                                                                                                                                                 |
+| Netto/Auszahlung | **`netCents`**, `deductionsCents`, **`payoutCents`**                                                                                                                                                                                               |
+| Arbeitgeber      | `kvAgCents`, `rvAgCents`, `avAgCents`, `pvAgCents`, `leviesCents` (U1, U2, Insolvenzgeld), `flatRateCents` (nur Pauschsteuer des Minijobs; pauschale KV/RV stehen in `kvAgCents`/`rvAgCents`), `employerTotalCents` (Summe der Arbeitgeberanteile) |
+
+Fett gesetzte Felder sind bei manueller Erfassung Pflicht. Geldbeträge sind ganze Cent bis
+10.000.000. Nur `deductionsCents` sind vorzeichenbehaftet (bis −10.000.000 Cent, negativ für
+Erstattungen oder Nettobezüge). Leere, fehlende oder mit `null` gesendete optionale Werte werden
+als `null` gespeichert. Ausgewiesene Nullen bleiben erhalten. Die Antwort ergänzt `id`,
+`employeeId`, `month`, `source`, `enteredAt` und `updatedAt`.
+
+Ein ungültiger Monat ergibt 400 `invalid_month`. Bei Eingabefehlern liefert PUT 400
+`validation_failed` mit deutscher `message` und `fieldErrors` je Feld. Bei unbekannter Person
+liefert PUT 404 `employee_not_found`. Ohne vorhandene Abrechnung liefert DELETE 404
+`payroll_statement_not_found`.
+
+`checks` enthält bei Abweichungen `{ code, message, differenceCents, missing }`. Die Differenz
+ist der erfasste minus der erwartete Betrag. `missing` enthält Feldnamen der leeren Einzelposten.
+Die API prüft:
+
+- `netto`: Netto gegen Gesamtbrutto abzüglich Lohnsteuer, Soli, Kirchensteuer und Arbeitnehmer-SV
+  (bis einschließlich 100 Cent Abweichung zulässig).
+- `auszahlung`: Auszahlung gegen Netto abzüglich beider Sachbezüge und sonstiger Abzüge
+  (centgenau).
+- `arbeitgeber`: Ausgewiesene Arbeitgeberanteile gesamt gegen die Summe der AG-SV, Umlagen und
+  Pauschsteuer (centgenau).
+
+`checkStatuses` nennt pro Prüfung `ok`, `abweichung` oder `nicht-pruefbar`, `checkMissing` je
+Prüfung die leeren Felder. Leer heißt „nicht ausgewiesen“, nie 0: Fehlt eine Hauptgröße
+(Gesamtbrutto oder Netto, Netto oder Auszahlung, AG-Summe), ist die Prüfung `nicht-pruefbar`.
+Fehlen nur Einzelposten, ist sie eine `abweichung`, wenn kein fehlender Posten sie erklären
+kann (alle Posten außer `deductionsCents` sind ≥ 0; Beispiel: Netto liegt schon über Brutto −
+ausgewiesene Abzüge), sonst `nicht-pruefbar`. Fehlen die sonstigen Abzüge, bleibt die
+Auszahlungsprüfung `nicht-pruefbar`. Eine ausgewiesene 0 macht einen Posten prüfbar. Hinweise
+lassen das Speichern zu.
+
+Im Monatsprotokoll stehen Einträge wie „Abrechnung 01/2027 erfasst“. `audit_log` verwendet
+`payroll_statement`, die ID der Abrechnung sowie `create`, `update` oder `delete`.
+`audit_log.data` enthält ausschließlich `{ employeeId, month }`.
+
+Für TASK-071 liefert `statementsForMonths(months)` Abrechnungen je Person und Monat aus
+`lohn-abrechnung.service.ts`. `statementTotals(statement)` liefert Teilbeträge und fehlende
+Felder für Steuern (LSt + Soli + KiSt), SV (AN-SV + AG-Anteile, wie Konzept 8.4 „je Monat“)
+und Arbeitgeberkosten (Gesamtbrutto + AG-Anteile). Ist die AG-Summe ausgewiesen, ersetzt sie in
+SV-Summe und Arbeitgeberkosten die AG-Einzelposten. Eine Summe ohne ausgewiesenen Posten bleibt
+`null`. Beim späteren Import (TASK-072) steht die Herkunft `csv` oder `pdf` in derselben
+Tabelle. Deren Schema erlaubt unvollständige Abrechnungen.
+
 ## Ist-Zeiten aus der Zeiterfassung (TASK-073)
 
 The Verwaltung records no working time. The standalone Zeiterfassung (`../zeiterfassung`, own
@@ -612,7 +684,7 @@ gelten `create`, `update` und `delete`, mit der Mitarbeiter-ID als `entityId` un
 Für `wage_rate`, `responsibility_level` und `responsibility_level_rate` gelten
 `create`, `update` und `delete`. Die Datensätze verwenden ihre eigene ID als
 `entityId`. `data` enthält bei Grundlohn und Zulage ausschließlich `{ validFrom }`,
-bei Stufen ist es `null`.
+bei Stufen ist es `null`. Für `payroll_statement` stehen nur Personen-ID und Monat in `data`.
 Ein PATCH oder PUT mit den aktuellen Werten gibt den Datensatz ohne Schreibvorgang oder
 Audit-Eintrag zurück. Ändert sich an einer Schicht nur die Notiz oder bleibt sie unverändert,
 liefert die Antwort weiterhin ihren Pausenhinweis, falls die Pause zu kurz ist. Die Prüfungen

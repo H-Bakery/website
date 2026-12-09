@@ -436,6 +436,10 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
   „ganzer Monat“ oder „geplant“). Im laufenden Monat stehen Plan, Soll und Lohnkosten des
   ganzen Monats zusätzlich beschriftet in der letzten Spalte neben Hinweisen für Minijobs.
   Bei schmalem Inhalt stehen die Werte beschriftet auf Karten. Fehlende Werte stehen als „offen“.
+  Über **„Abrechnung erfassen“** trägt der Inhaber die Zahlen vom Gehaltszettel des
+  Steuerberaters je Person und Monat ein (TASK-070). Der Reiter zeigt den Erfassungsstand
+  und die erfassten Monate des Jahres. Der Dialog zeigt Prüfhinweise und ein Audit-Protokoll
+  und führt am Handy schrittweise durch die Personen. Die Eingabe erfolgt von Hand.
   Der Name öffnet die Schublade mit Rechenwegen und dem Link zum Profil.
   Werte und Summen kommen aus `GET /api/dienstplan/hours`. (i)-Knöpfe und „So rechnet die App“
   erklären die Regeln aus `src/lib/dienstplanInfo.ts`. Die Minijob-Grenze kommt aus der Antwort.

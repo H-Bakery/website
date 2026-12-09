@@ -25,7 +25,12 @@ it('ergänzt leere Zuschlagsprofile, schützt Verweise und erhält Bestandsvertr
     const before = await contracts()
     const indexes = await qi.showIndex('employee_contracts')
     expect(
-      (await runMigrations(sequelize, { log: () => undefined })).executed
+      (
+        await runMigrations(sequelize, {
+          log: () => undefined,
+          migrations: MIGRATIONS.filter((item) => item.name <= name),
+        })
+      ).executed
     ).toEqual([name])
     expect(await contracts()).toEqual([
       { ...before[0], surcharge_profile_id: null },
