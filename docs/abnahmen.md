@@ -46,7 +46,9 @@ Belegoriginalen. Ohne Backup-Ziel bleibt die Restore-Probe **offen**.\
       Rechner wiederherstellen und nach der
       [Restore-Übung im Runbook](runbook.md#53-restore-übung-vor-m0-dann-monatlich) prüfen.\
        **Bestanden, wenn** die Datenbankprüfung erfolgreich ist und die Prüfsummen aller
-      registrierten Belegoriginale übereinstimmen.
+      registrierten Belegoriginale übereinstimmen. Das Abnahme-Ergebnis mit Befund gehört
+      ins private `hq`; im Log der Roadmap (Runbook Schritt 4) stehen nur Snapshot-ID, Datum
+      und Ergebnis, nie Belege oder Beträge.
 
 ## TASK-047 – Warenkorb mit WhatsApp-Vorbestellung
 
@@ -59,8 +61,8 @@ und am üblichen Erfassungsgerät im Laden.\
 - [ ] Auf der Website drei Artikel in den Korb legen, einen Abholtermin wählen und die
       vorbereitete Nachricht als Testbestellung an den Laden senden. Im Verkauf die Bestellung
       anhand der eingegangenen Nachricht erfassen.\
-       **Bestanden, wenn** der Verkauf alle Positionen und den Abholtermin ohne Rückfrage
-      erfassen kann.
+       **Bestanden, wenn** der Verkauf Name, alle Positionen und den Abholtermin ohne
+      Rückfrage erfassen kann.
 
 ## TASK-050 – Navigation der Verwaltung
 
@@ -74,14 +76,15 @@ der tatsächlich genutzten Ausrichtung prüfen und die Lage im Befund festhalten
 [Navigation je Rolle](domains/verwaltung.md#navigation-der-verwaltung-task-050).
 
 - [ ] Der **Verkauf** meldet sich an und wechselt von „Heute“ zu „Vorbestellungen“ und „Rest am Abend“.\
-       **Bestanden, wenn** „Heute“ die Startseite ist und die Ziele hochkant über die untere
-      Leiste mit „Menü“ bzw. quer über die feste Seitenleiste erreichbar sind.
+       **Bestanden, wenn** „Heute“ die Startseite ist und hochkant die untere Leiste genau
+      „Heute · Vorbestellungen · Rest am Abend · Menü“ zeigt bzw. quer die feste Seitenleiste
+      die Ziele direkt anbietet.
 - [ ] Der **Fahrer** öffnet am Handy „Abholliste“, „Vorbestellungen“ und „Menü“.\
        **Bestanden, wenn** die untere Leiste diese Ziele zeigt und sie ohne waagrechtes
       Scrollen bedienbar sind.
 - [ ] Die **Backstube** öffnet auf dem Tablet in der Verwaltung „Backzettel“ und „Backstube-Tablet“.\
-       **Bestanden, wenn** beide Ziele je nach Breite über die untere Leiste mit „Menü“ oder
-      die feste Seitenleiste erreichbar sind.
+       **Bestanden, wenn** je nach Breite die untere Leiste genau „Backzettel ·
+      Backstube-Tablet · Menü“ zeigt oder die feste Seitenleiste beide Ziele direkt anbietet.
 - [ ] Der **Inhaber** meldet sich persönlich an und wechselt am Büro-PC über die Seitenleiste von
       „Heute“ zu „Vorbestellungen“, „Kasse“ und „Finanzen“.\
        **Bestanden, wenn** die feste Seitenleiste die Ziele in ihren Gruppen zeigt und den
