@@ -314,7 +314,9 @@ test.describe('mit Sitzung (Inhaber)', () => {
       page.waitForEvent('download'),
       exportButton.click(),
     ])
-    expect(download.suggestedFilename()).toMatch(/\.csv$/)
+    expect(download.suggestedFilename()).toMatch(
+      /^backschrank-[a-z0-9-]+-\d{4}-\d{2}-\d{2}-bis-\d{4}-\d{2}-\d{2}\.csv$/
+    )
     await expect(page.getByText(/CSV-Export fehlgeschlagen/)).toHaveCount(0)
   })
 

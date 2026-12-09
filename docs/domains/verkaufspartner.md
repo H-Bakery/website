@@ -64,8 +64,10 @@ API-Details (Endpunkte, Fehlercodes): [`docs/api/partners.md`](../api/partners.m
 - Die Vorlagen-Seite sperrt die Felder für alle außer dem Inhaber und lehnt mehr als 10.000 Stück je
   Position schon vor dem Speichern ab.
 - **CSV-Export:** `downloadReportCsv()` in `partnerApi.ts` holt die Besuchsauswertung über
-  `apiClient.getBlob()` (Bearer, 401 → Refresh) und speichert ihn als Blob. Kein schlichter Link -
-  ohne Token antwortet die API 401.
+  `apiClient.getBlob()` (Bearer, 401 → Refresh) und startet den Download über eine Blob-URL.
+  Die API liefert den Dateinamen `backschrank-<slug>-<von>-bis-<bis>.csv` und setzt bei fehlendem Slug die
+  Partner-ID ein. Wenn die API keinen Dateinamen liefert, speichert die Verwaltung die Datei als
+  `backschrank-<von>-bis-<bis>.csv`.
 
 ## Preisliste für Partner
 

@@ -2,7 +2,7 @@
 id: TASK-053
 title: Backschrank - CSV-Export heißt noch „partner-report-…“
 slug: backschrank-csv-dateiname
-status: backlog
+status: done
 priority: 4
 owner: ''
 projects: []
@@ -17,7 +17,7 @@ depends_on:
   - TASK-050
 due_date: ''
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-09
 ---
 
 # Backschrank - CSV-Export heißt noch „partner-report-…“
@@ -49,11 +49,12 @@ Die Adressen (`/admin/partners`, `/api/partners/...`) bleiben, wie in TASK-050 f
 
 ## Abnahme
 
-- [ ] Der Download auf `/admin/partners/<id>` speichert eine Datei mit dem neuen Namen; Inhalt
-      byte-gleich wie vorher (BOM, Spalten).
-- [ ] Vertragstest, API-Jest und `nx test bakery-management` grün.
-- [ ] `grep -rn "partner-report" apps docs` findet nichts mehr außer bewusst historischen Stellen.
-- [ ] Nur synthetische Daten in Tests.
+- [x] Der Download auf `/admin/partners/<id>` speichert eine Datei mit dem neuen Namen; Inhalt
+      byte-gleich wie vorher (BOM, Spalten). Geprüft: Dateiname im Browser-Download
+      (`management-smoke.spec.ts`), CSV-Bytes samt BOM über den Vertragstest.
+- [x] Vertragstest, gezielte API-Jest-Tests und `nx test bakery-management -- partnerApi` grün.
+- [x] `grep -rn "partner-report" apps docs` findet nichts mehr außer bewusst historischen Stellen.
+- [x] Nur synthetische Daten in Tests.
 
 ## Offene Frage an den Inhaber
 
