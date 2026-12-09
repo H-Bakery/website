@@ -19,6 +19,7 @@ const products: ManagementProduct[] = [
     categoryKey: 'brot',
     price: 4.5,
     status: 'active',
+    vegan: null,
     image: null,
     rawImage: '',
     shortDescription: 'Kräftig',
@@ -33,6 +34,7 @@ const products: ManagementProduct[] = [
     categoryKey: 'kuchen',
     price: 12,
     status: 'seasonal',
+    vegan: true,
     image: '/img/stollen.svg',
     rawImage: '/img/stollen.svg',
     shortDescription: '',
@@ -47,6 +49,7 @@ const products: ManagementProduct[] = [
     categoryKey: 'brot',
     price: 1,
     status: 'unavailable',
+    vegan: false,
     image: null,
     rawImage: '',
     shortDescription: '',
@@ -90,6 +93,13 @@ describe('ProductListClient (admin/products)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Neues Produkt/ }))
     expect(mockPush).toHaveBeenCalledWith('/admin/products/new')
+  })
+
+  it('zeigt den Chip „vegan“ nur bei bestätigter Angabe', () => {
+    renderWithTheme(<ProductListClient products={products} />)
+    const chips = screen.getAllByText('vegan', { selector: '.MuiChip-label' })
+    expect(chips).toHaveLength(1)
+    expect(row('stollen')).toContainElement(chips[0])
   })
 
   it('shows an empty state when no products are available', () => {

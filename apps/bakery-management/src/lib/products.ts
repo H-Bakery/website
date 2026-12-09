@@ -24,6 +24,7 @@ export interface ApiHqProduct {
   price: number | string
   available?: boolean
   seasonal?: boolean
+  vegan?: boolean | null
   image?: string | null
   short_description?: string
   /** Shop-Sicht: ohne eigenen Text steht hier der Kurztext. */
@@ -87,6 +88,7 @@ export interface ManagementProduct {
   price: number
   status: ProductStatus
   image: string | null
+  vegan: boolean | null
   rawImage: string
   /** One-liner for list/teaser views (frontmatter `short_description`). */
   shortDescription: string
@@ -123,6 +125,7 @@ export function toManagementProduct(product: ApiHqProduct): ManagementProduct {
     price: toPrice(product.price),
     status: statusOf(product),
     image: displayImage(rawImage, categoryKey),
+    vegan: product.vegan ?? null,
     rawImage,
     shortDescription: product.short_description ?? '',
     // Nie `description` bevorzugen: die echte API füllt sie bei einer Datei

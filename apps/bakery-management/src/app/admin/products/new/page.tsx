@@ -16,6 +16,7 @@ const EMPTY: ProductFormValues = {
   category: 'brot',
   price: '',
   status: 'active',
+  vegan: null,
   image: '',
   shortDescription: '',
   description: '',
@@ -67,6 +68,7 @@ export default function NewProductPage() {
         description: values.description,
         available: values.status !== 'unavailable',
         seasonal: values.status === 'seasonal',
+        ...(values.vegan !== null ? { vegan: values.vegan } : {}),
       })
 
       if (!res.success) {

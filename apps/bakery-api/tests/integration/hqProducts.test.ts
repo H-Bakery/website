@@ -140,6 +140,7 @@ describe('reading', () => {
       allergens: ['gluten', 'roggen', 'sesam', 'weizen'],
       allergens_source: 'rezept',
       allergen_recipe: 'Kornbrot',
+      vegan: null,
       description:
         'Kernig & saftig — das Kornbrot der Testbäckerei. Synthetisches Testprodukt der E2E-Suite — kein Artikel aus dem Sortiment.',
       pendingApproval: false,
@@ -345,6 +346,59 @@ describe('writing without HQ_WRITE_DIR (development)', () => {
     expect(read(dir, '13-musterweck.md')).toBe(before)
   })
 
+  it('PUT speichert vegan nur als Boolean und entfernt die Angabe mit null', async () => {
+    const file = '13-musterweck.md'
+    const url = '/api/hq-products/musterweck'
+    const before = read(dir, file)
+    const get = () => request(app).get(url).set(seller).expect(200)
+    const put = (vegan: unknown) =>
+      request(app).put(url).set(owner).send({ vegan })
+
+    expect((await get()).body.data.vegan).toBeNull()
+    const rejected = await put('ja').expect(400)
+    expect(rejected.body).toMatchObject({
+      error: 'validation',
+      message:
+        'Für „vegan“ sind nur true (ja), false (nein) oder null (offen) erlaubt.',
+    })
+    expect(read(dir, file)).toBe(before)
+
+    expect((await put(true).expect(200)).body.data.vegan).toBe(true)
+    expect(read(dir, file)).toContain('\nvegan: true\n')
+    expect((await get()).body.data.vegan).toBe(true)
+    const catalogue = await request(app)
+      .get('/api/products')
+      .set(seller)
+      .expect(200)
+    expect(catalogue.body.data).toContainEqual(
+      expect.objectContaining({ id: 'musterweck', vegan: true })
+    )
+
+    await put(false).expect(200)
+    expect(read(dir, file)).toContain('\nvegan: false\n')
+    expect((await get()).body.data.vegan).toBe(false)
+
+    await put(null).expect(200)
+    expect(read(dir, file)).toBe(before)
+    expect((await get()).body.data.vegan).toBeNull()
+  })
+
+  it('liefert einen Texteintrag als offen und bewahrt ihn bei unverändertem Speichern', async () => {
+    const file = '13-musterweck.md'
+    const before = read(dir, file).replace('\n---\n', '\nvegan: ja\n---\n')
+    fs.writeFileSync(path.join(dir, file), before)
+    const url = '/api/hq-products/musterweck'
+    const got = await request(app).get(url).set(seller).expect(200)
+    expect(got.body.data.vegan).toBeNull()
+    const saved = await request(app)
+      .put(url)
+      .set(owner)
+      .send(editFormBody(got.body.data))
+      .expect(200)
+    expect(saved.body.data.vegan).toBeNull()
+    expect(read(dir, file)).toBe(before)
+  })
+
   it('a price change touches exactly the price line and is served at once', async () => {
     const before = read(dir, '13-musterweck.md')
     const res = await request(app)
@@ -450,6 +504,45 @@ describe('writing without HQ_WRITE_DIR (development)', () => {
     expect(bad.status).toBe(400)
     expect(bad.body.message).toBe('Kategorie ist erforderlich')
   })
+
+  it.each([true, false, null])('POST übernimmt vegan %p', async (vegan) => {
+    const created = await request(app)
+      .post('/api/hq-products')
+      .set(owner)
+      .send({
+        name: 'Probe-Brötchen',
+        category: 'broetchen',
+        price: 1.23,
+        vegan,
+      })
+      .expect(201)
+    const file = read(dir, '22-probe-broetchen.md')
+    if (vegan === null) {
+      expect(file).not.toContain('\nvegan:')
+    } else {
+      expect(file).toContain(`\nvegan: ${vegan}\n`)
+    }
+    const got = await request(app)
+      .get(`/api/hq-products/${created.body.data.id}`)
+      .set(seller)
+      .expect(200)
+    expect(got.body.data.vegan).toBe(vegan)
+  })
+
+  it('POST lehnt vegan "ja" ab und legt keine Datei an', async () => {
+    const bad = await request(app).post('/api/hq-products').set(owner).send({
+      name: 'Probe-Brötchen',
+      category: 'broetchen',
+      price: 1.23,
+      vegan: 'ja',
+    })
+    expect(bad.status).toBe(400)
+    expect(bad.body.error).toBe('validation')
+    expect(bad.body.message).toBe(
+      'Für „vegan“ sind nur true (ja), false (nein) oder null (offen) erlaubt.'
+    )
+    expect(fs.existsSync(path.join(dir, '22-probe-broetchen.md'))).toBe(false)
+  })
 })
 
 describe('writing with HQ_WRITE_DIR (git worktree on app/edits)', () => {
@@ -501,7 +594,7 @@ describe('writing with HQ_WRITE_DIR (git worktree on app/edits)', () => {
     await request(app)
       .put('/api/hq-products/musterweck')
       .set(owner)
-      .send({ price: 0.6 })
+      .send({ price: 0.6, vegan: true })
       .expect(200)
     const list = await request(app).get('/api/products').set(seller)
     const byId = Object.fromEntries(
@@ -509,6 +602,7 @@ describe('writing with HQ_WRITE_DIR (git worktree on app/edits)', () => {
     )
     expect(byId['musterweck']).toMatchObject({
       price: 0.45,
+      vegan: null,
       pendingApproval: true,
     })
     expect(byId['musterweck']).not.toHaveProperty('approved')
@@ -519,8 +613,9 @@ describe('writing with HQ_WRITE_DIR (git worktree on app/edits)', () => {
       .set(seller)
     expect(one.body.data).toMatchObject({
       price: 0.6,
+      vegan: true,
       pendingApproval: true,
-      approved: { id: 'musterweck', price: 0.45 },
+      approved: { id: 'musterweck', price: 0.45, vegan: null },
     })
     const mgmt = await request(app).get('/api/hq-products').set(seller)
     const managed = Object.fromEntries(
@@ -528,8 +623,9 @@ describe('writing with HQ_WRITE_DIR (git worktree on app/edits)', () => {
     )
     expect(managed['musterweck']).toMatchObject({
       price: 0.6,
+      vegan: true,
       pendingApproval: true,
-      approved: { price: 0.45 },
+      approved: { price: 0.45, vegan: null },
     })
     expect(managed['kornbrot-500g'].pendingApproval).toBe(false)
     expect(managed['kornbrot-500g']).not.toHaveProperty('approved')

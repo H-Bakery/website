@@ -50,6 +50,10 @@ function slugify(name) {
     .replace(/(^-|-$)/g, '')
 }
 
+function veganDeclaration(value) {
+  return typeof value === 'boolean' ? value : null
+}
+
 /**
  * Ein Produkt aus geparster Frontmatter + Body - dieselbe Form wie
  * `loadHQProducts()` im Mock (`HQProduct`). `null`, wenn `id` oder `name`
@@ -72,6 +76,7 @@ function toHqProduct(data, content) {
     allergens: Array.isArray(data.allergens) ? data.allergens : null,
     allergens_source: data.allergens_source || null,
     allergen_recipe: data.allergen_recipe || null,
+    vegan: veganDeclaration(data.vegan),
     // Shop-Sicht: ohne eigenen Text steht der Kurztext da. Die Verwaltung
     // braucht den echten Body - `rawDescription` (siehe `managedFields`).
     description: stripHeading(content) || data.short_description || '',
@@ -79,15 +84,15 @@ function toHqProduct(data, content) {
 }
 
 /**
- * Zusatzfelder der Verwaltungssicht (`/api/hq-products[/:id]`, F4):
+ * Verwaltungssicht (`/api/hq-products[/:id]`) auf Basis des gelesenen Produkts:
  * `rawDescription` ist der Body der Datei ohne Überschrift, **ohne** den
  * Rückgriff auf `short_description`, den `description` für den Shop hat.
  * Das Bearbeiten-Formular schickt `description` immer mit; läse es den
  * Rückgriff, schriebe ein Speichern ohne Änderung den Kurztext in den Body
  * einer Datei ohne Beschreibung (Null-Diff-Invariante).
  */
-function managedFields(content) {
-  return { rawDescription: stripHeading(content) }
+function managedFields(product, content) {
+  return { ...product, rawDescription: stripHeading(content) }
 }
 
 /** Sortierung wie im Mock: nach `numeric_id`, fehlende zuerst. */
@@ -127,6 +132,43 @@ function findProduct(products, key) {
   )
 }
 
+/** Nach diesen Schlüsseln steht ein neu gesetztes `vegan` (der letzte vorhandene gewinnt). */
+const VEGAN_AFTER = ['allergens', 'allergens_source', 'allergen_recipe']
+
+/**
+ * Schreibt die geprüfte Angabe. `null` entfernt sie, `undefined` lässt sie
+ * stehen. `vegan` steht bewusst **nicht** in `FRONTMATTER_ORDER`: Schlüssel
+ * außerhalb der Liste behalten ihre Reihenfolge aus der Datei, ein Speichern
+ * sortiert also nichts um. Ein neues `vegan` wird direkt hinter
+ * `allergen_recipe` (bzw. dem letzten vorhandenen Allergen-Schlüssel)
+ * eingefügt, sonst ans Ende - so ändert das Setzen genau eine Zeile.
+ *
+ * @returns {object} neue Frontmatter (das Original bleibt unverändert)
+ */
+function applyVegan(data, vegan) {
+  if (vegan === undefined) return data
+  if (vegan === null) {
+    const rest = { ...data }
+    delete rest.vegan
+    return rest
+  }
+  if (Object.prototype.hasOwnProperty.call(data, 'vegan')) {
+    return { ...data, vegan }
+  }
+  const keys = Object.keys(data)
+  const anchor = keys.reduce(
+    (last, key, index) => (VEGAN_AFTER.includes(key) ? index : last),
+    -1
+  )
+  if (anchor === -1) return { ...data, vegan }
+  const next = {}
+  keys.forEach((key, index) => {
+    next[key] = data[key]
+    if (index === anchor) next.vegan = vegan
+  })
+  return next
+}
+
 /**
  * PUT: neue Frontmatter + neuer Body aus Original und (geprüftem) Body.
  * Exakt die Regeln des Mocks: nur mitgeschickte Felder ändern sich,
@@ -140,7 +182,7 @@ function findProduct(products, key) {
  */
 function applyProductUpdate(originalData, originalContent, input, parsePrice) {
   const body = input || {}
-  const data = { ...originalData }
+  let data = { ...originalData }
   if (body.name !== undefined) data.name = String(body.name).trim()
   if (body.category !== undefined) data.category = body.category
   if (body.price !== undefined) data.price = parsePrice(body.price)
@@ -149,6 +191,7 @@ function applyProductUpdate(originalData, originalContent, input, parsePrice) {
   if (body.image !== undefined) data.image = body.image
   if (body.available !== undefined) data.available = body.available
   if (body.seasonal !== undefined) data.seasonal = body.seasonal
+  data = applyVegan(data, body.vegan)
 
   let text = String(originalContent ?? '').trim()
   if (body.description !== undefined) {
@@ -159,9 +202,15 @@ function applyProductUpdate(originalData, originalContent, input, parsePrice) {
   return { data, body: text }
 }
 
-/** Antwort auf PUT/POST wie im Mock: Frontmatter + `description` ohne Überschrift. */
+/** Antwort auf PUT/POST: gespeicherte Felder und Body ohne Überschrift. */
 function writeResponse(data, body) {
-  return { ...data, description: stripHeading(body) }
+  return {
+    ...data,
+    ...(data.vegan !== undefined
+      ? { vegan: veganDeclaration(data.vegan) }
+      : {}),
+    description: stripHeading(body),
+  }
 }
 
 /**
@@ -193,7 +242,7 @@ function buildNewProduct(input, existing, parsePrice) {
   }
   const numericId =
     existing.reduce((max, p) => Math.max(max, Number(p.numeric_id) || 0), 0) + 1
-  const data = {
+  let data = {
     id,
     numeric_id: numericId,
     name: String(body.name).trim(),
@@ -206,6 +255,7 @@ function buildNewProduct(input, existing, parsePrice) {
       ? String(body.short_description).trim()
       : '',
   }
+  data = applyVegan(data, body.vegan)
   const text = `# ${data.name}\n\n${String(body.description || '').trim()}`
   return { ok: true, data, body: text, fileName: `${numericId}-${id}.md` }
 }

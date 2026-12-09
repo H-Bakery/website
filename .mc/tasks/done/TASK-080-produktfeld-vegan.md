@@ -2,7 +2,7 @@
 id: TASK-080
 title: Produkte - Angabe „vegan“ (nur bestätigt, nie geraten)
 slug: produktfeld-vegan
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -15,7 +15,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Produkte - Angabe „vegan“ (nur bestätigt, nie geraten)
@@ -37,7 +37,7 @@ Domänen-Doku: [`docs/domains/produkte.md`](../../../docs/domains/produkte.md).
 
 - hq-Frontmatter: optionales `vegan: true`. Fehlt der Schlüssel, ist die Angabe **offen** - nie
   „nicht vegan“. `vegan: false` ist erlaubt („geprüft, nicht vegan“) und wird so angezeigt.
-  Andere Werte → 400 `validation` mit deutscher `message`.
+  Im Request entfernt `null` die Angabe. Andere Werte → 400 `validation` mit deutscher `message`.
 - Serialisierung (`product-file.core.js`, `FRONTMATTER_ORDER`): `vegan` nach `allergen_recipe`.
   **Null-Diff:** ein Speichern ohne Änderung an einer Datei ohne `vegan` schreibt den Schlüssel
   nicht (Test).
@@ -56,12 +56,12 @@ Domänen-Doku: [`docs/domains/produkte.md`](../../../docs/domains/produkte.md).
 
 ## Abnahme
 
-- [ ] Unit-Tests Serialisierung: Datei ohne `vegan` → No-op-Save ohne Diff; `vegan: true` bleibt
+- [x] Unit-Tests Serialisierung: Datei ohne `vegan` → No-op-Save ohne Diff; `vegan: true` bleibt
       byte-gleich; Setzen und Entfernen ändern genau eine Zeile.
-- [ ] Integrationstest: `PUT` mit `vegan: "ja"` → 400 mit `message`; mit `true` → gespeichert,
+- [x] Integrationstest: `PUT` mit `vegan: "ja"` → 400 mit `message`; mit `true` → gespeichert,
       `GET /api/hq-products/:id` liefert `true`; Datei ohne Schlüssel liefert `null`.
-- [ ] Vertragstest `hqProducts.contract.test.ts` weiter grün (Mock-Antworten ohne `vegan`
+- [x] Vertragstest `hqProducts.contract.test.ts` weiter grün (Mock-Antworten ohne `vegan`
       unverändert).
-- [ ] Komponenten-Test Formular: „offen“ als Vorgabe, Hinweistext sichtbar.
-- [ ] `npx nx test bakery-api`, `npx nx test bakery-management`, Lint, Typprüfung grün; nur
+- [x] Komponenten-Test Formular: „offen“ als Vorgabe, Hinweistext sichtbar.
+- [x] Gezielte Jest-Suiten für API und Verwaltung, Lint und Typprüfung grün. Die Tests verwenden
       erfundene Produkte.

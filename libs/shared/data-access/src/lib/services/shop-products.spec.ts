@@ -157,6 +157,7 @@ describe('shop-products', () => {
         allergens: null,
         allergensSource: null,
         allergenRecipe: null,
+        vegan: null,
       })
       // The two description fields must never be collapsed into one.
       expect(products[0].shortDescription).not.toBe(products[0].description)

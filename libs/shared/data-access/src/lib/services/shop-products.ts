@@ -68,6 +68,8 @@ export interface ShopProduct {
   allergensSource?: 'rezept' | 'geprueft' | null
   /** Name des Rezepts, aus dem die Angaben stammen. Nur bei `'rezept'`. */
   allergenRecipe?: string | null
+  /** Bestätigte Angabe aus dem freigegebenen Katalog, `null` = offen. */
+  vegan?: boolean | null
 }
 
 /**
@@ -180,6 +182,7 @@ interface RawShopProduct {
   allergens?: unknown
   allergens_source?: unknown
   allergen_recipe?: unknown
+  vegan?: unknown
 }
 
 function asTrimmedString(value: unknown): string {
@@ -249,6 +252,7 @@ function mapShopProduct(entry: unknown): ShopProduct | null {
     allergens: asAllergenList(raw.allergens),
     allergensSource: asAllergenSource(raw.allergens_source),
     allergenRecipe: asTrimmedString(raw.allergen_recipe) || null,
+    vegan: typeof raw.vegan === 'boolean' ? raw.vegan : null,
   }
 }
 

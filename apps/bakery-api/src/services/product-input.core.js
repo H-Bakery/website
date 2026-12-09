@@ -65,6 +65,8 @@ const MESSAGES = Object.freeze({
   categoryRequired: 'Kategorie ist erforderlich',
   price: 'Preis ist ungültig',
   flag: 'Verfügbarkeit muss true oder false sein',
+  vegan:
+    'Für „vegan“ sind nur true (ja), false (nein) oder null (offen) erlaubt.',
   text: 'Ungültige Eingabe',
 })
 
@@ -115,6 +117,13 @@ function validateProductInput(body, options) {
   }
   for (const key of ['available', 'seasonal']) {
     if (present(key) && typeof input[key] !== 'boolean') return MESSAGES.flag
+  }
+  if (
+    present('vegan') &&
+    input.vegan !== null &&
+    typeof input.vegan !== 'boolean'
+  ) {
+    return MESSAGES.vegan
   }
   for (const key of ['short_description', 'image', 'description']) {
     if (!present(key)) continue

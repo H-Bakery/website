@@ -56,12 +56,15 @@ describe('stripHeading', () => {
 
 describe('managedFields', () => {
   it('rawDescription is the body without heading and without fallback', () => {
-    expect(core.managedFields('\n# Leertext Brot\n')).toEqual({
+    const emptyBody = '\n# Leertext Brot\n'
+    const product = core.toHqProduct({ ...DATA, vegan: false }, emptyBody)
+    expect(core.managedFields(product, emptyBody)).toEqual({
+      ...product,
       rawDescription: '',
     })
-    expect(core.managedFields('# Titel\n\nText')).toEqual({
-      rawDescription: 'Text',
-    })
+    expect(core.managedFields(product, '# Titel\n\nText').rawDescription).toBe(
+      'Text'
+    )
     // the shop view still falls back to the teaser
     expect(
       core.toHqProduct(
@@ -93,8 +96,23 @@ describe('toHqProduct', () => {
       allergens: ['gluten', 'weizen'],
       allergens_source: 'rezept',
       allergen_recipe: 'Testbrot',
+      vegan: null,
       description: 'Langer Text über das Testbrot.',
     })
+  })
+
+  it.each([
+    [true, true],
+    [false, false],
+    [undefined, null],
+    [null, null],
+    ['ja', null],
+    ['true', null],
+    [1, null],
+  ])('liest vegan %p als %p', (vegan, expected) => {
+    const product = core.toHqProduct({ ...DATA, vegan }, CONTENT)
+    expect(product.vegan).toBe(expected)
+    expect(core.managedFields(product, CONTENT).vegan).toBe(expected)
   })
 
   it('applies the mock defaults and never invents allergens', () => {

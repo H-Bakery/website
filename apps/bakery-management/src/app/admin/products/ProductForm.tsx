@@ -30,6 +30,7 @@ export interface ProductFormValues {
   /** Text, wie getippt (deutsch „2,50“) - siehe `priceInput.ts`. */
   price: string
   status: ProductStatus
+  vegan: boolean | null
   image: string
   shortDescription: string
   description: string
@@ -58,6 +59,12 @@ export const STATUS_LABELS: Record<ProductStatus, string> = {
 const CATEGORY_OPTIONS = Object.entries(CATEGORY_LABELS).map(
   ([value, label]) => ({ value, label })
 )
+
+const VEGAN_OPTIONS = [
+  { value: 'null', label: 'offen' },
+  { value: 'true', label: 'ja, geprüft' },
+  { value: 'false', label: 'nein' },
+]
 
 export interface ProductFormProps {
   values: ProductFormValues
@@ -169,6 +176,28 @@ export default function ProductForm({
               {(Object.keys(STATUS_LABELS) as ProductStatus[]).map((key) => (
                 <MenuItem key={key} value={key}>
                   {STATUS_LABELS[key]}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <TextField
+              select
+              label="vegan"
+              value={String(values.vegan)}
+              onChange={(e) =>
+                set('vegan')(
+                  e.target.value === 'null' ? null : e.target.value === 'true'
+                )
+              }
+              fullWidth
+              disabled={readOnly}
+              id={`${idPrefix}-vegan`}
+              helperText="Nur ankreuzen, wenn alle Zutaten einschließlich Trennmittel, Streiche und Füllung geprüft sind."
+            >
+              {VEGAN_OPTIONS.map(({ value, label }) => (
+                <MenuItem key={value} value={value} sx={{ minHeight: 44 }}>
+                  {label}
                 </MenuItem>
               ))}
             </TextField>
