@@ -34,9 +34,28 @@ describe('priceListQuery', () => {
   it('schickt bei der Ladenliste keinen Partner mit', () => {
     expect(priceListQuery({ audience: 'laden', partnerId: 3 })).toBe('')
   })
+
+  it('schreibt Produktauswahl und Druckroute für Ladenschilder', () => {
+    expect(
+      priceListHref(
+        { audience: 'laden', products: ['testbrot', 'musterweck'] },
+        'schilder'
+      )
+    ).toBe('/admin/products/preisliste/schilder?products=testbrot%2Cmusterweck')
+    expect(priceListQuery({ audience: 'laden', products: [] })).toBe(
+      '?products='
+    )
+  })
 })
 
 describe('priceListOptionsFromQuery', () => {
+  it('unterscheidet alle Produkte von einer explizit leeren Auswahl', () => {
+    expect(priceListOptionsFromQuery({}).products).toBeUndefined()
+    expect(priceListOptionsFromQuery({ products: '' }).products).toEqual([])
+    expect(
+      priceListOptionsFromQuery({ products: 'testbrot,musterweck' }).products
+    ).toEqual(['testbrot', 'musterweck'])
+  })
   it('liest zurück, was priceListQuery schreibt', () => {
     const options = {
       audience: 'partner' as const,

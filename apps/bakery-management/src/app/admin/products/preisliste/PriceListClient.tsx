@@ -20,14 +20,15 @@ import {
   fetchPriceList,
   type PriceListDoc,
   type PriceListOptions,
+  type PriceListOutput,
 } from '../../../../lib/priceListApi'
 import { plural } from '../../../../lib/plural'
 import { useOptionalSession } from '../../../../lib/session'
 import { errorText } from '../../partners/errorText'
 import PriceListDialog from './PriceListDialog'
 import PriceListSheet from './PriceListSheet'
+import PriceSignsSheet from './schilder/PriceSignsSheet'
 
-const TITLE = 'Preisliste'
 const PRINT_HIDDEN = { '@media print': { display: 'none' } } as const
 
 type State =
@@ -42,19 +43,23 @@ type State =
  */
 export default function PriceListClient({
   options,
+  output = 'liste',
 }: {
   options: PriceListOptions
+  output?: PriceListOutput
 }) {
   const router = useRouter()
   const role = useOptionalSession()?.user?.role
   const [state, setState] = useState<State>({ phase: 'loading' })
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [overflow, setOverflow] = useState<string[]>([])
   const [csv, setCsv] = useState<
     { phase: 'idle' } | { phase: 'busy' } | { phase: 'error'; message: string }
   >({ phase: 'idle' })
 
   const load = useCallback(async () => {
     setState({ phase: 'loading' })
+    setOverflow([])
     try {
       setState({ phase: 'ok', doc: await fetchPriceList(options) })
     } catch (err) {
@@ -64,6 +69,8 @@ export default function PriceListClient({
       })
     }
   }, [options])
+  const signs = output === 'schilder'
+  const title = signs ? 'Preisschilder' : 'Preisliste'
 
   useEffect(() => {
     load()
@@ -81,14 +88,20 @@ export default function PriceListClient({
 
   if (state.phase === 'loading') {
     return (
-      <PageLayout title={TITLE} actions={back}>
-        <LoadingState label="Preisliste wird erstellt …" />
+      <PageLayout title={title} actions={back}>
+        <LoadingState
+          label={
+            signs
+              ? 'Preisschilder werden erstellt …'
+              : 'Preisliste wird erstellt …'
+          }
+        />
       </PageLayout>
     )
   }
   if (state.phase === 'error') {
     return (
-      <PageLayout title={TITLE} actions={back}>
+      <PageLayout title={title} actions={back}>
         <ErrorState message={state.message} onRetry={load} />
       </PageLayout>
     )
@@ -110,7 +123,13 @@ export default function PriceListClient({
     }
   }
 
-  const subtitle = doc.partner
+  const subtitle = signs
+    ? `${plural(
+        doc.counts.rows,
+        'Schild',
+        'Schilder'
+      )} · Freigegebener Stand vom ${doc.generatedOnText}`
+    : doc.partner
     ? `Für ${doc.partner.name} - ${plural(
         doc.counts.listed,
         'Produkt',
@@ -126,7 +145,7 @@ export default function PriceListClient({
     <>
       <Box sx={PRINT_HIDDEN} data-testid="price-list-screen">
         <PageLayout
-          title={TITLE}
+          title={title}
           subtitle={subtitle}
           width="default"
           actions={
@@ -139,24 +158,26 @@ export default function PriceListClient({
               >
                 Optionen ändern
               </Button>
-              <Button
-                variant="outlined"
-                startIcon={
-                  csv.phase === 'busy' ? (
-                    <CircularProgress size={18} color="inherit" />
-                  ) : (
-                    <DownloadIcon />
-                  )
-                }
-                disabled={empty || csv.phase === 'busy'}
-                onClick={download}
-              >
-                CSV (Excel)
-              </Button>
+              {!signs && (
+                <Button
+                  variant="outlined"
+                  startIcon={
+                    csv.phase === 'busy' ? (
+                      <CircularProgress size={18} color="inherit" />
+                    ) : (
+                      <DownloadIcon />
+                    )
+                  }
+                  disabled={empty || csv.phase === 'busy'}
+                  onClick={download}
+                >
+                  CSV (Excel)
+                </Button>
+              )}
               <Button
                 variant="contained"
                 startIcon={<PrintIcon />}
-                disabled={empty}
+                disabled={empty || overflow.length > 0}
                 onClick={() => window.print()}
               >
                 Drucken / als PDF speichern
@@ -171,10 +192,11 @@ export default function PriceListClient({
             <Alert severity="warning" data-testid="price-open">
               <AlertTitle>
                 Preis offen: {plural(doc.counts.noPrice, 'Produkt', 'Produkte')}{' '}
-                nicht auf der Liste
+                {signs ? 'ohne Schild' : 'nicht auf der Liste'}
               </AlertTitle>
-              Ohne Preis im Produktkatalog erscheint ein Produkt nicht auf der
-              gedruckten Liste:{' '}
+              {signs
+                ? 'Im Produktkatalog fehlt der Preis für '
+                : 'Ohne Preis im Produktkatalog erscheint ein Produkt nicht auf der gedruckten Liste: '}
               {doc.omitted.noPrice
                 .map((p) => `${p.name} (${p.categoryLabel})`)
                 .join(', ')}
@@ -206,18 +228,43 @@ export default function PriceListClient({
               {doc.dataWarnings.map((w) => w.message).join(' ')}
             </Alert>
           )}
+          {overflow.length > 0 && (
+            <Alert severity="warning">
+              Für diese Produkte passt der vollständige Text nicht auf ein
+              Schild: {overflow.join(', ')}. Bitte die Produktauswahl ändern
+              oder ohne Allergene drucken.
+            </Alert>
+          )}
           {empty && (
             <EmptyState
               title="Zu dieser Auswahl gibt es kein Produkt mit Preis."
-              description="Andere Kategorien wählen oder nicht verfügbare Produkte einschließen."
+              description={
+                signs
+                  ? 'Andere Produkte wählen oder nicht verfügbare Produkte einschließen.'
+                  : 'Andere Kategorien wählen oder nicht verfügbare Produkte einschließen.'
+              }
             />
           )}
         </PageLayout>
       </Box>
 
       {!empty && (
-        <Box sx={{ mt: 3, '@media print': { mt: 0 } }}>
-          <PriceListSheet doc={doc} />
+        <Box
+          sx={{
+            mt: 3,
+            ...(signs ? { overflowX: 'auto' } : {}),
+            '@media print': {
+              mt: 0,
+              overflow: 'visible',
+              ...(overflow.length > 0 ? { display: 'none' } : {}),
+            },
+          }}
+        >
+          {signs ? (
+            <PriceSignsSheet doc={doc} onOverflow={setOverflow} />
+          ) : (
+            <PriceListSheet doc={doc} />
+          )}
         </Box>
       )}
 
@@ -228,6 +275,7 @@ export default function PriceListClient({
           categories={doc.availableCategories}
           canPartner={!role || canExportPartnerPriceList(role)}
           initial={options}
+          initialOutput={output}
         />
       )}
     </>

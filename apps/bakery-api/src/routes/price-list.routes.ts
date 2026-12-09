@@ -8,6 +8,7 @@
  *   audience=laden|partner     Vorgabe `laden`
  *   partnerId=<Zahl>           Pflicht bei `audience=partner`
  *   categories=brot,kuchen     nur diese Kategorien; ohne = ganzes Sortiment
+ *   products=<slug>,<slug>     nur diese Produkte (Laden); leer = keines
  *   validFrom=YYYY-MM-DD       „gültig ab“ im Kopf, optional
  *   includeUnavailable=1       auch nicht verfügbare Produkte (gekennzeichnet)
  *   allergens=1                mit Allergen-Angaben
@@ -206,6 +207,27 @@ export function createPriceListRouter(
       }
     }
 
+    const productsRaw = req.query['products']
+    if (
+      productsRaw !== undefined &&
+      (typeof productsRaw !== 'string' || audience !== 'laden')
+    ) {
+      sendError(
+        res,
+        400,
+        'invalid_products',
+        'Die Produktauswahl für den Laden muss als kommagetrennte Liste kommen.'
+      )
+      return null
+    }
+    const products =
+      typeof productsRaw === 'string'
+        ? productsRaw
+            .split(',')
+            .map((id) => id.trim())
+            .filter(Boolean)
+        : null
+
     const hq = catalogue()
     if (!hq.available()) {
       sendError(
@@ -265,6 +287,7 @@ export function createPriceListRouter(
     return core.buildPriceList(hq.list(), {
       audience,
       categories,
+      products,
       validFrom,
       today: day,
       includeUnavailable: flag(req.query['includeUnavailable']),

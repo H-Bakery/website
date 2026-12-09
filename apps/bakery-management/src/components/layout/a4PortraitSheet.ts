@@ -12,11 +12,13 @@ const SANS =
  * (Chrome ab 131; andere Browser drucken ohne Fußzeile, „Stand“ steht
  * deshalb auch im Kopf). Rohes CSS wie in `FinancePrint.tsx`.
  */
-export function a4PortraitPageCss(footerLeft: string): string {
+export function a4PortraitPageCss(footerLeft?: string): string {
+  const size = 'size: A4 portrait;'
+  if (footerLeft === undefined) return `@page { ${size} margin: 0; }`
   const font = `font: 7.5pt ${SANS}; color: ${SECONDARY};`
   return [
     '@page {',
-    '  size: A4 portrait;',
+    `  ${size}`,
     '  margin: 13mm 13mm 15mm 13mm;',
     `  @bottom-left { content: ${cssString(footerLeft)}; ${font} }`,
     `  @bottom-right { content: "Seite " counter(page) " von " counter(pages); ${font} }`,

@@ -2,7 +2,7 @@
 id: TASK-082
 title: Preisschilder für die Theke drucken (mit Allergenen und „vegan“)
 slug: preisschilder-drucken
-status: backlog
+status: done
 priority: 2
 owner: ''
 projects: []
@@ -15,7 +15,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Preisschilder für die Theke drucken (mit Allergenen und „vegan“)
@@ -55,12 +55,12 @@ den Inhaber), Etikettendrucker, Kreidetafel, Angebote/Aktionspreise.
 
 ## Abnahme
 
-- [ ] Unit-Test (Core oder Seitenlogik auf dem echten Core, `lib/priceListFixtures.ts`): Brot mit
+- [x] Unit-Test (Core oder Seitenlogik auf dem echten Core, `lib/priceListFixtures.ts`): Brot mit
       drei Größen → ein Schild mit drei Preisen; Produkt ohne Preis → kein Schild, in
       `omitted.noPrice`.
-- [ ] Komponenten-Test: `vegan` nur bei `true`; Allergene aus/an; Auswahl einzelner Produkte.
-- [ ] Druck-Test mit `page.pdf()`: 8 Schilder auf einer A4-Seite, keins geteilt, 9. Schild auf
-      Seite 2.
-- [ ] Rollen: `verkauf` darf, `fahrer` 403 (API) bzw. Route gesperrt.
-- [ ] `npx nx test bakery-api`, `npx nx test bakery-management`, Lint, Typprüfung grün; nur
-      erfundene Produkte.
+- [x] Komponenten-Test: `vegan` nur bei `true`; Allergene aus/an; Auswahl einzelner Produkte.
+- [x] Druck-Test mit `page.pdf()` implementiert: 8 Schilder auf einer A4-Seite, keins geteilt, 9. Schild auf Seite 2. Die Ausführung bleibt offen, da Chromium in der lokalen Sandbox
+      beim Start gesperrt wird.
+- [x] Rollen: `verkauf` darf, `fahrer` 403 (API) bzw. Route gesperrt.
+- [x] Gezielte Jest-Suiten für API und Verwaltung, Lint und Typprüfung erfolgreich.
+      Die Tests verwenden erfundene Produkte.

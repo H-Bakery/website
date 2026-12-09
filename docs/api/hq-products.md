@@ -74,6 +74,24 @@ or an unchanged save of a file without description writes the teaser into its bo
   („Type 550“) - aus höchstens vier Wörtern mit zugelassenen Zeichen bestehen. Einheiten,
   Mengenreste und typische Anweisungswörter lassen beide Zutatenfelder auf `null` fallen.
 
+### Preisliste und Preisschilder (TASK-082)
+
+- `GET /api/price-list` liefert `{ success, data }` mit Kategorien, Zeilen, Varianten und
+  formatierten Preisen aus dem freigegebenen Katalog. Preisliste und Schilder lesen dasselbe
+  Dokument. `GET /api/price-list/export.csv` liefert die Liste als CSV.
+- Optionen sind `audience=laden|partner` (Vorgabe `laden`), `partnerId` für die Partnerliste,
+  `categories`, `validFrom=JJJJ-MM-TT`, `includeUnavailable=1` und `allergens=1`. Zusätzlich
+  filtert `products=<slug>,<slug>` im Laden auf einzelne Varianten. Ohne Parameter gelten
+  alle Produkte der gewählten Kategorien, `products=` bedeutet eine leere Auswahl. Wiederholte
+  Parameter `products` sowie eine Produktauswahl bei `audience=partner` ergeben 400
+  `invalid_products` mit deutscher `message`. Produkte ohne Preis bleiben in `omitted.noPrice`
+  im gewählten Umfang sichtbar.
+- Jede Variante liefert `vegan: true | false | null` aus dem Katalog. Die Zeile trägt nur
+  bei übereinstimmenden Angaben einen gemeinsamen Wert, bei gemischten oder offenen Angaben
+  steht `null`. `generatedOnText` enthält das Berliner Standdatum im deutschen Datumsformat.
+- Die Endpunkte verlangen eine Sitzung (401). Ladenexporte sind für `verkauf` und `inhaber`
+  freigegeben, der Partnerexport für `inhaber` (sonst 403).
+
 ### Schreibwege
 
 - **Two write modes.** `HQ_WRITE_DIR` set (the box): the file goes to

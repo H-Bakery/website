@@ -136,18 +136,18 @@ Verkaufspartner, „gültig ab“, mit/ohne Allergene, mit/ohne nicht verfügbar
 die Druckansicht `/admin/products/preisliste` (A4 hoch, zweispaltig, immer hell; „Drucken / als PDF
 speichern“) und ein CSV für Excel (Semikolon, Dezimalkomma, BOM).
 
-**Code:** Regeln `apps/bakery-api/src/services/price-list.core.js` (`buildPriceList`,
+**Code** · Regeln `apps/bakery-api/src/services/price-list.core.js` (`buildPriceList`,
 `priceListToCsv`) · Routen `src/routes/price-list.routes.ts` · Management-App
 `src/lib/priceListApi.ts`, `src/app/admin/products/preisliste/**` (`PriceListDialog`,
-`PriceListSheet`) · Absender `src/lib/seller.ts` (aus `LEGAL` in `@bakery/shared/utils`,
+`PriceListSheet`, `schilder/PriceSignsSheet`) · Absender `src/lib/seller.ts` (aus `LEGAL` in `@bakery/shared/utils`,
 `lib/legal.ts` - dieselben Angaben wie im Impressum, nicht abtippen).
 
-- **Ein Dokument, zwei Ausgaben.** `GET /api/price-list` liefert Kategorien, Zeilen, Varianten und
+- **Ein Dokument für Liste, Schilder und CSV.** `GET /api/price-list` liefert Kategorien, Zeilen, Varianten und
   fertig formatierte Preise; `GET /api/price-list/export.csv` dieselbe Liste als CSV. Die App
   gruppiert, sortiert und formatiert nichts selbst. Query: `audience=laden|partner`, `partnerId`,
   `categories=brot,kuchen`, `validFrom=JJJJ-MM-TT`, `includeUnavailable=1`, `allergens=1`.
-- **Rollen:** Ladenliste `inhaber` und `verkauf`, Partnerliste nur `inhaber` (sonst 403). Die Seite
-  steht für `verkauf` in `ROLE_ACCESS`.
+- **Rollen.** Ladenliste und Schilder sind für `inhaber` und `verkauf` freigegeben, die Partnerliste
+  für `inhaber` (sonst 403). Die Druckroute der Schilder erbt die Ladenlisten-Freigabe in `ROLE_ACCESS`.
 - **Freigegebener Stand** (`hq-catalogue.ts`, wie `/api/products`): eine Liste, die das Haus
   verlässt, zeigt keine Änderung, die noch auf Freigabe wartet. Der Dialog weist darauf hin.
 - **Preise wie gespeichert**, nur auf zwei Nachkommastellen aufgefüllt („2,50 €“). Gerundet wird
@@ -173,6 +173,29 @@ speichern“) und ein CSV für Excel (Semikolon, Dezimalkomma, BOM).
   `GET /api/price-list/export.pdf` dasselbe Dokument rendern.
 - **Partnerliste:** siehe [`verkaufspartner.md`](verkaufspartner.md#preisliste-für-partner).
 
+### Preisschilder für die Theke (TASK-082)
+
+Im Preislisten-Dialog **Laden → Ausgabe → Schilder** wählen. Die Vorschau unter
+`/admin/products/preisliste/schilder` übernimmt die Optionen der Ladenliste. Zu Beginn und nach
+einem Kategorienwechsel sind alle Produkte der gewählten Kategorien ausgewählt. Einzelne
+Produkte und Größen lassen sich abwählen. Die URL übernimmt ihre Slugs in `products=<ids>`,
+die API kombiniert den Filter mit den Kategorien und der Verfügbarkeit.
+
+Jede Zeile des Preislisten-Dokuments ergibt ein Schild, bei Brot beispielsweise mit allen
+ausgewählten Gewichten und Preisen. Die Vorschau nennt Produkte aus `omitted.noPrice` als
+„Preis offen“. Bei eingeschalteten Allergenen steht für fehlende Angaben „bitte nachfragen“.
+„vegan“ erscheint am Schild, wenn alle dargestellten Varianten bestätigt sind, bei gemischten
+Angaben nur an der bestätigten Variante. Jedes Schild zeigt „Stand“ und das optionale „Gültig ab“.
+
+Das helle Druckbild belegt A4 hoch mit je acht Schildern (2 × 4, je 105 × 74 mm) und gestrichelten
+Schnittlinien. Feste Seitencontainer setzen einen Seitenumbruch nach jeweils acht Schildern,
+auch wenn die Texte unterschiedlich lang sind. Wenn ein Schild mit seinem vollständigen Text
+zu groß ist, nennt die Vorschau das Produkt und sperrt den Druck dieser Auswahl. Das PDF entsteht
+im Browser über **Drucken / als PDF speichern**. Für die vorgesehenen Maße in Originalgröße
+drucken (100 %, A4 hoch), ohne Kopf- und Fußzeilen des Browsers.
+
+API-Vertrag [Preisliste und Preisschilder](../api/hq-products.md#preisliste-und-preisschilder-task-082).
+
 ## Tests
 
 `apps/bakery-api/tests/unit/{hqProductsCore,productFileSerializer,productInputValidation}.test.js`,
@@ -180,5 +203,6 @@ speichern“) und ein CSV für Excel (Semikolon, Dezimalkomma, BOM).
 `tests/contract/hqProducts.contract.test.ts`; Management-App `admin/products/{page,productsApi}.spec.tsx`
 (u. a. Formular und Chip für „vegan“).
 Preisliste: `tests/unit/priceListCore.test.js`, `tests/integration/priceList.test.ts`; Management-App
-`lib/priceListApi.spec.ts`, `admin/products/preisliste/*.spec.tsx` (Dokument aus dem echten Core,
-`lib/priceListFixtures.ts`).
+`lib/priceListApi.spec.ts`, Specs unter `admin/products/preisliste/` (Dokument aus dem echten Core,
+`lib/priceListFixtures.ts`). `management-preisschilder.spec.ts` prüft den Dialog sowie den
+Seitenumbruch im A4-PDF gegen die echte API mit synthetischem Katalog.

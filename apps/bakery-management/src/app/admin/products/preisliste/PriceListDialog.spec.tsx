@@ -4,7 +4,11 @@ import userEvent from '@testing-library/user-event'
 import { renderWithTheme } from '@bakery/shared/test-utils'
 import PriceListDialog from './PriceListDialog'
 import { fetchPartners } from '../../../../lib/partnerApi'
-import { downloadPriceListCsv } from '../../../../lib/priceListApi'
+import {
+  downloadPriceListCsv,
+  fetchPriceList,
+} from '../../../../lib/priceListApi'
+import { syntheticPriceList } from '../../../../lib/priceListFixtures'
 
 const mockPush = jest.fn()
 jest.mock('next/navigation', () => ({
@@ -18,9 +22,13 @@ jest.mock('../../../../lib/partnerApi', () => ({
 jest.mock('../../../../lib/priceListApi', () => ({
   ...jest.requireActual('../../../../lib/priceListApi'),
   downloadPriceListCsv: jest.fn(async () => undefined),
+  fetchPriceList: jest.fn(),
 }))
 
 const mockPartners = fetchPartners as jest.MockedFunction<typeof fetchPartners>
+const mockPriceList = fetchPriceList as jest.MockedFunction<
+  typeof fetchPriceList
+>
 const mockCsv = downloadPriceListCsv as jest.MockedFunction<
   typeof downloadPriceListCsv
 >
@@ -68,6 +76,7 @@ describe('PriceListDialog', () => {
     mockPush.mockClear()
     mockCsv.mockClear()
     mockPartners.mockReset()
+    mockPriceList.mockReset()
   })
 
   it('führt ohne Auswahl zur ganzen Ladenliste', async () => {
@@ -117,6 +126,56 @@ describe('PriceListDialog', () => {
     expect(mockPartners).not.toHaveBeenCalled()
   })
 
+  it('wählt bei Schildern zunächst alle Produkte der Kategorien und übernimmt einzelne Varianten', async () => {
+    mockPriceList.mockResolvedValue(syntheticPriceList())
+    renderDialog()
+    await userEvent.click(screen.getByRole('button', { name: 'Brot 3' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Schilder' }))
+    const loaf = await screen.findByRole('checkbox', {
+      name: 'Musterbrot 500g',
+    })
+    expect(loaf).toBeChecked()
+    expect(
+      screen.getByRole('checkbox', { name: 'Musterbrot 1000g' })
+    ).toBeChecked()
+    expect(
+      screen.queryByRole('checkbox', { name: 'Musterweck' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'CSV (Excel)' })
+    ).not.toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole('checkbox', {
+        name: 'Alle Produkte der gewählten Kategorien',
+      })
+    )
+    const print = screen.getByRole('button', { name: 'Ansehen und drucken' })
+    expect(print).toBeDisabled()
+    await userEvent.click(loaf)
+    await userEvent.click(print)
+    expect(mockPush).toHaveBeenCalledWith(
+      '/admin/products/preisliste/schilder?categories=brot&products=p-1'
+    )
+  })
+
+  it('öffnet bei der Vorgabe alle Schilder der gewählten Kategorien', async () => {
+    mockPriceList.mockResolvedValue(syntheticPriceList())
+    renderDialog({
+      initial: { audience: 'laden', categories: ['brot'] },
+      initialOutput: 'schilder',
+    })
+    expect(
+      await screen.findByRole('checkbox', { name: 'Musterbrot 500g' })
+    ).toBeChecked()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Ansehen und drucken' })
+    )
+    expect(mockPush).toHaveBeenCalledWith(
+      '/admin/products/preisliste/schilder?categories=brot'
+    )
+  })
+
   it('Partnerliste: wählt den einzigen Partner vor und sagt, was die Preise sind', async () => {
     mockPartners.mockResolvedValue([
       PARTNER,
@@ -124,6 +183,9 @@ describe('PriceListDialog', () => {
     ])
     renderDialog()
     await userEvent.click(screen.getByLabelText('Verkaufspartner'))
+    expect(
+      screen.queryByRole('radiogroup', { name: 'Ausgabe' })
+    ).not.toBeInTheDocument()
     expect(await screen.findByText('Testmarkt Musterstadt')).toBeInTheDocument()
     expect(screen.getByTestId('partner-price-hint')).toHaveTextContent(
       'Rabatte oder ein Provisionssatz sind nicht hinterlegt'

@@ -326,3 +326,11 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
    „wie Sonntag“ und Teigtag übersprungen und von Hand geplant.
 3. **Wie soll ein halber Abwesenheitstag beim Wiederholen zählen?** Bis zur Entscheidung
    entfällt die ganze Schicht. Die Vorschau kennzeichnet den halben Tag.
+
+## TASK-082 - Preisschilder für die Theke
+
+1. **Schildformat.** Passen acht Schilder je A4-Blatt (2 × 4, je 105 × 74 mm) in die Halter
+   an der Theke? **Vorgabe:** dieses Format mit Schnittlinien.
+2. **Grundpreis für Brot.** Soll bei nach Gewicht angebotenen Broten zusätzlich ein
+   Grundpreis pro kg auf dem Schild stehen? **Vorgabe:** auf den Schildern stehen die Preise
+   und Gewichte aus dem Produktkatalog.
