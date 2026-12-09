@@ -1,5 +1,10 @@
 import type { SectionTab } from '../../components/layout'
 
+export const BACKZETTEL_TABS = [
+  { label: 'Tage', href: '/admin/backzettel' },
+  { label: 'Grundmengen', href: '/admin/backzettel/grundmengen' },
+] satisfies readonly SectionTab[]
+
 export const FINANCE_TABS = [
   { label: 'Übersicht', href: '/admin/finance', match: 'exact' },
   { label: 'Buchungen', href: '/admin/finance/buchungen' },

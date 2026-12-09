@@ -10,6 +10,10 @@ import {
 } from '../../../../lib/grundmengenFixtures'
 import type { BackzettelConfigView } from '../../../../lib/grundmengenApi'
 
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/admin/backzettel/grundmengen',
+}))
+
 jest.mock('@bakery/shared/data-access', () => {
   class ApiError extends Error {
     status: number
@@ -63,6 +67,25 @@ beforeEach(() => {
 })
 
 describe('GrundmengenClient', () => {
+  it.each(['inhaber', 'backstube', 'backstubenleiter'] as const)(
+    '%s sieht beide Reiter mit „Grundmengen“ als aktuellem Reiter',
+    async (role) => {
+      sessionState.user = { role }
+      mockGet()
+      renderWithTheme(<GrundmengenClient />)
+      await screen.findByTestId('row-testweck')
+      const tabs = within(
+        screen.getByRole('navigation', { name: 'Backzettel-Reiter' })
+      )
+      expect(tabs.getAllByRole('link').map((link) => link.textContent)).toEqual(
+        ['Tage', 'Grundmengen']
+      )
+      expect(tabs.getByRole('link', { current: 'page' })).toHaveTextContent(
+        'Grundmengen'
+      )
+    }
+  )
+
   it('zeigt Posten × Di–So nach Abschnitt, Sorten-Zeilen und Einheit', async () => {
     mockGet()
     renderWithTheme(<GrundmengenClient />)
@@ -333,6 +356,12 @@ describe('GrundmengenClient', () => {
     await screen.findByTestId('row-testweck')
     expect(screen.queryAllByRole('textbox')).toHaveLength(0)
     expect(screen.getByText(/dürfen Inhaber und Backstube/)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('navigation', { name: 'Backzettel-Reiter' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: 'Grundmengen' })
+    ).not.toBeInTheDocument()
     expect(apiClient.get).not.toHaveBeenCalledWith(
       '/api/backzettel/reference',
       expect.anything()

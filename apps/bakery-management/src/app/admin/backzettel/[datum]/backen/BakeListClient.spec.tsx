@@ -23,6 +23,9 @@ import {
 } from '../../../../../lib/backzettelFixtures'
 import type { PilotRole } from '../../../../../lib/roles'
 
+const mockPathname = `/admin/backzettel/${V2_TUE}/backen`
+jest.mock('next/navigation', () => ({ usePathname: () => mockPathname }))
+
 jest.mock('../../../../../lib/backzettelApi', () => {
   const actual = jest.requireActual('../../../../../lib/backzettelApi')
   return {
@@ -56,6 +59,13 @@ describe('Backliste (Z10)', () => {
     expect(
       await screen.findByRole('heading', { name: 'Backliste' })
     ).toBeInTheDocument()
+    const tabs = within(
+      screen.getByRole('navigation', { name: 'Backzettel-Reiter' })
+    )
+    expect(tabs.getByRole('link', { current: 'page' })).toHaveTextContent(
+      'Tage'
+    )
+    expect(tabs.getByRole('link', { name: 'Grundmengen' })).toBeVisible()
     expect(mocked.fetchBakeList).toHaveBeenCalledWith(V2_TUE)
     const sources = within(await screen.findByTestId('bake-sources'))
     expect(
@@ -107,6 +117,9 @@ describe('Backliste (Z10)', () => {
     const card = within(await screen.findByTestId('deltas-card'))
     expect(
       card.queryByRole('button', { name: /Gesehen/ })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('navigation', { name: 'Backzettel-Reiter' })
     ).not.toBeInTheDocument()
   })
 

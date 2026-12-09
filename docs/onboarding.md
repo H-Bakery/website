@@ -89,9 +89,9 @@ Mörsbach** öffnen.
 
 Kein Zeitplan – der Inhaber geht die Kurzanleitung „Inhaber" einmal selbst durch: Benutzer & Stationen,
 Station einrichten und widerrufen, einen Backzettel planen (Korrektur mit Grund), **Freigeben**,
-**Wieder öffnen**, Grundmengen, ein Produkt bearbeiten („Wartet auf Freigabe") und den
-**Papierbetrieb** auslösen. In der Gruppe **Auswertung** unter **Kasse** die Reiter
-**Tage**, **Übersicht**, **Umsatz** und **Produkte** durchgehen. Unter **Rest & Abgleich** zwischen
+**Wieder öffnen**, den Reiter **Grundmengen** unter **Backzettel** öffnen, ein Produkt bearbeiten
+(„Wartet auf Freigabe") und den **Papierbetrieb** auslösen. In der Gruppe **Auswertung** unter
+**Kasse** die Reiter **Tage**, **Übersicht**, **Umsatz** und **Produkte** durchgehen. Unter **Rest & Abgleich** zwischen
 **Abgleich** und **Rest-Auswertung** wechseln. Beide Bereiche sind für den Inhaber auch an
 der PIN-Station sichtbar. Die Zählung für den Verkauf steht unter **Laden › Rest am Abend**.
 

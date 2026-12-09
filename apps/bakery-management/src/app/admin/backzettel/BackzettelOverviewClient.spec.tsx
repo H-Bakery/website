@@ -17,6 +17,11 @@ import {
 } from '../../../lib/backzettelFixtures'
 import { fakeSession, WithSession } from '../../../lib/testing/fakeSession'
 
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/admin/backzettel',
+  useRouter: () => ({ push: jest.fn() }),
+}))
+
 jest.mock('../../../lib/backzettelApi', () => {
   const actual = jest.requireActual('../../../lib/backzettelApi')
   return {
@@ -66,22 +71,47 @@ describe('Backzettel-Übersicht', () => {
     ).toBeInTheDocument()
   })
 
-  it('verlinkt die Grundmengen nur für Rollen, die sie öffnen dürfen (Z4)', async () => {
-    const { unmount } = render(
-      <WithSession value={fakeSession({ role: 'backstube' })}>
-        <BackzettelOverviewClient today={TODAY} />
-      </WithSession>
-    )
-    expect(
-      await screen.findByRole('link', { name: 'Grundmengen' })
-    ).toHaveAttribute('href', '/admin/backzettel/grundmengen')
-    unmount()
+  it.each(['inhaber', 'backstube', 'backstubenleiter'] as const)(
+    '%s sieht beide Reiter mit „Tage“ als aktuellem Reiter',
+    async (role) => {
+      render(
+        <WithSession value={fakeSession({ role })}>
+          <BackzettelOverviewClient today={TODAY} />
+        </WithSession>
+      )
+      await screen.findByTestId('day-list')
+      const tabs = within(
+        screen.getByRole('navigation', { name: 'Backzettel-Reiter' })
+      )
+      expect(tabs.getAllByRole('link')).toHaveLength(2)
+      expect(tabs.getByRole('link', { current: 'page' })).toHaveTextContent(
+        'Tage'
+      )
+      expect(tabs.getByRole('link', { name: 'Tage' })).toHaveAttribute(
+        'href',
+        '/admin/backzettel'
+      )
+      const grundmengen = tabs.getByRole('link', { name: 'Grundmengen' })
+      expect(grundmengen).toHaveAttribute(
+        'href',
+        '/admin/backzettel/grundmengen'
+      )
+      expect(screen.getAllByRole('link', { name: 'Grundmengen' })).toEqual([
+        grundmengen,
+      ])
+    }
+  )
+
+  it('zeigt dem Verkauf weder die Reiterleiste noch einen Link zu Grundmengen', async () => {
     render(
       <WithSession value={fakeSession({ role: 'verkauf' })}>
         <BackzettelOverviewClient today={TODAY} />
       </WithSession>
     )
     await screen.findByTestId('day-list')
+    expect(
+      screen.queryByRole('navigation', { name: 'Backzettel-Reiter' })
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole('link', { name: 'Grundmengen' })
     ).not.toBeInTheDocument()

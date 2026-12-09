@@ -143,7 +143,7 @@ Vorgaben; die Umsetzung kommt in acht kleinen PRs, keine Adresse ändert sich, R
 
 ## Sprint Dezember - Vorbereitung
 
-Neue Aufgaben TASK-051 bis TASK-055 in `.mc/tasks/todo/`. Bis zur Antwort gilt die Vorgabe.
+Fragen zu den Aufgaben TASK-051 bis TASK-055. Bis zur Antwort gilt die Vorgabe.
 
 1. **A1 Abnahmen (TASK-051):** Wann laufen die Abnahmen im Realbetrieb, und wer macht welche
    (Verkauf am Laden-Tablet, Fahrer am Handy, Inhaber im Büro)? Vorgabe: ein Termin je Funktion,
@@ -156,8 +156,10 @@ Neue Aufgaben TASK-051 bis TASK-055 in `.mc/tasks/todo/`. Bis zur Antwort gilt d
    statt `partner-report-…`. Verlässt sich irgendwo etwas auf den alten Namen (Ordner,
    Excel-Vorlage, Steuerberater)?
 5. **C1 Reiter Backzettel und Dienstplan (TASK-054/055):** Laut Konzept freigegeben, in TASK-050
-   zurückgestellt. Jetzt im Freeze (bis 24.12.) oder erst im Januar? Vorgabe: Dienstplan (nur
-   Inhaber) jetzt, Backzettel erst nach Weihnachten, weil die Backstube täglich damit arbeitet.
+   zurückgestellt. Die Backzettel-Reiter sind mit TASK-054 umgesetzt. Nach dem Merge entscheidet
+   der Inhaber über den Deploy und damit über die Auslieferung bis oder nach dem 24.12.
+   Vorgabe für den Dienstplan (nur Inhaber): Auslieferung im Freeze. Vorgabe für den Backzettel:
+   Auslieferung nach Weihnachten, weil die Backstube täglich damit arbeitet.
 6. **TASK-046 Beratung:** weiter offen (Fragen 1-9 oben). Ohne Entscheidung wird nichts gebaut.
 
 ## Bankbuchungen in der App (`docs/finanzen-buchungen.md`)

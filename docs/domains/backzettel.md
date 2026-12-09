@@ -371,8 +371,8 @@ erweitertes `GET /api/backzettel/config`.
   (`grundmengen-screen-only`) und die App-Hülle fallen im Druck weg. Mit `page.pdf()` prüfen, nicht mit
   einem Screenshot.
 - **Client:** `src/lib/grundmengenApi.ts` (getrennt von `backzettelApi.ts`), Fixtures
-  `grundmengenFixtures.ts` (erfunden). Die Übersicht `/admin/backzettel` verlinkt „Grundmengen" nur für
-  Rollen, die die Seite öffnen dürfen.
+  `grundmengenFixtures.ts` (erfunden). Inhaber, Backstube und Backstubenleitung öffnen die Pflege
+  unter **Backzettel** über den Reiter **Grundmengen**.
 
 ## Tagesplanung und Druck (Z5/Z7, `/admin/backzettel[/datum]`)
 

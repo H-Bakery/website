@@ -18,6 +18,9 @@ import {
 } from '../../../../lib/backzettelFixtures'
 import type { PilotRole } from '../../../../lib/roles'
 
+const mockPathname = `/admin/backzettel/${SAT}`
+jest.mock('next/navigation', () => ({ usePathname: () => mockPathname }))
+
 jest.mock('../../../../lib/backzettelApi', () => {
   const actual = jest.requireActual('../../../../lib/backzettelApi')
   return {
@@ -51,6 +54,34 @@ describe('Backzettel-Tagesplanung', () => {
     jest.clearAllMocks()
     mocked.fetchBackzettelConfig.mockResolvedValue(CONFIG_RESPONSE)
     mocked.fetchBackzettelDay.mockResolvedValue(saturdayDraft())
+  })
+
+  it.each(['inhaber', 'backstube', 'backstubenleiter'] as const)(
+    '%s sieht beide Reiter mit „Tage“ als aktuellem Reiter',
+    async (role) => {
+      renderDay(role)
+      await screen.findByTestId('section-brot')
+      const tabs = within(
+        screen.getByRole('navigation', { name: 'Backzettel-Reiter' })
+      )
+      expect(tabs.getAllByRole('link').map((link) => link.textContent)).toEqual(
+        ['Tage', 'Grundmengen']
+      )
+      expect(tabs.getByRole('link', { current: 'page' })).toHaveTextContent(
+        'Tage'
+      )
+    }
+  )
+
+  it('zeigt dem Verkauf weder die Reiterleiste noch einen Link zu Grundmengen', async () => {
+    renderDay('verkauf')
+    await screen.findByTestId('section-brot')
+    expect(
+      screen.queryByRole('navigation', { name: 'Backzettel-Reiter' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: 'Grundmengen' })
+    ).not.toBeInTheDocument()
   })
 
   it('zeigt Abschnitte in Reihenfolge mit allen Spalten und Sorten', async () => {
