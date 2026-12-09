@@ -31,6 +31,7 @@ import {
 import { audit } from '../auth/audit'
 import {
   Absence,
+  AuditLog,
   Employee,
   EmployeeContract,
   ResponsibilityLevel,
@@ -137,6 +138,28 @@ function contractValues(contract: EmployeeContract | null): ContractFields {
 
 type WageSettings = Awaited<ReturnType<typeof loadWages>>
 
+function assertExitDateForAllowance(
+  employee: Employee,
+  contracts: EmployeeContract[],
+  today: string,
+  wages: WageSettings
+): void {
+  if (
+    !employee.active &&
+    !employee.exitDate &&
+    lohn.hasMonthlyAllowanceFrom(
+      { contracts, entryDate: employee.entryDate },
+      core.monthOf(today).from,
+      wages
+    )
+  ) {
+    invalid(
+      'Bitte gib für das Ausscheiden mit Monatszulage das Austrittsdatum an.',
+      'exit_date_required'
+    )
+  }
+}
+
 function plainEmployee(
   e: Employee,
   today: string,
@@ -182,8 +205,50 @@ function plainContract(contract: EmployeeContract) {
   }
 }
 
-function employeeForHours(employee: Employee, plain: Plain) {
-  return { ...plain, contracts: (employee.contracts ?? []).map(plainContract) }
+function employeeForHours(
+  employee: Employee,
+  today: string,
+  deactivatedOn?: string
+) {
+  return {
+    id: employee.id,
+    ...contractValues(core.contractAt(employee.contracts, today)),
+    entryDate: employee.entryDate,
+    exitDate: employee.exitDate,
+    active: employee.active,
+    deactivatedOn,
+    contracts: employee.contracts ?? [],
+  }
+}
+
+/** Für Altbestände ohne Austritt gibt der Audit-Zeitpunkt nur den Monat vor. */
+async function deactivationDates(
+  employees: Employee[]
+): Promise<Map<number, string>> {
+  const ids = employees
+    .filter(
+      (e) =>
+        !e.active &&
+        !e.exitDate &&
+        e.contracts?.some((contract) => contract.responsibilityLevelId != null)
+    )
+    .map((e) => String(e.id))
+  const dates = new Map<number, string>()
+  if (!ids.length) return dates
+  const events = await AuditLog.findAll({
+    where: {
+      entity: 'employee',
+      action: 'deactivate',
+      entityId: { [Op.in]: ids },
+    },
+    attributes: ['entityId', 'createdAt'],
+    order: [['id', 'DESC']],
+  })
+  for (const event of events) {
+    const id = Number(event.entityId)
+    if (!dates.has(id)) dates.set(id, berlinToday(event.createdAt))
+  }
+  return dates
 }
 
 function plainShift(s: Shift) {
@@ -522,20 +587,23 @@ function byAreaAndName(a: Employee, b: Employee): number {
 // ---------------------------------------------------------------- service
 
 /**
- * Wen Kalender und Stundenübersicht zeigen: aktive Personen und
- * ausgeschiedene mit Schichten oder Abwesenheiten im Zeitraum.
+ * Aktive Personen und ausgeschiedene mit Einträgen im Zeitraum.
+ * Die Stundenübersicht ergänzt ausgeschiedene Personen mit Monatszulage.
  */
 function shownEmployees(
   employees: Employee[],
   shifts: Shift[],
-  absences: Absence[]
+  absences: Absence[],
+  hasMonthlyAllowance?: (employee: Employee) => boolean
 ): Employee[] {
   const withEntries = new Set<number>([
     ...shifts.map((s) => s.employeeId),
     ...absences.map((a) => a.employeeId),
   ])
   return employees
-    .filter((e) => e.active || withEntries.has(e.id))
+    .filter(
+      (e) => e.active || withEntries.has(e.id) || hasMonthlyAllowance?.(e)
+    )
     .sort(byAreaAndName)
 }
 
@@ -881,6 +949,7 @@ export class DienstplanService {
       )
       await this.mirrorContract(created, today, transaction, [contract])
       const wages = await loadWages(transaction)
+      assertExitDateForAllowance(created, [contract], today, wages)
       return {
         status: 201,
         data: plainEmployee(created, today, [contract], wages),
@@ -1065,6 +1134,9 @@ export class DienstplanService {
         await this.mirrorContract(employee, today, transaction, contracts)
       }
       const wages = await loadWages(transaction)
+      if (changes['active'] === false || has(changes, 'exitDate')) {
+        assertExitDateForAllowance(employee, contracts, today, wages)
+      }
       const effectiveDate =
         validFrom ?? (correction ? current?.validFrom : null) ?? today
       const terms = core.contractAt(contracts, effectiveDate)
@@ -1716,7 +1788,7 @@ export class DienstplanService {
     const monthTo = core.addDays(core.addMonths(monthFrom, 1), -1)
     const from = weekFrom < monthFrom ? weekFrom : monthFrom
     const to = weekTo > monthTo ? weekTo : monthTo
-    const [shifts, absences] = await Promise.all([
+    const [shifts, absences, deactivated] = await Promise.all([
       Shift.findAll({
         // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag mit.
         where: {
@@ -1731,6 +1803,7 @@ export class DienstplanService {
           endDate: { [Op.gte]: from },
         },
       }),
+      deactivationDates([employee]),
     ])
     const overview = core.hoursOverview({
       periods: {
@@ -1739,10 +1812,7 @@ export class DienstplanService {
       },
       today,
       employees: [
-        employeeForHours(
-          employee,
-          plainEmployee(employee, today, undefined, wages)
-        ),
+        employeeForHours(employee, today, deactivated.get(employee.id)),
       ],
       wages,
       shifts: shifts.map(plainShift),
@@ -2577,7 +2647,7 @@ export class DienstplanService {
         hours: core.hoursByEmployee(
           from,
           to,
-          shown.map((e, i) => employeeForHours(e, plainEmployees[i])),
+          shown.map((e) => employeeForHours(e, today)),
           plainShifts,
           plainAbsences,
           closed.weekdays
@@ -2596,8 +2666,8 @@ export class DienstplanService {
    * (`weekMonth`); `month`: nur der Monat. Der laufende Monat zählt bis
    * heute (`this.today()`, Datum der Box), daneben der ganze Monat, dazu
    * Lohnkosten und Minijob-Grenze (`monthHours`). `area` filtert Personen und
-   * Summen (ohne: alle Bereiche). Dieselben Personen wie der Kalender: aktive
-   * und ausgeschiedene mit Einträgen im Zeitraum.
+   * Summen (ohne: alle Bereiche). Die Übersicht zeigt aktive Personen und
+   * ausgeschiedene mit Einträgen im Zeitraum oder Zulage im gewählten Monat.
    */
   async hours(req: Request): Promise<ServiceResult> {
     const query = req.query as Record<string, unknown>
@@ -2634,10 +2704,22 @@ export class DienstplanService {
       loadWages(),
     ])
     const shifts = shiftsFrom(fetchedShifts, from)
-    const shown = shownEmployees(employees, shifts, absences).filter(
+    const inArea = employees.filter(
       (e) => !area || area === 'alle' || e.area === area
     )
     const today = this.today()
+    const deactivated = await deactivationDates(inArea)
+    const shown = shownEmployees(
+      inArea,
+      shifts,
+      absences,
+      (e) =>
+        lohn.monthlyAllowanceCents(
+          employeeForHours(e, today, deactivated.get(e.id)),
+          periods.month,
+          wages
+        ) !== 0
+    )
     const plainEmployees = shown.map((e) =>
       plainEmployee(e, today, undefined, wages)
     )
@@ -2645,7 +2727,9 @@ export class DienstplanService {
       periods,
       today,
       wages,
-      employees: shown.map((e, i) => employeeForHours(e, plainEmployees[i])),
+      employees: shown.map((e) =>
+        employeeForHours(e, today, deactivated.get(e.id))
+      ),
       shifts: shifts.map(plainShift),
       absences: absences.map(absenceShape),
       closedWeekdays: closed.weekdays,

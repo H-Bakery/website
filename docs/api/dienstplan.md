@@ -221,6 +221,15 @@ Anteil der Monatszulage, der durch Beschäftigung, Vertragsstand und Zulagenverl
 ist. Die Summe wird auf Cent gerundet. Bei einem geplanten Arbeitsabschnitt ohne gültigen
 Stundensatz bleiben die Gesamtkosten offen.
 
+`GET /hours` berücksichtigt ausgeschiedene Personen mit Monatszulage auch ohne
+Schicht oder Abwesenheit. Beim Deaktivieren mit einer seit Monatsbeginn anfallenden
+oder künftigen Monatszulage ist das Austrittsdatum erforderlich (400
+`exit_date_required`). Das gilt auch beim Anlegen einer bereits ausgeschiedenen Person. Bei ausgeschiedenen Altfällen ohne Austritt ist
+`monthlyAllowanceCents: null` ab dem Monat nach der protokollierten Deaktivierung
+das Signal für einen offenen Betrag. Ohne Audit-Zeitpunkt gilt es für alle
+betroffenen Monate. Die Gesamtkosten der Person sind dann ebenfalls offen, die
+Minijob-Prüfung meldet bei hinterlegter Grenze `no-exit`.
+
 Die additive Migration `20270710000000-grundlohn-stufen.js` legt `wage_rates`,
 `responsibility_levels`, `responsibility_level_rates` und den optionalen Fremdschlüssel
 `employee_contracts.responsibility_level_id` an. Ihr Rückbau entfernt diese Daten und

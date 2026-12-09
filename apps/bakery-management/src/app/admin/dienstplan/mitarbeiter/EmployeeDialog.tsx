@@ -38,6 +38,7 @@ import {
   updateEmployee,
   wageToInput,
   type Area,
+  type DienstplanWarning,
   type Employee,
   type EmployeeContract,
   type EmployeeInput,
@@ -99,14 +100,16 @@ export default function EmployeeDialog({
   employee,
   contracts = [],
   today = todayIso(),
+  leaving = false,
   onClose,
   onDone,
 }: {
   employee?: Employee
   contracts?: readonly EmployeeContract[]
   today?: string
+  leaving?: boolean
   onClose: () => void
-  onDone: (employee: Employee) => void
+  onDone: (employee: Employee, warnings: DienstplanWarning[]) => void
 }) {
   const theme = useTheme()
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'))
@@ -201,12 +204,14 @@ export default function EmployeeDialog({
   const changes = {
     ...(employee && employeeChanges(employee, input)),
     ...contractChanges,
+    ...(leaving && { active: false }),
   }
   const invalid =
     !displayName.trim() ||
     hoursInvalid ||
     (!followsBaseRate && wageInvalid) ||
     exitBeforeEntry ||
+    (leaving && !exitDate) ||
     (showContractOptions && datedChange && !isIsoDate(validFrom)) ||
     (!!employee && Object.keys(changes).length === 0)
 
@@ -217,17 +222,16 @@ export default function EmployeeDialog({
     setError(null)
     setDateError(null)
     try {
-      onDone(
-        employee
-          ? await updateEmployee(employee.id, {
-              ...changes,
-              ...(contractChanged &&
-                (contractMode === 'correction'
-                  ? { correction: true }
-                  : { validFrom })),
-            })
-          : await createEmployee({ ...input, ...terms })
-      )
+      const { data, warnings } = employee
+        ? await updateEmployee(employee.id, {
+            ...changes,
+            ...(contractChanged &&
+              (contractMode === 'correction'
+                ? { correction: true }
+                : { validFrom })),
+          })
+        : await createEmployee({ ...input, ...terms })
+      onDone(data, warnings)
     } catch (err) {
       const message = messageOf(err, 'Speichern fehlgeschlagen.')
       if (
@@ -265,7 +269,9 @@ export default function EmployeeDialog({
       >
         <DialogTitle>
           {employee
-            ? `${employee.displayName} bearbeiten`
+            ? leaving
+              ? `${employee.displayName} als ausgeschieden markieren`
+              : `${employee.displayName} bearbeiten`
             : 'Neuer Mitarbeiter'}
         </DialogTitle>
         <DialogContent>
@@ -431,8 +437,13 @@ export default function EmployeeDialog({
                 onChange={(e) => setExitDate(e.target.value)}
                 InputLabelProps={{ shrink: true }}
                 error={exitBeforeEntry}
+                required={leaving}
                 helperText={
-                  exitBeforeEntry ? 'Liegt vor dem Eintritt.' : 'optional'
+                  exitBeforeEntry
+                    ? 'Liegt vor dem Eintritt.'
+                    : leaving
+                    ? 'Für das Ausscheiden mit Monatszulage erforderlich.'
+                    : 'optional'
                 }
                 fullWidth
               />

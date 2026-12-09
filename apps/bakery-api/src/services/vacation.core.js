@@ -1381,13 +1381,17 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
         ? [...rates][0]
         : null
   }
-  const allowance = input?.monthlyAllowanceCents ?? 0
+  const allowance = input?.monthlyAllowanceCents
+  const missingExit = allowance === null
   return {
-    ...(allowance ? { monthlyAllowanceCents: allowance } : {}),
-    status: missingWage ? 'no-wage' : 'ok',
+    ...(missingExit || allowance ? { monthlyAllowanceCents: allowance } : {}),
+    status: missingWage || missingExit ? 'no-wage' : 'ok',
     plannedMinutes,
     hourlyWageCents: missingWage ? null : wage,
-    amountCents: missingWage ? null : Math.round(centMinutes / 60) + allowance,
+    amountCents:
+      missingWage || missingExit
+        ? null
+        : Math.round(centMinutes / 60) + (allowance ?? 0),
   }
 }
 
@@ -1395,9 +1399,10 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
  * Minijob-Prüfung eines Monats: liegen die geplanten Lohnkosten des ganzen
  * Monats (`wageCost`) über der Grenze des Jahres? Genau die Grenze ist noch
  * in Ordnung.
- *   `{ status: 'ok' | 'over' | 'no-wage' | 'no-limit', limitCents,
+ *   `{ status: 'ok' | 'over' | 'no-wage' | 'no-exit' | 'no-limit', limitCents,
  *      plannedCostCents, overCents }`
  *   'no-wage'  Stunden geplant, Stundenlohn offen - Prüfung offen
+ *   'no-exit'  Monatszulage offen, Austrittsdatum fehlt - Prüfung offen
  *   'no-limit' Grenze für das Jahr nicht hinterlegt - Prüfung offen
  *   Mit `input: { employee, month, shifts }` und Vertragshistorie reicht
  *   ein beschäftigter Tag mit Minijob. Es zählen nur Schichten unter
@@ -1444,6 +1449,7 @@ function minijobCheck(cost, year, input) {
   const plannedCostCents = cost.amountCents
   const base = { limitCents, plannedCostCents, overCents: null }
   if (limitCents === null) return { ...base, status: 'no-limit' }
+  if (cost.monthlyAllowanceCents === null) return { ...base, status: 'no-exit' }
   if (plannedCostCents === null) return { ...base, status: 'no-wage' }
   if (plannedCostCents > limitCents) {
     return { ...base, status: 'over', overCents: plannedCostCents - limitCents }
@@ -1706,9 +1712,8 @@ function hoursOverview(input) {
       minijob: {
         count: minijobs.length,
         overCount: minijobs.filter((m) => m.minijob.status === 'over').length,
-        openCount: minijobs.filter(
-          (m) =>
-            m.minijob.status === 'no-wage' || m.minijob.status === 'no-limit'
+        openCount: minijobs.filter((m) =>
+          ['no-wage', 'no-exit', 'no-limit'].includes(m.minijob.status)
         ).length,
         limitCents: minijobLimitCents(periods.month.from.slice(0, 4)),
       },

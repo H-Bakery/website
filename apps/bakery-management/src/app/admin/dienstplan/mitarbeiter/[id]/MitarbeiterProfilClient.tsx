@@ -89,7 +89,7 @@ import AbsenceDialog, {
 } from '../../AbsenceDialog'
 
 type DialogState =
-  | { kind: 'employee' }
+  | { kind: 'employee'; leaving?: boolean }
   | { kind: 'entitlement'; year: number; row: Entitlement | null }
   | { kind: 'absence'; absence: Absence | null }
   | null
@@ -232,14 +232,22 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
       return
     }
     try {
-      await updateEmployee(employee.id, { active: !leaving })
+      const { warnings } = await updateEmployee(employee.id, {
+        active: !leaving,
+      })
       done(
         leaving
           ? `${employee.displayName} ist ausgeschieden.`
-          : `${employee.displayName} ist wieder aktiv.`
+          : `${employee.displayName} ist wieder aktiv.`,
+        warnings
       )
     } catch (err) {
-      setError(messageOf(err, 'Speichern fehlgeschlagen.'))
+      if ((err as { code?: string } | null)?.code === 'exit_date_required') {
+        setError(null)
+        setDialog({ kind: 'employee', leaving: true })
+      } else {
+        setError(messageOf(err, 'Speichern fehlgeschlagen.'))
+      }
     }
   }
 
@@ -502,8 +510,16 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
           employee={employee}
           contracts={contracts}
           today={today}
+          leaving={dialog.leaving}
           onClose={() => setDialog(null)}
-          onDone={(saved) => contractDone(`${saved.displayName} gespeichert.`)}
+          onDone={(saved, warnings) =>
+            contractDone(
+              dialog.leaving
+                ? `${saved.displayName} ist ausgeschieden.`
+                : `${saved.displayName} gespeichert.`,
+              warnings
+            )
+          }
         />
       )}
       {dialog?.kind === 'entitlement' && (
@@ -905,7 +921,11 @@ function HoursView({ hours }: { hours: EmployeeProfile['hours'] }) {
       {month.wageCost.full.monthlyAllowanceCents !== undefined && (
         <DataRow
           label="Verantwortungszulage · ganzer Monat"
-          value={formatCents(month.wageCost.full.monthlyAllowanceCents)}
+          value={
+            month.wageCost.full.monthlyAllowanceCents === null
+              ? 'offen'
+              : formatCents(month.wageCost.full.monthlyAllowanceCents)
+          }
         />
       )}
       {month.minijob && (

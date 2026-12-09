@@ -417,7 +417,7 @@ export type MonthPhase = 'past' | 'current' | 'future'
  * Stunden geplant, Stundenlohn offen - Betrag `null`, nie 0 €.
  */
 export interface WageCost {
-  monthlyAllowanceCents?: number
+  monthlyAllowanceCents?: number | null
   status: 'ok' | 'no-wage'
   plannedMinutes: number
   hourlyWageCents: number | null
@@ -429,7 +429,7 @@ export interface WageCost {
  * Monats gegen die Grenze des Jahres. `no-wage` / `no-limit`: Prüfung offen.
  */
 export interface MinijobCheck {
-  status: 'ok' | 'over' | 'no-wage' | 'no-limit'
+  status: 'ok' | 'over' | 'no-wage' | 'no-exit' | 'no-limit'
   limitCents: number | null
   plannedCostCents: number | null
   overCents: number | null
@@ -677,8 +677,12 @@ export async function fetchEmployees(): Promise<Employee[]> {
   return unwrap(await apiClient.get<Employee[]>(`${BASE}/employees`))
 }
 
-export async function createEmployee(input: EmployeeInput): Promise<Employee> {
-  return unwrap(await apiClient.post<Employee>(`${BASE}/employees`, input))
+export async function createEmployee(
+  input: EmployeeInput
+): Promise<WithWarnings<Employee>> {
+  return withWarnings(
+    await apiClient.post<Employee>(`${BASE}/employees`, input)
+  )
 }
 
 export async function fetchEmployeeProfile(
@@ -696,8 +700,8 @@ export async function fetchEmployeeProfile(
 export async function updateEmployee(
   employeeId: number,
   changes: EmployeeUpdate
-): Promise<Employee> {
-  return unwrap(
+): Promise<WithWarnings<Employee>> {
+  return withWarnings(
     await apiClient.patch<Employee>(
       `${BASE}/employees/${id(employeeId)}`,
       changes
@@ -1218,6 +1222,8 @@ export function monthBasisText(month: {
 
 /** Lohnkosten einer Person: `≈ 166,80 €` oder „Stundenlohn offen“ (nie 0 €). */
 export function wageCostText(cost: WageCost): string {
+  if (cost.monthlyAllowanceCents === null)
+    return 'Lohnkosten offen · Austritt fehlt'
   return cost.status === 'no-wage' || cost.amountCents === null
     ? 'Stundenlohn offen'
     : `≈ ${formatCents(cost.amountCents)}`
@@ -1258,6 +1264,8 @@ export function minijobText(check: MinijobCheck, year?: string): string {
       )}`
     case 'ok':
       return `innerhalb der Minijob-Grenze${limit}`
+    case 'no-exit':
+      return 'Minijob-Grenze offen · Austritt fehlt'
     case 'no-wage':
       return 'Minijob-Grenze offen: Stundenlohn fehlt'
     default:

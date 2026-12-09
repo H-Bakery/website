@@ -343,9 +343,15 @@ describe('Dienstplan - Mitarbeiterliste', () => {
   })
 
   it('legt einen Mitarbeiter an (Name Pflicht, Stunden geprüft, Login optional)', async () => {
-    api.createEmployee.mockResolvedValue(
-      employee({ id: 9, displayName: 'Lena Neu' })
-    )
+    api.createEmployee.mockResolvedValue({
+      data: employee({ id: 9, displayName: 'Lena Neu' }),
+      warnings: [
+        {
+          code: 'below_minimum_wage',
+          message: 'unter Mindestlohn 2027: 14,60 € - prüfen',
+        },
+      ],
+    })
     renderList()
     fireEvent.click(
       await screen.findByRole('button', { name: 'Neuer Mitarbeiter' })
@@ -392,6 +398,11 @@ describe('Dienstplan - Mitarbeiterliste', () => {
       '/admin/dienstplan/mitarbeiter/9'
     )
     expect(api.fetchEmployees).toHaveBeenCalledTimes(2)
+    expect(
+      await screen.findByText(
+        'Hinweis: unter Mindestlohn 2027: 14,60 € - prüfen'
+      )
+    ).toBeVisible()
   })
 
   it('zeigt einen Fehler der API im Dialog', async () => {

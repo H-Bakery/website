@@ -630,6 +630,24 @@ function hourlyRateAt(employee, date, wages) {
     : base + (responsibilityAt(terms, date, wages)?.centsPerHour ?? 0)
 }
 
+/** Ein Monatsbetrag kann sich an einem Vertrags- oder Zulagenbeginn ändern. */
+function hasMonthlyAllowanceFrom(employee, from, wages) {
+  const start =
+    employee.entryDate && employee.entryDate > from ? employee.entryDate : from
+  const dates = [
+    start,
+    ...(employee.contracts ?? []).map((contract) => contract.validFrom),
+    ...wages.levels.flatMap((level) =>
+      (level.versions ?? []).map((rate) => rate.validFrom)
+    ),
+  ]
+  return dates.some(
+    (date) =>
+      date >= start &&
+      responsibilityAt(termsAt(employee, date), date, wages)?.centsPerMonth > 0
+  )
+}
+
 /** Monatszulagen taggenau gewichten und erst die Summe auf Cent runden. */
 function monthlyAllowanceCents(
   employee,
@@ -651,6 +669,14 @@ function monthlyAllowanceCents(
     if (employmentType && terms?.employmentType !== employmentType) continue
     sum += responsibilityAt(terms, date, wages)?.centsPerMonth ?? 0
   }
+  if (
+    sum > 0 &&
+    employee.active === false &&
+    !employee.exitDate &&
+    (!employee.deactivatedOn ||
+      month.from.slice(0, 7) > employee.deactivatedOn.slice(0, 7))
+  )
+    return null
   return dates.length ? Math.round(sum / dates.length) : 0
 }
 
@@ -727,6 +753,7 @@ module.exports = {
   termsAt,
   baseRateAt,
   hourlyRateAt,
+  hasMonthlyAllowanceFrom,
   monthlyAllowanceCents,
   minimumWageCheck,
   minimumWageAt,

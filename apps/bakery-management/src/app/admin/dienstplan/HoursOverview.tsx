@@ -168,6 +168,10 @@ function openWages(count: number): string | null {
   return count > 0 ? `${count} × Stundenlohn offen` : null
 }
 
+function openWageCosts(count: number): string | null {
+  return count > 0 ? `${count} × Lohnkosten offen` : null
+}
+
 /**
  * Kennzahlen des Monats - die Zahl, die bezahlt wird: Plan (bis heute),
  * Überstunden netto, Lohnkosten und im laufenden Monat der ganze Monat.
@@ -211,7 +215,7 @@ function monthFigures(overview: HoursOverview): KeyFigure[] {
         'lohnkosten'
       ),
       value: totalWageCostText(cost),
-      hint: ['geschätzt nach Plan', openWages(cost.missingWageCount)]
+      hint: ['geschätzt nach Plan', openWageCosts(cost.missingWageCount)]
         .filter(Boolean)
         .join(' · '),
       tone: cost.missingWageCount > 0 ? 'warning' : 'default',
@@ -225,7 +229,7 @@ function monthFigures(overview: HoursOverview): KeyFigure[] {
       hint: [
         targetHint(t.full.targetMinutes, t.full.noTargetCount),
         `Lohnkosten (geschätzt) ${totalWageCostText(t.wageCost.full)}`,
-        openWages(t.wageCost.full.missingWageCount),
+        openWageCosts(t.wageCost.full.missingWageCount),
       ]
         .filter(Boolean)
         .join(' · '),
@@ -405,7 +409,7 @@ function MinijobNotice({ overview }: { overview: HoursOverview }) {
       {t.openCount > 0 && (
         <Box component="span" sx={{ display: 'block' }}>
           Minijob-Grenze nicht prüfbar (Stundenlohn oder Grenze offen):{' '}
-          {names(['no-wage', 'no-limit'])}.
+          {names(['no-wage', 'no-exit', 'no-limit'])}.
         </Box>
       )}
     </Alert>
@@ -968,6 +972,7 @@ export function HoursDrawer({
                       {rangeText(overview.periods.week)}
                       {spanningNote(overview)}
                     </Typography>
+                    <PeriodMinimumWageNotes period={row.week} />
                     <PeriodDetails hours={row.week} />
                   </Box>
                   <FigureGroup
@@ -1103,7 +1108,11 @@ export function MonthDetails({
         {month.wageCost.full.monthlyAllowanceCents !== undefined && (
           <DrawerRow
             label="Verantwortungszulage · ganzer Monat"
-            value={formatCents(month.wageCost.full.monthlyAllowanceCents)}
+            value={
+              month.wageCost.full.monthlyAllowanceCents === null
+                ? 'offen'
+                : formatCents(month.wageCost.full.monthlyAllowanceCents)
+            }
           />
         )}
         {month.minijob && (

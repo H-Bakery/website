@@ -419,6 +419,13 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
     expect(wageCostText(open)).toBe('Stundenlohn offen')
     expect(wageCostFormula(open)).toBeNull()
     expect(
+      wageCostText({
+        ...open,
+        hourlyWageCents: 1600,
+        monthlyAllowanceCents: null,
+      })
+    ).toBe('Lohnkosten offen · Austritt fehlt')
+    expect(
       plain(totalWageCostText({ amountCents: 16680, missingWageCount: 0 }))
     ).toBe('≈ 166,80 €')
     expect(
@@ -440,6 +447,9 @@ describe('Stundenlohn und geschätzte Überstundenbezahlung', () => {
     expect(
       minijobText({ ...base, status: 'no-wage', plannedCostCents: null })
     ).toBe('Minijob-Grenze offen: Stundenlohn fehlt')
+    expect(
+      minijobText({ ...base, status: 'no-exit', plannedCostCents: null })
+    ).toBe('Minijob-Grenze offen · Austritt fehlt')
     expect(
       minijobText(
         {

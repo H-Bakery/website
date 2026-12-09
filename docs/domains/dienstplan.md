@@ -261,6 +261,13 @@ der Monatszulage an Tagen mit Minijob-Stand. Monatsüberstunden werden weiter mi
 dem Stundensatz des Monatsletzten bewertet. Die Formeln für den tagesgültigen Lohn
 und die Zulagen stehen in `lohn.core.js`.
 
+In der Stundenübersicht zählt die anteilige Monatszulage ausgeschiedener Personen
+auch in Monaten ohne Schichten oder Abwesenheiten. Beim Ausscheiden mit Monatszulage
+erfasst du das Austrittsdatum in den Stammdaten. Bei älteren Deaktivierungen ohne
+Austrittsdatum bleibt die Zulage ab dem Folgemonat offen und die Übersicht zeigt
+„Austritt fehlt“. Fehlt auch der Audit-Zeitpunkt, gilt der Hinweis für alle Monate,
+in denen eine Monatszulage anfallen würde.
+
 ## Oberfläche
 
 Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mitarbeiter**.

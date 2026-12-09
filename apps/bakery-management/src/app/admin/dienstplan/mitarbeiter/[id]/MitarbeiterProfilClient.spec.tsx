@@ -555,8 +555,69 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     ).toBeInTheDocument()
   })
 
+  it('erfasst das Austrittsdatum für die Monatszulage im Stammdaten-Dialog', async () => {
+    jest.spyOn(window, 'confirm').mockReturnValue(true)
+    api.updateEmployee
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Bitte gib das Austrittsdatum an.'), {
+          code: 'exit_date_required',
+        })
+      )
+      .mockResolvedValueOnce({
+        data: { ...EMPLOYEE, active: false, exitDate: '2026-11-06' },
+        warnings: [],
+      })
+    renderProfile()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ausscheiden' }))
+    const d = within(
+      await screen.findByRole('dialog', { name: /als ausgeschieden markieren/ })
+    )
+    const save = d.getByRole('button', { name: 'Speichern' })
+    expect(save).toBeDisabled()
+    fireEvent.change(d.getByLabelText(/Austritt/), {
+      target: { value: '2026-11-06' },
+    })
+    fireEvent.click(save)
+    expect(
+      await screen.findByText('Erika Beispiel ist ausgeschieden.')
+    ).toBeVisible()
+    expect(api.updateEmployee).toHaveBeenLastCalledWith(3, {
+      active: false,
+      exitDate: '2026-11-06',
+    })
+  })
+
+  it('zeigt den Mindestlohn-Hinweis für eine vorausdatierte Stammdatenänderung beim Speichern', async () => {
+    const warning = {
+      code: 'below_minimum_wage',
+      message: 'unter Mindestlohn 2027: 14,60 € - prüfen',
+    }
+    api.updateEmployee.mockResolvedValue({
+      data: EMPLOYEE,
+      warnings: [warning],
+    })
+    renderProfile()
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    const d = dialog()
+    fireEvent.change(d.getByLabelText(/Stundenlohn brutto/), {
+      target: { value: '14,00' },
+    })
+    fireEvent.change(d.getByLabelText(/Gültig ab/), {
+      target: { value: '2027-01-01' },
+    })
+    fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
+    expect(await screen.findByText(`Hinweis: ${warning.message}`)).toBeVisible()
+    expect(api.updateEmployee).toHaveBeenCalledWith(3, {
+      hourlyWageCents: 1400,
+      validFrom: '2027-01-01',
+    })
+  })
+
   it('schickt bei geänderten Wochenstunden das gewählte Datum', async () => {
-    api.updateEmployee.mockResolvedValue({ ...EMPLOYEE, weeklyHours: 25 })
+    api.updateEmployee.mockResolvedValue({
+      data: { ...EMPLOYEE, weeklyHours: 25 },
+      warnings: [],
+    })
     renderProfile()
     fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
     const d = dialog()
@@ -579,7 +640,10 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
   })
 
   it('korrigiert den heutigen Stand und zeigt dessen Beginn', async () => {
-    api.updateEmployee.mockResolvedValue({ ...EMPLOYEE, weeklyHours: 22 })
+    api.updateEmployee.mockResolvedValue({
+      data: { ...EMPLOYEE, weeklyHours: 22 },
+      warnings: [],
+    })
     renderProfile()
     fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
     const d = dialog()
@@ -612,7 +676,7 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
         weeklyHours: 25,
       },
     ])
-    api.updateEmployee.mockResolvedValue(EMPLOYEE)
+    api.updateEmployee.mockResolvedValue({ data: EMPLOYEE, warnings: [] })
     renderProfile()
     fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
     const d = dialog()
@@ -651,7 +715,7 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     api.fetchEmployeeProfile.mockResolvedValue(
       profile({ employee: { ...EMPLOYEE, entryDate: '2025-02-01' } })
     )
-    api.updateEmployee.mockResolvedValue(EMPLOYEE)
+    api.updateEmployee.mockResolvedValue({ data: EMPLOYEE, warnings: [] })
     renderProfile()
     fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
     const d = dialog()
@@ -914,7 +978,10 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
         { ...OPEN_WAGE, validTo: CURRENT.validTo, weeklyHours: 22 },
         FUTURE,
       ])
-    api.updateEmployee.mockResolvedValue({ ...EMPLOYEE, weeklyHours: 22 })
+    api.updateEmployee.mockResolvedValue({
+      data: { ...EMPLOYEE, weeklyHours: 22 },
+      warnings: [],
+    })
     renderProfile()
     fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
     const d = dialog()
@@ -1013,7 +1080,10 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
   })
 
   it('Stundenlohn im Profil: Euro rein, Cent zur API, Unsinn gesperrt, leer = offen', async () => {
-    api.updateEmployee.mockResolvedValue({ ...EMPLOYEE, hourlyWageCents: 1390 })
+    api.updateEmployee.mockResolvedValue({
+      data: { ...EMPLOYEE, hourlyWageCents: 1390 },
+      warnings: [],
+    })
     renderProfile()
     fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
     let d = dialog()
@@ -1064,7 +1134,10 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
       profile({ employee: { ...EMPLOYEE, userId: 7 } })
     )
     auth.fetchUsers.mockRejectedValue(new Error('Netzwerkfehler'))
-    api.updateEmployee.mockResolvedValue({ ...EMPLOYEE, userId: 7 })
+    api.updateEmployee.mockResolvedValue({
+      data: { ...EMPLOYEE, userId: 7 },
+      warnings: [],
+    })
     renderProfile()
     fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
     const d = dialog()
