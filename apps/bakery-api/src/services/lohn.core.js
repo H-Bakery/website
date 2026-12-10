@@ -813,7 +813,7 @@ function mealResult(status, amountCents, minijobCents, message) {
  * `override.mealCents` ersetzt den Wert. Zuzahlungen (`coPaymentCents`)
  * und Pauschalversteuerung (`flatTax`) brauchen eine eigene Berechnung.
  */
-function mealBenefit(month, contracts, params, override, countedTo) {
+function mealBenefit(month, contracts, params, override, countedTo, payroll) {
   if (override?.coPaymentCents > 0 || override?.flatTax === true) {
     return mealResult(
       'unsupported',
@@ -843,7 +843,12 @@ function mealBenefit(month, contracts, params, override, countedTo) {
   }
   const meals = terms.map(contractMeals)
   const hasMeals = meals.some((day) => Object.values(day).some(Boolean))
-  if (!hasMeals) return mealResult('ok', 0, 0)
+  const contractGap = payroll && terms.includes(null)
+  if (!hasMeals) {
+    return contractGap
+      ? mealResult('no-contract', null, null)
+      : mealResult('ok', 0, 0)
+  }
 
   const values = params?.sachbezug?.meals
   const fullMonth =
@@ -892,6 +897,12 @@ function mealBenefit(month, contracts, params, override, countedTo) {
       minijobAmount,
       'Für die Verpflegung fehlt das Austrittsdatum.'
     )
+  }
+  if (contractGap) {
+    return {
+      ...mealResult('no-contract', null, null),
+      minimumCents: amountCents,
+    }
   }
   return mealResult('ok', amountCents, minijobAmount)
 }
@@ -982,7 +993,11 @@ function monthBenefits(
   employee,
   wages,
   override,
-  { countedTo, params = lohnParameter(Number(month.from.slice(0, 4))) } = {}
+  {
+    countedTo,
+    params = lohnParameter(Number(month.from.slice(0, 4))),
+    payroll = false,
+  } = {}
 ) {
   const employmentMonth = {
     ...month,
@@ -999,7 +1014,8 @@ function monthBenefits(
     contracts,
     params,
     override,
-    countedTo
+    countedTo,
+    payroll
   )
   const { terms } = employedTermsInMonth(employmentMonth, contracts)
   const grantAt = (contract) => ({
@@ -1011,6 +1027,19 @@ function monthBenefits(
   const contract = terms.at(-1)
   const grant = grantAt(contract)
   const benefit = benefitCheck(month, [grant], params)
+  if (payroll && contract === null && override?.benefitCents == null) {
+    return {
+      meal,
+      minijobVoucher: null,
+      benefit: {
+        ...benefit,
+        ...benefitComponents(null, null, null),
+        status: 'no-contract',
+        amountCents: null,
+        kind: null,
+      },
+    }
+  }
   let minijobVoucher = grant.minijob
   if (employmentExitOpen(month.from, employee)) {
     // Der Audit-Tag ersetzt kein Austrittsdatum. Ohne Abweichung ist auch

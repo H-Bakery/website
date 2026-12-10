@@ -28,11 +28,44 @@ export const PAYROLL_LABELS = {
   kirchensteuer: 'KiSt',
   employeeInsurance: 'SV-AN',
   net: 'Netto',
-  employerContributions: 'SV-AG + Umlagen',
+  employerContributions: 'SV-AG, Umlagen, ggf. Minijob-Pauschsteuer',
   employerTotal: 'Kosten Arbeitgeber',
 } as const
 
 export type PayrollField = keyof typeof PAYROLL_LABELS
+
+export const PAYROLL_COPY = {
+  title: 'Lohnübersicht',
+  estimate: 'Geschätzt nach Dienstplan - keine Lohnabrechnung',
+  period: 'Zeitraum der Lohnschätzung',
+  toDate: 'Bis heute',
+  fullMonth: 'Ganzer Monat geplant',
+  loading: 'Lohnübersicht wird geladen …',
+  retry: 'Erneut versuchen',
+  loadError: 'Die Lohnübersicht konnte nicht geladen werden.',
+  dateChanged: 'Das Datum der Box hat sich geändert. Versuch es erneut.',
+  empty: 'Für diesen Monat und Bereich sind keine Personen vorhanden.',
+  journal: 'Lohnjournal',
+  scrollRegion: 'Lohnjournal, horizontal scrollbar',
+  person: 'Person',
+  sum: 'Summe',
+  open: 'offen',
+  minimum: 'mind.',
+  showDetails: 'Details anzeigen',
+  hideDetails: 'Details ausblenden',
+  warnings: 'Hinweise zur Lohnschätzung',
+  minimumWage: 'Mindestlohn',
+  minijob: 'Minijob',
+  nightWork: 'Nachtarbeit',
+  personnelCosts: 'Personalkosten',
+  grossShare: 'Davon Brutto',
+  employerShare: 'Davon AG-Anteile',
+  taxFreeSurcharges: 'Steuerfreie Zuschläge',
+  rateDate: (date: string) => `Stand ${date}`,
+  rowInfoLabel: (name: string, field: PayrollField) =>
+    `Erklärung für ${name} – ${PAYROLL_LABELS[field]}`,
+  totalInfoLabel: (label: string) => `Erklärung zur Summe – ${label}`,
+} as const
 
 const PAYROLL_MISSING: Record<string, string> = {
   'hourly-wage': 'Der benötigte Stundenlohn fehlt.',
@@ -41,6 +74,7 @@ const PAYROLL_MISSING: Record<string, string> = {
   'surcharge-profile':
     'Für die betreffenden Schichten fehlt ein Zuschlagsprofil.',
   'meal-benefit': 'Der Wert für die Verpflegung ist offen.',
+  'benefit-contract': 'Für die Sachbezüge fehlt ein gültiger Vertragsstand.',
   benefit: 'Der Wert oder die Steuerfreiheit des Sachbezugs ist offen.',
   'tax-profile': 'Die Steuer- und SV-Merkmale fehlen.',
   taxClass: 'Die Steuerklasse fehlt.',
@@ -51,7 +85,7 @@ const PAYROLL_MISSING: Record<string, string> = {
     'Die Rentenversicherung bei mehreren Minijobs kann noch nicht vollständig geschätzt werden.',
   sozialversicherung:
     'Für diese Beschäftigung ist die SV-Schätzung noch nicht verfügbar.',
-  'faktor-f': 'Der Faktor für den Übergangsbereich fehlt.',
+  'faktor-f': 'Der Faktor F für den Übergangsbereich fehlt.',
   parameter: 'Die benötigten Jahresparameter sind nicht hinterlegt.',
   pap: 'Der Programmablaufplan für die Lohnsteuer ist nicht hinterlegt.',
   lohnsteuer:
@@ -66,6 +100,7 @@ const GROSS_INPUTS = [
   'target-hours',
   'surcharge-profile',
   'meal-benefit',
+  'benefit-contract',
   'benefit',
 ]
 const TAX_INPUTS = [
@@ -81,7 +116,13 @@ const SV_INPUTS = [
   'pv-merkmale',
   'minijob-rv-mindestbemessung',
 ]
-const EMPLOYER_INPUTS = ['u1', 'u2', 'sozialversicherung', 'faktor-f']
+const EMPLOYER_INPUTS = [
+  'u1',
+  'u2',
+  'sozialversicherung',
+  'faktor-f',
+  'parameter',
+]
 const PAYROLL_INPUTS: Record<PayrollField, string[]> = {
   hours: [],
   rate: ['exit-date', 'hourly-wage'],
@@ -100,7 +141,7 @@ const PAYROLL_INPUTS: Record<PayrollField, string[]> = {
     'exit-date',
   ],
   overtime: ['exit-date', 'hourly-wage', 'target-hours'],
-  benefitsTotal: ['exit-date', 'meal-benefit'],
+  benefitsTotal: ['benefit-contract', 'exit-date', 'meal-benefit'],
   gross: GROSS_INPUTS,
   lohnsteuer: [...TAX_INPUTS, ...GROSS_INPUTS, 'parameter'],
   soli: [...TAX_INPUTS, 'kinderfreibetraege', ...GROSS_INPUTS, 'parameter'],
@@ -120,16 +161,20 @@ const PAYROLL_INPUTS: Record<PayrollField, string[]> = {
     ...GROSS_INPUTS,
     'parameter',
   ],
-  employerContributions: [...EMPLOYER_INPUTS, ...GROSS_INPUTS, 'parameter'],
-  employerTotal: [...EMPLOYER_INPUTS, ...GROSS_INPUTS, 'parameter'],
+  employerContributions: [...EMPLOYER_INPUTS, ...GROSS_INPUTS],
+  employerTotal: [...EMPLOYER_INPUTS, ...GROSS_INPUTS],
 }
 
 export function payrollAmountInfo(
   field: PayrollField,
-  row: PayrollPeriod,
-  minimum: boolean
+  row: PayrollPeriod
 ): HoursInfo {
-  const relevant = minimum ? ['u1', 'u2'] : PAYROLL_INPUTS[field]
+  const employerField =
+    field === 'employerContributions' || field === 'employerTotal'
+  const relevant =
+    employerField && row.grossCents !== null
+      ? [...EMPLOYER_INPUTS, 'benefit']
+      : PAYROLL_INPUTS[field]
   const reasons = relevant
     .filter((key) => row.missing.includes(key))
     .map((key) => PAYROLL_MISSING[key])
@@ -138,6 +183,8 @@ export function payrollAmountInfo(
       ? 'In diesem Zeitraum liegt keine Beschäftigung vor.'
       : field === 'rate' && !reasons.length
       ? PAYROLL_MISSING['hourly-wage']
+      : employerField
+      ? 'Die Arbeitgeberanteile sind noch nicht vollständig berechenbar.'
       : row.message ?? 'Die Angaben für diesen Wert sind unvollständig.'
   return {
     title: PAYROLL_LABELS[field],

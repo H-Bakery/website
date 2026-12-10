@@ -585,6 +585,11 @@ Zeitraum beginnt, gilt für die Steuerschätzung bis heute der Tages-PAP, für d
 die anteilige Bemessungsgrenze. Maßgeblich für die Merkmale bleibt der Stichtag
 am Monatsende bzw. am früheren Austritt.
 
+Fehlt im Beschäftigungszeitraum ein Vertragsstand, bleibt die betroffene
+Verpflegung oder der weitere Sachbezug offen (`missing: ['benefit-contract']`,
+gegebenenfalls mit weiteren Schlüsseln). Ein erfasster Monatswert bleibt bekannt.
+Ein gültiger Stand ohne Sachbezug ergibt 0 Cent.
+
 Bei fehlendem Soll bleibt für reguläre Beschäftigungen die Aufteilung in Normalstunden und
 Überstunden offen (`missing: ['target-hours']`, ggf. mit weiteren Schlüsseln).
 Bei Auszahlung und durchgehend gleichem Satz kann das Brutto den Schichtlohn trotzdem
@@ -599,8 +604,9 @@ Schätzung betroffene Schichten mit `minutes` (Nachtminuten der Schicht) und
 
 `totals.full` und im laufenden Monat `totals.toDate` summieren die Felder der jeweiligen
 gefilterten Zeilen. Jedes Summenfeld hat `{ value, minimum, openCount }`. `value` summiert
-die bekannten Werte und ist `null`, wenn bei vorhandenen Zeilen alle Werte offen sind.
-Die Bruttosumme übernimmt bei offenem Austritt die belegte Untergrenze, sofern vorhanden.
+die bekannten Werte und ist `null`, wenn für die vorhandenen Zeilen kein Betrag belegt ist.
+Die Bruttosumme übernimmt bei offenem Austritt die belegte Untergrenze. Die Sachbezugssumme
+übernimmt belegte Teilbeträge aus `benefitsMinimum`.
 `openCount` zählt offene Werte und Zeilen mit einer Untergrenze. `minimum: true` steht für
 „mind.“.
 

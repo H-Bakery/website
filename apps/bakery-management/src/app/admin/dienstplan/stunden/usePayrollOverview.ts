@@ -3,6 +3,7 @@ import {
   initialDienstplanMonth,
   type AreaFilter,
 } from '../../../../lib/dienstplanCalendar'
+import { PAYROLL_COPY } from '../../../../lib/dienstplanInfo'
 import {
   fetchPayrollOverview,
   type PayrollOverview,
@@ -41,9 +42,7 @@ export function usePayrollOverview(
         if (!month && value.month !== value.today.slice(0, 7)) {
           value = await fetchPayrollOverview(value.today.slice(0, 7), areaParam)
           if (value.month !== value.today.slice(0, 7)) {
-            throw new Error(
-              'Das Datum der Box hat sich geändert. Versuch es erneut.'
-            )
+            throw new Error(PAYROLL_COPY.dateChanged)
           }
         }
         if (!cancelled) setResult({ key, state: { status: 'ok', value } })
@@ -53,10 +52,7 @@ export function usePayrollOverview(
             key,
             state: {
               status: 'error',
-              message: messageOf(
-                error,
-                'Die Lohnübersicht konnte nicht geladen werden.'
-              ),
+              message: messageOf(error, PAYROLL_COPY.loadError),
             },
           })
         }

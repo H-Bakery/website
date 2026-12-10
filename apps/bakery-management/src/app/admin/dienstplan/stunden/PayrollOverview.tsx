@@ -32,6 +32,7 @@ import {
 } from '../../../../lib/dienstplanApi'
 import {
   PAYROLL_LABELS,
+  PAYROLL_COPY,
   payrollAmountInfo,
   payrollMinijobHint,
   payrollTotalInfo,
@@ -69,14 +70,14 @@ function displayAmount(
   value: number | null,
   minimum = false
 ) {
-  if (value === null) return 'offen'
+  if (value === null) return PAYROLL_COPY.open
   const format =
     field === 'hours'
       ? formatMinutes
       : field === 'rate'
       ? formatWage
       : formatCents
-  return `${minimum ? 'mind. ' : ''}${format(value)}`
+  return `${minimum ? PAYROLL_COPY.minimum + ' ' : ''}${format(value)}`
 }
 
 function RowAmount({
@@ -99,8 +100,8 @@ function RowAmount({
       {displayAmount(field, value, minimum)}
       {(value === null || minimum) && (
         <InfoPopoverButton
-          text={payrollAmountInfo(field, period, minimum)}
-          label={`Erklärung für ${name} – ${PAYROLL_LABELS[field]}`}
+          text={payrollAmountInfo(field, period)}
+          label={PAYROLL_COPY.rowInfoLabel(name, field)}
         />
       )}
       {field === 'rate' && period.hourlyRateDate && (
@@ -110,7 +111,7 @@ function RowAmount({
           display="block"
           color="text.secondary"
         >
-          Stand {formatDateDe(period.hourlyRateDate)}
+          {PAYROLL_COPY.rateDate(formatDateDe(period.hourlyRateDate))}
         </Typography>
       )}
     </>
@@ -133,7 +134,7 @@ function TotalAmount({
       {(total.minimum || total.value === null) && (
         <InfoPopoverButton
           text={payrollTotalInfo(label, total)}
-          label={`Erklärung zur Summe – ${label}`}
+          label={PAYROLL_COPY.totalInfoLabel(label)}
         />
       )}
     </>
@@ -168,14 +169,14 @@ function PayrollTable({
       component={Paper}
       variant="outlined"
       role="region"
-      aria-label="Lohnjournal, horizontal scrollbar"
+      aria-label={PAYROLL_COPY.scrollRegion}
       tabIndex={0}
     >
-      <Table size="small" aria-label="Lohnjournal">
+      <Table size="small" aria-label={PAYROLL_COPY.journal}>
         <TableHead>
           <TableRow>
             <TableCell scope="col" sx={stickyName}>
-              Person
+              {PAYROLL_COPY.person}
             </TableCell>
             {FIELDS.map((field) => (
               <TableCell
@@ -232,7 +233,7 @@ function PayrollTable({
         >
           <TableRow>
             <TableCell component="th" scope="row" sx={stickyName}>
-              Summe
+              {PAYROLL_COPY.sum}
             </TableCell>
             {FIELDS.map((field) => (
               <TableCell
@@ -328,7 +329,7 @@ function PayrollCard({
         }
         sx={{ mt: 1, minHeight: 44, justifyContent: 'space-between' }}
       >
-        {open ? 'Details ausblenden' : 'Details anzeigen'}
+        {open ? PAYROLL_COPY.hideDetails : PAYROLL_COPY.showDetails}
       </Button>
       <Collapse in={open} id={`${id}-details`} unmountOnExit>
         <AmountList fields={DETAIL_FIELDS} renderAmount={renderAmount} />
@@ -369,7 +370,7 @@ function PayrollCards({
         )
       })}
       <PayrollCard
-        title="Summe"
+        title={PAYROLL_COPY.sum}
         renderAmount={(field) => (
           <TotalAmount field={field} total={totalValues[field]} />
         )}
@@ -386,22 +387,29 @@ function PayrollChecks({ rows }: { rows: VisibleRow[] }) {
     return [
       ...minimumWage.map(({ date, message }) => ({
         key: `mindestlohn-${date}`,
-        label: 'Mindestlohn',
+        label: PAYROLL_COPY.minimumWage,
         date,
         message,
       })),
       ...(hint
-        ? [{ key: 'minijob', label: 'Minijob', date: null, message: hint }]
+        ? [
+            {
+              key: 'minijob',
+              label: PAYROLL_COPY.minijob,
+              date: null,
+              message: hint,
+            },
+          ]
         : []),
       ...benefitLimit.warnings.map(({ code, message }) => ({
         key: code,
-        label: 'Sachbezug',
+        label: PAYROLL_LABELS.benefitsTotal,
         date: null,
         message,
       })),
       ...nightWithoutSurcharge.map(({ shiftId, date, message }) => ({
         key: `nacht-${shiftId}`,
-        label: 'Nachtarbeit',
+        label: PAYROLL_COPY.nightWork,
         date,
         message,
       })),
@@ -410,7 +418,7 @@ function PayrollChecks({ rows }: { rows: VisibleRow[] }) {
   if (!warnings.length) return null
   return (
     <Alert severity="warning">
-      <AlertTitle>Hinweise zur Lohnschätzung</AlertTitle>
+      <AlertTitle>{PAYROLL_COPY.warnings}</AlertTitle>
       <Box component="ul" sx={{ m: 0, pl: 2 }}>
         {warnings.map(({ key, label, date, message, person }) => (
           <li key={`${person.employeeId}-${key}`}>
@@ -427,18 +435,22 @@ function PayrollMetrics({ totals }: { totals: PayrollTotals }) {
   const metrics = [
     {
       field: 'employerTotal',
-      title: 'Personalkosten',
+      title: PAYROLL_COPY.personnelCosts,
       total: totals.employerTotalCents,
     },
-    { field: 'gross', title: 'Davon Brutto', total: totals.grossCents },
+    {
+      field: 'gross',
+      title: PAYROLL_COPY.grossShare,
+      total: totals.grossCents,
+    },
     {
       field: 'employerContributions',
-      title: 'Davon AG-Anteile',
+      title: PAYROLL_COPY.employerShare,
       total: totals.employerContributionsCents,
     },
     {
       field: 'surchargeTaxFree',
-      title: 'Steuerfreie Zuschläge',
+      title: PAYROLL_COPY.taxFreeSurcharges,
       total: totals.components.surchargeTaxFree,
     },
   ] as const
@@ -489,22 +501,20 @@ export function PayrollOverviewSection({
   return (
     <Stack
       component="section"
-      aria-label="Lohnübersicht"
+      aria-label={PAYROLL_COPY.title}
       spacing={2}
       sx={{ minWidth: 0 }}
     >
-      <Alert severity="info">
-        Geschätzt nach Dienstplan - keine Lohnabrechnung
-      </Alert>
+      <Alert severity="info">{PAYROLL_COPY.estimate}</Alert>
       {state.status === 'loading' && (
-        <Typography role="status">Lohnübersicht wird geladen …</Typography>
+        <Typography role="status">{PAYROLL_COPY.loading}</Typography>
       )}
       {state.status === 'error' && (
         <Alert
           severity="error"
           action={
             <Button color="inherit" sx={{ minHeight: 44 }} onClick={onRetry}>
-              Erneut versuchen
+              {PAYROLL_COPY.retry}
             </Button>
           }
         >
@@ -517,16 +527,16 @@ export function PayrollOverviewSection({
             exclusive
             size="small"
             value={toDate ? 'toDate' : 'full'}
-            aria-label="Zeitraum der Lohnschätzung"
+            aria-label={PAYROLL_COPY.period}
             onChange={(_, value: 'toDate' | 'full' | null) => {
               if (value) setFullMonth(value === 'full' ? overview.month : null)
             }}
           >
             <ToggleButton value="toDate" sx={{ minHeight: 44 }}>
-              Bis heute
+              {PAYROLL_COPY.toDate}
             </ToggleButton>
             <ToggleButton value="full" sx={{ minHeight: 44 }}>
-              Ganzer Monat geplant
+              {PAYROLL_COPY.fullMonth}
             </ToggleButton>
           </ToggleButtonGroup>
         </Box>
@@ -543,9 +553,7 @@ export function PayrollOverviewSection({
             )}
           </>
         ) : (
-          <Typography color="text.secondary">
-            Für diesen Monat und Bereich sind keine Personen vorhanden.
-          </Typography>
+          <Typography color="text.secondary">{PAYROLL_COPY.empty}</Typography>
         ))}
     </Stack>
   )

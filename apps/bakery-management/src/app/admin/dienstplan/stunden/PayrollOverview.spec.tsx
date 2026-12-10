@@ -243,6 +243,9 @@ it('zeigt Warnbanner, Lohnjournal und die API-Summen in beiden Zeiträumen', asy
   expect(
     table.getAllByRole('columnheader').map((header) => header.textContent)
   ).toEqual(['Person', ...Object.values(PAYROLL_LABELS)])
+  expect(
+    table.getByRole('columnheader', { name: /Minijob-Pauschsteuer/ })
+  ).toBeVisible()
   expect(table.getByRole('row', { name: /Vera Beispiel/ })).toHaveTextContent(
     '256,00 €'
   )
@@ -294,6 +297,83 @@ it('erklärt offene Beträge pro Zelle und in der Summe', async () => {
   )
 })
 
+it('zeigt den Sachbezug bei einer Vertragslücke offen und den bekannten Teil in der Summe', async () => {
+  const [person] = current.rows
+  const gap = {
+    ...unknown,
+    components: { ...unknown.components, benefitsTotal: null },
+    missing: ['benefit-contract', 'hourly-wage'],
+  }
+  get.mockResolvedValue({
+    success: true,
+    data: {
+      ...current,
+      rows: [{ ...person, full: gap, toDate: gap }],
+      totals: {
+        ...current.totals,
+        toDate: {
+          ...totals,
+          components: { ...totals.components, benefitsTotal: total(1200, 1) },
+        },
+      },
+    },
+  })
+  renderPage()
+  const row = within(await screen.findByRole('row', { name: /Vera Beispiel/ }))
+  const info = row.getByRole('button', {
+    name: 'Erklärung für Vera Beispiel – Sachbezug',
+  })
+  expect(info.closest('td')).toHaveTextContent('offen')
+  const sumInfo = within(screen.getByRole('row', { name: /Summe/ })).getByRole(
+    'button',
+    { name: 'Erklärung zur Summe – Sachbezug' }
+  )
+  expect(sumInfo.closest('td')).toHaveTextContent('mind. 12,00 €')
+  fireEvent.click(info)
+  expect(screen.getByRole('dialog', { name: 'Sachbezug' })).toHaveTextContent(
+    'Für die Sachbezüge fehlt ein gültiger Vertragsstand.'
+  )
+})
+
+it('erklärt die Untergrenze der Arbeitgeberkosten im Midijob 2027 mit Faktor F', async () => {
+  const [person] = current.rows
+  const midijob = {
+    ...full,
+    status: 'no-config' as const,
+    missing: ['pap', 'faktor-f'],
+    message: 'Programmablaufplan für 2027 nicht hinterlegt.',
+    grossCents: 72000,
+    employerTotalCents: 72000,
+    employerContributionsCents: null,
+    minimum: true,
+  }
+  get.mockResolvedValue({
+    success: true,
+    data: {
+      ...current,
+      month: '2027-02',
+      period: { from: '2027-02-01', to: '2027-02-28' },
+      phase: 'future',
+      rows: [
+        { ...person, phase: 'future', full: midijob, toDate: null, asOf: null },
+      ],
+      totals: { full: totals, toDate: null },
+    },
+  })
+  renderPage(<StundenClient month="2027-02" view="lohn" />)
+  const row = within(await screen.findByRole('row', { name: /Vera Beispiel/ }))
+  const info = row.getByRole('button', {
+    name: 'Erklärung für Vera Beispiel – Kosten Arbeitgeber',
+  })
+  expect(info.closest('td')).toHaveTextContent('mind. 720,00 €')
+  fireEvent.click(info)
+  const dialog = screen.getByRole('dialog', { name: 'Kosten Arbeitgeber' })
+  expect(dialog).toHaveTextContent(
+    'Der Faktor F für den Übergangsbereich fehlt.'
+  )
+  expect(dialog).not.toHaveTextContent('Programmablaufplan')
+})
+
 it('zeigt am Handy aufklappbare Karten mit den drei Kernwerten', async () => {
   window.matchMedia = jest.fn().mockImplementation((query) => ({
     ...originalMatchMedia(query),
@@ -311,6 +391,7 @@ it('zeigt am Handy aufklappbare Karten mit den drei Kernwerten', async () => {
   expect(card.queryByText('Stundensatz')).not.toBeInTheDocument()
   fireEvent.click(card.getByRole('button', { name: 'Details anzeigen' }))
   expect(await card.findByText('Stundensatz')).toBeVisible()
+  expect(card.getByText(/Minijob-Pauschsteuer/)).toBeVisible()
   expect(card.getByText('16,00 €/h')).toBeVisible()
   expect(card.queryByRole('link')).not.toBeInTheDocument()
 })

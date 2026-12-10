@@ -856,15 +856,18 @@ Ohne Auswahl gilt „Stunden“. Der Bereich in `bereich` filtert Personen und S
 - **Stunden** (wie heute, `HoursOverview`).
 - **Lohn:** Tabelle Monat × Person (am Handy Karten), Spalten wie ein Lohnjournal: Stunden,
   Stundensatz, Grundlohn, Zulage, Zuschläge (steuerfrei / steuerpflichtig), Überstunden,
-  Sachbezug, **Brutto**, Lohnsteuer, Soli, KiSt, SV Arbeitnehmer, **Netto**, SV Arbeitgeber +
-  Umlagen, **Kosten Arbeitgeber**. Summenzeile. Kopfkennzahlen: Personalkosten des Monats
-  (geschätzt), davon Brutto, Arbeitgeberanteile, Anteil steuerfreier Zuschläge. Jede Zelle ohne
+  Sachbezug, **Brutto**, Lohnsteuer, Soli, KiSt, SV Arbeitnehmer, **Netto**, SV Arbeitgeber,
+  Umlagen und ggf. Minijob-Pauschsteuer, **Kosten Arbeitgeber**. Über der Summenzeile stehen
+  die Einzelwerte. Die Kopfkennzahlen zeigen geschätzte Personalkosten, den Brutto- und
+  Arbeitgeberanteil sowie steuerfreie Zuschläge. Jede Zelle ohne
   Wert zeigt „offen“ mit Grund (i). Banner „Geschätzt nach Dienstplan - keine Lohnabrechnung“.
   Im laufenden Monat ist „Bis heute“ vorausgewählt und „Ganzer Monat geplant“ umschaltbar.
   Am Handy sind Brutto, Netto und Arbeitgeberkosten sofort sichtbar. Die weiteren Werte
   lassen sich aufklappen. In der Tabelle bleibt beim Querrollen die Namensspalte stehen.
   Der Stundensatz gilt am letzten Beschäftigungstag des angezeigten Zeitraums. Das Datum
   steht beim Satz. Der Grundlohn folgt den Tagessätzen wie in Abschnitt 5.1.
+  Bei einem fehlenden Vertragsstand bleibt der betroffene Sachbezug offen. Erfasste
+  Monatswerte und belegte Teilbeträge gehen als Untergrenze in die Summe ein.
   [Offene Frage P27](../offene-fragen.md#personalsteuerung)
 - **Abgleich:** TASK-071 ergänzt die dritte Auswahl (Abschnitt 8).
 - **Jahr:** zwölf Monate Personalkosten geschätzt / laut Abrechnung / laut Bank als Balken

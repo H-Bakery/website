@@ -275,6 +275,8 @@ function deductionsAndCosts({
   const noConfig = sources.find((source) => source?.status === 'no-config')
   const unsupported = sources.find((source) => source?.status === 'unsupported')
   const missingProfile = hasEmployment && !profile
+  const benefitContractMissing =
+    meal.status === 'no-contract' || benefit.status === 'no-contract'
   const [status, message] = [
     !hasEmployment && [
       'no-employment',
@@ -371,8 +373,13 @@ function deductionsAndCosts({
         ...(surcharges.contractStatus === 'no-profile'
           ? ['surcharge-profile']
           : []),
-        ...(meal.grossCents === null ? ['meal-benefit'] : []),
-        ...(benefit.taxableCents === null ? ['benefit'] : []),
+        ...(benefitContractMissing ? ['benefit-contract'] : []),
+        ...(meal.grossCents === null && meal.status !== 'no-contract'
+          ? ['meal-benefit']
+          : []),
+        ...(benefit.taxableCents === null && benefit.status !== 'no-contract'
+          ? ['benefit']
+          : []),
       ]),
     ],
   }
@@ -488,6 +495,7 @@ function payrollPeriod(input, to, minijobOnly = false) {
     {
       countedTo: to,
       params,
+      payroll: true,
     }
   )
   const { meal } = benefits
@@ -526,6 +534,11 @@ function payrollPeriod(input, to, minijobOnly = false) {
           : null,
       ].reduce((sum, amount) => sum + (amount ?? 0), 0) || null
     : null
+  const benefitsTotal = sumKnown(meal.grossCents, benefit.grossCents)
+  const knownBenefits = [
+    meal.grossCents ?? meal.minimumCents,
+    benefit.grossCents,
+  ].filter((amount) => amount != null)
   const components = {
     base,
     allowance,
@@ -539,7 +552,11 @@ function payrollPeriod(input, to, minijobOnly = false) {
     surchargeTaxable: surcharges.taxableCents,
     mealBenefit: meal.grossCents,
     benefit: benefit.grossCents,
-    benefitsTotal: sumKnown(meal.grossCents, benefit.grossCents),
+    benefitsTotal,
+    benefitsMinimum:
+      benefitsTotal === null && knownBenefits.length
+        ? sumKnown(...knownBenefits)
+        : null,
   }
   const fullEmploymentMonth =
     dates.length === daysInclusive(month.from, month.to)
@@ -748,19 +765,26 @@ function periodTotals(rows) {
       ],
       (row) => row.hours
     ),
-    components: fields(
-      [
-        'base',
-        'allowance',
-        'overtime',
-        'surchargeTaxFree',
-        'surchargeTaxable',
-        'mealBenefit',
-        'benefit',
-        'benefitsTotal',
-      ],
-      (row) => row.components
-    ),
+    components: {
+      ...fields(
+        [
+          'base',
+          'allowance',
+          'overtime',
+          'surchargeTaxFree',
+          'surchargeTaxable',
+          'mealBenefit',
+          'benefit',
+        ],
+        (row) => row.components
+      ),
+      benefitsTotal: total(
+        rows,
+        ({ components }) =>
+          components.benefitsTotal ?? components.benefitsMinimum,
+        ({ components }) => components.benefitsTotal === null
+      ),
+    },
     surcharges: fields(
       [
         'contractualCents',
