@@ -278,6 +278,14 @@ const RECHNER_INFO = {
       'Bei offenen Arbeitgeberkosten oder wenn das höhere Netto innerhalb der Beschäftigungsart oder der Rechnergrenze unerreichbar ist, bleibt die Angabe offen.',
     ],
   },
+  szenario: {
+    title: 'Was wäre, wenn …',
+    paragraphs: [
+      'Die Basis entspricht dem Lohn-Detail für den ganzen Monat. Bei verwertbarem Monatsabschluss gilt Ist, andernfalls Plan. Geänderte Wochenstunden rechnet das Szenario mit dem Soll der Öffnungstage und skaliert die Zuschlagsminuten der geplanten Schichten.',
+      'Die Jahreswerte sind der gewählte Monat mal zwölf. Bei offenen Umlagen zeigt die Differenz der Arbeitgeberkosten die Änderung der bekannten Anteile, sofern diese auf beiden Seiten vergleichbar sind.',
+      'Netto enthält Sachbezüge, bei der Auszahlung werden sie abgezogen. Änderungen der Steuer- und SV-Merkmale gelten nur für das Szenario. Die Übernahme öffnet einen Vertragsentwurf zur Prüfung.',
+    ],
+  },
 } satisfies Record<string, HoursInfo>
 
 export type DienstplanInfoKey =

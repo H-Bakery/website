@@ -111,17 +111,15 @@ export async function estimatePayroll(
 
 type ZeMonthRead = Awaited<ReturnType<ZeiterfassungMonat['read']>>
 
-/**
- * Lohnschätzung eines Monats. Ohne `zeMonth` (z. B. im Abgleich, TASK-071)
- * bleibt es bei der Planbasis; mit `zeMonth` gilt Plan ↔ Ist nach TASK-074.
- */
-export async function estimatePayrollForMonth(
+export async function loadPayrollInputs(
   dienstplan: DienstplanService,
   month: ReturnType<typeof requireMonth>,
   area = 'alle',
   employeeId?: number,
-  detail = false,
-  zeMonth?: ZeMonthRead
+  {
+    includeEmployed,
+    zeMonth,
+  }: { includeEmployed?: boolean; zeMonth?: ZeMonthRead } = {}
 ) {
   const employeeIds = zeMonth?.payload?.persons.length
     ? (
@@ -149,6 +147,7 @@ export async function estimatePayrollForMonth(
     payroll: true,
     employeeId,
     includedEmployeeIds,
+    includeEmployed,
   })
   const monthKey = month.from.slice(0, 7)
   const ids = inputs.shown.map(({ id }) => id)
@@ -166,51 +165,30 @@ export async function estimatePayrollForMonth(
     }),
   ])
   const coverage = zeMonth?.payload?.coverage ?? null
-  const rows = inputs.shown.map(({ id, displayName, area }, index) => {
-    const shifts = inputs.shifts.filter((shift) => shift.employeeId === id)
-    const ist = zeMonth
-      ? byEmployee.get(id) ?? payrollPerson(null, null)
-      : undefined
-    return {
-      employeeId: id,
-      displayName,
-      area,
-      ...monthPayroll(
-        {
-          month,
-          today: inputs.today,
-          employee: inputs.employees[index],
-          taxProfiles: profiles
-            .filter((profile) => profile.employeeId === id)
-            .map(profileFields),
-          shifts,
-          ist,
-          coverage,
-          actualMonthBoundary:
-            zeMonth?.monthBoundaryEmployeeIds.has(id) ?? false,
-          absences: inputs.absences.filter(
-            (absence) => absence.employeeId === id
-          ),
-          wages: inputs.wages,
-          surchargeProfiles: inputs.surchargeProfiles,
-          closedWeekdays: inputs.closedWeekdays.weekdays,
-          overtimeMode: choices.find((choice) => choice.employeeId === id)
-            ?.mode,
-        },
-        { detail }
-      ),
-      ...(detail && {
-        days: dayComparison({
-          period: month,
-          shifts,
-          coverage,
-          readCopy:
-            zeMonth && ist && ist.minutes !== null ? zeMonth.readCopy : null,
-          employeeId: id,
-        }),
-      }),
-    }
-  })
+  const rows = inputs.shown.map(({ id, displayName, area }, index) => ({
+    employeeId: id,
+    displayName,
+    area,
+    base: {
+      month,
+      today: inputs.today,
+      employee: inputs.employees[index],
+      taxProfiles: profiles
+        .filter((profile) => profile.employeeId === id)
+        .map(profileFields),
+      shifts: inputs.shifts.filter((shift) => shift.employeeId === id),
+      ist: zeMonth
+        ? byEmployee.get(id) ?? payrollPerson(null, null)
+        : undefined,
+      coverage,
+      actualMonthBoundary: zeMonth?.monthBoundaryEmployeeIds.has(id) ?? false,
+      absences: inputs.absences.filter((absence) => absence.employeeId === id),
+      wages: inputs.wages,
+      surchargeProfiles: inputs.surchargeProfiles,
+      closedWeekdays: inputs.closedWeekdays.weekdays,
+      overtimeMode: choices.find((choice) => choice.employeeId === id)?.mode,
+    },
+  }))
   const common = {
     month: monthKey,
     period: month,
@@ -221,13 +199,45 @@ export async function estimatePayrollForMonth(
     }),
   }
   const phase = monthPhase(month, inputs.today)
-  return {
-    ...common,
+  return { ...common, area, phase, rows }
+}
+
+/**
+ * Lohnschätzung eines Monats. Ohne `zeMonth` (z. B. im Abgleich, TASK-071)
+ * bleibt es bei der Planbasis; mit `zeMonth` gilt Plan ↔ Ist nach TASK-074.
+ */
+export async function estimatePayrollForMonth(
+  dienstplan: DienstplanService,
+  month: ReturnType<typeof requireMonth>,
+  area = 'alle',
+  employeeId?: number,
+  detail = false,
+  zeMonth?: ZeMonthRead
+) {
+  const { rows: inputs, ...common } = await loadPayrollInputs(
+    dienstplan,
+    month,
     area,
-    phase,
-    rows,
-    totals: monthPayrollOverview(rows, phase),
-  }
+    employeeId,
+    { zeMonth }
+  )
+  const rows = inputs.map(({ base, ...person }) => ({
+    ...person,
+    ...monthPayroll(base, { detail }),
+    ...(detail && {
+      days: dayComparison({
+        period: month,
+        shifts: base.shifts,
+        coverage: base.coverage,
+        readCopy:
+          zeMonth && base.ist && base.ist.minutes !== null
+            ? zeMonth.readCopy
+            : null,
+        employeeId: person.employeeId,
+      }),
+    }),
+  }))
+  return { ...common, rows, totals: monthPayrollOverview(rows, common.phase) }
 }
 
 export async function putOvertimeChoice(req: Request) {

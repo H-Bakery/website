@@ -23,7 +23,7 @@ export function loggerMiddleware(
   next: NextFunction
 ): void {
   if (
-    /^\/api\/dienstplan\/(?:employees\/[^/]+\/tax-profiles|lohn\/rechner)(?:\/|$)/i.test(
+    /^\/api\/dienstplan\/(?:employees\/[^/]+\/tax-profiles|lohn\/(?:rechner|szenario))(?:\/|$)/i.test(
       req.path
     )
   ) {

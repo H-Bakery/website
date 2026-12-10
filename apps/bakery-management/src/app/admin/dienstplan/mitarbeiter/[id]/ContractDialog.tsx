@@ -60,8 +60,9 @@ export default function ContractDialog({
   employee,
   today,
   contracts,
-  contract,
-  correction = false,
+  contract: existingContract,
+  correction: existingCorrection = false,
+  prefill,
   onClose,
   onDone,
 }: {
@@ -70,19 +71,36 @@ export default function ContractDialog({
   contracts: EmployeeContract[]
   contract?: EmployeeContract
   correction?: boolean
+  prefill?: ContractInput
   onClose: () => void
   onDone: (warnings: DienstplanWarning[]) => void
 }) {
   const fullScreen = useFullScreenDialog()
   const titleId = React.useId()
   const hintId = React.useId()
+  const [selectedCorrection, setSelectedCorrection] =
+    React.useState<EmployeeContract>()
+  const contract = existingContract ?? selectedCorrection
+  const correction = existingCorrection || Boolean(selectedCorrection)
   const [validFrom, setValidFrom] = React.useState(
-    contract?.validFrom ?? defaultContractDate(today, employee.entryDate)
+    contract?.validFrom ??
+      prefill?.validFrom ??
+      defaultContractDate(today, employee.entryDate)
   )
-  const [draftType, setDraftType] = React.useState<EmploymentType | ''>()
-  const [draftHours, setDraftHours] = React.useState<string>()
-  const [draftMode, setDraftMode] = React.useState<WageMode>()
-  const [draftLevel, setDraftLevel] = React.useState<number | null>()
+  const [draftType, setDraftType] = React.useState<
+    EmploymentType | '' | undefined
+  >(prefill?.employmentType === null ? '' : prefill?.employmentType)
+  const [draftHours, setDraftHours] = React.useState<string | undefined>(
+    prefill?.weeklyHours === undefined
+      ? undefined
+      : numberToInput(prefill.weeklyHours)
+  )
+  const [draftMode, setDraftMode] = React.useState<WageMode | undefined>(
+    prefill?.wageMode
+  )
+  const [draftLevel, setDraftLevel] = React.useState<number | null | undefined>(
+    prefill?.responsibilityLevelId
+  )
   const [levels, setLevels] = React.useState<ResponsibilityLevel[]>()
   const [levelError, setLevelError] = React.useState(false)
   const [levelRetry, setLevelRetry] = React.useState(0)
@@ -100,7 +118,9 @@ export default function ContractDialog({
       cancelled = true
     }
   }, [levelRetry])
-  const [draftProfile, setDraftProfile] = React.useState<number | null>()
+  const [draftProfile, setDraftProfile] = React.useState<
+    number | null | undefined
+  >(prefill?.surchargeProfileId)
   const [profiles, setProfiles] = React.useState<SurchargeProfile[]>()
   const [profileError, setProfileError] = React.useState(false)
   const [profileRetry, setProfileRetry] = React.useState(0)
@@ -118,24 +138,39 @@ export default function ContractDialog({
       cancelled = true
     }
   }, [profileRetry])
-  const [draftWage, setDraftWage] = React.useState<string>()
+  const [draftWage, setDraftWage] = React.useState<string | undefined>(
+    prefill?.hourlyWageCents === undefined
+      ? undefined
+      : wageToInput(prefill.hourlyWageCents)
+  )
   const [confirmation, setConfirmation] = React.useState<{
     type: EmploymentType | ''
     confirmed: boolean
   }>()
-  const [draftMeals, setDraftMeals] = React.useState<Partial<Meals>>({})
-  const [draftBenefit, setDraftBenefit] = React.useState<string>()
+  const [draftMeals, setDraftMeals] = React.useState<Partial<Meals>>(
+    prefill?.meals ?? {}
+  )
+  const [draftBenefit, setDraftBenefit] = React.useState<string | undefined>(
+    prefill?.benefitCents === undefined
+      ? undefined
+      : wageToInput(prefill.benefitCents)
+  )
   const [draftBenefitKind, setDraftBenefitKind] = React.useState<
-    BenefitKind | ''
-  >()
-  const [draftBenefitConfirmed, setDraftBenefitConfirmed] =
-    React.useState<boolean>()
+    BenefitKind | '' | undefined
+  >(prefill?.benefitKind === null ? '' : prefill?.benefitKind)
+  const [draftBenefitConfirmed, setDraftBenefitConfirmed] = React.useState<
+    boolean | undefined
+  >(prefill?.benefitConfirmed)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<{
     message: string
     date: boolean
   } | null>(null)
 
+  const occupiedDate =
+    prefill && !contract
+      ? contracts.find((stand) => stand.validFrom === validFrom)
+      : undefined
   // Beim Anlegen kommen unberührte Felder aus dem Stand am gewählten Datum.
   const source = contract ?? contractAt(contracts, validFrom)
   const employmentType = draftType ?? source?.employmentType ?? ''
@@ -182,6 +217,7 @@ export default function ContractDialog({
         !!source?.benefitConfirmed))
   const invalid =
     !isIsoDate(validFrom) ||
+    Boolean(occupiedDate) ||
     hoursInvalid ||
     wageInvalid ||
     benefitInvalid ||
@@ -285,6 +321,27 @@ export default function ContractDialog({
                   if (error?.date) setError(null)
                 }}
               />
+            )}
+            {occupiedDate && (
+              <Alert severity="warning">
+                <Stack spacing={0.5} alignItems="flex-start">
+                  <Typography variant="body2">
+                    Für den {formatDateDe(occupiedDate.validFrom)} gibt es
+                    bereits einen Vertragsstand. Wähle ein freies Datum oder
+                    korrigiere den vorhandenen Stand.
+                  </Typography>
+                  <Button
+                    type="button"
+                    sx={{ minHeight: 44 }}
+                    onClick={() => {
+                      setError(null)
+                      setSelectedCorrection(occupiedDate)
+                    }}
+                  >
+                    Vorhandenen Stand korrigieren
+                  </Button>
+                </Stack>
+              </Alert>
             )}
             {contract && !correction && (
               <Typography variant="body2" color="text.secondary">

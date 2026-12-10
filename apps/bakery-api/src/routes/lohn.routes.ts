@@ -9,6 +9,7 @@ import {
 } from '../services/lohn-schaetzung.service'
 import type { ZeiterfassungMonat } from '../services/zeiterfassung-monat.service'
 import { calculatePayroll } from '../services/lohn-rechner.service'
+import { calculateScenario } from '../services/lohn-szenario.service'
 import { sendError } from '../utils/http-error'
 
 function handle(fn: (req: Request) => Promise<unknown>): RequestHandler {
@@ -34,6 +35,10 @@ export function createPayrollEstimateRouter(
 ): Router {
   const router = Router()
   router.post('/rechner', handle(calculatePayroll))
+  router.post(
+    '/szenario',
+    handle((req) => calculateScenario(req, dienstplan, zeiterfassung))
+  )
   router.get(
     '/',
     handle((req) => estimatePayroll(req, dienstplan, zeiterfassung))

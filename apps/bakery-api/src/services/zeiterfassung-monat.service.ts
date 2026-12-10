@@ -59,12 +59,16 @@ interface MonthRead {
   changedAt: string | null
 }
 
+function snapshotCutoffMonth(today: string) {
+  return retentionCutoff(today).slice(0, 7)
+}
+
 /** Behält den Monat der Fristgrenze, bis er vollständig älter als zwei Jahre ist. */
 export async function pruneMonthSnapshots(
   today: string = berlinToday(new Date()),
   db = getSequelize()
 ) {
-  const cutoffMonth = retentionCutoff(today).slice(0, 7)
+  const cutoffMonth = snapshotCutoffMonth(today)
   await db.query('DELETE FROM ze_month_snapshots WHERE month < :cutoffMonth', {
     replacements: { cutoffMonth },
     logging: false,
@@ -74,6 +78,7 @@ export async function pruneMonthSnapshots(
 
 export class ZeiterfassungMonat {
   private readonly pending = new Map<string, Promise<MonthRead>>()
+  private readonly rejectedSnapshots = new Map<string, { closeHash: string }>()
 
   constructor(private readonly sync: ZeiterfassungSync) {}
 
@@ -91,10 +96,28 @@ export class ZeiterfassungMonat {
       )
       this.pending.set(month, pending)
     }
-    const result = await pending
+    return this.withEvidence(await pending, period, detail)
+  }
+
+  /** Nutzt denselben Monatsstand für Simulationen ohne Schnappschuss-Schreibzugriff. */
+  async readOnly(period: NonNullable<Coverage>, today: string) {
+    return this.withEvidence(
+      await this.readMonth(null, period, today),
+      period,
+      false
+    )
+  }
+
+  private async withEvidence(
+    result: MonthRead,
+    period: NonNullable<Coverage>,
+    detail: boolean
+  ) {
     const hasPersons = Boolean(result.payload?.persons.length)
     const [readCopy, monthBoundaryEmployeeIds] = await Promise.all([
-      detail && hasPersons ? this.sync.istMonth(month).catch(() => null) : null,
+      detail && hasPersons
+        ? this.sync.istMonth(period.from.slice(0, 7)).catch(() => null)
+        : null,
       hasPersons ? this.readMonthBoundaries(period) : new Set<number>(),
     ])
     return { ...result, readCopy, monthBoundaryEmployeeIds }
@@ -140,11 +163,12 @@ export class ZeiterfassungMonat {
   }
 
   private async readMonth(
-    req: Request,
+    req: Request | null,
     period: NonNullable<Coverage>,
     today: string
   ): Promise<MonthRead> {
     const month = period.from.slice(0, 7)
+    const rejectionAtStart = this.rejectedSnapshots.get(month)
     const empty = {
       payload: null,
       excessiveScope: false,
@@ -152,7 +176,13 @@ export class ZeiterfassungMonat {
       changedAt: null,
     }
     try {
-      const retain = month >= (await pruneMonthSnapshots(today))
+      const cutoff = req
+        ? await pruneMonthSnapshots(today)
+        : snapshotCutoffMonth(today)
+      for (const key of this.rejectedSnapshots.keys()) {
+        if (key < cutoff) this.rejectedSnapshots.delete(key)
+      }
+      const retain = month >= cutoff
       const fresh = await this.sync.monthEnvelopes(month)
       const status = normalizeMonthStatus(month, fresh.status)
       const summary = normalizeMonthSummary(month, fresh.summary)
@@ -162,23 +192,14 @@ export class ZeiterfassungMonat {
             excessiveScope: boolean
           } | null)
         : null
-      if (parsed) {
-        const changedAt = retain
-          ? await this.store(
-              req,
-              { ...parsed.payload, excessiveScope: parsed.excessiveScope },
-              fresh.fetchedAt
-            )
-          : null
-        return { ...parsed, error: null, origin: 'live', changedAt }
-      }
-
       const error = fresh.ok ? 'invalid_response' : fresh.error ?? null
       const observed = (status ?? summary) as MonthEvidence | null
       const retryable = error && MONTH_SNAPSHOT_FALLBACK_ERRORS.includes(error)
       const saved =
-        retain && (observed || retryable) ? await this.latest(month) : undefined
-      if (
+        retain && (parsed ? !req : observed || retryable)
+          ? await this.latest(month)
+          : undefined
+      const contradicted =
         saved &&
         [status, summary].some(
           (answer: MonthEvidence | null) =>
@@ -186,11 +207,40 @@ export class ZeiterfassungMonat {
             (answer.status !== 'abgeschlossen' ||
               answer.closeHash !== saved.close_hash)
         )
+      if (saved && contradicted) {
+        if (req) await this.invalidate(month, saved)
+        else this.rejectedSnapshots.set(month, { closeHash: saved.close_hash })
+      }
+
+      if (parsed) {
+        const changedAt =
+          req && retain
+            ? await this.store(
+                req,
+                { ...parsed.payload, excessiveScope: parsed.excessiveScope },
+                fresh.fetchedAt
+              )
+            : null
+        // Ein bestätigter Abschluss in der Lohnschätzung darf die Sperre
+        // lösen. Eine Beobachtung während dieses Abrufs bleibt wirksam.
+        if (
+          req &&
+          retain &&
+          parsed.payload.status === 'abgeschlossen' &&
+          rejectionAtStart &&
+          this.rejectedSnapshots.get(month) === rejectionAtStart
+        ) {
+          this.rejectedSnapshots.delete(month)
+        }
+        return { ...parsed, error: null, origin: 'live', changedAt }
+      }
+
+      if (
+        saved &&
+        retryable &&
+        !contradicted &&
+        this.rejectedSnapshots.get(month)?.closeHash !== saved.close_hash
       ) {
-        // Jede gültige Antwort kann den bisherigen Stand widerlegen.
-        // Die nächste Anfrage darf ihn auch bei einem Totalausfall nicht verwenden.
-        await this.invalidate(month, saved)
-      } else if (saved && retryable) {
         const payload: Payload = JSON.parse(saved.payload)
         const coverage = observed
           ? observed.coverage &&

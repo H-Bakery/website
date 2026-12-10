@@ -370,6 +370,11 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     Änderungen direkt bewertbar sind? Die Zeiterfassung liefert bisher Monatssummen.
     Bis zur Klärung bleiben die betroffenen Grundlohn- und Zuschlagsbeträge offen,
     wenn die Monatsminuten keinem eindeutigen Satz oder Fenster zugeordnet werden können.
+30. **P30 Gültigkeitsdatum bei der Übernahme eines Szenarios (TASK-069).** Soll der
+    Vertragsentwurf am ersten Beschäftigungstag des berechneten Monats beginnen oder
+    standardmäßig am ersten Tag eines künftigen Monats? Vorerst wird der erste
+    Beschäftigungstag im berechneten Monat vorgeschlagen. Das Datum bleibt im Dialog
+    änderbar und der Stand wird erst nach Bestätigung gespeichert.
 
 ## TASK-081 - Produktinfo für den Verkauf
 

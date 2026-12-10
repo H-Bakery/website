@@ -9,6 +9,8 @@ import {
   MenuItem,
   Paper,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from '@mui/material'
@@ -49,6 +51,7 @@ import {
   type CalculatorResult,
   type CalculatorRow,
 } from './rechnerApi'
+import SzenarioClient from './SzenarioClient'
 
 const employmentLabels: Record<CalculatorEmployment, string> = {
   minijob: 'Minijob mit Pauschalsteuer',
@@ -245,6 +248,8 @@ export default function RechnerClient({
   const [month, setMonth] = React.useState(
     () => parseMonth(initialMonth)?.slice(0, 7) ?? monthNow()
   )
+  const [tab, setTab] = React.useState<'rechner' | 'szenario'>('rechner')
+  const [scenarioOpened, setScenarioOpened] = React.useState(false)
   const [direction, setDirection] =
     React.useState<CalculatorDirection>('net-to-gross')
   const [amount, setAmount] = React.useState('')
@@ -354,207 +359,252 @@ export default function RechnerClient({
           >
             Zurück zu Stunden &amp; Lohn
           </Button>
-          <InfoButton info="rechner" />
+          {tab === 'rechner' && <InfoButton info="rechner" />}
         </Stack>
-        <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
-          <Stack
-            component="form"
-            spacing={2.5}
-            onSubmit={submit}
-            noValidate
-            onChange={() => {
-              setResult(null)
-              setError(null)
-            }}
-          >
-            <Box sx={grid}>
-              <TextField
-                select
-                label="Rechenrichtung"
-                value={direction}
-                disabled={busy}
-                onChange={(event) => {
-                  setDirection(event.target.value as CalculatorDirection)
-                  setAmount('')
-                  setResult(null)
-                }}
-              >
-                {Object.entries(directionLabels).map(([key, label]) => (
-                  <MenuItem key={key} value={key}>
-                    {label}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                label="Jahr und Monat"
-                type="month"
-                InputLabelProps={{ shrink: true }}
-                inputProps={{ min: `${YEAR_MIN}-01`, max: `${YEAR_MAX}-12` }}
-                required
-                value={month}
-                disabled={busy}
-                onChange={(event) => setMonth(event.target.value)}
-              />
-              <TextField
-                label={
-                  direction === 'net-to-gross'
-                    ? 'Wunsch-Netto (€)'
-                    : 'Monatsgrundbrutto (€)'
-                }
-                required
-                value={amount}
-                inputProps={decimal}
-                disabled={busy}
-                onChange={(event) => setAmount(event.target.value)}
-              />
-              <TextField
-                label="Wochenstunden"
-                value={weeklyHours}
-                inputProps={decimal}
-                disabled={busy}
-                onChange={(event) => setWeeklyHours(event.target.value)}
-              />
-              <TextField
-                label="Sachbezug pro Monat (€)"
-                value={benefit}
-                inputProps={decimal}
-                disabled={busy}
-                onChange={(event) => setBenefit(event.target.value)}
-              />
-              <TextField
-                label="Typische Nachtstunden je Woche"
-                value={nightHours}
-                inputProps={decimal}
-                disabled={busy}
-                onChange={(event) => setNightHours(event.target.value)}
-              />
-            </Box>
-            {night && (
-              <Stack spacing={2}>
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <Typography component="h2" variant="subtitle1">
-                    Nachtzuschläge
-                  </Typography>
-                  <InfoButton info="rechnerNacht" />
-                </Stack>
-                {!!surchargeProfiles.error && (
-                  <ErrorState
-                    message={messageOf(
-                      surchargeProfiles.error,
-                      'Die Zuschlagsprofile konnten nicht geladen werden.'
-                    )}
-                    onRetry={surchargeProfiles.reload}
-                  />
-                )}
-                <TextField
-                  select
-                  label="Zuschlagsprofil"
-                  value={surchargeProfile}
-                  disabled={busy || surchargeProfiles.loading}
-                  onChange={(event) => {
-                    setSurchargeProfile(event.target.value)
-                    setResult(null)
-                  }}
-                >
-                  <MenuItem value="">Zuschlagsprofil wählen</MenuItem>
-                  {surchargeProfiles.data?.map(({ id, name }) => (
-                    <MenuItem key={id} value={String(id)}>
-                      {name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-                <Box sx={grid}>
-                  <TextField
-                    label="Typischer Beginn"
-                    type="time"
-                    InputLabelProps={{ shrink: true }}
-                    value={startTime}
-                    disabled={busy}
-                    onChange={(event) => setStartTime(event.target.value)}
-                  />
-                  <TextField
-                    label="Typisches Ende"
-                    type="time"
-                    InputLabelProps={{ shrink: true }}
-                    value={endTime}
-                    disabled={busy}
-                    onChange={(event) => setEndTime(event.target.value)}
-                  />
-                </Box>
-              </Stack>
-            )}
-            <TextField
-              select
-              label="Steuer- und SV-Merkmale"
-              value={source}
-              disabled={busy}
-              onChange={(event) => {
-                setSource(event.target.value)
-                setProfileError(null)
+        <Tabs
+          value={tab}
+          aria-label="Lohn berechnen und vergleichen"
+          onChange={(_, selected) => {
+            setTab(selected)
+            if (selected === 'szenario') setScenarioOpened(true)
+          }}
+        >
+          <Tab
+            value="rechner"
+            label="Rechner"
+            id="rechner-tab"
+            aria-controls="rechner-panel"
+          />
+          <Tab
+            value="szenario"
+            label="Szenario"
+            id="szenario-tab"
+            aria-controls="szenario-panel"
+          />
+        </Tabs>
+        <Stack
+          role="tabpanel"
+          id="rechner-panel"
+          aria-labelledby="rechner-tab"
+          hidden={tab !== 'rechner'}
+          spacing={3}
+          sx={tab !== 'rechner' ? { display: 'none' } : undefined}
+        >
+          <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
+            <Stack
+              component="form"
+              spacing={2.5}
+              onSubmit={submit}
+              noValidate
+              onChange={() => {
                 setResult(null)
+                setError(null)
               }}
             >
-              <MenuItem value="open">Offen lassen</MenuItem>
-              <MenuItem value="employee">Aus Person übernehmen</MenuItem>
-              <MenuItem value="assumption">Als Annahme eingeben</MenuItem>
-            </TextField>
-            {source === 'employee' && (
-              <>
-                {!!employees.error && (
-                  <ErrorState
-                    message={messageOf(
-                      employees.error,
-                      'Die Personen konnten nicht geladen werden.'
-                    )}
-                    onRetry={employees.reload}
-                  />
-                )}
+              <Box sx={grid}>
                 <TextField
                   select
-                  label="Person"
-                  value={employee}
-                  disabled={busy || employees.loading}
+                  label="Rechenrichtung"
+                  value={direction}
+                  disabled={busy}
                   onChange={(event) => {
-                    setEmployee(event.target.value)
+                    setDirection(event.target.value as CalculatorDirection)
+                    setAmount('')
                     setResult(null)
                   }}
                 >
-                  <MenuItem value="">Person wählen</MenuItem>
-                  {employees.data?.map(({ id, displayName }) => (
-                    <MenuItem key={id} value={String(id)}>
-                      {displayName}
+                  {Object.entries(directionLabels).map(([key, label]) => (
+                    <MenuItem key={key} value={key}>
+                      {label}
                     </MenuItem>
                   ))}
                 </TextField>
-              </>
-            )}
-            {source === 'assumption' && (
-              <TaxProfileFieldsForm
-                values={assumption}
+                <TextField
+                  label="Jahr und Monat"
+                  type="month"
+                  InputLabelProps={{ shrink: true }}
+                  inputProps={{ min: `${YEAR_MIN}-01`, max: `${YEAR_MAX}-12` }}
+                  required
+                  value={month}
+                  disabled={busy}
+                  onChange={(event) => setMonth(event.target.value)}
+                />
+                <TextField
+                  label={
+                    direction === 'net-to-gross'
+                      ? 'Wunsch-Netto (€)'
+                      : 'Monatsgrundbrutto (€)'
+                  }
+                  required
+                  value={amount}
+                  inputProps={decimal}
+                  disabled={busy}
+                  onChange={(event) => setAmount(event.target.value)}
+                />
+                <TextField
+                  label="Wochenstunden"
+                  value={weeklyHours}
+                  inputProps={decimal}
+                  disabled={busy}
+                  onChange={(event) => setWeeklyHours(event.target.value)}
+                />
+                <TextField
+                  label="Sachbezug pro Monat (€)"
+                  value={benefit}
+                  inputProps={decimal}
+                  disabled={busy}
+                  onChange={(event) => setBenefit(event.target.value)}
+                />
+                <TextField
+                  label="Typische Nachtstunden je Woche"
+                  value={nightHours}
+                  inputProps={decimal}
+                  disabled={busy}
+                  onChange={(event) => setNightHours(event.target.value)}
+                />
+              </Box>
+              {night && (
+                <Stack spacing={2}>
+                  <Stack direction="row" spacing={1} alignItems="center">
+                    <Typography component="h2" variant="subtitle1">
+                      Nachtzuschläge
+                    </Typography>
+                    <InfoButton info="rechnerNacht" />
+                  </Stack>
+                  {!!surchargeProfiles.error && (
+                    <ErrorState
+                      message={messageOf(
+                        surchargeProfiles.error,
+                        'Die Zuschlagsprofile konnten nicht geladen werden.'
+                      )}
+                      onRetry={surchargeProfiles.reload}
+                    />
+                  )}
+                  <TextField
+                    select
+                    label="Zuschlagsprofil"
+                    value={surchargeProfile}
+                    disabled={busy || surchargeProfiles.loading}
+                    onChange={(event) => {
+                      setSurchargeProfile(event.target.value)
+                      setResult(null)
+                    }}
+                  >
+                    <MenuItem value="">Zuschlagsprofil wählen</MenuItem>
+                    {surchargeProfiles.data?.map(({ id, name }) => (
+                      <MenuItem key={id} value={String(id)}>
+                        {name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <Box sx={grid}>
+                    <TextField
+                      label="Typischer Beginn"
+                      type="time"
+                      InputLabelProps={{ shrink: true }}
+                      value={startTime}
+                      disabled={busy}
+                      onChange={(event) => setStartTime(event.target.value)}
+                    />
+                    <TextField
+                      label="Typisches Ende"
+                      type="time"
+                      InputLabelProps={{ shrink: true }}
+                      value={endTime}
+                      disabled={busy}
+                      onChange={(event) => setEndTime(event.target.value)}
+                    />
+                  </Box>
+                </Stack>
+              )}
+              <TextField
+                select
+                label="Steuer- und SV-Merkmale"
+                value={source}
                 disabled={busy}
-                error={profileError}
-                flatTaxOnly
-                onChange={(values) => {
-                  setAssumption(values)
+                onChange={(event) => {
+                  setSource(event.target.value)
                   setProfileError(null)
                   setResult(null)
                 }}
-              />
-            )}
-            {(error || profileError) && (
-              <Alert severity="error">{error ?? profileError?.message}</Alert>
-            )}
-            <Button
-              type="submit"
-              variant="contained"
-              disabled={busy}
-              sx={{ minHeight: 44, alignSelf: { sm: 'flex-start' } }}
-            >
-              {busy ? 'Wird berechnet …' : 'Berechnen'}
-            </Button>
-          </Stack>
-        </Paper>
-        {result && <Results result={result} />}
+              >
+                <MenuItem value="open">Offen lassen</MenuItem>
+                <MenuItem value="employee">Aus Person übernehmen</MenuItem>
+                <MenuItem value="assumption">Als Annahme eingeben</MenuItem>
+              </TextField>
+              {source === 'employee' && (
+                <>
+                  {!!employees.error && (
+                    <ErrorState
+                      message={messageOf(
+                        employees.error,
+                        'Die Personen konnten nicht geladen werden.'
+                      )}
+                      onRetry={employees.reload}
+                    />
+                  )}
+                  <TextField
+                    select
+                    label="Person"
+                    value={employee}
+                    disabled={busy || employees.loading}
+                    onChange={(event) => {
+                      setEmployee(event.target.value)
+                      setResult(null)
+                    }}
+                  >
+                    <MenuItem value="">Person wählen</MenuItem>
+                    {employees.data?.map(({ id, displayName }) => (
+                      <MenuItem key={id} value={String(id)}>
+                        {displayName}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </>
+              )}
+              {source === 'assumption' && (
+                <TaxProfileFieldsForm
+                  values={assumption}
+                  disabled={busy}
+                  error={profileError}
+                  flatTaxOnly
+                  onChange={(values) => {
+                    setAssumption(values)
+                    setProfileError(null)
+                    setResult(null)
+                  }}
+                />
+              )}
+              {(error || profileError) && (
+                <Alert severity="error">{error ?? profileError?.message}</Alert>
+              )}
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={busy}
+                sx={{ minHeight: 44, alignSelf: { sm: 'flex-start' } }}
+              >
+                {busy ? 'Wird berechnet …' : 'Berechnen'}
+              </Button>
+            </Stack>
+          </Paper>
+          {result?.month === month && <Results result={result} />}
+        </Stack>
+        <Box
+          role="tabpanel"
+          id="szenario-panel"
+          aria-labelledby="szenario-tab"
+          hidden={tab !== 'szenario'}
+        >
+          {scenarioOpened && (
+            <SzenarioClient
+              month={month}
+              setMonth={setMonth}
+              employees={employees}
+              profiles={surchargeProfiles}
+            />
+          )}
+        </Box>
       </Stack>
     </DienstplanPageLayout>
   )

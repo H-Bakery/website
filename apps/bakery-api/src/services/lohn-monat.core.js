@@ -22,6 +22,7 @@ const {
   monthlyAllowanceCents,
   monthWindowMinutes,
   payoutFromNet,
+  svMonthlyEquivalentCents,
   taxProfileAt,
   termsAt,
   wageTax,
@@ -77,6 +78,7 @@ function payrollHours({
   closedWeekdays,
   period,
   actual,
+  modelWork,
 }) {
   const { shiftDays, paidAbsenceDays, ...planHours } =
     actual ??
@@ -87,8 +89,18 @@ function payrollHours({
       absences,
       closedWeekdays,
       payrollDays: true,
+      modelWork,
     })
   const hours = actual?.hours ?? planHours
+  if (modelWork) {
+    return {
+      hours,
+      shiftDays,
+      normalDays: shiftDays,
+      paidAbsenceDays,
+      overtimeDays: [],
+    }
+  }
   let remaining = hours.targetMinutes ?? hours.plannedMinutes
   const normalDays = []
   const overtimeDays = []
@@ -428,6 +440,10 @@ function deductionsAndCosts({
     }),
     deductionsCents: DEDUCTIONS_CENTS,
     ...(detail && {
+      svMonthlyEquivalentCents:
+        hasEmployment && !openExit && svGrossCents !== null
+          ? svMonthlyEquivalentCents(svGrossCents, taxInput.svDays)
+          : null,
       parameters: {
         year,
         stand: params ? PARAMETER_STAND : null,
@@ -504,6 +520,8 @@ function payrollPeriod(
     actual,
     contractualTarget,
     planMinutes,
+    modelWork,
+    benefitConversion,
   } = input
   const period = { from: month.from, to }
   const dates = listDates(period.from, period.to).filter((date) =>
@@ -539,6 +557,7 @@ function payrollPeriod(
       closedWeekdays,
       period,
       actual: actualHours,
+      modelWork,
     })
   const overtimePayResult = overtimePay(
     hours,
@@ -577,7 +596,7 @@ function payrollPeriod(
   const normalWorkDays = noTargetAushilfe ? shiftDays : normalDays
   const baseDays = [...(targetOpen ? shiftDays : normalWorkDays), ...paidDays]
   const canPayWithoutTarget =
-    overtimeMode === 'auszahlung' && !wageChangedInMonth
+    !modelWork && overtimeMode === 'auszahlung' && !wageChangedInMonth
   const missingDailyWage =
     baseDays.some(
       ({ date, minutes }) =>
@@ -596,6 +615,10 @@ function payrollPeriod(
   const contractAllowance = monthlyAllowanceCents(employee, month, wages, to)
   const allowance =
     openExit && contractAllowance !== 0 ? null : contractAllowance
+  const scalingPlanMinutes = modelWork
+    ? plannedHours({ ...period, employee, shifts, closedWeekdays })
+        .plannedMinutes
+    : null
   const surcharges = actualHours
     ? actualMonthSurcharges({
         employee,
@@ -608,7 +631,10 @@ function payrollPeriod(
       })
     : monthWindowMinutes({
         employee,
-        shifts,
+        shifts:
+          modelWork && (scalingPlanMinutes === 0 || hours.plannedMinutes === 0)
+            ? []
+            : shifts,
         month: period,
         profiles: surchargeProfiles,
         wages,
@@ -616,6 +642,12 @@ function payrollPeriod(
         params,
         payroll: true,
         detail,
+        ...(scalingPlanMinutes > 0 && {
+          scale: {
+            numerator: BigInt(hours.plannedMinutes),
+            denominator: BigInt(scalingPlanMinutes),
+          },
+        }),
       })
   const benefits = monthBenefits(
     month,
@@ -626,6 +658,7 @@ function payrollPeriod(
       countedTo: to,
       params,
       payroll: true,
+      benefitConversion,
     }
   )
   const { meal } = benefits
@@ -873,7 +906,10 @@ function monthPayroll(input, { detail = false } = {}) {
   const phase = monthPhase(month, today)
   const common = payrollMonthInput(input)
   const plan = payrollPeriod(common, month.to, { detail })
-  const { ist, coverage } = input
+  // Ein Stundenmodell verwendet Soll und Schichtmuster. Ist-Minuten sind
+  // für die übrigen Berechnungen die mögliche Quelle des Monatslohns.
+  const ist = input.modelWork ? undefined : input.ist
+  const { coverage } = input
   const fullyCovered =
     ist?.minutes && actualMonthCoverage(common.employee, month, coverage)
   const partialPeriod = Boolean(ist?.minutes && !fullyCovered)

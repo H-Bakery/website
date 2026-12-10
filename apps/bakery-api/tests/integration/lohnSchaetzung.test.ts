@@ -10,6 +10,7 @@ import {
   OvertimeChoice,
   PayrollStatement,
   Shift,
+  WageRate,
 } from '../../src/models'
 import { bearer, createUser, login, sessionFor } from '../helpers/auth'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
@@ -650,5 +651,189 @@ describe('POST /api/dienstplan/lohn/rechner', () => {
     } finally {
       query.mockRestore()
     }
+  })
+})
+
+describe('Lohnszenario', () => {
+  const path = `${base}/szenario`
+
+  it('erfordert eine persönliche Inhabersitzung und prüft Monat und Änderungen', async () => {
+    const send = () => request(server).post(path)
+    await send().expect('Cache-Control', 'no-store').expect(401)
+    await send().set(other).expect('Cache-Control', 'no-store').expect(403)
+    await send().set(station).expect('Cache-Control', 'no-store').expect(403)
+
+    for (const body of [
+      { month: 'Februar', employeeId: vera.id, changes: {} },
+      {
+        month,
+        employeeId: vera.id,
+        changes: { contract: { weeklyHours: -1 } },
+      },
+      { month, employeeId: vera.id, changes: { taxProfile: { taxClass: 7 } } },
+      {
+        month,
+        employeeId: vera.id,
+        changes: { contract: { surchargeProfileId: 9999 } },
+      },
+      { month, changes: { baseRate: { hourlyCents: 1600, deltaCents: 50 } } },
+    ]) {
+      const bad = await send()
+        .set(owner)
+        .send(body)
+        .expect('Cache-Control', 'no-store')
+        .expect(400)
+      expect(bad.body).toMatchObject({
+        error: expect.any(String),
+        message: expect.stringMatching(/[a-z]/i),
+      })
+    }
+  })
+
+  it('vergleicht mit der vorhandenen Lohnschätzung und führt keine Schreibzugriffe aus', async () => {
+    const plan = await request(server)
+      .get(detail(vera.id))
+      .set(owner)
+      .expect(200)
+    const query = jest.spyOn(api.sequelize, 'query')
+    try {
+      const result = await request(server)
+        .post(path)
+        .set(owner)
+        .send({
+          month,
+          employeeId: vera.id,
+          changes: { contract: { weeklyHours: 6.5 } },
+        })
+        .expect('Cache-Control', 'no-store')
+        .expect(200)
+      expect(result.body.data).toMatchObject({
+        scope: 'person',
+        month,
+        row: {
+          employeeId: vera.id,
+          baseMinutes: plan.body.data.full.hours.plannedMinutes,
+          scenarioMinutes: 1560,
+          canAdopt: true,
+          comparison: {
+            month: {
+              base: { grossCents: { value: plan.body.data.full.grossCents } },
+            },
+          },
+        },
+      })
+      const identical = await request(server)
+        .post(path)
+        .set(owner)
+        .send({ month, employeeId: vera.id, changes: {} })
+        .expect(200)
+      expect(identical.body.data.row.comparison.month.delta).toMatchObject({
+        grossCents: { value: 0 },
+        netCents: { value: 0 },
+        payoutCents: { value: 0 },
+        employerTotalCents: { value: 0 },
+      })
+      expect(query).toHaveBeenCalled()
+      for (const [sql] of query.mock.calls) {
+        expect(sql).not.toMatch(
+          /\b(?:INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\s/i
+        )
+      }
+    } finally {
+      query.mockRestore()
+    }
+  })
+
+  it('validiert eine Gutschein-Teiländerung gegen den Stand am letzten Beschäftigungstag', async () => {
+    const person = await Employee.create({
+      displayName: 'Lina Probe',
+      area: 'buero',
+      entryDate: '2026-02-01',
+      exitDate: '2026-02-20',
+    })
+    await EmployeeContract.bulkCreate([
+      {
+        employeeId: person.id,
+        validFrom: '2026-02-01',
+        employmentType: 'teilzeit',
+        hourlyWageCents: 1600,
+        weeklyHours: 20,
+      },
+      {
+        employeeId: person.id,
+        validFrom: '2026-02-10',
+        employmentType: 'teilzeit',
+        hourlyWageCents: 1600,
+        weeklyHours: 20,
+        benefitCents: 2000,
+        benefitKind: 'gutschein',
+        benefitConfirmed: true,
+      },
+      {
+        employeeId: person.id,
+        validFrom: '2026-02-21',
+        employmentType: 'teilzeit',
+        hourlyWageCents: 1600,
+        weeklyHours: 20,
+      },
+    ])
+    await Shift.create({
+      employeeId: person.id,
+      date: '2026-02-03',
+      startTime: '08:00',
+      endTime: '16:00',
+    })
+    const post = (employeeId: number) =>
+      request(server)
+        .post(path)
+        .set(owner)
+        .send({
+          month,
+          employeeId,
+          changes: { contract: { benefitCents: 3500 } },
+        })
+    const response = await post(person.id).expect(200)
+    expect(response.body.data.row.comparison.month).toMatchObject({
+      base: { grossCents: { value: 14800 } },
+      scenario: { grossCents: { value: 16300 } },
+      delta: { grossCents: { value: 1500 } },
+    })
+    expect(response.body.data.row.messages).toEqual(
+      expect.arrayContaining([expect.stringContaining('Steuerfreiheit offen')])
+    )
+    const invalid = await post(bernd.id).expect(400)
+    expect(invalid.body).toMatchObject({
+      error: 'invalid_benefit',
+      message: expect.stringContaining('Sachbezugsart'),
+    })
+  })
+
+  it('erfasst auch ausgeschiedene Personen mit Grundlohn-Stand im Monat ohne Schicht', async () => {
+    const person = await Employee.create({
+      displayName: 'Theo Probe',
+      area: 'buero',
+      entryDate: '2026-02-01',
+      exitDate: '2026-02-15',
+      active: false,
+    })
+    await EmployeeContract.create({
+      employeeId: person.id,
+      validFrom: '2026-02-01',
+      employmentType: 'teilzeit',
+      weeklyHours: 20,
+      wageMode: 'grundlohn',
+    })
+    await WageRate.create({ validFrom: '2026-02-01', hourlyCents: 1600 })
+    const response = await request(server)
+      .post(path)
+      .set(owner)
+      .send({ month, changes: { baseRate: { deltaCents: 50 } } })
+      .expect(200)
+    expect(response.body.data).toMatchObject({
+      scope: 'grundlohn',
+      rows: [{ employeeId: person.id, hasPlan: false, canAdopt: false }],
+      comparison: { month: { delta: { grossCents: { value: 0 } } } },
+    })
+    expect(response.body.data.rows).toHaveLength(1)
   })
 })

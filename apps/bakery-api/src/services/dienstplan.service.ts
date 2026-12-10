@@ -138,6 +138,10 @@ type ContractBenefits = Partial<
     | 'benefitConfirmed'
   >
 >
+type ContractBenefitBase = Pick<
+  EmployeeContract,
+  'benefitCents' | 'benefitKind'
+>
 type BenefitOverride = Pick<
   EmployeeBenefitOverride,
   'mealCents' | 'benefitCents'
@@ -604,7 +608,7 @@ function optionalBenefitCents(
 
 function contractBenefitInput(
   body: Plain,
-  base: EmployeeContract | null
+  base: ContractBenefitBase | null
 ): ContractBenefits {
   const fields: ContractBenefits = {}
   const meals = body['meals']
@@ -686,10 +690,12 @@ function contractBenefitInput(
   return fields
 }
 
-function contractInput(
+export function contractInput(
   body: Plain,
   withConfirmation = false,
-  base: EmployeeContract | null = null
+  base:
+    | (ContractBenefitBase & Partial<Pick<EmployeeContract, 'wageMode'>>)
+    | null = null
 ): ContractInput {
   const wageMode = oneOf(body, 'wageMode', 'Lohnmodell', [
     'grundlohn',
@@ -3631,6 +3637,7 @@ export class DienstplanService {
       payroll?: boolean
       employeeId?: number
       includedEmployeeIds?: ReadonlySet<number>
+      includeEmployed?: boolean
     } = {}
   ) {
     const ranges = Object.values(periods) as { from: string; to: string }[]
@@ -3713,6 +3720,7 @@ export class DienstplanService {
         : shownEmployees(employees, shifts, absences, (e) => {
             if (
               options.includedEmployeeIds?.has(e.id) ||
+              (options.includeEmployed && core.employedInMonth(e, month)) ||
               benefitOverrides.get(e.id)?.has(month)
             )
               return true

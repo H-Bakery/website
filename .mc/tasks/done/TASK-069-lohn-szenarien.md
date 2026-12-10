@@ -2,7 +2,7 @@
 id: TASK-069
 title: Personalsteuerung D4 - Szenarien („Was wäre, wenn …“)
 slug: lohn-szenarien
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -17,7 +17,7 @@ depends_on:
   - TASK-057
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-10
 ---
 
 # Personalsteuerung D4 - Szenarien („Was wäre, wenn …“)
@@ -43,6 +43,17 @@ Tankgutschein über 50 € bekommt?“, „… wenn der Grundlohn für alle um 0
 
 ## Abnahme
 
-- [ ] Tests: +5 h/Woche bei Teilzeit; +50 € Gutschein (Netto +50 €, AG-Kosten +50 €, keine SV);
+- [x] Tests: +5 h/Woche bei Teilzeit; +50 € Gutschein (Netto +50 €, AG-Kosten +50 €, keine SV);
       Grundlohn +0,50 € für drei erfundene Personen; Szenario schiebt Minijob über die Grenze.
-- [ ] Jest der Szenario-Ansicht.
+- [x] Jest der Szenario-Ansicht.
+
+## Ergebnis (10.12.2026)
+
+- Vergleich für eine Person oder den Grundlohn aller Beschäftigten mit Grundlohn-Stand.
+  Die Basis folgt wie das Lohn-Detail TASK-074. Bei verwertbarem Monatsabschluss gilt Ist,
+  andernfalls Plan. Basis und Szenario laufen durch dieselbe Lohnschätzung. Ergebnisse zeigen
+  monatliche und hochgerechnete jährliche Werte einschließlich Auszahlung.
+- Wochenstunden verwenden die Sollrechnung. Zuschläge folgen den geplanten Minuten.
+  Fehlende Steuerparameter bleiben offen. Die Route rechnet ohne Schreibvorgang oder Audit.
+- Vertragsänderungen können als vorausgefüllter Entwurf im bestehenden Dialog bestätigt
+  werden. Der Vorschlag für das Gültigkeitsdatum steht in P30.

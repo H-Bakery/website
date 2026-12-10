@@ -1,6 +1,6 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 10.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), D1/D2/D3 (TASK-066/067/068), E1/E2 (TASK-070/071) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
+**Stand 10.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), D1/D2/D3/D4 (TASK-066/067/068/069), E1/E2 (TASK-070/071) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
 Die Aufgaben stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
@@ -926,15 +926,37 @@ Unterstützung für CSS-Seitenrandfelder. Auf der Box entsteht keine Datei.
   Person oben. Die Nachtstunden verteilen sich über das angegebene Zeitfenster und
   verwenden die Zuschlagsregeln am Monatsende (P26). Der Minijob wird mit Pauschalsteuer
   zu Lasten des Arbeitgebers geschätzt. Die Eingaben und Ergebnisse bleiben im Rechner.
-- **Stundenmodell im Szenario:** Das Brutto kommt sonst aus den Schichten. Ändert ein Szenario die
-  Wochenstunden, rechnet es mit **Monatsstunden = Wochenstunden × Öffnungstage des Monats ÷ offene
-  Wochentage** (wie das Soll) und verteilt Zuschlagsminuten im selben Verhältnis wie im Plan des
-  Monats (ohne Plan: keine Zuschläge, beschriftet).
-- **Szenario:** Person + Monat wählen, Änderungen kombinieren (+5 h/Woche, +50 € Tankgutschein,
-  Verantwortungsstufe, neuer Grundlohn für alle), Ergebnis **neben** dem Ist-Plan: Δ Brutto,
-  Δ Netto, Δ Arbeitgeberkosten je Monat und Jahr, Minijob-/Midijob-Wechsel, Mindestlohn. **Nicht
-  gespeichert**, kein Audit; „Als Vertragsstand übernehmen“ öffnet den Dialog „Neuer Stand“
-  vorausgefüllt.
+- **Szenario (umgesetzt mit TASK-069):** Eine Person und einen Monat wählen oder den
+  Grundlohn für alle Beschäftigten mit Grundlohn-Stand im Monat prüfen. Basis ist stets die
+  Monatsschätzung aus dem Lohn-Detail mit gültigen Vertragsständen und Monatsabweichungen.
+  Bei einem verwertbaren Monatsabschluss (TASK-074) gilt Ist, andernfalls Plan. Leere
+  Änderungen ergeben für alle bekannten Beträge
+  genau dieselbe Schätzung. Der Vergleich zeigt Brutto, Netto, Auszahlung und Arbeitgeberkosten.
+  Die Jahreswerte sind eine Hochrechnung des gewählten Monats mal zwölf.
+- **Stundenmodell im Szenario:** Geänderte Wochenstunden verwenden das Arbeitssoll der
+  Beschäftigungstage. Die Sollrechnung gewichtet die Öffnungstage, zieht bezahlte Abwesenheiten
+  vom Arbeitssoll ab und berücksichtigt halbe Tage. Bezahlte Abwesenheit und Feiertagslohn stehen
+  wie in der Monatsschätzung separat. Die geplanten Zuschlagsminuten werden im Verhältnis
+  modellierte Arbeitsminuten zu geplanten Arbeitsminuten skaliert. Schichten über Mitternacht
+  zählen tageweise. Ohne Schichten im Monat zeigt das Modell den Hinweis „ohne Zuschläge“.
+  Bei offenen Wochenstunden und allen anderen Änderungen bleibt die Stundenquelle der Basis
+  maßgeblich. Das Szenario liest Live-Daten und vorhandene Schnappschüsse der Zeiterfassung
+  ohne Schreibzugriff. Erkennt es eine Wiederöffnung, sperrt es den alten Schnappschuss
+  im Arbeitsspeicher des API-Prozesses auch für das Lohn-Detail.
+- **Hinweise und Übernahme:** Die Schätzung prüft Mindestlohn, Minijob-Grenze, Übergangsbereich
+  und Gehaltsumwandlung. Die Beschäftigungsart wechselt nur bei einer ausdrücklich eingegebenen
+  Änderung. Die Minijob-Prüfung zählt auch bei einem Wechsel der Beschäftigungsart die Tage
+  mit Minijob-Stand. Für den Übergangsbereich rechnet die Schätzung das SV-Entgelt eines
+  Teilmonats auf einen vollen SV-Monat hoch. Bei einem neuen oder höheren Gutschein prüft
+  die App den wirksamen Stundensatz an allen Beschäftigungstagen. Bei einer Gehaltsumwandlung
+  rechnet sie den Gutschein steuerpflichtig. Fehlt der erforderliche PAP für 2027, bleiben
+  Netto, Auszahlung und ihre Differenzen offen.
+  Bei offenen Umlagen kann die App die Differenz der bekannten Arbeitgeberanteile zeigen.
+  „Als Vertragsstand übernehmen“ öffnet „Neuer Stand“ im Rechner mit den Vertragsfeldern aus
+  der letzten Berechnung. Vorgabe für „Gültig ab“ ist der erste Beschäftigungstag im gewählten
+  Monat (P30). Ist das Datum belegt, kann der Inhaber ein freies Datum wählen oder ausdrücklich
+  zur Korrektur des vorhandenen Stands wechseln. Erst „Speichern“ im Dialog übernimmt die
+  Änderungen. Steuer- und SV-Merkmale werden weiterhin im eigenen Profilabschnitt gepflegt.
 
 ## 8. Abgleich Plan ↔ Abrechnung ↔ Bank (umgesetzt mit TASK-071)
 
