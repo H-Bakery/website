@@ -20,6 +20,7 @@ import {
 const core = require('./lohn-abgleich.core')
 const {
   createFinanceTransactionSource,
+  loadSummary,
 } = require('./finance-transaction-source')
 const { counterpartyKey } = require('./finance-transactions.core')
 const { isValidDate } = require('./vacation.core')
@@ -307,6 +308,9 @@ export function createPayrollReconciliationService(
         }
       )
       const { frequency, months, assignments } = settings
+      const loadedSummary = loadSummary(source.financeDir, source.log)
+      const bankPeriod =
+        loadedSummary.status === 'ok' ? loadedSummary.summary.period : null
       const bankMonths = new Set<string>()
       const covered = new Set<string>(
         core.bankMonthsForReconciliation(months, frequency)
@@ -351,6 +355,7 @@ export function createPayrollReconciliationService(
         estimates,
         transactions,
         bankMonths,
+        bankPeriod,
       })
     },
 

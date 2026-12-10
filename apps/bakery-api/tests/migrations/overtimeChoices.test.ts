@@ -20,7 +20,14 @@ it('ergänzt die Monatswahl mit Fremdschlüssel, Eindeutigkeit und Rückbau', as
       VALUES (1, 'Vera Beispiel', 'buero', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
              (2, 'Theo Probe', 'buero', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
     const before = (await qi.showAllTables()).sort()
-    expect((await runMigrations(sequelize, quiet)).executed).toEqual([name])
+    expect(
+      (
+        await runMigrations(sequelize, {
+          ...quiet,
+          migrations: MIGRATIONS.filter((m) => m.name <= name),
+        })
+      ).executed
+    ).toEqual([name])
     await migration.up(qi)
     const insert = (id: number, month: string, mode: string) =>
       sequelize.query('INSERT INTO overtime_choices VALUES (?, ?, ?)', {

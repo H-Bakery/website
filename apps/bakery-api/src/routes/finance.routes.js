@@ -48,42 +48,13 @@ const reportsCore = require('../services/reports.core')
 const reportsFiles = require('../services/reports-files.core')
 const { berlinToday } = require('../services/backzettel-reference.core')
 
-const SUMMARY_FILENAME = 'finance-summary.json'
 /** Optionale Richtwerte/USt-Sätze der Kennzahlen; ohne Datei gelten die Vorgaben. */
 const KENNZAHLEN_CONFIG = path.join('config', 'kennzahlen.json')
 const {
   createFinanceTransactionSource,
   defaultFinanceDir,
+  loadSummary,
 } = require('../services/finance-transaction-source')
-
-/**
- * Liest und bereinigt die Zusammenfassung. Liefert das Ergebnis von
- * `finance.parseSummary()` oder `{ status: 'no-data', reason }` - wirft nie.
- * Es wird bei jeder Anfrage gelesen: die Datei entsteht durch manuelle
- * Skriptläufe im `hq`-Repo, ein Cache würde alte Stände zeigen.
- */
-function loadSummary(financeDir, log) {
-  const file = path.join(financeDir, SUMMARY_FILENAME)
-  if (!fs.existsSync(file)) {
-    log.warn(`HQ finance summary not found: ${file}`)
-    return {
-      status: 'no-data',
-      reason: 'Finanzdaten nicht gefunden (hq/data/finance fehlt).',
-    }
-  }
-  let text
-  try {
-    text = fs.readFileSync(file, 'utf-8')
-  } catch (err) {
-    log.warn(`HQ finance summary not readable: ${file} (${err.message})`)
-    return { status: 'no-data', reason: 'Finanzdaten nicht lesbar.' }
-  }
-  const parsed = finance.parseSummary(text)
-  if (parsed.status !== 'ok') {
-    log.warn(`HQ finance summary rejected: ${parsed.reason}`)
-  }
-  return parsed
-}
 
 function sendNoData(res, reason) {
   // 200 mit `status`, nicht 404: der `ApiClient` würde ein 404 als Fehler

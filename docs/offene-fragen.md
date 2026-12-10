@@ -282,6 +282,8 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     dessen Buchungen in den Abgleich aufnehmen und doppelte Erfassung mit manuellen Einträgen
     vermeiden. Bis dahin kann der Inhaber Zahlungen manuell als „bar oder anders ausgezahlt“
     erfassen. Fehlt jede Zuordnung, steht „Auszahlung fehlt“.
+    Falls das weitere Konto das in TASK-088 geplante zweite Geschäftskonto ist, kommen dessen
+    Buchungen über denselben Finanz-Core in den Abgleich, sobald TASK-088 umgesetzt ist.
 11. **P11 Lohnsteuer-Anmeldung:** monatlich, vierteljährlich oder jährlich (hängt von der
     Lohnsteuer des Vorjahres ab)? Vorgabe: vierteljährlich, als Einstellung je Jahr änderbar.
 12. **P12 Einmalzahlungen und Abzüge:** Weihnachts-/Urlaubsgeld, VWL, Vorschüsse,

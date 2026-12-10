@@ -1013,8 +1013,8 @@ sind erfunden):
   liegt dauerhaft unter der Grenze). „Regelmäßig“ heißt drei aufeinanderfolgende Monate mit
   belegter Auszahlung und derselben Beschäftigungsart. Die Netto-Grenze kommt aus dem
   Brutto-Netto-Rechner mit dem zum Lohnmonat gültigen Stand. Bekannte steuerfreie Zuschläge
-  erhöhen die Vergleichsgrenze beim Minijob. Fehlen die dafür nötigen Merkmale, bleibt der Hinweis
-  aus. Die Beschäftigungsart lässt sich mit dem Steuerberater prüfen.
+  erhöhen die Vergleichsgrenze beim Minijob. Der Hinweis setzt die erforderlichen Merkmale
+  voraus, einschließlich der Angabe zum Verdienst aus einem weiteren Minijob. Die Beschäftigungsart lässt sich mit dem Steuerberater prüfen.
 - Person ohne zugeordnete Überweisung und ohne „bar oder anders ausgezahlt“ → „Auszahlung fehlt“.
 - Auszahlung an eine Person ohne Schichten im Monat → „Zahlung ohne geplante Stunden“.
 - Auszahlung der Abrechnung ≠ Σ Ist-Auszahlungen → Abweichung (Vorschuss, Pfändung, Korrektur?).
@@ -1030,22 +1030,24 @@ sind erfunden):
   (geschätzt, Korrektur im Folgemonat). Eine Abbuchung gehört zu dem Beitragsmonat, in dessen
   Fälligkeitsfenster sie liegt (drittletzter Bankarbeitstag ± 5 Tage, Vorgabe); eine Differenz,
   die sich im Nachbarmonat ausgleicht, wird als solche gezeigt. Bankarbeitstage sind Montag bis
-  Freitag ohne gesetzliche Feiertage im Saarland, Heiligabend und Silvester. Gutschriften
-  derselben Kategorie erscheinen als U1/U2-Erstattungen im Buchungsmonat, getrennt von den
-  Abbuchungen und unabhängig von deren Fälligkeitsfenster.
+  Freitag abzüglich der TARGET-Feiertage, der bundeseinheitlichen Feiertage sowie Heiligabend
+  und Silvester. Gutschriften derselben Kategorie erscheinen als U1/U2-Erstattungen im
+  Buchungsmonat, getrennt von den Abbuchungen und unabhängig von deren Fälligkeitsfenster.
 - **Lohnsteuer:** Das Buchungsfenster umfasst den Kalendermonat nach dem Anmeldungszeitraum.
-  Der Vergleich beginnt nach dem 10. dieses Monats. Spätere Zahlungen innerhalb dieses
-  Buchungsmonats werden mitgezählt.
+  Der Vergleich beginnt nach dem 10. dieses Monats. Im laufenden Buchungsmonat muss die
+  Abdeckung bis zum Vortag reichen. Spätere Zahlungen innerhalb dieses Monats werden mitgezählt.
 - **Jahresübersicht:** Die Balken zeigen geschätzte, abgerechnete und zugeordnete Ist-Auszahlungen.
   Bei Lücken sind die bekannten Beträge als Teilsummen mit der Anzahl der Monate gekennzeichnet.
   Für die Berufsgenossenschaft erscheinen die Buchungen des Kalenderjahres als Ist und der
   Plan bleibt offen.
-- **Fehlende Daten:** Monat ohne Abrechnung = „Abrechnung fehlt“, Monat ohne Bankdaten = „keine
-  Bankdaten“, Quartal noch nicht fällig = „noch nicht fällig“. Bis zum Ende des Lohn- bzw.
-  SV-Zahlungsfensters und bei fehlenden Monatsdateien bleibt der Vergleich mit Ist offen.
-  Beträge aus vorhandenen Buchungen und erfasste andere Auszahlungen bleiben sichtbar.
-  Fehlen für eine SV- oder Lohnsteuersumme Abrechnungen oder Einzelposten, bleibt die
-  Abrechnungssumme offen.
+- **Fehlende Daten:** Ohne Abrechnung steht „Abrechnung fehlt“. Ohne zugeordnete Auszahlung
+  bleibt Abrechnung ↔ Ist offen. Plan ↔ Abrechnung vergleicht die beiden Beträge, sobald sie
+  vorliegen. Der Bankvergleich braucht die Buchungsdateien und einen durch `period.from` und
+  `period.to` belegten Zeitraum. Lücken im Zahlungsfenster erscheinen als unvollständige
+  Bankdaten. Beträge aus vorliegenden Buchungen und erfasste andere Auszahlungen bleiben
+  sichtbar. Für SV- und Lohnsteuersummen zählen auch Beschäftigte ohne geplante Schichten,
+  etwa bei bezahltem Urlaub mit offenem Stundenlohn. Fehlt bei ihnen eine Abrechnung oder
+  ein erforderlicher Einzelposten, bleibt die Gesamtsumme offen.
 
 ### 8.5 Monatliche Stundenmeldung an den Steuerberater (umgesetzt mit TASK-076)
 

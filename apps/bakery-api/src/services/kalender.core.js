@@ -172,37 +172,47 @@ function easterSunday(year) {
   )}`
 }
 
-const holidayCache = new Map()
+const nationwideHolidayCache = new Map()
+const saarlandHolidayCache = new Map()
 
-/**
- * Gesetzliche Feiertage im Saarland (SFG): bundesweite plus Fronleichnam,
- * Mariä Himmelfahrt und Allerheiligen. Ostersonntag und Pfingstsonntag sind
- * im Saarland keine gesetzlichen Feiertage. Sortiert, `[{ date, name }]`.
- */
-function holidaysSaarland(year) {
+function cachedHolidays(cache, year, holidays) {
   if (!Number.isInteger(year) || year < 1900 || year > 2999) return []
-  if (holidayCache.has(year)) return holidayCache.get(year)
-  const easter = easterSunday(year)
-  const fixed = (md, name) => ({ date: `${year}-${md}`, name })
-  const moving = (offset, name) => ({ date: addDays(easter, offset), name })
-  const list = [
-    fixed('01-01', 'Neujahr'),
-    moving(-2, 'Karfreitag'),
-    moving(1, 'Ostermontag'),
-    fixed('05-01', 'Tag der Arbeit'),
-    moving(39, 'Christi Himmelfahrt'),
-    moving(50, 'Pfingstmontag'),
-    moving(60, 'Fronleichnam'),
-    fixed('08-15', 'Mariä Himmelfahrt'),
-    fixed('10-03', 'Tag der Deutschen Einheit'),
-    fixed('11-01', 'Allerheiligen'),
-    fixed('12-25', '1. Weihnachtstag'),
-    fixed('12-26', '2. Weihnachtstag'),
-  ].sort((x, y) => (x.date < y.date ? -1 : 1))
-  // Eingefroren: der Cache gilt für alle späteren Aufrufe im Prozess.
-  const frozen = Object.freeze(list.map((h) => Object.freeze(h)))
-  holidayCache.set(year, frozen)
-  return frozen
+  if (!cache.has(year)) {
+    const list = holidays(year).sort((a, b) => a.date.localeCompare(b.date))
+    cache.set(
+      year,
+      Object.freeze(list.map((holiday) => Object.freeze(holiday)))
+    )
+  }
+  return cache.get(year)
+}
+
+/** Bundeseinheitliche Feiertage, sortiert als `[{ date, name }]`. */
+function holidaysGermany(year) {
+  return cachedHolidays(nationwideHolidayCache, year, (year) => {
+    const easter = easterSunday(year)
+    return [
+      { date: `${year}-01-01`, name: 'Neujahr' },
+      { date: addDays(easter, -2), name: 'Karfreitag' },
+      { date: addDays(easter, 1), name: 'Ostermontag' },
+      { date: `${year}-05-01`, name: 'Tag der Arbeit' },
+      { date: addDays(easter, 39), name: 'Christi Himmelfahrt' },
+      { date: addDays(easter, 50), name: 'Pfingstmontag' },
+      { date: `${year}-10-03`, name: 'Tag der Deutschen Einheit' },
+      { date: `${year}-12-25`, name: '1. Weihnachtstag' },
+      { date: `${year}-12-26`, name: '2. Weihnachtstag' },
+    ]
+  })
+}
+
+/** Bundeseinheitliche und zusätzliche gesetzliche Feiertage im Saarland. */
+function holidaysSaarland(year) {
+  return cachedHolidays(saarlandHolidayCache, year, (year) => [
+    ...holidaysGermany(year),
+    { date: addDays(easterSunday(year), 60), name: 'Fronleichnam' },
+    { date: `${year}-08-15`, name: 'Mariä Himmelfahrt' },
+    { date: `${year}-11-01`, name: 'Allerheiligen' },
+  ])
 }
 
 /** Name des gesetzlichen Feiertags (Saarland) an `date` oder `null`. */
@@ -858,6 +868,7 @@ module.exports = {
   TYPE_LABELS,
   BEFORE_LABELS,
   easterSunday,
+  holidaysGermany,
   holidaysSaarland,
   holidayName,
   validateKalender,

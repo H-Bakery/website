@@ -473,8 +473,9 @@ Unter **Stunden & Lohn → Abgleich** (`?sicht=abgleich`) stehen die drei Auszah
 Person und Lohnmonat. Bestätige eine Gegenseite für künftige Zuordnungen oder ordne eine einzelne
 Buchung einer Person und einem Lohnmonat zu. Nachzahlungen lassen sich einem früheren Monat
 zuordnen. Über **Bar oder anders ausgezahlt** erfasst du Betrag, Datum und optional einen Vermerk.
-Fehlt jede zugeordnete Auszahlung, zeigt die Zeile **Auszahlung fehlt** und die Differenzen
-bleiben offen.
+Fehlt jede zugeordnete Auszahlung, zeigt die Zeile **Auszahlung fehlt**. Der Vergleich
+Abrechnung ↔ Ist bleibt offen. Plan ↔ Abrechnung wird geprüft, sobald beide Beträge vorliegen.
+Bei unvollständiger Bankabdeckung bleiben bereits bekannte Auszahlungen sichtbar.
 
 Darunter stehen die Sozialversicherung mit Erstattungen und die Lohnsteuer mit dem je Jahr
 einstellbaren Anmeldungszeitraum. Abweichungen lassen sich mit einem Vermerk als geklärt markieren.

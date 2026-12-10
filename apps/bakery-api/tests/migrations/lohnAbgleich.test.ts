@@ -20,7 +20,14 @@ it('legt die Abgleichtabellen additiv an, erzwingt eindeutige Schlüssel und bau
       VALUES (1, 'Mia Test', 'buero', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
              (2, 'Theo Probe', 'buero', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
     const before = (await qi.showAllTables()).sort()
-    expect((await runMigrations(sequelize, quiet)).executed).toEqual([name])
+    expect(
+      (
+        await runMigrations(sequelize, {
+          ...quiet,
+          migrations: MIGRATIONS.filter((entry) => entry.name <= name),
+        })
+      ).executed
+    ).toEqual([name])
     await migration.up(qi, undefined)
     expect(
       (await qi.showAllTables())

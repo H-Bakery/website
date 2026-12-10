@@ -4,13 +4,15 @@ const {
   counterpartyKey,
   sanitizeTransaction,
 } = require('./finance-transactions.core')
+const { holidaysGermany } = require('./kalender.core')
 const { MAX_CENTS, statementTotals } = require('./lohn-abrechnung.core')
 const { minijobNetAtLimit } = require('./lohn-rechner.core')
 const {
   addDays,
   addMonths,
   contractAt,
-  dayInfo,
+  employedInMonth,
+  isoWeekday,
   isValidDate,
   monthOf,
   taxProfileAt,
@@ -54,12 +56,24 @@ function wageWindow(month) {
   }
 }
 
+/** TARGET-Feiertage und bundeseinheitliche Feiertage sowie Heiligabend und Silvester. */
+function isBankWorkingDay(date) {
+  const day = date.slice(5)
+  return (
+    isoWeekday(date) <= 5 &&
+    day !== '12-24' &&
+    day !== '12-31' &&
+    !holidaysGermany(Number(date.slice(0, 4))).some(
+      (holiday) => holiday.date === date
+    )
+  )
+}
+
 function svWindow(month) {
   let dueOn = monthOf(`${month}-01`).to
   let remaining = SV_DUE_WORKDAY_FROM_END
   for (;;) {
-    const { weekday, holidayName, halfDayName } = dayInfo(dueOn)
-    if (weekday <= 5 && !holidayName && !halfDayName && --remaining === 0) break
+    if (isBankWorkingDay(dueOn) && --remaining === 0) break
     dueOn = addDays(dueOn, -1)
   }
   return {
@@ -266,8 +280,19 @@ function difference(
   }
 }
 
+function hasBankCoverage(bankMonths, period, window) {
+  return (
+    isValidDate(period?.from) &&
+    isValidDate(period?.to) &&
+    period.from <= window.from &&
+    period.to >= window.to &&
+    monthsInWindow(window).every((month) => bankMonths.has(month))
+  )
+}
+
 function bankStatus(
   bankMonths,
+  bankPeriod,
   window,
   today,
   { closeOn = window.dueOn ?? window.to } = {}
@@ -275,7 +300,12 @@ function bankStatus(
   if (today < (window.dueOn ?? window.to)) return 'not-due'
   if (today <= closeOn) return 'window-open'
   if (!bankMonths.has(window.from.slice(0, 7))) return 'no-bank-data'
-  return monthsInWindow(window).every((month) => bankMonths.has(month))
+  const yesterday = addDays(today, -1)
+  const elapsedWindow = {
+    from: window.from,
+    to: window.to < yesterday ? window.to : yesterday,
+  }
+  return hasBankCoverage(bankMonths, bankPeriod, elapsedWindow)
     ? 'ok'
     : 'partial-bank-data'
 }
@@ -360,15 +390,12 @@ function reconcilePerson({
     payments,
     cash: cash ?? null,
     cleared: cleared ?? null,
-    planDifference:
-      actualCents == null
-        ? null
-        : difference(
-            planCents,
-            statementCents,
-            PLAN_THRESHOLD_CENTS,
-            PLAN_THRESHOLD_PERCENT
-          ),
+    planDifference: difference(
+      planCents,
+      statementCents,
+      PLAN_THRESHOLD_CENTS,
+      PLAN_THRESHOLD_PERCENT
+    ),
     bankDifference:
       bank === 'ok' ? difference(statementCents, actualCents) : null,
     bankStatus: bank,
@@ -386,6 +413,7 @@ function reconcileAggregate({
   window,
   payments,
   bankMonths,
+  bankPeriod,
   today,
   planCents,
   statementCents,
@@ -413,7 +441,7 @@ function reconcileAggregate({
             .map((tx) => cents(tx.amount))
         )
       : null
-  const status = bankStatus(bankMonths, window, today, {
+  const status = bankStatus(bankMonths, bankPeriod, window, today, {
     closeOn: kind === SV ? window.to : window.dueOn,
   })
   const hints = []
@@ -451,6 +479,7 @@ function reconcileMonth({
   clearings,
   employees,
   bankMonths,
+  bankPeriod,
   frequency = DEFAULT_TAX_FREQUENCY,
 }) {
   const people = new Map(employees.map((person) => [person.id, person]))
@@ -497,11 +526,14 @@ function reconcileMonth({
     )
     const ids = new Set([
       ...plans.keys(),
+      ...employees
+        .filter((person) => employedInMonth(person, key))
+        .map(({ id }) => id),
       ...reported.keys(),
       ...cash.keys(),
       ...transfers.map((tx) => tx.employeeId),
     ])
-    const bank = bankStatus(bankMonths, wageWindow(key), today)
+    const bank = bankStatus(bankMonths, bankPeriod, wageWindow(key), today)
     const rows = new Map()
     const totals = []
     let completePlan = plans.size > 0
@@ -518,15 +550,8 @@ function reconcileMonth({
         cleared: clearingFor('person', key, employeeId),
       })
       rows.set(employeeId, row)
-      if (
-        statement ||
-        row.actualCents != null ||
-        row.plannedMinutes > 0 ||
-        (plan?.full.grossCents ?? 0) > 0
-      ) {
-        totals.push(statement ? statementTotals(statement) : null)
-        if (!plan) completePlan = false
-      }
+      totals.push(statement ? statementTotals(statement) : null)
+      if (!plan) completePlan = false
     }
     byMonth.set(key, {
       rows,
@@ -579,6 +604,7 @@ function reconcileMonth({
       window,
       payments: allPayments,
       bankMonths,
+      bankPeriod,
       today,
       planCents,
       statementCents,

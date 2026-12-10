@@ -792,8 +792,11 @@ Datum der Auszahlung, Gegenseite, Anmeldungsrhythmus oder Vermerk.
 
 `planCents` und `statementCents` der Personenzeilen sind die jeweiligen Auszahlungsbeträge.
 `transferredCents`, `cashCents` und `actualCents` geben die bekannten Ist-Beträge an.
-`planDifference` und `bankDifference` sind `null` oder `{ cents, flagged }`. Ein positiver
-Wert bedeutet, dass die zweite Quelle höher ist. Fehlende Beträge bleiben `null`.
+`planDifference` und `bankDifference` sind `null` oder `{ cents, flagged }`. Plan und Abrechnung
+lassen sich auch bei fehlender Ist-Auszahlung vergleichen. Für den Bankvergleich muss das
+Finanz-Summary die benötigten Tage des Zahlungsfensters abdecken, zusätzlich zu den
+Monatsdateien. Ein positiver Differenzwert bedeutet, dass die zweite Quelle höher ist.
+Fehlende Beträge bleiben `null`.
 Die Buchungsvorschau enthält Buchungs-ID, Datum, Gegenpartei, Betrag, Lohnmonat und ggf.
 den Monat aus dem Zweck. Die Regeln stehen im [Konzept Personalsteuerung](../domains/personalsteuerung.md#8-abgleich-plan--abrechnung--bank-umgesetzt-mit-task-071).
 

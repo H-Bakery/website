@@ -22,9 +22,9 @@ const today = '2026-10-12'
 const transactions = Object.values(files).flatMap((file) => file.transactions)
 const people = [
   { id: 1, displayName: 'Vera Beispiel' },
-  { id: 2, displayName: 'Bernd Muster' },
-  { id: 3, displayName: 'Mia Test' },
-  { id: 4, displayName: 'Theo Probe' },
+  { id: 2, displayName: 'Bernd Muster', entryDate: '2026-09-01' },
+  { id: 3, displayName: 'Mia Test', entryDate: '2026-09-01' },
+  { id: 4, displayName: 'Theo Probe', entryDate: '2026-09-01' },
 ]
 const payeeLinks = [{ counterpartyKey: 'beispiel vera', employeeId: 1 }]
 const full = (payoutCents, plannedMinutes = 60) => ({
@@ -50,6 +50,7 @@ const base = {
   clearings: [],
   employees: people,
   bankMonths: new Set(Object.keys(files)),
+  bankPeriod: { from: '2026-01-01', to: '2026-09-30' },
   statements: [],
 }
 const estimate = (month, rows = []) => ({
@@ -135,7 +136,7 @@ it('zeigt andere Auszahlung, fehlende Auszahlung und Zahlungen ohne geplante Stu
       expect.objectContaining({
         employeeId: 4,
         actualCents: null,
-        planDifference: null,
+        planDifference: { cents: 1500, flagged: true },
         bankDifference: null,
         hints: ['no-payment'],
       }),
@@ -262,6 +263,7 @@ it('warnt erst bei regelmäßiger Überschreitung der Netto-Grenze im Minijob', 
   const profile = {
     validFrom: '2026-01-01',
     rvExemptMinijob: false,
+    otherMinijobCents: 0,
     minijobFlatTax: true,
   }
   const mia = {
@@ -314,3 +316,191 @@ it('warnt erst bei regelmäßiger Überschreitung der Netto-Grenze im Minijob', 
     run({ ...options, cashPayouts: cashPayouts.slice(1) }).rows[0].hints
   ).not.toContain('employment-mismatch')
 })
+
+it('lässt SV und Lohnsteuer bei fehlender Abrechnung für bezahlten Urlaub mit offenem Brutto offen', () => {
+  const mia = {
+    ...people[2],
+    entryDate: '2026-01-01',
+    exitDate: '2026-01-31',
+    contracts: [
+      { validFrom: '2026-01-01', employmentType: 'teilzeit', weeklyHours: 20 },
+    ],
+  }
+  const plan = monthPayroll({
+    employee: mia,
+    month: monthOf(`${month}-01`),
+    today,
+    shifts: [],
+    absences: [
+      {
+        employeeId: mia.id,
+        type: 'urlaub',
+        status: 'genehmigt',
+        startDate: '2026-01-12',
+        endDate: '2026-01-16',
+      },
+    ],
+  })
+  expect(plan.full).toMatchObject({
+    grossCents: null,
+    hours: { plannedMinutes: 0, paidAbsenceMinutes: expect.any(Number) },
+  })
+  expect(plan.full.hours.paidAbsenceMinutes).toBeGreaterThan(0)
+  const statements = ['2026-01', '2026-02', '2026-03'].map((month) =>
+    statement(1, month, { employerTotalCents: 30000, lohnsteuerCents: 4000 })
+  )
+  const options = { employees: [people[0], mia], statements }
+  const rows = { [month]: [{ employeeId: mia.id, ...plan }] }
+  const incomplete = {
+    statementCents: null,
+    bankDifference: null,
+    hints: ['open-statement-total'],
+  }
+  expect(run({ ...options, rows })).toMatchObject({
+    sv: expect.objectContaining({ ...incomplete, actualCents: 30000 }),
+    tax: expect.objectContaining({ ...incomplete, actualCents: 12000 }),
+  })
+  // Auch eine Beschäftigung ohne sichtbare Planzeile gehört zur Prüfung.
+  expect(run(options)).toMatchObject({ sv: incomplete, tax: incomplete })
+  const completed = run({
+    ...options,
+    rows,
+    statements: [...statements, statement(mia.id, month, {})],
+  })
+  expect(completed.sv.bankDifference).toEqual({ cents: 0, flagged: false })
+  expect(completed.tax.bankDifference).toEqual({ cents: 0, flagged: false })
+})
+
+it('zeigt bekannte Zahlungen auch bei einem unbelegten Beginn oder Ende des Zahlungsfensters', () => {
+  const options = {
+    transactions: transactions.filter((tx) => tx.booking_date <= '2026-02-02'),
+    statements: [statement(1, month, { payoutCents: 100000 })],
+  }
+  for (const bankPeriod of [
+    null,
+    { from: '2026-01-01', to: '2026-02-02' },
+    { from: '2026-01-07', to: '2026-02-05' },
+  ]) {
+    expect(run({ ...options, bankPeriod })).toMatchObject({
+      bankStatus: 'partial-bank-data',
+      rows: [
+        expect.objectContaining({
+          transferredCents: 61000,
+          bankDifference: null,
+          hints: expect.arrayContaining(['partial-bank-data']),
+        }),
+      ],
+    })
+  }
+  expect(
+    run({
+      ...options,
+      bankPeriod: { from: '2026-01-06', to: '2026-02-05' },
+    }).rows[0].bankDifference
+  ).toEqual({ cents: -39000, flagged: true })
+})
+
+it('verlangt für die Lohnsteuer eine Abdeckung des verstrichenen Buchungszeitraums', () => {
+  const statements = ['2026-01', '2026-02', '2026-03'].map((month) =>
+    statement(1, month, { lohnsteuerCents: 4100 })
+  )
+  const options = {
+    statements,
+    bankPeriod: { from: '2026-01-01', to: '2026-04-10' },
+  }
+  expect(run({ ...options, today: '2026-04-11' }).tax).toMatchObject({
+    actualCents: 12000,
+    bankDifference: { cents: -300, flagged: true },
+  })
+  expect(run({ ...options, today: '2026-04-12' }).tax).toMatchObject({
+    actualCents: 12000,
+    bankDifference: null,
+    hints: ['partial-bank-data'],
+  })
+})
+
+it('ermittelt den drittletzten Bankarbeitstag unabhängig vom Ruhetag im Dezember 2029', () => {
+  expect(svWindow('2029-12')).toEqual({
+    from: '2029-12-16',
+    dueOn: '2029-12-21',
+    to: '2029-12-26',
+  })
+  expect(svWindow('2024-05').dueOn).toBe('2024-05-29')
+})
+
+it('lässt den Hinweis bei unbekanntem weiteren Minijob offen', () => {
+  const months = ['2026-01', '2026-02', '2026-03']
+  const cashPayouts = months.map((month) => ({
+    employeeId: 1,
+    month,
+    amountCents: 53500,
+  }))
+  function hints(otherMinijobCents) {
+    const employee = {
+      ...people[0],
+      contracts: [{ validFrom: '2026-01-01', employmentType: 'teilzeit' }],
+      taxProfiles: [
+        { validFrom: '2026-01-01', otherMinijobCents, rvExemptMinijob: true },
+      ],
+    }
+    return run({
+      month: '2026-03',
+      transactions: [],
+      cashPayouts,
+      employees: [employee],
+    }).rows[0].hints
+  }
+  expect(hints(null)).not.toContain('employment-mismatch')
+  expect(hints(0)).toContain('employment-mismatch')
+  expect(hints(9000)).not.toContain('employment-mismatch')
+})
+
+it('ordnet den 5. noch dem Dezember und den 6. dem Januar zu', () => {
+  const template = files['2026-01'].transactions[0]
+  const transactions = [
+    { ...template, id: id('0041'), booking_date: '2026-01-05' },
+    { ...template, id: id('0042'), booking_date: '2026-01-06' },
+  ]
+  expect(
+    assignWagePayments({ transactions, payeeLinks }).map(({ month }) => month)
+  ).toEqual(['2025-12', '2026-01'])
+})
+
+it.each([
+  ['2 %', 35000, 699, 700],
+  ['10 €', 80000, 999, 1000],
+])(
+  'prüft Plan und Abrechnung ohne Ist bis auf den Cent an der Schwelle %s',
+  (_label, plan, below, threshold) => {
+    for (const [cents, flagged] of [
+      [below, false],
+      [threshold, true],
+    ]) {
+      const result = run({
+        transactions: [],
+        rows: { [month]: [{ employeeId: 1, full: full(plan) }] },
+        statements: [statement(1, month, { payoutCents: plan + cents })],
+      })
+      expect(result.rows[0]).toMatchObject({
+        planDifference: { cents, flagged },
+        bankDifference: null,
+        hints: ['no-payment'],
+      })
+    }
+  }
+)
+
+it.each([
+  [99, false],
+  [100, true],
+])(
+  'prüft die Ist-Schwelle mit einer Differenz von %i Cent',
+  (cents, flagged) => {
+    const result = run({
+      transactions: [],
+      statements: [statement(1, month, { payoutCents: 35500 })],
+      cashPayouts: [{ employeeId: 1, month, amountCents: 35500 + cents }],
+    })
+    expect(result.rows[0].bankDifference).toEqual({ cents, flagged })
+  }
+)

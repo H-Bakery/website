@@ -34,7 +34,7 @@ siehe `docs/domains/finanzen.md`) plus „bar ausgezahlt“. Offene Fragen P10, 
 Minijobber erscheinen aber nicht als Überweisung auf dem Geschäftskonto. Die Eingabe „bar
 ausgezahlt“ bleibt (Beschriftung „bar oder anders ausgezahlt“, optional mit Vermerk, z. B.
 „anderes Konto“). Offen: **Wie werden die Minijobber ausgezahlt (anderes Konto?)** Bis das
-geklärt ist, steht bei ihnen ohne Eintrag „Auszahlung fehlt“, nie eine Differenz.
+geklärt ist, steht bei ihnen ohne Eintrag „Auszahlung fehlt“. Der Vergleich Abrechnung ↔ Ist bleibt offen.
 
 Muster, mit denen der Abgleich umgehen muss (Konzept 8.3; Tests nur erfunden):
 

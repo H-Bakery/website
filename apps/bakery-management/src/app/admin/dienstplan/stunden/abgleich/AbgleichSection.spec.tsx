@@ -49,7 +49,7 @@ const months: MonthData = {
       employeeId: 1,
       displayName: 'Vera Beispiel',
       planCents: 48000,
-      statementCents: 48900,
+      statementCents: 48960,
       transferredCents: null,
       cashCents: null,
       cash: null,
@@ -57,7 +57,7 @@ const months: MonthData = {
       payments: [],
       hints: ['no-payment'],
       bankDifference: null,
-      planDifference: null,
+      planDifference: { cents: 960, flagged: true },
     },
   ],
   unassigned: [payment],
@@ -75,7 +75,7 @@ const year: YearData = {
   year: 2026,
   payouts: {
     plan: { cents: 48000, monthsWithAmounts: 1, complete: false },
-    statement: { cents: 48900, monthsWithAmounts: 1, complete: false },
+    statement: { cents: 48960, monthsWithAmounts: 1, complete: false },
     actual: { cents: null, monthsWithAmounts: 0, complete: false },
   },
   bg: { planCents: null, actualCents: 19840, bankMonths: 2 },
@@ -100,6 +100,7 @@ it('zeigt Plan, Abrechnung, fehlende Auszahlung, offene Zuordnung, SV, Steuer un
   const table = within(await screen.findByRole('table', { name: 'Abgleich' }))
   expect(table.getByRole('rowheader', { name: 'Vera Beispiel' })).toBeVisible()
   expect(table.getByText('Auszahlung fehlt')).toBeVisible()
+  expect(table.getByText(/Plan → Abrechnung/)).toBeVisible()
   expect(table.queryByText(/Abrechnung → Ist/)).not.toBeInTheDocument()
   expect(screen.getByText('Nicht zugeordnete Lohnbuchungen')).toBeVisible()
   expect(screen.getByText('U1/U2-Erstattungen')).toBeVisible()

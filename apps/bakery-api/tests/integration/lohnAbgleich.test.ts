@@ -12,6 +12,10 @@ import { createTestApp, TestApp } from '../helpers/createTestApp'
 const {
   buildSyntheticPayrollMonths,
 } = require('../fixtures/finance-transactions.synthetic')
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const {
+  buildSyntheticSummary,
+} = require('../fixtures/finance-summary.synthetic')
 
 const base = '/api/dienstplan/lohn/abgleich'
 const month = '2026-01'
@@ -26,17 +30,27 @@ let other: Record<string, string>
 let vera: Employee
 let mia: Employee
 
+const files = buildSyntheticPayrollMonths()
+const bankPeriod = { from: '2026-01-01', to: '2026-09-30' }
+
+const writeSummary = (period: typeof bankPeriod) =>
+  writeFile(
+    join(financeDir, 'finance-summary.json'),
+    JSON.stringify({ ...buildSyntheticSummary(), period })
+  )
+
 beforeAll(async () => {
   financeDir = await mkdtemp(join(tmpdir(), 'lohn-abgleich-'))
   await mkdir(join(financeDir, 'transactions'))
   await Promise.all(
-    Object.entries(buildSyntheticPayrollMonths()).map(([month, file]) =>
+    Object.entries(files).map(([month, file]) =>
       writeFile(
         join(financeDir, 'transactions', `${month}.json`),
         JSON.stringify(file)
       )
     )
   )
+  await writeSummary(bankPeriod)
   api = await createTestApp({
     app: { hq: { financeDir }, dienstplan: { today: '2026-10-12' } },
   })
@@ -197,6 +211,26 @@ it('validiert Zeitraum, Person, ID, Datum, Betrag und Vermerk auf der API', asyn
   for (const [result, code] of cases) {
     const { body } = await result
     expect(body).toMatchObject({ error: code, message: expect.any(String) })
+  }
+})
+
+it('wertet einen Bankexport bis zum 2. trotz Folgemonatsdatei als unvollständig', async () => {
+  const path = join(financeDir, 'transactions', '2026-02.json')
+  const february = files['2026-02']
+  try {
+    await writeSummary({ ...bankPeriod, to: '2026-02-02' })
+    await writeFile(path, JSON.stringify({ ...february, transactions: [] }))
+    const { body } = await request(server).get(overview).set(owner).expect(200)
+    expect(body.data.bankStatus).toBe('partial-bank-data')
+    expect(body.data.unassigned).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: '0710000000000001', amountCents: 61000 }),
+      ])
+    )
+    expect(body.data.sv.actualCents).toBe(30000)
+  } finally {
+    await writeSummary(bankPeriod)
+    await writeFile(path, JSON.stringify(february))
   }
 })
 

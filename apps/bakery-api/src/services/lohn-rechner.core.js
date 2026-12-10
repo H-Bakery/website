@@ -342,6 +342,7 @@ function netFromGross(input) {
 
 /** Netto beim verbleibenden Minijob-Spielraum, mit den hinterlegten Merkmalen. */
 function minijobNetAtLimit(year, profile) {
+  if (profile?.otherMinijobCents == null) return null
   const employment = 'minijob'
   const context = prepare({
     year,
