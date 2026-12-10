@@ -366,6 +366,12 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     laufenden Monat zusätzlich eine Fassung „Bis heute“ verfügbar sein? Vorerst verwenden
     Detail und Druck den ganzen geplanten Monat.
 
+27. **P27 Ist-Lohn bei Satz- oder Fensterwechsel im Monat (TASK-074).** Braucht der
+    Monatsabruf getrennte Minuten je Vertragsabschnitt, damit auch untermonatliche
+    Änderungen direkt bewertbar sind? Die Zeiterfassung liefert bisher Monatssummen.
+    Bis zur Klärung bleiben die betroffenen Grundlohn- und Zuschlagsbeträge offen,
+    wenn die Monatsminuten keinem eindeutigen Satz oder Fenster zugeordnet werden können.
+
 ## TASK-081 - Produktinfo für den Verkauf
 
 1. **Zutaten aus dem Rezept:** Sollen die am Produkt verknüpften Rezepte die Quelle für die

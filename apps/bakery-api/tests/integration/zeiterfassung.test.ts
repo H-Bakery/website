@@ -198,7 +198,7 @@ beforeEach(async () => {
 })
 
 describe('ohne Konfiguration', () => {
-  it('no-config: kein Request, kein Timer, Ist no-data statt 0', async () => {
+  it('no-config: kein Netzwerkabruf, Ist no-data statt 0', async () => {
     const s = sync({ url: null, token: null })
     s.start()
     expect(await s.syncOnce()).toMatchObject({ ok: false, error: null })

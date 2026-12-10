@@ -56,6 +56,7 @@ import {
 import { sendError } from '../utils/http-error'
 import { createPayrollEstimateRouter } from './lohn.routes'
 import { createPayrollReconciliationRouter } from './lohn-abgleich.routes'
+import { ZeiterfassungMonat } from '../services/zeiterfassung-monat.service'
 import { createPayrollStatementRouter } from './lohn-abrechnung.routes'
 import { registerDienstplanTrainings } from './dienstplan-trainings.routes'
 
@@ -107,7 +108,10 @@ export function createDienstplanRouter(
     '/lohn/abgleich',
     createPayrollReconciliationRouter(service, options.financeDir)
   )
-  router.use('/lohn', createPayrollEstimateRouter(service))
+  router.use(
+    '/lohn',
+    createPayrollEstimateRouter(service, new ZeiterfassungMonat(zeiterfassung))
+  )
   router.use('/abrechnung', createPayrollStatementRouter())
   registerDienstplanTrainings(router, () => service.today(), handle)
 

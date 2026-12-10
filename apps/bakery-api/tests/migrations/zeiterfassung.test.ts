@@ -75,7 +75,7 @@ describe('Migration Zeiterfassung-Lesekopie', () => {
       ).toEqual([{ id: 'ws_a' }])
       await migration.down(qi, Sequelize)
       expect(await tables(sequelize)).toEqual(
-        all.filter((t) => !t.startsWith('ze_'))
+        all.filter((t) => !['ze_work_sessions', 'ze_sync_state'].includes(t))
       )
     } finally {
       await sequelize.close()

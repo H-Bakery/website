@@ -31,6 +31,7 @@ import { AbrechnungSection } from './AbrechnungSection'
 import { AbgleichSection } from './abgleich/AbgleichSection'
 import { PayrollOverviewSection } from './PayrollOverview'
 import { Stundenmeldung } from './Stundenmeldung'
+import { PlanIstPanel } from './PlanIstPanel'
 import { ZeiterfassungStatusLine } from './ZeiterfassungStatusLine'
 import { usePayrollOverview } from './usePayrollOverview'
 
@@ -180,6 +181,13 @@ export default function StundenClient({
             onRetry={retry}
             onOpen={setEmployeeId}
           />
+          {start && (
+            <PlanIstPanel
+              key={`${start}:${search.area}`}
+              month={start.slice(0, 7)}
+              area={search.area}
+            />
+          )}
           <HoursDrawer
             employee={overview?.employees.find((e) => e.id === employeeId)}
             state={state}

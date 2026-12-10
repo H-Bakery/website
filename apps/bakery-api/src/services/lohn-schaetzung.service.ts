@@ -17,6 +17,10 @@ import {
   pathId,
 } from './dienstplan.service'
 import { payrollStatementComparison } from './lohn-abrechnung.service'
+import {
+  monthReadStatus,
+  type ZeiterfassungMonat,
+} from './zeiterfassung-monat.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const {
@@ -25,6 +29,11 @@ const {
   OVERTIME_MODES,
 } = require('./lohn-monat.core')
 const { monthPhase } = require('./vacation.core')
+const {
+  dayComparison,
+  payrollPerson,
+  payrollPersons,
+} = require('./zeiterfassung-monat.core')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const [payoutMode, creditMode] = OVERTIME_MODES as readonly [
@@ -60,6 +69,7 @@ export function profileFields(row: EmployeeTaxProfile) {
 export async function estimatePayroll(
   req: Request,
   dienstplan: DienstplanService,
+  zeiterfassung: ZeiterfassungMonat,
   detail = false
 ) {
   const period = requireMonth(req.query.monat)
@@ -67,29 +77,78 @@ export async function estimatePayroll(
     ? pathId(req.params.employeeId, employeeNotFound)
     : undefined
   const area = detail ? 'alle' : hoursArea(req.query.area)
+  const zeMonth = await zeiterfassung.read(
+    req,
+    period,
+    dienstplan.today(),
+    detail
+  )
   const [payroll, statement] = await Promise.all([
-    estimatePayrollForMonth(dienstplan, period, area, employeeId, detail),
+    estimatePayrollForMonth(
+      dienstplan,
+      period,
+      area,
+      employeeId,
+      detail,
+      zeMonth
+    ),
     employeeId === undefined
       ? null
       : payrollStatementComparison(employeeId, period.from.slice(0, 7)),
   ])
   if (detail) {
-    const { month, period, today, rows } = payroll
-    return { month, period, today, ...rows[0], statement }
+    const {
+      area: _area,
+      phase: _phase,
+      rows,
+      totals: _totals,
+      ...common
+    } = payroll
+    return { ...common, ...rows[0], statement }
   }
   return payroll
 }
 
+type ZeMonthRead = Awaited<ReturnType<ZeiterfassungMonat['read']>>
+
+/**
+ * Lohnschätzung eines Monats. Ohne `zeMonth` (z. B. im Abgleich, TASK-071)
+ * bleibt es bei der Planbasis; mit `zeMonth` gilt Plan ↔ Ist nach TASK-074.
+ */
 export async function estimatePayrollForMonth(
   dienstplan: DienstplanService,
   month: ReturnType<typeof requireMonth>,
   area = 'alle',
   employeeId?: number,
-  detail = false
+  detail = false,
+  zeMonth?: ZeMonthRead
 ) {
+  const employeeIds = zeMonth?.payload?.persons.length
+    ? (
+        await Employee.findAll({
+          attributes: ['id'],
+          raw: true,
+          logging: false,
+        })
+      ).map(({ id }) => id)
+    : []
+  const { byEmployee, unmatched } = (
+    zeMonth
+      ? payrollPersons(zeMonth.payload, employeeIds)
+      : { byEmployee: new Map(), unmatched: { count: 0, personIds: [] } }
+  ) as {
+    byEmployee: Map<number, ReturnType<typeof payrollPerson>>
+    unmatched: { count: number; personIds: string[] }
+  }
+  const includedEmployeeIds = new Set(
+    [...byEmployee]
+      .filter(([, person]) => person.minutes !== null)
+      .map(([id]) => id)
+  )
   const inputs = await dienstplan.hoursInputs({ month }, area, {
     payroll: true,
     employeeId,
+    includedEmployeeIds,
   })
   const monthKey = month.from.slice(0, 7)
   const ids = inputs.shown.map(({ id }) => id)
@@ -106,31 +165,61 @@ export async function estimatePayrollForMonth(
       logging: false,
     }),
   ])
-  const rows = inputs.shown.map(({ id, displayName, area }, index) => ({
-    employeeId: id,
-    displayName,
-    area,
-    ...monthPayroll(
-      {
-        month,
-        today: inputs.today,
-        employee: inputs.employees[index],
-        taxProfiles: profiles
-          .filter((profile) => profile.employeeId === id)
-          .map(profileFields),
-        shifts: inputs.shifts.filter((shift) => shift.employeeId === id),
-        absences: inputs.absences.filter(
-          (absence) => absence.employeeId === id
-        ),
-        wages: inputs.wages,
-        surchargeProfiles: inputs.surchargeProfiles,
-        closedWeekdays: inputs.closedWeekdays.weekdays,
-        overtimeMode: choices.find((choice) => choice.employeeId === id)?.mode,
-      },
-      { detail }
-    ),
-  }))
-  const common = { month: monthKey, period: month, today: inputs.today }
+  const coverage = zeMonth?.payload?.coverage ?? null
+  const rows = inputs.shown.map(({ id, displayName, area }, index) => {
+    const shifts = inputs.shifts.filter((shift) => shift.employeeId === id)
+    const ist = zeMonth
+      ? byEmployee.get(id) ?? payrollPerson(null, null)
+      : undefined
+    return {
+      employeeId: id,
+      displayName,
+      area,
+      ...monthPayroll(
+        {
+          month,
+          today: inputs.today,
+          employee: inputs.employees[index],
+          taxProfiles: profiles
+            .filter((profile) => profile.employeeId === id)
+            .map(profileFields),
+          shifts,
+          ist,
+          coverage,
+          actualMonthBoundary:
+            zeMonth?.monthBoundaryEmployeeIds.has(id) ?? false,
+          absences: inputs.absences.filter(
+            (absence) => absence.employeeId === id
+          ),
+          wages: inputs.wages,
+          surchargeProfiles: inputs.surchargeProfiles,
+          closedWeekdays: inputs.closedWeekdays.weekdays,
+          overtimeMode: choices.find((choice) => choice.employeeId === id)
+            ?.mode,
+        },
+        { detail }
+      ),
+      ...(detail && {
+        days: dayComparison({
+          period: month,
+          shifts,
+          coverage,
+          readCopy:
+            zeMonth && ist && ist.minutes !== null ? zeMonth.readCopy : null,
+          employeeId: id,
+        }),
+      }),
+    }
+  })
+  const common = {
+    month: monthKey,
+    period: month,
+    today: inputs.today,
+    ...(zeMonth && {
+      istMonth: monthReadStatus(zeMonth),
+      unmatchedPersons: unmatched,
+    }),
+  }
   const phase = monthPhase(month, inputs.today)
   return {
     ...common,

@@ -39,6 +39,7 @@ jest.mock('./lohnAbrechnungApi', () => ({
     audit: [],
   }),
 }))
+jest.mock('./PlanIstPanel', () => ({ PlanIstPanel: () => null }))
 const api = jest.mocked(dienstplanApi)
 
 function renderPage(page: React.ReactElement, contentWidth = 358) {

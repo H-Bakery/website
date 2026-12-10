@@ -168,4 +168,8 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270803000000-lohn-abgleich.js',
     module: require('../../migrations/20270803000000-lohn-abgleich.js'),
   },
+  {
+    name: '20270805000000-ze-month-snapshots.js',
+    module: require('../../migrations/20270805000000-ze-month-snapshots.js'),
+  },
 ]

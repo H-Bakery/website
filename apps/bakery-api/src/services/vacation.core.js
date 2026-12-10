@@ -1483,6 +1483,7 @@ function dailyTargetMinutes(weeklyHours, closedWeekdays, paidWeight) {
  *     absences: Abwesenheiten (nur die der Person zählen),
  *     closedWeekdays,
  *     payrollDays: true für Tagesabschnitte und bezahlte Abwesenheit,
+ *     targetWithPaidAbsences: true für das Ist-Soll mit Feiertagen als Bruchsumme,
  *   }
  *
  * Plan = Σ (Ende − Beginn − Pause) der Schichten im Zeitraum, egal in
@@ -1529,6 +1530,7 @@ function plannedHours(input) {
   let openDays = 0
   let creditedDays = 0
   const daysByTarget = new Map()
+  let exactTarget = { numerator: 0, denominator: 1 }
   for (const date of listDates(from, to)) {
     if (!withinEmployment(date, employee.entryDate, employee.exitDate)) continue
     const day = dayInfo(date, input.closedWeekdays)
@@ -1539,21 +1541,35 @@ function plannedHours(input) {
     const absence = credited.find((a) => absenceCovers(a, date))
     const credit =
       absence && !worked ? (absence.halfDay ? Math.min(w, 0.5) : w) : 0
-    if (input.payrollDays && !worked) {
-      const paidWeight = day.holidayName && !day.restDay ? 1 : credit
-      if (paidWeight > 0) {
-        const minuteRatio = dailyTargetMinutes(
+    const paidWeight = worked ? 0 : day.holidayName && !day.restDay ? 1 : credit
+    if (input.payrollDays && paidWeight > 0) {
+      const minuteRatio = dailyTargetMinutes(
+        weeklyHours,
+        input.closedWeekdays,
+        paidWeight
+      )
+      paidAbsenceDays.push({
+        date,
+        minuteRatio,
+        minutes: minuteRatio
+          ? minuteRatio.numerator / minuteRatio.denominator
+          : null,
+      })
+    }
+    if (input.targetWithPaidAbsences && exactTarget) {
+      const weight = w - credit + paidWeight
+      if (weight > 0) {
+        const ratio = dailyTargetMinutes(
           weeklyHours,
           input.closedWeekdays,
-          paidWeight
+          weight
         )
-        paidAbsenceDays.push({
-          date,
-          minuteRatio,
-          minutes: minuteRatio
-            ? minuteRatio.numerator / minuteRatio.denominator
-            : null,
-        })
+        // Die Öffnungswoche ist für den ganzen Zeitraum gleich. Damit
+        // haben auch die Tagesbrüche denselben Nenner.
+        exactTarget = ratio && {
+          numerator: exactTarget.numerator + ratio.numerator,
+          denominator: ratio.denominator,
+        }
       }
     }
     if (w === 0) continue
@@ -1572,23 +1588,31 @@ function plannedHours(input) {
       ? employee.weeklyHours
       : null
   const perDay = dailyTargetMinutes(weeklyHours, input.closedWeekdays)
-  let targetMinutes = perDay === null ? null : Math.round(perDay * targetDays)
+  let unroundedTargetMinutes = perDay === null ? null : perDay * targetDays
   if (employee.contracts) {
     // Gleiche Tagessolle gemeinsam rechnen, damit die Rundung bei einem
     // unveränderten Stand exakt der bisherigen Rechnung entspricht.
-    targetMinutes =
+    unroundedTargetMinutes =
       daysByTarget.has(null) ||
       shiftDays.some((day) => !termsAt(employee, day.date))
         ? null
-        : Math.round(
-            [...daysByTarget].reduce(
-              (sum, [minutes, days]) => sum + minutes * days,
-              0
-            )
+        : [...daysByTarget].reduce(
+            (sum, [minutes, days]) => sum + minutes * days,
+            0
           )
   }
+  const targetMinutes =
+    unroundedTargetMinutes === null ? null : Math.round(unroundedTargetMinutes)
   return {
     ...(input.payrollDays ? { shiftDays, paidAbsenceDays } : {}),
+    ...(input.targetWithPaidAbsences && {
+      targetMinutesWithPaidAbsences: exactTarget
+        ? roundRatio(
+            BigInt(exactTarget.numerator),
+            BigInt(exactTarget.denominator)
+          )
+        : null,
+    }),
     employeeId: employee.id,
     from,
     to,

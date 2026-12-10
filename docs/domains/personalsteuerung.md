@@ -391,7 +391,7 @@ einem gegebenen Netto die Auszahlung ab. Die vollständige Monatsschätzung folg
 - `payroll_tax_periods`: Anmeldungszeitraum der Lohnsteuer je Jahr (P11). Die Vorgabe ist
   vierteljährlich.
 
-### 4.7 Später: Ist-Stunden - aus der Zeiterfassung (keine eigene Erfassung)
+### 4.7 Ist-Stunden aus der Zeiterfassung (umgesetzt mit TASK-073 und TASK-074)
 
 Die Verwaltung erfasst keine Arbeitszeit und hat keine Tabelle `time_entries`. Kommen/Gehen,
 Pausen, Korrekturen und der Monatsabschluss liegen in der eigenständigen Zeiterfassung
@@ -687,6 +687,7 @@ Wie bei allen Formeln (CLAUDE.md): **genau einmal**, dependency-freies CommonJS 
 | `lohnsteuer-2026.core.js` (gebaut), `lohnsteuer-2027.core.js` (offen)                   | Lohnsteuer, Solidaritätszuschlag und Bemessungsgrundlage der Kirchensteuer nach dem **Programmablaufplan (PAP)** des BMF für das Jahr - aus dem XML-Pseudocode des BMF erzeugt, Ganzzahl-/Dezimalrechnung ohne Fremdpaket. |
 | [`lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js)                       | Gebaut sind `wageTax(input)` (6.2), `socialInsurance(input)` und `employerCost(input)` (6.3) sowie Zuschlagsfenster und Aufteilung (5.2/5.3).                                                                              |
 | [`lohn-monat.core.js`](../../apps/bakery-api/src/services/lohn-monat.core.js)           | TASK-065. Gemeinsamer Brutto-Aufbau aus Stunden, Vertragsständen und Sachbezügen, Schätzung der Abzüge und Arbeitgeberkosten sowie Summen mit Angabelücken.                                                                |
+| [`lohn-ist.core.js`](../../apps/bakery-api/src/services/lohn-ist.core.js)               | TASK-074. Monatsminuten der Zeiterfassung für den Brutto-Aufbau und Plan-Ist-Vergleich. Nutzt die gemeinsame §-3b-Aufteilung.                                                                                              |
 | [`lohn-rechner.core.js`](../../apps/bakery-api/src/services/lohn-rechner.core.js)       | TASK-068. Brutto↔Netto-Rechner mit Suche je Beschäftigungsart. Nutzt den gemeinsamen Rechenweg über `lohn-monat.core.js` für Brutto-Aufbau, Abzüge, Auszahlung und Arbeitgeberkosten.                                      |
 | [`lohn-abrechnung.core.js`](../../apps/bakery-api/src/services/lohn-abrechnung.core.js) | Feldreihenfolge, Validierung und Plausibilitätsprüfungen der erfassten Abrechnung sowie Summen mit Angabelücken für den späteren Abgleich (TASK-070).                                                                      |
 
@@ -1085,8 +1086,8 @@ Datum, belegt eine Schicht oder gemeldete Abwesenheit die Zugehörigkeit zum Mon
   Zeiten im 40-%-Fenster sind aus den 25-%-Stunden herausgerechnet. Die Vorschau und der
   Druck nennen die verwendeten Fenster.
 - Die Quelle lautet „aus dem Dienstplan (Plan)“ mit dem Hinweis „Pause in der Schichtmitte
-  angenommen“. Der Kern nutzt die Abschnitte aus TASK-059 und TASK-075. Die Übernahme
-  abgeschlossener Ist-Monate folgt mit TASK-074.
+  angenommen“. Der Kern nutzt die Abschnitte aus TASK-059 und TASK-075. Ergebnisse aus
+  abgeschlossenen Ist-Monaten stehen in der Lohnschätzung (TASK-074).
 - „Frühstück: ja“ bedeutet, dass es an mindestens einem Beschäftigungstag im Monat im
   gültigen Vertragsstand vereinbart war. Bei einer Lücke in den Vertragsständen bleibt
   die Angabe offen, wenn für keinen Tag ein Frühstück vereinbart ist. Urlaub und
@@ -1110,7 +1111,7 @@ Datum, belegt eine Schicht oder gemeldete Abwesenheit die Zugehörigkeit zum Mon
   für Excel. Beide Ausgaben sind schon während der Prüfung verfügbar. Für die
   Weitergabe zuerst die Meldung bestätigen.
 
-## 9. Ist-Stunden aus der Zeiterfassung - spätere Stufe
+## 9. Ist-Stunden aus der Zeiterfassung (umgesetzt mit TASK-074)
 
 - **Pflicht zur Arbeitszeiterfassung:** Nach dem BAG (13.09.2022, 1 ABR 22/21) müssen Arbeitgeber
   Beginn, Ende und Dauer der **tatsächlichen** Arbeitszeit aller Beschäftigten erfassen (§ 3 Abs. 2
@@ -1141,16 +1142,42 @@ Datum, belegt eine Schicht oder gemeldete Abwesenheit die Zugehörigkeit zum Mon
   - **`coverage`** (`{ from, to }` oder `null`, in jeder Erfolgsantwort außer `/health`) nennt die Tage, für die
     die Zeiterfassung Daten hat. Ist die Zeiterfassung nicht eingerichtet oder nicht erreichbar,
     meldet sie `coverage: null` oder liegt ein Tag außerhalb von `coverage`, zeigt die Verwaltung
-    `no-data` / „offen“ - **nie 0 h**.
-    TASK-073 (umgesetzt 09.12.2026: Lesekopie, `GET /api/dienstplan/zeiterfassung/status` und
+    `no-data` / „offen“. Abgeschlossene Monatswerte können bei einem vorübergehenden Ausfall aus
+    einem gespeicherten Schnappschuss kommen. TASK-073 (umgesetzt 09.12.2026: Lesekopie, `GET /api/dienstplan/zeiterfassung/status` und
     `…/ist?monat=`, Statuszeile in „Stunden & Lohn“; Einrichtung im Runbook §3.6).
 - **Ist statt Plan:** Ist ein Monat in der Zeiterfassung abgeschlossen, rechnet die Lohnschätzung
-  mit den Ist-Minuten je Zuschlagsfenster aus der Monatssumme (die Zeiterfassung rechnet sie; die
-  Verwaltung rechnet sie nicht aus Rohzeiten nach) und „Stunden & Lohn“ zeigt Plan ↔ Ist. Sätze und
+  mit den Ist-Minuten je Zuschlagsfenster aus der Monatssumme, sofern der Beschäftigungszeitraum
+  im Monat ganz abgedeckt ist. Bei einer geplanten Schicht oder erfassten Sitzung über
+  die Monatsgrenze bleibt die Lohnschätzung auf Planbasis. „Stunden & Lohn“ zeigt Plan ↔ Ist. Sätze und
   Prozente bleiben in der Verwaltung. Bucket-Ids und Fenster stehen im Vertrag §4 (`estg_night_25`
   20-6, `estg_night_40` 0-4 bei Beginn vor 0 Uhr, `estg_sunday_50`, `estg_holiday_125`,
   `estg_holiday_150`, `arbzg_night` 22-5); Abwesenheit kommt als `urlaub`, `feiertag`,
-  `sonstiges_bezahlt`. TASK-074.
+  `sonstiges_bezahlt`. Diese drei Gutschriften bestimmen die bezahlte Abwesenheit im Ist-Lohn.
+  Das Soll basiert auf den tageweisen Vertragsständen der Verwaltung. Für den Vergleich mit
+  der Zeiterfassung zählt das vertragliche Soll vor Abwesenheitsgutschriften einschließlich
+  bezahlter Feiertage. Die Tageswerte werden als Brüche addiert und die Summe wird einmal gerundet.
+  Der Ist-Lohn verrechnet die gelieferten Gutschriften gegen dieses Soll und bezahlt die
+  Abwesenheitsminuten ohne §-3b-Zuschlag. Abweichungen beim Soll oder Saldo
+  stehen bei vollständiger Abdeckung auch im offenen Monat im Personendetail. Ist der Monat
+  offen, bleiben Schätzung und Zuschläge auf Planbasis.
+  Vollständige Ist-Minuten sind dann vorläufig. Ist `worked` wegen offener Tage leer, bleibt
+  die Ist-Summe offen und die Ansicht nennt die Zahl der Tage. Liegt kein Personenwert vor,
+  steht „Keine Ist-Daten“.
+- **Schnappschuss:** Ein erfolgreicher Abschluss liegt bereinigt in `ze_month_snapshots`.
+  Eine neue Prüfsumme nach erneutem Abschluss erzeugt einen neuen Schnappschuss und ein Audit
+  mit Monat und Meldung. Bei einem vorübergehenden Ausfall gilt der letzte gespeicherte Abschluss
+  weiter, solange die Zeiterfassung keine Wiederöffnung oder geänderte Prüfsumme bestätigt.
+  Ein gültiger Monatsstatus oder eine gültige Monatssumme reicht zur Sperre des alten
+  Abschlusses aus. Abgelaufene Schnappschüsse werden beim Start, beim Lesen und täglich
+  lokal gelöscht. Die tägliche Bereinigung läuft auch ohne Zeiterfassungskonfiguration.
+  Lieferte der Token separate Krankheitsminuten, werden diese und der daraus rückrechenbare
+  Quellsaldo verworfen. Die Statuszeile meldet die zu weit
+  gefasste Berechtigung auch aus dem Schnappschuss.
+- **Zuordnung der Beträge (P27):** Ein Ist-Bucket wird nur bewertet, wenn der vertragliche Satz,
+  die Zuschlagsbasis und die Zuordnung zum Fenster über die abgedeckten Beschäftigungstage
+  eindeutig sind. Die Summe eines Monats enthält keine Zuschlags- oder Abwesenheitsminuten je
+  Datum. Bei einem Satzwechsel bleiben davon abhängige Beträge offen. Plan verwendet seine
+  Tagesstände weiter. Für die Übersicht ist Δ Lohn die Differenz der geschätzten Bruttobeträge.
 - **Personalstamm (offen, P17):** Wer die Mitarbeiterliste führt, entscheidet der Inhaber.
   _Vorschlag (offen):_ die Verwaltung ist führend; die Zeiterfassung holt die Liste optional über
   einen Endpunkt `bakery-personal/v1` mit Maschinen-Token und zeigt Neues/Geändertes nur als
