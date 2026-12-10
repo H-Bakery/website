@@ -1539,14 +1539,17 @@ function monthWindowMinutes({
   wages,
   getDayInfo,
   payroll = false,
+  detail = false,
   params = lohnParameter(Number(month.from.slice(0, 4))),
 }) {
+  const { minutesToTime } = require('./vacation.core')
   const config = params?.zuschlaege3b
   const parts = []
   const segments = []
   const warnings = []
   const byDate = new Map()
   const nightWithoutSurcharge = []
+  const paidWindows = new Map()
   const firstPossibleShift = addDays(month.from, -1)
   let missingProfile = false
   for (const shift of shifts) {
@@ -1605,6 +1608,32 @@ function monthWindowMinutes({
           part.night === config.nightAfterMidnight.rate &&
           part.night > config.night.rate
         parts.push({ segment: part, base, minijob })
+        if (detail) {
+          for (const [kind, rate] of [
+            [part.nightKind, part.night],
+            [part.calendarKind, part.day],
+          ]) {
+            if (!rate) continue
+            const { from, to } = rules[kind]
+            const hourlyBaseCents =
+              base.numerator === null
+                ? null
+                : Number(base.numerator) / Number(base.denominator)
+            const key = JSON.stringify([kind, from, to, rate, hourlyBaseCents])
+            const existing = paidWindows.get(key)
+            if (existing) existing.minutes += part.minutes
+            else {
+              paidWindows.set(key, {
+                kind,
+                fromTime: from === to ? null : minutesToTime(from),
+                toTime: from === to ? null : minutesToTime(to),
+                percent: rate / RATE_UNITS_PER_PERCENT,
+                hourlyBaseCents,
+                minutes: part.minutes,
+              })
+            }
+          }
+        }
       }
     }
     if (missingNightProfile)
@@ -1645,6 +1674,7 @@ function monthWindowMinutes({
     minutes: windowMinutes(segments, Boolean(config)),
     warnings,
     ...(payroll ? { nightWithoutSurcharge } : {}),
+    ...(detail ? { paidWindows: [...paidWindows.values()] } : {}),
   }
 }
 
@@ -1874,7 +1904,7 @@ function wageComparisonAt(employee, date, wages) {
  * @typedef {WageTaxContext & {
  *   status: 'no-config' | 'no-tax-profile' | 'unsupported' | 'open', message: string
  * }} WageTaxUnavailable
- * @typedef {WageTaxContext & {status: 'ok', lohnsteuerCents: number | null,
+ * @typedef {WageTaxContext & {status: 'ok', message?: string, lohnsteuerCents: number | null,
  *   soliCents: number | null, kirchensteuerCents: number | null,
  *   kirchensteuerBaseCents: number | null} & (
  *     {kind: 'pap', papInput: Parameters<typeof lohnsteuer2026>[0] | null} |
@@ -2044,6 +2074,8 @@ function wageTax({
       ...context,
       status: 'ok',
       kind: 'pap',
+      message:
+        'Lohnsteuer offen – die Merkmale für die Pflegeversicherung fehlen.',
       lohnsteuerCents: null,
       soliCents: null,
       kirchensteuerCents: null,

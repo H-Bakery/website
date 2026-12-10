@@ -304,6 +304,10 @@ export function stundenHref(
     : '/admin/dienstplan/stunden'
 }
 
+export function payrollDetailHref(employeeId: number, month: string) {
+  return `/admin/dienstplan/stunden/${employeeId}?monat=${month.slice(0, 7)}`
+}
+
 /**
  * Teil einer Abwesenheit in einem Monat, als Anteil der Monatsbreite
  * (Jahresansicht): `left` und `width` zwischen 0 und 1. Berührt die

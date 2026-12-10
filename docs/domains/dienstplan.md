@@ -483,6 +483,19 @@ Die Jahresübersicht zeigt die Auszahlungen und die Buchungen der Berufsgenossen
 Lohndaten sind nur in der persönlichen Inhabersitzung verfügbar. Die Zeitfenster und Schwellen
 stehen im [Konzept Personalsteuerung](personalsteuerung.md#8-abgleich-plan--abrechnung--bank-umgesetzt-mit-task-071).
 
+### Lohn-Detail und Lohnvorschau (TASK-067)
+
+Der Personenname in der Lohnansicht öffnet das Detail für den gewählten Monat.
+Das Detail zeigt die Schätzung für den ganzen Monat, ihre Rechenposten und Prüfungen sowie die
+Vertragsstände, die im Monat galten. Die vier Hauptbeträge der erfassten Abrechnung stehen zum
+Vergleich daneben. „Lohnvorschau drucken“ öffnet den Druckdialog mit einem eigenen A4-Dokument
+für die Schätzung. Auch der Druck weist offene Beträge mit Grund und den verwendeten Stand der
+Lohnparameter aus. Bei offener Aufteilung zeigen Detail und Druck bekannte gemeinsame
+Bruttoposten. Bezahlte Abwesenheit mit gebrochenen Minuten erscheint in Dezimalminuten.
+Direkt bei der Auszahlung steht, dass sonstige Abzüge unberücksichtigt bleiben.
+Beides steht dem Inhaber mit persönlicher Anmeldung zur Verfügung.
+[Konzept und Druckregeln](personalsteuerung.md#72-person-im-detail)
+
 ### Brutto-Netto-Rechner für Gehaltsgespräche (TASK-068)
 
 **Stunden & Lohn › Brutto-Netto-Rechner** öffnet `/admin/dienstplan/stunden/rechner` für

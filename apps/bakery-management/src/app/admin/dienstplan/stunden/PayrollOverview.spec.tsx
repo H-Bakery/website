@@ -232,6 +232,10 @@ it('zeigt Warnbanner, Lohnjournal und die API-Summen in beiden Zeiträumen', asy
   expect(table.getByRole('row', { name: /Vera Beispiel/ })).toHaveTextContent(
     '110,00 €'
   )
+  expect(table.getByRole('link', { name: 'Vera Beispiel' })).toHaveAttribute(
+    'href',
+    '/admin/dienstplan/stunden/1?monat=2026-11'
+  )
   expect(table.getByRole('row', { name: /Summe/ })).toHaveTextContent(
     'mind. 142,00 €'
   )
@@ -393,7 +397,10 @@ it('zeigt am Handy aufklappbare Karten mit den drei Kernwerten', async () => {
   expect(await card.findByText('Stundensatz')).toBeVisible()
   expect(card.getByText(/Minijob-Pauschsteuer/)).toBeVisible()
   expect(card.getByText('16,00 €/h')).toBeVisible()
-  expect(card.queryByRole('link')).not.toBeInTheDocument()
+  expect(card.getByRole('link', { name: 'Vera Beispiel' })).toHaveAttribute(
+    'href',
+    '/admin/dienstplan/stunden/1?monat=2026-11'
+  )
 })
 
 it('liest sicht aus der URL, wechselt die Ansicht und filtert Zeilen und Summen über area', async () => {

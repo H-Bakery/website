@@ -1,6 +1,6 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 10.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), D1/D3 (TASK-066/068), E1/E2 (TASK-070/071) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
+**Stand 10.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), D1/D2/D3 (TASK-066/067/068), E1/E2 (TASK-070/071) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
 Die Aufgaben stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
@@ -883,10 +883,15 @@ Ohne Auswahl gilt „Stunden“. Der Bereich in `bereich` filtert Personen und S
 
 ### 7.2 Person im Detail
 
+**Umgesetzt mit TASK-067.**
+
 Person antippen → Seite `/admin/dienstplan/stunden/[id]?monat=` (Reiter bleibt „Stunden & Lohn“):
-Brutto-Aufbau mit Rechenweg (Stunden je Zeitfenster, Sätze), Abzüge, Netto, Arbeitgeberkosten,
-Vergleich mit der Abrechnung des Monats, Mindestlohn- und Minijob-Prüfung. Knopf
-**„Lohnvorschau drucken“**.
+Brutto-Aufbau mit Rechenweg (Stunden je Zeitfenster und verwendete Sätze), Abzüge, Netto,
+Auszahlung, Arbeitgeberkosten, Vertragsstände und Prüfungen. Die Pfeile wechseln den Monat.
+Die Schätzung verwendet den ganzen geplanten Monat, auch im laufenden Monat
+([P28](../offene-fragen.md#personalsteuerung)). Daneben stehen Brutto, Netto, Auszahlung und
+Arbeitgeberkosten der erfassten Abrechnung. Fehlende Beträge bleiben offen. Ohne Eintrag
+erscheint „Abrechnung fehlt“. Die Bewertung der Abweichungen folgt mit TASK-071.
 
 Im **Profil** (Reiter „Mitarbeiter“) kommen dazu: Verlauf der Vertragsstände („ab 01.02.2027:
 25 h, Grundlohn + Schichtleitung, Nacht“) mit „Neuer Stand“, und der Block **Steuer- und
@@ -895,11 +900,19 @@ Seite der Person.
 
 ### 7.3 Lohnvorschau (Druck)
 
+**Umgesetzt mit TASK-067.**
+
 Eigenes Druckdokument wie bei den Finanzen (`FinancePrint`-Bausteine, `@page`, immer im DOM):
 Kopf **„Lohnvorschau - geschätzt - keine Lohnabrechnung“**, Person (Anzeigename), Monat,
-Vertragsstand, Stunden je Zeitfenster, Brutto-Aufbau, Abzüge, Netto, Arbeitgeberkosten,
-verwendete Parameter („Parameter 2027, Stand …; Lohnsteuer nach PAP 2027“), Fußzeile „Erstellt am
-… · Seite X von Y“. PDF über „Drucken › Als PDF sichern“ im Browser; **die Box legt keine Datei ab**.
+Vertragsstände, Stunden je Zeitfenster, Brutto-Aufbau, Abzüge, Netto, Auszahlung und
+Arbeitgeberkosten. Der Parameterstand und die Lohnsteuer-Methode oder der Grund für offene
+Lohnsteuer kommen aus der API. Fehlen Steuer- und SV-Merkmale, steht auch im Druck „Netto offen“
+mit Grund. Bei offener Aufteilung bleiben bekannte gemeinsame Beträge für Grundlohn und
+Überstunden oder vertragliche Zuschläge sichtbar. Bezahlte Abwesenheit mit gebrochenen Minuten
+steht in Dezimalminuten. Neben der Auszahlung steht der Hinweis zu den unberücksichtigten
+sonstigen Abzügen. „Lohnvorschau drucken“ öffnet den Druckdialog des Browsers mit der Möglichkeit,
+als PDF zu speichern. Die Fußzeile zeigt „Erstellt am …“ und „Seite X von Y“ in Browsern mit
+Unterstützung für CSS-Seitenrandfelder. Auf der Box entsteht keine Datei.
 
 ### 7.4 Brutto↔Netto-Rechner und Szenarien
 

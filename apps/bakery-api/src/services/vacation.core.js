@@ -2419,6 +2419,7 @@ module.exports = {
   proRataEntitlement,
   vacationBalance,
   timeToMinutes,
+  minutesToTime,
   DAY_MINUTES,
   checkShiftTimes,
   shiftEndsNextDay,

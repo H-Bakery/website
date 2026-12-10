@@ -33,6 +33,9 @@ const core = require('./lohn-abrechnung.core') as {
     >
     checkMissing: Record<'netto' | 'auszahlung' | 'arbeitgeber', Field[]>
   }
+  statementTotals(statement: Values): {
+    employerCostCents: { cents: number | null; missing: Field[] }
+  }
 }
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { contractAt, employedInMonth } = require('./vacation.core')
@@ -100,6 +103,28 @@ function statementView(row: PayrollStatement) {
     source: row.source,
     enteredAt: row.enteredAt,
     updatedAt: row.updatedAt,
+  }
+}
+
+/** Die vier Vergleichswerte einer Person für das Lohn-Detail. */
+export async function payrollStatementComparison(
+  employeeId: number,
+  month: string
+) {
+  const row = await PayrollStatement.findOne({
+    where: { employeeId, month },
+    logging: false,
+  })
+  if (!row) return null
+  const statement = statementView(row)
+  const { employerCostCents } = core.statementTotals(statement)
+  return {
+    grossCents: statement.grossCents,
+    netCents: statement.netCents,
+    payoutCents: statement.payoutCents,
+    employerTotalCents: employerCostCents.missing.length
+      ? null
+      : employerCostCents.cents,
   }
 }
 

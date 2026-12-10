@@ -22,6 +22,7 @@
 'use strict'
 
 const PARAMETER_YEARS = Object.freeze(/** @type {const} */ ([2026, 2027]))
+const PARAMETER_STAND = '2026-12-09'
 
 // Minijob-Verdienstgrenze je Monat in Cent (§ 8 Abs. 1a SGB IV: Mindestlohn
 // × 130 ÷ 3, auf volle Euro aufgerundet). 2026: 13,90 € → 603 €; 2027: 14,60 €
@@ -255,6 +256,7 @@ function lohnParameter(year) {
 
 module.exports = {
   lohnParameter,
+  PARAMETER_STAND,
   SURCHARGE_CALENDAR_WINDOWS,
   DEFAULT_NIGHT_WINDOW,
   PARAMETER_YEARS,

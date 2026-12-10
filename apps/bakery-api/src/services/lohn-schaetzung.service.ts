@@ -16,6 +16,7 @@ import {
   hoursMonth,
   pathId,
 } from './dienstplan.service'
+import { payrollStatementComparison } from './lohn-abrechnung.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const {
@@ -66,15 +67,15 @@ export async function estimatePayroll(
     ? pathId(req.params.employeeId, employeeNotFound)
     : undefined
   const area = detail ? 'alle' : hoursArea(req.query.area)
-  const payroll = await estimatePayrollForMonth(
-    dienstplan,
-    period,
-    area,
-    employeeId
-  )
+  const [payroll, statement] = await Promise.all([
+    estimatePayrollForMonth(dienstplan, period, area, employeeId, detail),
+    employeeId === undefined
+      ? null
+      : payrollStatementComparison(employeeId, period.from.slice(0, 7)),
+  ])
   if (detail) {
     const { month, period, today, rows } = payroll
-    return { month, period, today, ...rows[0] }
+    return { month, period, today, ...rows[0], statement }
   }
   return payroll
 }
@@ -83,7 +84,8 @@ export async function estimatePayrollForMonth(
   dienstplan: DienstplanService,
   month: ReturnType<typeof requireMonth>,
   area = 'alle',
-  employeeId?: number
+  employeeId?: number,
+  detail = false
 ) {
   const inputs = await dienstplan.hoursInputs({ month }, area, {
     payroll: true,
@@ -108,20 +110,25 @@ export async function estimatePayrollForMonth(
     employeeId: id,
     displayName,
     area,
-    ...monthPayroll({
-      month,
-      today: inputs.today,
-      employee: inputs.employees[index],
-      taxProfiles: profiles
-        .filter((profile) => profile.employeeId === id)
-        .map(profileFields),
-      shifts: inputs.shifts.filter((shift) => shift.employeeId === id),
-      absences: inputs.absences.filter((absence) => absence.employeeId === id),
-      wages: inputs.wages,
-      surchargeProfiles: inputs.surchargeProfiles,
-      closedWeekdays: inputs.closedWeekdays.weekdays,
-      overtimeMode: choices.find((choice) => choice.employeeId === id)?.mode,
-    }),
+    ...monthPayroll(
+      {
+        month,
+        today: inputs.today,
+        employee: inputs.employees[index],
+        taxProfiles: profiles
+          .filter((profile) => profile.employeeId === id)
+          .map(profileFields),
+        shifts: inputs.shifts.filter((shift) => shift.employeeId === id),
+        absences: inputs.absences.filter(
+          (absence) => absence.employeeId === id
+        ),
+        wages: inputs.wages,
+        surchargeProfiles: inputs.surchargeProfiles,
+        closedWeekdays: inputs.closedWeekdays.weekdays,
+        overtimeMode: choices.find((choice) => choice.employeeId === id)?.mode,
+      },
+      { detail }
+    ),
   }))
   const common = { month: monthKey, period: month, today: inputs.today }
   const phase = monthPhase(month, inputs.today)
