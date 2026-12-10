@@ -154,7 +154,22 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
     dann wirklich in der Woche.
   - **Ohne Wochenstunden ist das Soll „offen“**, nie 0, und es gibt keine Differenz.
   - **Differenz** = Plan − Soll, als Text mit Vorzeichen („+2:30 h“, „−4:00 h“, „±0:00 h“).
-  - **Später** (nicht Teil dieser Stufe): Ist-Stunden aus der Zeiterfassung und der Vergleich Plan/Ist.
+  - **Plan ↔ Ist (TASK-074):** „Stunden & Lohn“ zeigt je Person Arbeitszeit, Nacht, Sonntag,
+    Feiertag und geschätztes Brutto nebeneinander. Ein bestätigter Abschluss mit fertigen
+    Ist-Minuten trägt die Lohnschätzung, wenn die Abdeckung den gesamten Beschäftigungszeitraum
+    der Person im Monat umfasst. Bei Teilabdeckung gilt der Plan, und die Ist-Summe ist als
+    „vorläufig · Teilzeitraum“ gekennzeichnet. Bei vollständiger Abdeckung zeigt das Detail
+    Abweichungen zwischen dem Vertrags-Soll und dem Soll der Zeiterfassung auch im offenen
+    Monat. Dasselbe gilt für den Saldo, wenn die Monatszuordnung übereinstimmt.
+    Ein gültiger gespeicherter Abschluss hilft bei einem vorübergehenden Ausfall.
+    Im Tagesvergleich stehen Plan-Schichten und Ist-Nettozeit mit Warnsymbol am Starttag.
+    Ohne Monatssumme für die Person liefert das Detail „Keine Daten“ für ihre Ist-Zeiten.
+  - **Monatswechsel:** In der Monatsrechnung teilt der Plan die Schicht am Kalendertag auf.
+    Die Zeiterfassung ordnet die ganze Sitzung dem Startmonat zu. Der Vergleich prüft
+    geplante Schichten und erfasste Sitzungen aus der Lesekopie auf beiden Seiten der
+    Monatsgrenze. Reicht eine geplante Schicht mit Arbeitsminuten oder eine erfasste Sitzung
+    in den anderen Monat, weist die Ansicht darauf hin. Die Lohnschätzung folgt dem Plan. Ist-Brutto und
+    Bruttodifferenz bleiben offen.
 - **Stundenlohn und geschätzte Überstundenbezahlung** (11/2026, `overtimePay`/`monthHours`/
   `hoursOverview` in `vacation.core.js`):
   - **Stundenlohn** (brutto, €/h) ist Personendaten wie die übrigen Stammdaten: SQLite der Box,

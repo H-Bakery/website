@@ -7,6 +7,7 @@ import {
   estimatePayroll,
   putOvertimeChoice,
 } from '../services/lohn-schaetzung.service'
+import type { ZeiterfassungMonat } from '../services/zeiterfassung-monat.service'
 import { calculatePayroll } from '../services/lohn-rechner.service'
 import { sendError } from '../utils/http-error'
 
@@ -28,17 +29,18 @@ function handle(fn: (req: Request) => Promise<unknown>): RequestHandler {
 
 /** Zugriffsschutz kommt vom Dienstplan-Router. */
 export function createPayrollEstimateRouter(
-  dienstplan: DienstplanService
+  dienstplan: DienstplanService,
+  zeiterfassung: ZeiterfassungMonat
 ): Router {
   const router = Router()
   router.post('/rechner', handle(calculatePayroll))
   router.get(
     '/',
-    handle((req) => estimatePayroll(req, dienstplan))
+    handle((req) => estimatePayroll(req, dienstplan, zeiterfassung))
   )
   router.get(
     '/:employeeId(\\d+)',
-    handle((req) => estimatePayroll(req, dienstplan, true))
+    handle((req) => estimatePayroll(req, dienstplan, zeiterfassung, true))
   )
   router.put(
     '/:employeeId(\\d+)/:month/ueberstunden',

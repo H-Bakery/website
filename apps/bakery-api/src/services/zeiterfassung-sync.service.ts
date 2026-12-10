@@ -15,8 +15,8 @@
  *     data and sets status `error` until the next round.
  *   - a schema with another major version (`…/v2`) is refused, nothing is
  *     taken over.
- *   - without `ZEITERFASSUNG_URL`/`_TOKEN`: status `no-config`, no request,
- *     no timer, one log line at start.
+ *   - without `ZEITERFASSUNG_URL`/`_TOKEN`: status `no-config`, no network
+ *     polling. Local snapshot retention runs daily in every configuration.
  *
  * The token is only ever put into the `Authorization` header: never logged,
  * never in an answer, never in the audit log. The other side's German
@@ -26,6 +26,7 @@
 import { QueryTypes, Sequelize, Transaction } from 'sequelize'
 
 import { getSequelize } from '../models'
+import { pruneMonthSnapshots } from './zeiterfassung-monat.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const core = require('./zeiterfassung.core')
@@ -37,6 +38,7 @@ export const DEFAULT_TIMEOUT_MS = 10_000
 export const PAGE_LIMIT = 500
 /** Safety net: pages per round (500 × 2000 = one million sessions). */
 const MAX_PAGES = 2000
+const SNAPSHOT_CLEANUP_MS = 24 * 60 * 60 * 1000
 
 export type ZeStatus = 'ok' | 'no-config' | 'pending' | 'error'
 
@@ -185,6 +187,8 @@ export class ZeiterfassungSync {
   private readonly log: ZeSyncLog
   private readonly db: () => Sequelize
   private timer: NodeJS.Timeout | null = null
+  private snapshotCleanupTimer: NodeJS.Timeout | null = null
+  private snapshotCleanup: Promise<unknown> | null = null
   private running: Promise<RoundOutcome> | null = null
   private healthChecked = false
   private stopping = false
@@ -215,6 +219,23 @@ export class ZeiterfassungSync {
   }
 
   start(): void {
+    if (!this.snapshotCleanupTimer) {
+      this.snapshotCleanupTimer = setInterval(() => {
+        this.snapshotCleanup ??= pruneMonthSnapshots(
+          berlinToday(this.now()),
+          this.db()
+        )
+          .catch(() =>
+            this.log.warn(
+              'Alte Monatsschnappschüsse konnten nicht gelöscht werden.'
+            )
+          )
+          .finally(() => {
+            this.snapshotCleanup = null
+          })
+      }, SNAPSHOT_CLEANUP_MS)
+      this.snapshotCleanupTimer.unref()
+    }
     if (this.configState === 'no-config') {
       this.log.info(
         'nicht eingerichtet (ZEITERFASSUNG_URL/ZEITERFASSUNG_TOKEN leer) - kein Abruf'
@@ -244,14 +265,16 @@ export class ZeiterfassungSync {
   /** Stops the timer; a running round ends after its current page. */
   stop(): void {
     if (this.timer) clearInterval(this.timer)
+    if (this.snapshotCleanupTimer) clearInterval(this.snapshotCleanupTimer)
     this.timer = null
+    this.snapshotCleanupTimer = null
     this.stopping = true
   }
 
-  /** Resolves when the running round (if any) has finished. */
+  /** Wartet auf laufenden Abruf und Bereinigung. */
   async idle(): Promise<void> {
-    while (this.running) {
-      await this.running.catch(() => undefined)
+    while (this.running || this.snapshotCleanup) {
+      await Promise.allSettled([this.running, this.snapshotCleanup])
     }
   }
 
@@ -359,15 +382,66 @@ export class ZeiterfassungSync {
     }
   }
 
+  /** Monatsabruf auf Anfrage. Ein langsamer Dienst soll die Lohnansicht kaum bremsen. */
+  async monthEnvelopes(month: string) {
+    if (!this.configured) {
+      return {
+        ok: false as const,
+        status: null,
+        summary: null,
+        error: this.configState === 'bad_config' ? 'bad_config' : null,
+      }
+    }
+    const read = async (endpoint: string, schema: string) => {
+      try {
+        return core.parseEnvelope(
+          await this.request(`/months/${month}/${endpoint}`, true, 2500),
+          schema
+        )
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof ZeRequestError ? error.code : 'network',
+        }
+      }
+    }
+    const [status, summary] = await Promise.all([
+      read('status', core.SCHEMAS.monat),
+      read('summary', core.SCHEMAS.monatssumme),
+    ])
+    if (status.ok && summary.ok) {
+      return { ok: true as const, status, summary, fetchedAt: this.iso() }
+    }
+    const errors = [status.error, summary.error]
+    return {
+      ok: false as const,
+      status: status.ok ? status : null,
+      summary: summary.ok ? summary : null,
+      error: errors.includes('unsupported_version')
+        ? 'unsupported_version'
+        : errors.find(
+            (error) =>
+              error && !core.MONTH_SNAPSHOT_FALLBACK_ERRORS.includes(error)
+          ) ?? errors.find(Boolean),
+    }
+  }
+
   // ------------------------------------------------------------ internals
 
   private iso(): string {
     return this.now().toISOString()
   }
 
-  private async request(path: string, withToken: boolean): Promise<unknown> {
+  private async request(
+    path: string,
+    withToken: boolean,
+    timeoutMs = this.timeoutMs
+  ): Promise<unknown> {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs)
+    const timer = setTimeout(
+      () => controller.abort(),
+      Math.min(this.timeoutMs, timeoutMs)
+    )
     timer.unref?.()
     const headers: Record<string, string> = { Accept: 'application/json' }
     if (withToken) headers['Authorization'] = `Bearer ${this.#token}`
@@ -380,7 +454,7 @@ export class ZeiterfassungSync {
         redirect: 'error',
         signal: controller.signal,
       })
-    } catch (error) {
+    } catch {
       clearTimeout(timer)
       throw new ZeRequestError(
         controller.signal.aborted ? 'timeout' : 'network'

@@ -544,8 +544,8 @@ deutsche `message`. `monat` bzw. der Monat im Schreibpfad hat das Format `JJJJ-M
 
 | Methode und Pfad relativ zu `/api/dienstplan` | Antwort oder Wirkung                                                                                                                                                                                                                                                                                                         |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /lohn?monat=JJJJ-MM[&area=]`             | `{ month, period: { from, to }, today, area, phase, rows, totals }`. Gleiche Personenauswahl wie `/hours?month=`: aktive Personen und ausgeschiedene mit Einträgen, Monatszulage oder Sachbezug. `area` filtert Zeilen und Summen. Unbekannter Bereich ergibt `400 invalid_area`.                                            |
-| `GET /lohn/:employeeId?monat=JJJJ-MM`         | `{ month, period, today, ...row }`. Auch eine bekannte Person ohne Beschäftigung im gewählten Monat kann abgefragt werden. Unbekannte numerische ID ergibt `404 employee_not_found`.                                                                                                                                         |
+| `GET /lohn?monat=JJJJ-MM[&area=]`             | `{ month, period: { from, to }, today, area, phase, rows, totals, istMonth, unmatchedPersons }`. Gleiche Personenauswahl wie `/hours?month=` plus ausgeschiedene Personen mit Ist-Minuten. `area` filtert Zeilen und Summen. Unbekannter Bereich ergibt `400 invalid_area`.                                                  |
+| `GET /lohn/:employeeId?monat=JJJJ-MM`         | `{ month, period, today, istMonth, unmatchedPersons, ...row, days }`. Auch eine bekannte Person ohne Beschäftigung im gewählten Monat kann abgefragt werden. Unbekannte numerische ID ergibt `404 employee_not_found`.                                                                                                       |
 | `PUT /lohn/:employeeId/:month/ueberstunden`   | JSON `{ mode: 'auszahlung' \| 'freizeit' }`. Antwort `{ employeeId, month, mode }`. Auszahlung ist die Vorgabe und entfernt die Monatsabweichung. Wiederholung desselben Werts erzeugt keinen weiteren Audit-Eintrag. Ein anderer Modus ergibt `400 invalid_overtime_mode`, eine unbekannte Person `404 employee_not_found`. |
 
 Ohne Anmeldung antwortet die API mit `401`, anderen Rollen oder einem Inhaber an der
@@ -651,6 +651,66 @@ in `statement` die vier Beträge `grossCents`, `netCents`, `payoutCents` und
 ausgewiesenen Summe der Arbeitgeberanteile bzw. der vollständig erfassten Einzelposten.
 Fehlende Beträge bleiben `null`. Die Antwort enthält keine Abweichungsbewertung.
 Zugriff und `Cache-Control: no-store` gelten wie für die übrige Lohn-API.
+
+### Plan und Ist (TASK-074)
+
+Bei `source: 'ist'` stammen im Detail `surcharges.paidWindows` aus den übernommenen
+Monatsminuten je Vertragsfenster (ohne Aufteilung nach Tagen); die Plan-Rechnung bleibt
+unverändert.
+
+`istMonth` enthält `status: 'abgeschlossen' | 'offen' | 'no-data'`, `coverage`,
+`closedAt`, `origin: 'live' | 'snapshot' | null`, `changedAt`, `error`, `message` und
+`excessiveScope`. `unmatchedPersons: { count, personIds }` nennt die Personen des Monats
+ohne eindeutige Zuordnung über `personRef`. Der Hinweis gilt für alle Bereiche.
+
+- `source: 'ist' | 'plan'` bezeichnet die Grundlage von `full`. Ein Abschluss mit fertigen
+  Minuten liefert Ist, sobald die Abdeckung alle Beschäftigungstage der Person im Monat
+  umfasst und keine geplante Schicht oder erfasste Sitzung die Monatsgrenze überschreitet.
+  Bei `source: 'ist'` enthält `full.hours.workedMinutes` die Ist-Nettozeit. `plannedMinutes` bleibt die Planzeit und `diffMinutes` bezieht sich auf
+  das Arbeitssoll der gewählten Quelle. `toDate` verwendet im laufenden Monat die Planbasis.
+- `ist` liefert den Personenstand `abgeschlossen`, `vorläufig`, `offen` oder `no-data`,
+  dazu `minutes`, `openSessions`, `daysWithWarnings` und `partialPeriod`. Bei Teilabdeckung
+  sind auch abgeschlossene Ist-Minuten vorläufig. Eine Person ohne Vertrag in der
+  Zeiterfassung hat `minutes: null`. Abwesenheit enthält ausschließlich `urlaub`, `feiertag`
+  und `sonstiges_bezahlt`. Ein offener Monatsstand mit fertigen Minuten zeigt sie vorläufig.
+  Ist `worked` offen, nennt `openDays` die offenen Tage, sofern geliefert.
+  Gelieferte Zuschlagsminuten bleiben als vorläufige Minuten sichtbar. Im offenen Monat
+  kann ein Zuschlagsfenster bereits Sitzungen von heute enthalten, während `worked` nur
+  bis gestern zählt. Im Abschluss dürfen die Minuten je Fenster `worked` nicht überschreiten.
+- `comparison.plan` und `comparison.ist` liefern `workedMinutes`, `nightMinutes`,
+  `sundayMinutes`, `holidayMinutes` und `grossCents`. `deltaGrossCents` ist Ist minus Plan,
+  sofern beide Bruttowerte vorliegen. Vorläufige Ist-Minuten erhalten noch keinen Lohnbetrag.
+  Ein fehlender Bucket oder ein Fenster ohne eindeutige Entsprechung im Vertrag hält den
+  betroffenen Zuschlag offen. `arbzg_night` dient als Hinweis. Bei einem abweichenden Soll
+  oder Saldo zeigt `full.zeiterfassungControl` die Vergleichswerte auch im offenen Monat,
+  sofern der Beschäftigungszeitraum im Monat vollständig abgedeckt ist. Im laufenden Monat
+  vergleicht die Kontrolle das Soll bis gestern. Ein Saldovergleich setzt außerdem eine
+  übereinstimmende Monatszuordnung voraus. Das Vertrags-Soll summiert Tageswerte einschließlich
+  Feiertagen als Brüche und rundet erst die Summe. `comparison.monthBoundaryShift` markiert
+  eine geplante Schicht oder erfasste Sitzung über die Monatsgrenze. Dabei bleiben Ist-Brutto
+  und Bruttodifferenz offen.
+- Im Detail enthält `days[]` pro Datum `planShifts: [{ time, minutes }]`,
+  `status: 'ok' | 'offen' | 'no-data'`, `istMinutes` und `hasWarnings`. Die Plan-Schicht
+  und die Sitzungen der Lesekopie zählen jeweils zu ihrem Starttag. Liegt der Tag außerhalb
+  der gemeinsamen Abdeckung, fehlt die Sitzung oder hat die Person keine Monatssumme,
+  gilt `no-data`. Bei einer unfertigen
+  Sitzung gilt `offen`. In beiden Fällen sind die Netto-Minuten `null`.
+
+Die Routen lesen Monatsstatus und -summe parallel mit dem bestehenden Client über `months:read`
+und höchstens 2,5 Sekunden Zeitbudget je Abruf. Beide Antworten müssen zu Monat, Status und
+Prüfsumme passen. Unbekannte Hauptversionen oder ungültige Daten führen zu HTTP 200 mit Plan
+und einem Hinweis in `istMonth`. Bei einem vorübergehenden Ausfall kann ein gespeicherter
+Abschluss verwendet werden. Jede gültige Antwort von Monatsstatus oder Monatssumme kann
+den bisherigen Schnappschuss bei einer Wiederöffnung oder geänderter Prüfsumme sperren,
+auch wenn der andere Abruf ausfällt. Die lokale Löschfrist greift beim Start, beim Lesen
+und täglich in jeder Zeiterfassungskonfiguration. Die additive Migration `20270805000000-ze-month-snapshots.js`
+legt `ze_month_snapshots` mit `month`, `close_hash`, `payload` und `fetched_at` an. Ein neuer
+`closeHash` nach dem ersten Abschluss legt einen neuen Stand an. `changedAt` stammt vom
+erneuten Abschluss in der Zeiterfassung. In `audit_log` steht der Monat und der Text
+„Ist-Stand MM/JJJJ neu übernommen“. Der Schnappschuss enthält nur geprüfte Vertragsfelder
+und die Abdeckung. Bei zu breitem Token werden separate Krankheitsminuten sowie der
+rückrechenbare Quellsaldo entfernt. Die Markierung `excessiveScope` erhält den Hinweis zur
+Token-Erneuerung auch beim Rückfall auf den Schnappschuss.
 
 ### Schätzstatus
 
@@ -901,7 +961,8 @@ corrections, absences and the month close happen there; the next round picks up 
 - **Configuration** (box env, `/etc/bakery/bakery.env`): `ZEITERFASSUNG_URL` (base URL incl.
   `/api/integration/v1`; a bare `http://host:port` gets that path) and `ZEITERFASSUNG_TOKEN`
   (`ze_int_` + 43 characters, scopes `time-entries:read` and `months:read` only - never
-  `absences-health:read`). Both empty → `no-config`: no request, no timer, one log line at start.
+  `absences-health:read`). Beide leer ergibt `no-config`. Der Netzwerkabruf läuft dann nicht.
+  Die tägliche lokale Löschung abgelaufener Monatsschnappschüsse läuft weiter.
   One of them missing or malformed → status `error` / `bad_config`, also without a request. The API
   starts either way. Optional `ZEITERFASSUNG_POLL_MS` (default 600000, ≥ 10 s) and
   `ZEITERFASSUNG_TIMEOUT_MS` (default 10000, 1-60 s); invalid values fall back to the default
@@ -942,7 +1003,7 @@ employee with sessions in the month: `{ employeeId, days: [{ date, sessions: [{ 
 endAt, breakMinutes, netMinutes, corrected, running, warnings, monthClosed }] }] }`. A session
 belongs to its `workDate` (the day it started, also over midnight). Times as delivered (ISO with
 offset), durations in whole minutes. No totals and no surcharges - those come from the
-Zeiterfassung's `months/{m}/summary` (TASK-074). `sync` repeats `status`/`error`/`message` so a
+Zeiterfassung's `months/{m}/summary` über `/lohn` (TASK-074). `sync` repeats `status`/`error`/`message` so a
 view can mark stale data.
 
 The Verwaltung shows the status in "Stunden & Lohn" (`ZeiterfassungStatusLine`: „Zeiterfassung:

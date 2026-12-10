@@ -10,7 +10,7 @@ const {
   wageCost,
   withinEmployment,
 } = require('./vacation.core')
-const { listDates } = require('./dienstplan-datum.core')
+const { addDays, listDates } = require('./dienstplan-datum.core')
 const {
   benefitCheck,
   employerCost,
@@ -26,6 +26,15 @@ const {
   termsAt,
   wageTax,
 } = require('./lohn.core')
+const {
+  actualContractualTarget,
+  actualMonthCoverage,
+  actualMonthSurcharges,
+  actualPayrollHours,
+  hasMonthBoundaryShift,
+  payrollComparison,
+  targetComparison,
+} = require('./lohn-ist.core')
 const {
   lohnParameter,
   PARAMETER_STAND,
@@ -61,15 +70,25 @@ function sumKnown(...amounts) {
  * Normale und bezahlte Abwesenheitsminuten gelten zum jeweiligen Tagessatz,
  * Mehrarbeit zum Satz am letzten Beschäftigungstag des Monats.
  */
-function payrollHours({ employee, shifts, absences, closedWeekdays, period }) {
-  const { shiftDays, paidAbsenceDays, ...hours } = plannedHours({
-    ...period,
-    employee,
-    shifts,
-    absences,
-    closedWeekdays,
-    payrollDays: true,
-  })
+function payrollHours({
+  employee,
+  shifts,
+  absences,
+  closedWeekdays,
+  period,
+  actual,
+}) {
+  const { shiftDays, paidAbsenceDays, ...planHours } =
+    actual ??
+    plannedHours({
+      ...period,
+      employee,
+      shifts,
+      absences,
+      closedWeekdays,
+      payrollDays: true,
+    })
+  const hours = actual?.hours ?? planHours
   let remaining = hours.targetMinutes ?? hours.plannedMinutes
   const normalDays = []
   const overtimeDays = []
@@ -141,6 +160,8 @@ function minijobPayrollCheck({
   baseDays,
   allowanceOpen,
   targetHoursMissing,
+  undatedMinijob,
+  undatedPay,
   overtimeDays,
   overtimeMode,
   overtimePayResult,
@@ -173,7 +194,9 @@ function minijobPayrollCheck({
     taxProfileMonth: month,
     payrollCost: {
       amountCents:
-        targetHoursMissing && payCents === null
+        undatedMinijob ||
+        undatedPay ||
+        (targetHoursMissing && payCents === null)
           ? null
           : sumKnown(
               minijobBaseDays.length === baseDays.length
@@ -478,6 +501,9 @@ function payrollPeriod(
     overtimeMode,
     params,
     year,
+    actual,
+    contractualTarget,
+    planMinutes,
   } = input
   const period = { from: month.from, to }
   const dates = listDates(period.from, period.to).filter((date) =>
@@ -495,6 +521,16 @@ function payrollPeriod(
   const employment = EMPLOYMENT[lastContract?.employmentType] ?? null
   const profile = lastContract ? taxProfileAt(employee.taxProfiles, last) : null
   const openExit = dates.length > 0 && employmentExitOpen(month.from, employee)
+  const actualHours =
+    actual &&
+    actualPayrollHours({
+      employee,
+      dates,
+      period,
+      wages,
+      actual,
+      contractualTarget,
+    })
   const { hours, shiftDays, normalDays, paidAbsenceDays, overtimeDays } =
     payrollHours({
       employee,
@@ -502,6 +538,7 @@ function payrollPeriod(
       absences,
       closedWeekdays,
       period,
+      actual: actualHours,
     })
   const overtimePayResult = overtimePay(
     hours,
@@ -550,24 +587,36 @@ function payrollPeriod(
       dates.length > 0 &&
       dates.every((date) => hourlyRateAt(employee, date, wages) === null))
   const payCents =
-    missingDailyWage || (targetOpen && !canPayWithoutTarget)
+    actualHours?.undatedPay ||
+    missingDailyWage ||
+    (targetOpen && !canPayWithoutTarget)
       ? null
       : normalPay(baseDays, employee, wages)
   const base = targetOpen ? null : payCents
   const contractAllowance = monthlyAllowanceCents(employee, month, wages, to)
   const allowance =
     openExit && contractAllowance !== 0 ? null : contractAllowance
-  const surcharges = monthWindowMinutes({
-    employee,
-    shifts,
-    month: period,
-    profiles: surchargeProfiles,
-    wages,
-    getDayInfo,
-    params,
-    payroll: true,
-    detail,
-  })
+  const surcharges = actualHours
+    ? actualMonthSurcharges({
+        employee,
+        minutes: actual,
+        dates,
+        profiles: surchargeProfiles,
+        wages,
+        params,
+        detail,
+      })
+    : monthWindowMinutes({
+        employee,
+        shifts,
+        month: period,
+        profiles: surchargeProfiles,
+        wages,
+        getDayInfo,
+        params,
+        payroll: true,
+        detail,
+      })
   const benefits = monthBenefits(
     month,
     employee,
@@ -592,6 +641,8 @@ function payrollPeriod(
     baseDays,
     allowanceOpen: openExit,
     targetHoursMissing,
+    undatedMinijob: actualHours?.undatedMinijob,
+    undatedPay: actualHours?.undatedPay,
     overtimeDays: targetOpen ? [] : overtimeDays,
     overtimeMode,
     overtimePayResult,
@@ -695,6 +746,10 @@ function payrollPeriod(
     hourlyRateDate: hourlyRateCents === null ? null : rateDate,
     hours: {
       ...hours,
+      ...(actual && {
+        plannedMinutes: planMinutes,
+        workedMinutes: actual.worked,
+      }),
       ...((targetOpen || noTargetAushilfe) && {
         status: 'no-target',
         targetMinutes: null,
@@ -704,9 +759,10 @@ function payrollPeriod(
       normalWorkMinutes: targetOpen
         ? null
         : normalWorkDays.reduce((sum, day) => sum + day.minutes, 0),
-      paidAbsenceMinutes: openExit
-        ? null
-        : sumKnown(...paidDays.map(({ minutes }) => minutes)),
+      paidAbsenceMinutes:
+        openExit || (actual && actual.balanceDelta === null)
+          ? null
+          : sumKnown(...paidDays.map(({ minutes }) => minutes)),
       overtimeMinutes,
     },
     overtimeMode,
@@ -724,13 +780,20 @@ function payrollPeriod(
         : []),
       ...(paidDays.some((day) => day.minutes > 0)
         ? [
-            'Bezahlte Abwesenheit geschätzt aus dem Tagessoll. Der 13-Wochen-Durchschnitt für Urlaubsentgelt ist nicht berücksichtigt.',
+            actual
+              ? 'Bezahlte Abwesenheitsminuten aus der Zeiterfassung. Der 13-Wochen-Durchschnitt für Urlaubsentgelt ist nicht berücksichtigt.'
+              : 'Bezahlte Abwesenheit geschätzt aus dem Tagessoll. Der 13-Wochen-Durchschnitt für Urlaubsentgelt ist nicht berücksichtigt.',
           ]
         : []),
     ],
     notes: [
       ...result.notes,
       'BG-Beitrag nicht enthalten.',
+      ...(actualHours?.undatedPay && actual.balanceDelta !== null
+        ? [
+            'Ist-Grundlohn offen – Monatsminuten lassen sich keinem eindeutigen Stundensatz zuordnen.',
+          ]
+        : []),
       ...(!fullEmploymentMonth && dates.length
         ? [
             'Lohnsteuer für den Teillohnzahlungszeitraum nach Kalendertagen geschätzt.',
@@ -809,13 +872,63 @@ function monthPayroll(input, { detail = false } = {}) {
   const { month, today } = input
   const phase = monthPhase(month, today)
   const common = payrollMonthInput(input)
-  const full = payrollPeriod(common, month.to, { detail })
+  const plan = payrollPeriod(common, month.to, { detail })
+  const { ist, coverage } = input
+  const fullyCovered =
+    ist?.minutes && actualMonthCoverage(common.employee, month, coverage)
+  const partialPeriod = Boolean(ist?.minutes && !fullyCovered)
+  const monthBoundaryShift = Boolean(
+    ist &&
+      (input.actualMonthBoundary ||
+        hasMonthBoundaryShift(common.shifts, common.employee.id, month))
+  )
+  // Die Monatsantwort der Zeiterfassung zählt im laufenden Monat bis gestern.
+  const controlPeriod =
+    phase === 'current' ? { ...month, to: addDays(today, -1) } : month
+  const contractualTarget = fullyCovered
+    ? actualContractualTarget({ ...common, period: controlPeriod })
+    : null
+  const actual =
+    ist?.status === 'abgeschlossen' && fullyCovered && !monthBoundaryShift
+      ? payrollPeriod(
+          {
+            ...common,
+            actual: ist.minutes,
+            contractualTarget,
+            planMinutes: plan.hours.plannedMinutes,
+          },
+          month.to,
+          { detail }
+        )
+      : null
+  const full = actual ?? plan
   return {
     estimated: true,
     phase,
     asOf: phase === 'current' ? today : null,
-    full,
+    full: fullyCovered
+      ? {
+          ...full,
+          zeiterfassungControl: targetComparison(
+            contractualTarget,
+            ist.minutes,
+            !monthBoundaryShift
+          ),
+        }
+      : full,
     toDate: phase === 'current' ? payrollPeriod(common, today) : null,
+    ...(ist && {
+      source: actual ? 'ist' : 'plan',
+      ist: {
+        ...ist,
+        status:
+          partialPeriod && ist.status === 'abgeschlossen'
+            ? 'vorläufig'
+            : ist.status,
+        partialPeriod,
+      },
+      comparison: payrollComparison(plan, ist, actual, monthBoundaryShift),
+    }),
   }
 }
 

@@ -2,7 +2,7 @@
 id: TASK-074
 title: Personalsteuerung F2 - Ist aus der Zeiterfassung statt Plan, Vergleich Plan ↔ Ist
 slug: ist-statt-plan
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -18,7 +18,7 @@ depends_on:
   - TASK-065
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Personalsteuerung F2 - Ist aus der Zeiterfassung statt Plan, Vergleich Plan ↔ Ist
@@ -99,12 +99,12 @@ ihren Stundensätzen und Zuschlagsprozenten (TASK-058/059, Rechenkern TASK-065).
 
 ## Abnahme
 
-- [ ] Core-Tests mit erfundenen Summen: abgeschlossener Monat → `monthPayroll` mit Ist-Minuten
+- [x] Core-Tests mit erfundenen Summen: abgeschlossener Monat → `monthPayroll` mit Ist-Minuten
       (Nacht 25 %/40 %, Sonntag kumulativ zur Nacht, Feiertag statt Sonntag); `absence` mit
       `urlaub`/`feiertag`/`sonstiges_bezahlt`; `offen` → Plan mit „Ist vorläufig“;
       `no-data` und `minutes: null` → „keine Daten“, nie 0; unbekannte Bucket-Id ignoriert;
       fehlendes Fenster → Zuschlag „offen“.
-- [ ] Integrationstests gegen eine **gemockte Zeiterfassung** (Fixtures aus den kopierten
+- [x] Integrationstests gegen eine **gemockte Zeiterfassung** (Fixtures aus den kopierten
       Testvektoren, Stand `1.0.0`: `abgeschlossen` mit `closeHash`, `no-data` mit `persons: []`
       für einen Monat vor dem Start und in der Zukunft, `400 bad_request` für einen ungültigen
       Monat; dazu eigene synthetische Ergänzungen: `offen` mit `openDays > 0` und
@@ -114,5 +114,19 @@ ihren Stundensätzen und Zuschlagsprozenten (TASK-058/059, Rechenkern TASK-065).
       Daten“; `schema: "zeiterfassung-monatssumme/v2"` → abgelehnt, Plan bleibt; eine
       Antwort mit `absence.krank` (Token mit zu vielen Rechten) → `krank` steht weder in der DB noch in der
       Antwort, Hinweis auf den Token.
-- [ ] Jest der Plan-↔-Ist-Ansicht (abgeschlossen, offen, keine Daten, nicht zugeordnet); nur
+- [x] Jest der Plan-↔-Ist-Ansicht (abgeschlossen, offen, keine Daten, nicht zugeordnet); nur
       erfundene Personen und Zeiten.
+
+## Ergebnis (10.12.2026)
+
+- Lohnübersicht und Personendetail lesen den Monatsstand. Für abgeschlossene Ist-Minuten
+  nutzen sie die Lohnschätzung mit Vertrags-Soll, Ist-Gutschriften und fertigen
+  Zuschlagsminuten. Vorläufige oder fehlende Werte führen zur Lohnschätzung nach Plan.
+- Schnappschüsse abgeschlossener Monate enthalten geprüfte Felder und die Abdeckung.
+  Bei einer neuen Prüfsumme nennt das Audit nur den Monat. Ein zu weit gefasster Token
+  löst den Hinweis zur Erneuerung aus.
+- „Plan ↔ Ist“ steht als eigener Abschnitt in „Stunden & Lohn“. Die Monatswerte sind
+  direkt vergleichbar. Die Zeile der Person öffnet den Vergleich der Schichten und
+  Sitzungen nach Starttag.
+- Offene Entscheidung P29: Minuten nach Vertragsabschnitt. Bis zur Klärung bleiben
+  Grundlohn oder Zuschläge offen, sofern ihre Monatsminuten nicht eindeutig bewertbar sind.

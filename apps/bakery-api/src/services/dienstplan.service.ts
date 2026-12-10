@@ -3627,7 +3627,11 @@ export class DienstplanService {
   async hoursInputs(
     periods: ReturnType<typeof parseHoursPeriods>,
     area: string,
-    options: { payroll?: boolean; employeeId?: number } = {}
+    options: {
+      payroll?: boolean
+      employeeId?: number
+      includedEmployeeIds?: ReadonlySet<number>
+    } = {}
   ) {
     const ranges = Object.values(periods) as { from: string; to: string }[]
     const from = ranges.map((r) => r.from).sort()[0]
@@ -3707,7 +3711,11 @@ export class DienstplanService {
       employeeId !== undefined
         ? employees
         : shownEmployees(employees, shifts, absences, (e) => {
-            if (benefitOverrides.get(e.id)?.has(month)) return true
+            if (
+              options.includedEmployeeIds?.has(e.id) ||
+              benefitOverrides.get(e.id)?.has(month)
+            )
+              return true
             const person = forHours(e)
             if (lohn.monthlyAllowanceCents(person, periods.month, wages) !== 0)
               return true

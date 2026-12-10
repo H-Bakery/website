@@ -506,7 +506,7 @@ export function hoursInfo(
         title: 'Geschätzte Bezahlung',
         paragraphs: [
           'Bezahlung = Überstunden × Stundenlohn (brutto), auf den Cent gerundet.',
-          'Ohne Zuschläge (Nacht, Sonntag, Feiertag) und nach Plan - Ist-Stunden gibt es noch nicht.',
+          'Ohne Zuschläge und auf Planbasis schätzt diese Vorschau die Überstunden. Den Vergleich mit der Zeiterfassung findest du unter „Plan ↔ Ist“.',
           'Eine Schätzung, keine Lohnabrechnung. Fehlt der Stundenlohn, steht „Stundenlohn offen“ statt eines Betrags.',
         ],
       }
@@ -635,3 +635,63 @@ export const ABGLEICH_TEXT = {
   yearCoverage: (label: string, count: number) =>
     `${label}: Angaben aus ${count} von 12 Monaten`,
 }
+
+export const PLAN_IST_TEXT = {
+  title: 'Plan ↔ Ist',
+  monthStatus: {
+    abgeschlossen: 'Zeiterfassung: Monat abgeschlossen',
+    offen: 'Zeiterfassung: Monat offen',
+    'no-data': 'Keine Zeiterfassungsdaten für diesen Monat',
+  },
+  personStatus: {
+    abgeschlossen: 'Ist abgeschlossen',
+    vorläufig: 'Ist vorläufig',
+    offen: 'Ist offen',
+    'no-data': 'Keine Ist-Daten',
+  },
+  partialPeriod: 'Teilzeitraum',
+  monthBoundaryShift:
+    'Geplante oder erfasste Schicht über den Monatswechsel. Der Plan zählt die Arbeitszeit je Kalendertag, die Zeiterfassung zum Monat des Schichtbeginns. Der Ist-Betrag bleibt offen.',
+  source: { ist: 'Lohnschätzung nach Ist', plan: 'Lohnschätzung nach Plan' },
+  changedAt: (date: string) => `In der Zeiterfassung geändert am ${date}`,
+  snapshot: 'Gespeicherter Monatsabschluss',
+  token: 'Token hat zu viele Rechte - bitte ohne Krankheitsminuten neu anlegen',
+  unmatched: 'Nicht zugeordnet',
+  unmatchedCount: (count: number) => `${count} ohne Zuordnung zur Verwaltung`,
+  openDays: (count: number) =>
+    `Ist offen (${count} ${count === 1 ? 'Tag' : 'Tage'})`,
+  openSessions: (count: number) =>
+    `${count} ${count === 1 ? 'Sitzung' : 'Sitzungen'} ohne Gehen`,
+  daysWithWarnings: (count: number) =>
+    `${count} ${count === 1 ? 'Tag' : 'Tage'} mit Warnungen`,
+  workedMinutes: 'Arbeitszeit',
+  nightMinutes: 'Nacht',
+  sundayMinutes: 'Sonntag',
+  holidayMinutes: 'Feiertag',
+  grossCents: 'Brutto geschätzt',
+  provisionalSurcharges: 'Zuschlagsminuten vorläufig',
+  deltaGross: 'Bruttodifferenz (Ist − Plan)',
+  absence: {
+    urlaub: 'Urlaub',
+    feiertag: 'Feiertag',
+    sonstiges_bezahlt: 'Sonstige bezahlte Abwesenheit',
+  },
+  target: 'Soll laut Vertrag',
+  balance: 'Saldo',
+  deviation: (local: string, external: string) =>
+    `Verwaltung ${local} · Zeiterfassung ${external}`,
+  dayDetails: 'Tagesvergleich',
+  daily: 'Tagesvergleich nach Schichtbeginn',
+  date: 'Tag',
+  plan: 'Plan',
+  ist: 'Ist',
+  planShift: 'Plan-Schicht',
+  noShift: 'Keine Schicht',
+  noPeople: 'Keine Personen für diesen Zeitraum',
+  dailyWarning: 'Warnung aus der Zeiterfassung',
+  open: 'Offen',
+  noData: 'Keine Daten',
+  loading: 'Vergleich wird geladen …',
+  loadError: 'Der Plan-Ist-Vergleich konnte nicht geladen werden.',
+  retry: 'Erneut versuchen',
+} as const

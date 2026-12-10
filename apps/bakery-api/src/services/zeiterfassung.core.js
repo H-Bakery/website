@@ -44,6 +44,13 @@ const CONTRACT_ERRORS = Object.freeze([
   'internal',
 ])
 
+const MONTH_SNAPSHOT_FALLBACK_ERRORS = Object.freeze([
+  'network',
+  'timeout',
+  'internal',
+  'rate_limited',
+])
+
 /**
  * German texts for every code the reader stores (`ze_sync_state.last_error`).
  * The other side's `message` is never shown or stored - only its code.
@@ -460,6 +467,7 @@ module.exports = {
   CONTRACT_MAJOR,
   SCHEMAS,
   CONTRACT_ERRORS,
+  MONTH_SNAPSHOT_FALLBACK_ERRORS,
   ERROR_MESSAGES,
   parsePersonRef,
   parseSchema,

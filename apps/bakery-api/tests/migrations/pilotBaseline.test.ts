@@ -65,6 +65,7 @@ const TRAININGS = '20270605000000-employee-trainings.js'
 const GRUNDLOHN = '20270710000000-grundlohn-stufen.js'
 const SHIFT_BATCHES = '20270620000000-dienstplan-shift-batches.js'
 const ZUSCHLAEGE = '20270711000000-zuschlagsregeln.js'
+const ZE_MONTHS = '20270805000000-ze-month-snapshots.js'
 const OVERTIME = '20270801000000-overtime-choices.js'
 const RECONCILIATION = '20270803000000-lohn-abgleich.js'
 const PAYROLL = '20270720000000-payroll-statements.js'
@@ -148,6 +149,7 @@ describe('pilot baseline on a fresh database', () => {
       PAYROLL,
       OVERTIME,
       RECONCILIATION,
+      ZE_MONTHS,
     ])
   })
 
@@ -167,6 +169,7 @@ describe('pilot baseline on a fresh database', () => {
         'employee_trainings',
         'ze_work_sessions',
         'ze_sync_state',
+        'ze_month_snapshots',
         'wage_rates',
         'responsibility_levels',
         'responsibility_level_rates',
@@ -714,6 +717,10 @@ describe('pilot baseline down()', () => {
   it('drops every baseline table (after B7 and B3 auth are undone)', async () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, quiet)
+    await MIGRATIONS.find((m) => m.name === ZE_MONTHS)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
     await MIGRATIONS.find((m) => m.name === RECONCILIATION)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize

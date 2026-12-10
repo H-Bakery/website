@@ -26,6 +26,7 @@ import { defaultProductsDir } from './services/hq-catalogue'
 import { createGitHubTokenProvider } from './services/github-token'
 import { HqEditsSync } from './services/hq-edits-sync.service'
 import { HqSnapshotWriter } from './services/hq-snapshots.service'
+import { pruneMonthSnapshots } from './services/zeiterfassung-monat.service'
 import { ZeiterfassungSync } from './services/zeiterfassung-sync.service'
 
 /** How long shutdown waits for running requests before cutting them. */
@@ -62,6 +63,11 @@ export async function startServer(
   )
 
   await initializeModels(sequelize)
+  await pruneMonthSnapshots().catch(() => {
+    console.warn(
+      '[WARN] Alte Schnappschüsse der Zeiterfassung konnten nicht gelöscht werden.'
+    )
+  })
   await runPartnerSeeder()
   // Development only (BOOTSTRAP_ADMIN_USER/_PASSWORD); production accounts
   // come from the create-user CLI.
