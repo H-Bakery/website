@@ -102,6 +102,11 @@ function prorateMonthlyCents(monthlyCents, svDays) {
   )
 }
 
+/** Rechnet beitragspflichtiges Entgelt auf einen vollen SV-Monat hoch. */
+function svMonthlyEquivalentCents(cents, svDays) {
+  return roundRatio(BigInt(cents) * BigInt(SV_DAYS_PER_MONTH), BigInt(svDays))
+}
+
 /** @param {number} cents @param {number} rate */
 function contribution(cents, rate, divisor = 1n) {
   return roundRatio(BigInt(cents) * BigInt(rate), RATE_SCALE * divisor)
@@ -460,10 +465,7 @@ function socialInsurance({
   const { sv, uebergangsbereich } = params
   const monthlyCents =
     employment === 'midijob'
-      ? roundRatio(
-          BigInt(svGrossCents) * BigInt(SV_DAYS_PER_MONTH),
-          BigInt(svDays)
-        )
+      ? svMonthlyEquivalentCents(svGrossCents, svDays)
       : null
   let bases
   if (
@@ -911,7 +913,7 @@ function mealBenefit(month, contracts, params, override, countedTo, payroll) {
  * Nur Sachbezüge für die Freigrenze übergeben. `minijob: false` markiert
  * Beträge, die im Monatsstand einer anderen Beschäftigungsart zugeordnet sind.
  */
-function benefitCheck(month, benefits, params) {
+function benefitCheck(month, benefits, params, { taxable = false } = {}) {
   const sumCents = (grants) =>
     grants.reduce((sum, grant) => sum + grant.amountCents, 0)
   const amountCents = sumCents(benefits)
@@ -950,6 +952,13 @@ function benefitCheck(month, benefits, params) {
       ],
     }
   }
+  if (taxable) {
+    return {
+      ...base,
+      status: 'taxable',
+      ...components(amountCents, minijobCents(benefits)),
+    }
+  }
   if (unconfirmedCents > 0) {
     return {
       ...base,
@@ -972,12 +981,16 @@ function benefitCheck(month, benefits, params) {
 }
 
 /** Vergleicht den Stundensatz unmittelbar vor und ab dem neuen Vertragsstand. */
-function salaryConversionWarning(contracts, contract, wages) {
-  const previousDate = addDays(contract.validFrom, -1)
+function salaryConversionWarning(
+  contracts,
+  contract,
+  wages,
+  { previousDate = addDays(contract.validFrom, -1), previousWages = wages } = {}
+) {
   const previous = contractAt(contracts, previousDate)
   if (!previous || (contract.benefitCents ?? 0) <= (previous.benefitCents ?? 0))
     return null
-  const before = hourlyRateAt(previous, previousDate, wages)
+  const before = hourlyRateAt(previous, previousDate, previousWages)
   const after = hourlyRateAt(contract, contract.validFrom, wages)
   return before !== null && after !== null && after < before
     ? {
@@ -997,6 +1010,7 @@ function monthBenefits(
     countedTo,
     params = lohnParameter(Number(month.from.slice(0, 4))),
     payroll = false,
+    benefitConversion,
   } = {}
 ) {
   const employmentMonth = {
@@ -1026,7 +1040,11 @@ function monthBenefits(
   })
   const contract = terms.at(-1)
   const grant = grantAt(contract)
-  const benefit = benefitCheck(month, [grant], params)
+  const checkGrant = (value) =>
+    benefitCheck(month, [value], params, {
+      taxable: Boolean(benefitConversion),
+    })
+  const benefit = checkGrant(grant)
   if (payroll && contract === null && override?.benefitCents == null) {
     return {
       meal,
@@ -1049,7 +1067,7 @@ function monthBenefits(
     const possible = Array.from(possibleTerms, (term) => {
       const candidate = grantAt(term)
       return {
-        ...benefitCheck(month, [candidate], params),
+        ...checkGrant(candidate),
         kind: candidate.kind,
         minijob: candidate.minijob,
       }
@@ -1095,9 +1113,10 @@ function monthBenefits(
     }
   }
   const conversion =
-    grant.amountCents > 0 && contract
+    benefitConversion ??
+    (grant.amountCents > 0 && contract
       ? salaryConversionWarning(contracts, contract, wages)
-      : null
+      : null)
   return {
     meal,
     minijobVoucher,
@@ -1540,6 +1559,7 @@ function monthWindowMinutes({
   getDayInfo,
   payroll = false,
   detail = false,
+  scale,
   params = lohnParameter(Number(month.from.slice(0, 4))),
 }) {
   const { minutesToTime } = require('./vacation.core')
@@ -1666,12 +1686,26 @@ function monthWindowMinutes({
   const minijobParts = parts.filter(
     (part) => part.minijob && part.segment.night + part.segment.day > 0
   )
+  const amounts = surchargeAmounts(parts, config, missingProfile, scale)
+  const minutes = windowMinutes(segments, Boolean(config))
+  const scaledMinutes = (value) =>
+    value === null || !scale
+      ? value
+      : roundRatio(BigInt(value) * scale.numerator, scale.denominator)
   return {
-    ...surchargeAmounts(parts, config, missingProfile),
+    ...amounts,
+    ruleMinutes: Object.fromEntries(
+      Object.entries(amounts.ruleMinutes).map(([key, value]) => [
+        key,
+        scaledMinutes(value),
+      ])
+    ),
     minijobSvLiableCents: minijobParts.length
-      ? surchargeAmounts(minijobParts, config).svLiableCents
+      ? surchargeAmounts(minijobParts, config, false, scale).svLiableCents
       : 0,
-    minutes: windowMinutes(segments, Boolean(config)),
+    minutes: Object.fromEntries(
+      Object.entries(minutes).map(([key, value]) => [key, scaledMinutes(value)])
+    ),
     warnings,
     ...(payroll ? { nightWithoutSurcharge } : {}),
     ...(detail ? { paidWindows: [...paidWindows.values()] } : {}),
@@ -2174,6 +2208,7 @@ module.exports = {
   monthHoursReport,
   proposedSurchargeRules,
   socialInsurance,
+  svMonthlyEquivalentCents,
   employerCost,
   wageTax,
   MAX_HOURLY_WAGE_CENTS,

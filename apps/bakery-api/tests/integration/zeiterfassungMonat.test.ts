@@ -696,3 +696,102 @@ describe('Ist-Monat in der Lohnschätzung', () => {
     expect(offline.text).not.toMatch(/"krank"|"unbekannt"/)
   })
 })
+
+describe('Szenario mit der Basis des Lohn-Details', () => {
+  const postScenario = (contract?: Record<string, unknown>) =>
+    request(server)
+      .post(`${path}/szenario`)
+      .set(owner)
+      .send({ month, employeeId: 7, changes: contract ? { contract } : {} })
+      .expect(200)
+      .expect('Cache-Control', 'no-store')
+
+  it('vergleicht mit dem abgeschlossenen Ist und liest Live-Daten und Schnappschüsse schreibfrei', async () => {
+    await request(server)
+      .put('/api/dienstplan/employees/7/tax-profiles/2026-11-01')
+      .set(owner)
+      .send({
+        taxClass: 1,
+        childAllowances: 0,
+        churchTax: false,
+        healthInsurance: 'gesetzlich',
+        pvChildless: true,
+      })
+      .expect(201)
+
+    const query = jest.spyOn(api.sequelize, 'query')
+    const expectOnlyReads = () => {
+      expect(query).toHaveBeenCalled()
+      for (const [sql] of query.mock.calls) {
+        expect(sql).not.toMatch(
+          /\b(?:INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\s/i
+        )
+      }
+    }
+    try {
+      const live = (await postScenario()).body.data.row
+      expectOnlyReads()
+      expect(await snapshots()).toEqual([])
+
+      const {
+        body: { data: detail },
+      } = await payroll(month, 7).expect(200)
+      expect(detail.source).toBe('ist')
+      expect(detail.full.grossCents).not.toBe(detail.comparison.plan.grossCents)
+      expect(live).toMatchObject({
+        baseSource: 'ist',
+        baseMinutes: detail.full.hours.workedMinutes,
+        scenarioMinutes: detail.full.hours.workedMinutes,
+      })
+      for (const field of [
+        'grossCents',
+        'netCents',
+        'payoutCents',
+        'employerTotalCents',
+      ]) {
+        expect(detail.full[field]).toEqual(expect.any(Number))
+        expect(live.comparison.month.base[field].value).toBe(detail.full[field])
+        expect(live.comparison.month.delta[field].value).toBe(0)
+      }
+
+      query.mockClear()
+      const newRate = (await postScenario({ hourlyWageCents: 1700 })).body.data
+        .row
+      const newHours = (await postScenario({ weeklyHours: 30 })).body.data.row
+      expect(newRate.scenarioMinutes).toBe(live.baseMinutes)
+      expect(newRate.comparison.month.delta.grossCents.value).toBeGreaterThan(0)
+      expect(newHours).toMatchObject({
+        baseSource: 'ist',
+        baseMinutes: live.baseMinutes,
+        modelWork: true,
+        hasPlan: true,
+        scenarioMinutes: 7200,
+      })
+      expect(newHours.comparison.month.base).toEqual(live.comparison.month.base)
+      unavailable = true
+      expect((await postScenario()).body.data.row).toEqual(live)
+      expectOnlyReads()
+      expect(await snapshots()).toHaveLength(1)
+    } finally {
+      query.mockRestore()
+    }
+  })
+
+  it('verwendet bei einem nur teilweise abgedeckten Abschluss dieselbe Planbasis wie das Detail', async () => {
+    feeds.status.coverage.to = coverage.to
+    feeds.summary.coverage.to = coverage.to
+    const detail = (await payroll(month, 7).expect(200)).body.data
+    const actual = (await postScenario()).body.data.row
+    expect(detail.source).toBe('plan')
+    expect(actual).toMatchObject({
+      baseSource: 'plan',
+      baseMinutes: detail.full.hours.plannedMinutes,
+      comparison: {
+        month: {
+          base: { grossCents: { value: detail.full.grossCents } },
+          delta: { grossCents: { value: 0 } },
+        },
+      },
+    })
+  })
+})

@@ -1484,6 +1484,7 @@ function dailyTargetMinutes(weeklyHours, closedWeekdays, paidWeight) {
  *     closedWeekdays,
  *     payrollDays: true für Tagesabschnitte und bezahlte Abwesenheit,
  *     targetWithPaidAbsences: true für das Ist-Soll mit Feiertagen als Bruchsumme,
+ *     modelWork: true für modellierte Arbeitsminuten aus dem Arbeitssoll,
  *   }
  *
  * Plan = Σ (Ende − Beginn − Pause) der Schichten im Zeitraum, egal in
@@ -1518,8 +1519,9 @@ function dailyTargetMinutes(weeklyHours, closedWeekdays, paidWeight) {
  */
 function plannedHours(input) {
   const { from, to, employee } = input
-  const shiftDays = shiftDaysInPeriod(employee.id, input.shifts, from, to)
-  const plannedMinutes = shiftDays.reduce((sum, d) => sum + d.minutes, 0)
+  const shiftDays = input.modelWork
+    ? []
+    : shiftDaysInPeriod(employee.id, input.shifts, from, to)
   const workedDates = input.payrollDays && new Set(shiftDays.map((d) => d.date))
   const paidAbsenceDays = []
   const credited = (input.absences || []).filter(
@@ -1531,6 +1533,8 @@ function plannedHours(input) {
   let creditedDays = 0
   const daysByTarget = new Map()
   let exactTarget = { numerator: 0, denominator: 1 }
+  let modeledMinutes = 0
+  let modeledNumerator = 0
   for (const date of listDates(from, to)) {
     if (!withinEmployment(date, employee.entryDate, employee.exitDate)) continue
     const day = dayInfo(date, input.closedWeekdays)
@@ -1578,6 +1582,20 @@ function plannedHours(input) {
     if (employee.contracts && w > credit) {
       daysByTarget.set(perDay, (daysByTarget.get(perDay) || 0) + w - credit)
     }
+    if (input.modelWork && perDay !== null && w > credit) {
+      // Ganze Minuten über die Öffnungstage verteilen und erst die
+      // laufende Summe runden, damit keine Tagesrundungen auflaufen.
+      const { numerator, denominator } = dailyTargetMinutes(
+        weeklyHours,
+        input.closedWeekdays,
+        w - credit
+      )
+      modeledNumerator += numerator
+      const before = modeledMinutes
+      modeledMinutes = Math.round(modeledNumerator / denominator)
+      const minutes = modeledMinutes - before
+      if (minutes > 0) shiftDays.push({ date, minutes })
+    }
   }
   creditedDays = round2(creditedDays)
   const targetDays = round2(openDays - creditedDays)
@@ -1601,8 +1619,13 @@ function plannedHours(input) {
             0
           )
   }
+  const plannedMinutes = shiftDays.reduce((sum, d) => sum + d.minutes, 0)
   const targetMinutes =
-    unroundedTargetMinutes === null ? null : Math.round(unroundedTargetMinutes)
+    unroundedTargetMinutes === null
+      ? null
+      : input.modelWork
+      ? modeledMinutes
+      : Math.round(unroundedTargetMinutes)
   return {
     ...(input.payrollDays ? { shiftDays, paidAbsenceDays } : {}),
     ...(input.targetWithPaidAbsences && {
@@ -1618,7 +1641,9 @@ function plannedHours(input) {
     to,
     weeklyHours,
     plannedMinutes,
-    shiftCount: new Set(shiftDays.map((d) => d.shift)).size,
+    shiftCount: input.modelWork
+      ? null
+      : new Set(shiftDays.map((d) => d.shift)).size,
     targetMinutes,
     diffMinutes: targetMinutes === null ? null : plannedMinutes - targetMinutes,
     targetDays,

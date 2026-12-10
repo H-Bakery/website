@@ -789,6 +789,57 @@ und Auszahlung. Die in den Jahresparametern noch offenen Umlagen U1 und U2 mache
 Arbeitgeberkosten zur Untergrenze (`minimum: true`). Bei einem fehlenden Steuerprofil
 und ohne eigene Annahmen bleiben Netto und Auszahlung `null`.
 
+## Lohnszenario (TASK-069)
+
+`POST /api/dienstplan/lohn/szenario` verwendet dieselben Eingaben wie die
+[Monatsschätzung](#lohnschätzung-je-person-und-monat-task-065). Der Zugriff erfordert
+eine persönliche Inhabersitzung. Antworten tragen `Cache-Control: no-store`. Die
+Anfrage rechnet ohne Schreibzugriff oder Audit. Die Stundenquelle entspricht dem
+Personendetail. Ein verwertbarer Monatsabschluss liefert Ist, andernfalls gilt Plan.
+Die Route liest Live-Daten und vorhandene Schnappschüsse der Zeiterfassung. Sie
+speichert, verwirft und bereinigt dabei keine Schnappschüsse. Der Request-Body wird
+nicht protokolliert.
+
+| JSON-Feld            | Bedeutung                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `month`              | Lohnmonat als `JJJJ-MM` (2000–2100).                                                                                                                                                                                                                                                                                                                                      |
+| `employeeId`         | Positive Personen-ID für ein Personenszenario. Für ein Grundlohn-Szenario für alle entfällt das Feld.                                                                                                                                                                                                                                                                     |
+| `changes.contract`   | Optionale Vertragsfelder `weeklyHours`, `hourlyWageCents` (individueller Lohn), `wageMode`, `responsibilityLevelId`, `surchargeProfileId`, `employmentType`, `meals`, `benefitCents`, `benefitKind` und `benefitConfirmed`. Beträge in ganzen Cent, ohne Angabe bleibt der jeweilige Stand maßgeblich. Eine neue Beschäftigungsart gilt in der Schätzung als unbestätigt. |
+| `changes.taxProfile` | Optionale Änderungen der Steuer- und SV-Merkmale. Ausgelassene Merkmale übernehmen den Stand am Monatsende bzw. am früheren Austritt. `null` setzt ein Merkmal auf offen.                                                                                                                                                                                                 |
+| `changes.baseRate`   | Für alle Beschäftigten mit einem Grundlohn-Stand im Monat. Genau eines von `hourlyCents` (absolut) oder `deltaCents` (vorzeichenbehaftet). Dieses Szenario wird ohne Person, Vertrags- oder Steueränderungen angefragt.                                                                                                                                                   |
+
+`changes: {}` ergibt für alle bekannten Beträge eine Differenz von null Cent zum
+Lohn-Detail der angegebenen Person.
+Ungültige Eingaben ergeben `400` mit `error` und deutscher `message`. Eine unbekannte
+Person ergibt `404 employee_not_found`. Ohne Sitzung gilt `401`, ohne persönliche
+Inhabersitzung `403`.
+
+Erfolg liefert `{ success: true, data }`. Das Ergebnis enthält `estimated: true`,
+`month`, `today` und bei `scope: 'person'` eine einzelne `row`. Bei
+`scope: 'grundlohn'` enthält es `rows` und den Vergleich der Summen. Jede Zeile benennt
+Person, Beschäftigungsart auf beiden Seiten, Stundenquelle der Basis (`baseSource`
+ist `plan` oder `ist`), Arbeitsminuten, Hinweise und die Möglichkeit der
+Vertragsübernahme (`canAdopt`).
+
+`comparison.month` und `comparison.year` vergleichen jeweils `base`, `scenario` und
+`delta` in den Feldern `grossCents`, `netCents`, `payoutCents` und `employerTotalCents`.
+Jeder Betrag steckt in `value` und bleibt bei fehlenden Angaben `null`. `minimum: true`
+kennzeichnet eine bekannte Untergrenze der Basis- oder Szenarioschätzung. `partial: true`
+bei der AG-Kostendifferenz kennzeichnet die Änderung vergleichbarer bekannter Anteile,
+etwa bei offenen Umlagen 2027. Die Jahreswerte sind der Monatswert mal zwölf. Bei offenem
+PAP bleiben Netto und Auszahlung samt Differenz offen. Änderungen am Sachbezug
+ersetzen die entsprechende Monatsabweichung in der Modellrechnung. Wird nur der
+Gutscheinbetrag geändert, übernimmt die Schätzung die Sachbezugsart des Stands am
+letzten Beschäftigungstag. Bei einem geänderten Betrag oder einer geänderten Art
+bleibt die Steuerfreiheit offen, bis die Bestätigung ausdrücklich angegeben wird.
+
+Konkrete, geänderte Wochenstunden lösen die Stundenmodellierung aus. Das Szenario
+nutzt für diesen Fall die Sollstunden und gewichtet die Zuschlagsminuten aus dem Plan.
+`weeklyHours: null` setzt das Soll auf offen und behält die Stundenquelle der Basis bei. Die Hinweise verwenden die Minijob-Prüfung auch
+bei einem Wechsel der Beschäftigungsart sowie das SV-Monatsäquivalent für den
+Übergangsbereich. Die Detailantwort der Monatslohn-API weist dieses Äquivalent in
+`full.svMonthlyEquivalentCents` aus.
+
 ## Abrechnung des Steuerberaters (TASK-070)
 
 Die Routen unter `/api/dienstplan/abrechnung` sind nur für `inhaber` mit persönlicher Sitzung

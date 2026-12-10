@@ -522,6 +522,25 @@ gespeicherten Daten und keinen Audit-Eintrag. Rechenregeln und offene Parameter 
 in [Personalsteuerung › 6.4](personalsteuerung.md#64-brutto--netto-umgesetzt-mit-task-068),
 die Felder in der [API](../api/dienstplan.md#brutto-netto-rechner-task-068).
 
+### Lohnszenarien (TASK-069)
+
+Im Brutto-Netto-Rechner öffnet der Reiter **Szenario** den Vergleich für eine Person oder
+für alle Personen mit Grundlohn. Änderungen werden als Chips hinzugefügt und entfernt.
+Die Basis folgt der Lohnschätzung für den ganzen Monat. Bei verwertbarem Abschluss
+gilt Ist, andernfalls Plan. Geänderte Wochenstunden rechnen nach dem Soll und
+gewichten die Zuschlagsminuten aus dem Plan.
+Der Vergleich zeigt Brutto, Netto, Auszahlung sowie Arbeitgeberkosten je Monat und
+hochgerechnet auf zwölf gleiche Monate. Hinweise zu Mindestlohn, Beschäftigungsgrenzen
+und Sachbezug stehen beim Ergebnis.
+
+Die Berechnung setzt eine persönliche Inhabersitzung voraus und bleibt ohne
+Speichervorgang und Audit. „Als Vertragsstand übernehmen“ öffnet bei einem
+Personenszenario mit Vertragsänderungen den Dialog **Neuer Stand** mit diesen Feldern.
+Datum und Werte sind vor dem Speichern änderbar. Bei einem belegten Datum zeigt der
+Dialog den vorhandenen Stand an und bietet die Korrektur zur ausdrücklichen Auswahl
+an. Globale Grundlohnsätze und Steuer- und SV-Merkmale haben eigene Eingabemasken. Die Modellregeln stehen im
+[Konzept zur Personalsteuerung](personalsteuerung.md#74-bruttonetto-rechner-und-szenarien).
+
 ## Oberfläche
 
 Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mitarbeiter**.
