@@ -16,6 +16,7 @@ const {
   employerCost,
   employmentExitOpen,
   hourlyRateAt,
+  minimumWageAt,
   minimumWageWarnings,
   monthBenefits,
   monthlyAllowanceCents,
@@ -25,7 +26,11 @@ const {
   termsAt,
   wageTax,
 } = require('./lohn.core')
-const { lohnParameter, SV_DAYS_PER_MONTH } = require('./lohn-parameter.core')
+const {
+  lohnParameter,
+  PARAMETER_STAND,
+  SV_DAYS_PER_MONTH,
+} = require('./lohn-parameter.core')
 
 const EMPLOYMENT = {
   vollzeit: 'versicherungspflichtig',
@@ -87,6 +92,43 @@ function normalPay(days, employee, wages) {
     to: days.at(-1).date,
     wages,
   }).amountCents
+}
+
+function minutesByRate(days, employee, wages) {
+  const groups = new Map()
+  for (const { date, minutes } of days) {
+    const hourlyRateCents = hourlyRateAt(employee, date, wages)
+    const previous = groups.get(hourlyRateCents)
+    groups.set(
+      hourlyRateCents,
+      sumKnown(previous === undefined ? 0 : previous, minutes)
+    )
+  }
+  return [...groups].map(([hourlyRateCents, minutes]) => ({
+    hourlyRateCents,
+    minutes,
+  }))
+}
+
+function contractPeriods(dates, employee) {
+  const periods = []
+  for (const date of dates) {
+    const terms = termsAt(employee, date)
+    const previous = periods.at(-1)
+    if (previous?.validFrom === (terms?.validFrom ?? null)) {
+      previous.to = date
+    } else {
+      periods.push({
+        from: date,
+        to: date,
+        validFrom: terms?.validFrom ?? null,
+        employmentType: terms?.employmentType ?? null,
+        weeklyHours:
+          terms?.weeklyHours == null ? null : Number(terms.weeklyHours),
+      })
+    }
+  }
+  return periods
 }
 
 function minijobPayrollCheck({
@@ -211,6 +253,7 @@ function deductionsAndCosts({
   taxInput,
   employedDays,
   openExit = false,
+  detail = false,
 }) {
   const hasEmployment = employedDays > 0
   const { grossCents, taxGrossCents, svGrossCents } = payrollGross({
@@ -345,6 +388,26 @@ function deductionsAndCosts({
       deductionsCents: DEDUCTIONS_CENTS,
     }),
     deductionsCents: DEDUCTIONS_CENTS,
+    ...(detail && {
+      parameters: {
+        year,
+        stand: params ? PARAMETER_STAND : null,
+        wageTax:
+          taxEstimate?.kind === 'pap'
+            ? `Lohnsteuer nach PAP ${year}`
+            : taxEstimate?.kind === 'pauschal'
+            ? 'Pauschalbesteuerung im Minijob'
+            : wageTaxes?.status === 'no-config'
+            ? wageTaxes.message
+            : missingProfile
+            ? 'Lohnsteuer offen – die Steuer- und SV-Merkmale fehlen.'
+            : wageTaxes?.message ?? null,
+      },
+      payoutDeductions: {
+        meal: meal.payoutDeductionCents,
+        benefit: benefit.payoutDeductionCents,
+      },
+    }),
     employerContributionsCents,
     employerTotalCents,
     minimum: Boolean(
@@ -385,7 +448,11 @@ function deductionsAndCosts({
   }
 }
 
-function payrollPeriod(input, to, minijobOnly = false) {
+function payrollPeriod(
+  input,
+  to,
+  { minijobOnly = false, detail = false } = {}
+) {
   const {
     month,
     employee,
@@ -486,6 +553,7 @@ function payrollPeriod(input, to, minijobOnly = false) {
     getDayInfo,
     params,
     payroll: true,
+    detail,
   })
   const benefits = monthBenefits(
     month,
@@ -560,7 +628,7 @@ function payrollPeriod(input, to, minijobOnly = false) {
   }
   const fullEmploymentMonth =
     dates.length === daysInclusive(month.from, month.to)
-  const calculate = (variant = benefit) =>
+  const calculate = (variant = benefit, withDetail = false) =>
     deductionsAndCosts({
       commonGrossCents,
       grossMinimumCents,
@@ -574,6 +642,7 @@ function payrollPeriod(input, to, minijobOnly = false) {
       surcharges,
       employedDays: dates.length,
       openExit,
+      detail: withDetail,
       taxInput: {
         year,
         params,
@@ -585,7 +654,7 @@ function payrollPeriod(input, to, minijobOnly = false) {
           : Math.min(dates.length, SV_DAYS_PER_MONTH),
       },
     })
-  const result = calculate()
+  const result = calculate(benefit, detail)
   const rateDate = openExit ? null : dates.at(-1) ?? null
   const hourlyRateCents = rateDate
     ? hourlyRateAt(employee, rateDate, wages)
@@ -659,6 +728,32 @@ function payrollPeriod(input, to, minijobOnly = false) {
       },
       nightWithoutSurcharge: surcharges.nightWithoutSurcharge,
     },
+    ...(detail && {
+      contracts: contractPeriods(dates, employee),
+      baseWork: {
+        allPlanned: targetOpen,
+        rates: minutesByRate(
+          targetOpen ? shiftDays : normalWorkDays,
+          employee,
+          wages
+        ),
+      },
+      minimumWageOpen: [
+        ...new Set(
+          dates
+            .map(
+              (date) =>
+                minimumWageAt(termsAt(employee, date), date, wages).status
+            )
+            .filter((status) => status === 'no-wage' || status === 'no-config')
+        ),
+      ],
+      paidAbsence: openExit ? null : minutesByRate(paidDays, employee, wages),
+      overtimeRateCents:
+        overtimeMode === 'auszahlung' && !targetOpen
+          ? overtimePayResult.hourlyWageCents
+          : null,
+    }),
   }
 }
 
@@ -685,15 +780,17 @@ function payrollMonthInput(input) {
 
 /** Dieselbe Minijob-Prüfung wie in der Lohnschätzung für den gesamten Monat. */
 function fullMonthMinijobCheck(input) {
-  return payrollPeriod(payrollMonthInput(input), input.month.to, true)
+  return payrollPeriod(payrollMonthInput(input), input.month.to, {
+    minijobOnly: true,
+  })
 }
 
 /** Monatsschätzung aus den Tagesständen, für den laufenden Monat zusätzlich bis heute. */
-function monthPayroll(input) {
+function monthPayroll(input, { detail = false } = {}) {
   const { month, today } = input
   const phase = monthPhase(month, today)
   const common = payrollMonthInput(input)
-  const full = payrollPeriod(common, month.to)
+  const full = payrollPeriod(common, month.to, { detail })
   return {
     estimated: true,
     phase,

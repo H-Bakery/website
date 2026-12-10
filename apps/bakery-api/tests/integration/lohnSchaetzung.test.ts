@@ -8,6 +8,7 @@ import {
   EmployeeBenefitOverride,
   EmployeeContract,
   OvertimeChoice,
+  PayrollStatement,
   Shift,
 } from '../../src/models'
 import { bearer, createUser, login, sessionFor } from '../helpers/auth'
@@ -219,6 +220,23 @@ it('filtert Personen und Summen wie Stunden, lädt den Vortag, Monatsabweichung 
   const [row] = response.body.data.rows
   expect(response.body.data.rows).toHaveLength(1)
   expect(individual.body.data).toMatchObject(row)
+  expect(individual.body.data.statement).toBeNull()
+  expect(individual.body.data.full).toMatchObject({
+    contracts: [
+      {
+        from: '2026-02-01',
+        to: '2026-02-28',
+        validFrom: '2026-01-01',
+        employmentType: 'teilzeit',
+        weeklyHours: 1.5,
+      },
+    ],
+    parameters: { year: 2026, wageTax: 'Lohnsteuer nach PAP 2026' },
+  })
+  expect(row.full).not.toHaveProperty('contracts')
+  expect(JSON.stringify(individual.body.data)).not.toMatch(
+    /taxClass|childAllowances|kvAdditionalRate|papInput|otherMinijobCents/
+  )
   expect(row).toMatchObject({
     employeeId: vera.id,
     estimated: true,
@@ -265,6 +283,51 @@ it('filtert Personen und Summen wie Stunden, lädt den Vortag, Monatsabweichung 
     (await request(server).get(detail(inactive.id)).set(owner).expect(200)).body
       .data.full.status
   ).toBe('no-employment')
+})
+
+it('liefert nur die Abrechnung der Person und des Monats, mit offenen Beträgen', async () => {
+  const own = await PayrollStatement.create({
+    employeeId: vera.id,
+    month,
+    source: 'manuell',
+    grossCents: 21000,
+    netCents: 19500,
+    payoutCents: 19000,
+    employerTotalCents: 4500,
+  })
+  const other = await PayrollStatement.create({
+    employeeId: bernd.id,
+    month,
+    source: 'csv',
+    grossCents: 17000,
+    kvAgCents: 1800,
+  })
+  try {
+    const fetch = async (url: string) =>
+      (
+        await request(server)
+          .get(url)
+          .set(owner)
+          .expect('Cache-Control', 'no-store')
+          .expect(200)
+      ).body.data.statement
+    expect(await fetch(detail(vera.id))).toEqual({
+      grossCents: 21000,
+      netCents: 19500,
+      payoutCents: 19000,
+      employerTotalCents: 25500,
+    })
+    expect(await fetch(detail(bernd.id))).toEqual({
+      grossCents: 17000,
+      netCents: null,
+      payoutCents: null,
+      employerTotalCents: null,
+    })
+    expect(await fetch(`${base}/${vera.id}?monat=2026-03`)).toBeNull()
+  } finally {
+    await other.destroy()
+    await own.destroy()
+  }
 })
 
 it('validiert Monat und Auswahl und hält den Lohn-Namensraum für weitere Routen frei', async () => {

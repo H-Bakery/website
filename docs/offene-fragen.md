@@ -362,6 +362,9 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     letzten Beschäftigungstag des angezeigten Zeitraums mit Datum, oder sollen die einzelnen
     Sätze mit ihren Gültigkeitszeiträumen direkt im Journal stehen? Vorerst zeigt das Journal
     den Satz zum Stichtag. Der geschätzte Grundlohn folgt weiterhin den Tagessätzen.
+28. **P28 Zeitraum im Lohn-Detail und in der Lohnvorschau (TASK-067).** Soll für den
+    laufenden Monat zusätzlich eine Fassung „Bis heute“ verfügbar sein? Vorerst verwenden
+    Detail und Druck den ganzen geplanten Monat.
 
 ## TASK-081 - Produktinfo für den Verkauf
 

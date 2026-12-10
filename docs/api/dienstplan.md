@@ -616,6 +616,32 @@ Kennzahlen und Journalbeträge aus `totals` und `rows`. `totals` enthält auch
 keine Summe über Personen. Im laufenden Monat wechselt die Ansicht zwischen `toDate` und
 `full` aus derselben Antwort.
 
+### Detail und Druck (TASK-067)
+
+`GET /lohn/:employeeId?monat=JJJJ-MM` ergänzt `full` für das Personen-Detail und die
+Lohnvorschau. `contracts` nennt die Zeiträume im Monat mit `from`, `to`, `validFrom`,
+`employmentType` und `weeklyHours`. Bei einer Vertragslücke sind die Vertragsfelder
+`null`. `baseWork.rates` und `paidAbsence` zeigen Minuten je verwendetem Stundensatz.
+Mit `baseWork.allPlanned: true` bleibt die Trennung von Normalstunden und Überstunden offen.
+`overtimeRateCents` nennt den zur Auszahlung verwendeten Satz.
+
+`surcharges.paidWindows` enthält die Minuten je Vertragsfenster, Prozentsatz und verwendeter
+Stundenbasis. Der Stundenbasiswert in Cent kann Nachkommastellen enthalten. Die
+Berechnung rundet weiterhin erst die Beträge. Die steuerlichen Zeitfenster stehen in
+`surcharges.minutes`. Nacht- und Tageszuschläge können dieselben Minuten betreffen.
+
+`parameters` liefert Kalenderjahr, Stand des hinterlegten Jahressatzes und den Text zur
+Lohnsteuermethode bzw. zum offenen Betrag. `payoutDeductions` enthält die berücksichtigten
+Abzüge für Verpflegung und weiteren Sachbezug. `minimumWageOpen` nennt offene Teile der
+Mindestlohnprüfung. Das Detail zeigt den ganzen geplanten Monat.
+
+`statement` ist `null`, wenn für Person und Monat keine Abrechnung erfasst ist. Sonst stehen
+in `statement` die vier Beträge `grossCents`, `netCents`, `payoutCents` und
+`employerTotalCents`. Für die Arbeitgeberkosten zählt das Brutto zuzüglich der
+ausgewiesenen Summe der Arbeitgeberanteile bzw. der vollständig erfassten Einzelposten.
+Fehlende Beträge bleiben `null`. Die Antwort enthält keine Abweichungsbewertung.
+Zugriff und `Cache-Control: no-store` gelten wie für die übrige Lohn-API.
+
 ### Schätzstatus
 
 - `ok` – Netto berechenbar. Offene Arbeitgeberanteile können die Arbeitgeberkosten

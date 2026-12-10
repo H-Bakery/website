@@ -1,12 +1,14 @@
 'use client'
 
 import React from 'react'
+import NextLink from 'next/link'
 import {
   Alert,
   AlertTitle,
   Box,
   Button,
   Collapse,
+  Link,
   Paper,
   Stack,
   Table,
@@ -30,6 +32,7 @@ import {
   formatMinutes,
   formatWage,
 } from '../../../../lib/dienstplanApi'
+import { payrollDetailHref } from '../../../../lib/dienstplanCalendar'
 import {
   PAYROLL_LABELS,
   PAYROLL_COPY,
@@ -159,9 +162,11 @@ const stickyName = {
 function PayrollTable({
   rows,
   totals,
+  month,
 }: {
   rows: VisibleRow[]
   totals: PayrollTotals
+  month: string
 }) {
   const totalValues = { ...journalValues(totals), rate: null }
   return (
@@ -199,7 +204,12 @@ function PayrollTable({
             return (
               <TableRow key={person.employeeId}>
                 <TableCell component="th" scope="row" sx={stickyName}>
-                  {person.displayName}
+                  <Link
+                    component={NextLink}
+                    href={payrollDetailHref(person.employeeId, month)}
+                  >
+                    {person.displayName}
+                  </Link>
                   <Typography
                     variant="caption"
                     display="block"
@@ -289,10 +299,12 @@ function AmountList({
 
 function PayrollCard({
   title,
+  href,
   area,
   renderAmount,
 }: {
   title: string
+  href?: string
   area?: string
   renderAmount: (field: PayrollField) => React.ReactNode
 }) {
@@ -311,7 +323,13 @@ function PayrollCard({
         variant="subtitle1"
         fontWeight={700}
       >
-        {title}
+        {href ? (
+          <Link component={NextLink} href={href}>
+            {title}
+          </Link>
+        ) : (
+          title
+        )}
       </Typography>
       {area && (
         <Typography variant="caption" color="text.secondary">
@@ -341,9 +359,11 @@ function PayrollCard({
 function PayrollCards({
   rows,
   totals,
+  month,
 }: {
   rows: VisibleRow[]
   totals: PayrollTotals
+  month: string
 }) {
   const totalValues = { ...journalValues(totals), rate: null }
   return (
@@ -357,6 +377,7 @@ function PayrollCards({
           <PayrollCard
             key={person.employeeId}
             title={person.displayName}
+            href={payrollDetailHref(person.employeeId, month)}
             area={AREA_LABELS[person.area]}
             renderAmount={(field) => (
               <RowAmount
@@ -541,15 +562,24 @@ export function PayrollOverviewSection({
           </ToggleButtonGroup>
         </Box>
       )}
-      {totals &&
+      {overview &&
+        totals &&
         (rows.length ? (
           <>
             <PayrollMetrics totals={totals} />
             <PayrollChecks rows={rows} />
             {mobile ? (
-              <PayrollCards rows={rows} totals={totals} />
+              <PayrollCards
+                rows={rows}
+                totals={totals}
+                month={overview.month}
+              />
             ) : (
-              <PayrollTable rows={rows} totals={totals} />
+              <PayrollTable
+                rows={rows}
+                totals={totals}
+                month={overview.month}
+              />
             )}
           </>
         ) : (

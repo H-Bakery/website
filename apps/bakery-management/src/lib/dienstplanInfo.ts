@@ -67,6 +67,18 @@ export const PAYROLL_COPY = {
   totalInfoLabel: (label: string) => `Erklärung zur Summe – ${label}`,
 } as const
 
+export const PAYROLL_DETAIL_COPY = {
+  title: 'Lohn-Detail',
+  loadError: 'Die Lohndetails konnten nicht geladen werden.',
+  printTitle: 'Lohnvorschau',
+  printStamp: 'keine Lohnabrechnung',
+  printAction: 'Lohnvorschau drucken',
+  statement: 'Abrechnung des Steuerberaters',
+  noStatement: 'Abrechnung fehlt',
+  payout: 'Auszahlung',
+  contracts: 'Vertragsstände',
+} as const
+
 const PAYROLL_MISSING: Record<string, string> = {
   'hourly-wage': 'Der benötigte Stundenlohn fehlt.',
   'target-hours': 'Die Sollstunden fehlen.',
