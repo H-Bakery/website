@@ -119,6 +119,10 @@ it('zeigt Zeitfenster und Sätze aus der Monatsrechnung samt Vertragswechsel und
     year: 2026,
     wageTax: 'Lohnsteuer nach PAP 2026',
   })
+  expect(full.tax.lohnsteuer).toBe(0)
+  expect(full.payoutDeductions.otherOmission).toBe(
+    'Sonstige Abzüge nicht berücksichtigt.'
+  )
 })
 
 it('weist einen fehlenden Vertragsstand aus und lässt Netto ohne Merkmale offen', () => {
@@ -161,4 +165,81 @@ it('meldet für 2027 offene Lohnsteuer aus dem Kern', () => {
     ),
   })
   expect(full.netCents).toBeNull()
+})
+
+it('weist bei offenem Soll den bekannten Betrag für Grundlohn und Überstunden aus', () => {
+  const noTarget = {
+    ...input,
+    contracts: [{ ...terms, weeklyHours: null }],
+    shifts: [
+      {
+        employeeId: 1,
+        date: '2026-02-03',
+        startTime: '08:00',
+        endTime: '16:00',
+      },
+    ],
+  }
+  const { full } = monthPayroll(noTarget, { detail: true })
+  expect(full).toMatchObject({
+    grossCents: 12800,
+    components: { base: null, overtime: null, baseAndOvertimeCents: 12800 },
+  })
+  const { full: credit } = monthPayroll(
+    { ...noTarget, overtimeMode: 'freizeit' },
+    { detail: true }
+  )
+  expect(credit.components.baseAndOvertimeCents).toBeNull()
+})
+
+it('weist den vertraglichen Zuschlag bei offener steuerlicher Aufteilung aus', () => {
+  const { full } = monthPayroll(
+    {
+      ...input,
+      month: monthOf('2028-02-01'),
+      contracts: [terms],
+      shifts: [
+        {
+          employeeId: 1,
+          date: '2028-02-02',
+          startTime: '20:00',
+          endTime: '22:00',
+        },
+      ],
+    },
+    { detail: true }
+  )
+  expect(full.components).toMatchObject({
+    surchargeTaxFree: null,
+    surchargeTaxable: null,
+    surchargeUnsplitCents: 800,
+  })
+  expect(full.surcharges.contractualCents).toBe(800)
+})
+
+it('liefert gebrochene Urlaubsminuten und den mit der exakten Dauer berechneten Grundlohn', () => {
+  const { full } = monthPayroll(
+    {
+      ...input,
+      contracts: [{ ...terms, weeklyHours: '16.02', hourlyWageCents: 1450 }],
+      taxProfiles: [{ ...profile, pvChildless: null }],
+      shifts: [],
+      absences: [
+        {
+          employeeId: 1,
+          type: 'urlaub',
+          startDate: '2026-02-04',
+          endDate: '2026-02-04',
+        },
+      ],
+    },
+    { detail: true }
+  )
+  expect(full.paidAbsence).toEqual([{ minutes: 160.2, hourlyRateCents: 1450 }])
+  expect(full.components.base).toBe(3872)
+  expect(full.tax.lohnsteuer).toBeNull()
+  expect(full.missing).toContain('pv-merkmale')
+  expect(full.parameters.wageTax).toBe(
+    'Lohnsteuer offen – die Merkmale für die Pflegeversicherung fehlen.'
+  )
 })

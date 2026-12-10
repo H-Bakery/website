@@ -80,13 +80,18 @@ const detail: PayrollDetail = {
       mealBenefit: 0,
       benefit: 0,
       benefitsTotal: 0,
+      baseAndOvertimeCents: null,
+      surchargeUnsplitCents: null,
     },
     grossCents: 16960,
     grossMinimumCents: null,
     netCents: 14660,
     payoutCents: 14660,
-    payoutDeductions: { meal: 0, benefit: 0 },
-    deductionsCents: 0,
+    payoutDeductions: {
+      meal: 0,
+      benefit: 0,
+      otherOmission: 'Sonstige Abzüge nicht berücksichtigt.',
+    },
     tax: { lohnsteuer: 0, soli: 0, kirchensteuer: 0 },
     sv: {
       an: shares,
@@ -96,6 +101,7 @@ const detail: PayrollDetail = {
     },
     surcharges: {
       hourlyOnly: false,
+      taxStatus: 'ok',
       minutes: {
         estg_night_25: 120,
         estg_night_40: 0,
@@ -198,6 +204,13 @@ it('öffnet die Person unter Stunden & Lohn und vergleicht die vier Monatsbeträ
     expect(cells[0]).toHaveTextContent(estimate)
     expect(cells[1]).toHaveTextContent(statement)
   }
+  const payout = within(screen.getByRole('row', { name: /^Auszahlung / }))
+  const [estimate, statement] = payout.getAllByRole('cell')
+  expect(estimate).toHaveTextContent('Sonstige Abzüge nicht berücksichtigt.')
+  expect(statement).not.toHaveTextContent('Sonstige Abzüge')
+  expect(
+    screen.getByRole('row', { name: /^Sonstige Abzüge / })
+  ).toHaveTextContent('nicht berücksichtigt')
   expect(
     screen.getByRole('row', { name: /15.02.2026.*Teilzeit/ })
   ).toBeVisible()
@@ -208,6 +221,115 @@ it('öffnet die Person unter Stunden & Lohn und vergleicht die vier Monatsbeträ
   fireEvent.click(screen.getByRole('button', { name: 'Lohnvorschau drucken' }))
   expect(print).toHaveBeenCalledTimes(1)
   print.mockRestore()
+})
+
+it('zeigt bekannte Monatsbeträge mit offener Aufteilung im Detail und im Druck', async () => {
+  get.mockResolvedValue({
+    success: true,
+    data: {
+      ...open,
+      full: {
+        ...open.full,
+        grossCents: 16000,
+        surcharges: { ...open.full.surcharges, taxStatus: 'no-config' },
+        components: {
+          ...open.full.components,
+          base: null,
+          overtime: null,
+          baseAndOvertimeCents: 12800,
+          surchargeTaxFree: null,
+          surchargeTaxable: null,
+          surchargeUnsplitCents: 3200,
+        },
+      },
+    },
+  })
+  render(
+    <WithSession value={fakeSession({ role: 'inhaber' })}>
+      <PayrollDetailClient id={1} month="2027-01" />
+    </WithSession>
+  )
+  await screen.findByRole('heading', { name: 'Vera Beispiel' })
+  const print = within(screen.getByTestId('payroll-preview'))
+  for (const [label, value, note] of [
+    [
+      'Grundlohn und Überstunden',
+      '128,00 €',
+      'Aufteilung in Grundlohn und Überstunden offen.',
+    ],
+    [
+      'Vertragliche Zuschläge',
+      '32,00 €',
+      'Steuerfreie und steuerpflichtige Anteile offen.',
+    ],
+  ]) {
+    const row = screen.getByRole('row', { name: new RegExp(`^${label} `) })
+    const printRow = print.getByText(label, { selector: 'th' }).closest('tr')
+    for (const element of [row, printRow]) {
+      expect(element).toHaveTextContent(value)
+      expect(element).toHaveTextContent(note)
+    }
+  }
+  expect(
+    screen.queryByRole('rowheader', { name: 'Grundlohn' })
+  ).not.toBeInTheDocument()
+  expect(
+    print.queryByText('Zuschläge steuerfrei', { selector: 'th' })
+  ).not.toBeInTheDocument()
+  expect(print.getByText('offen – Jahresparameter fehlen')).toBeInTheDocument()
+})
+
+it('zeigt gebrochene Urlaubsminuten und den Grundlohn bei offenen PV-Merkmalen in beiden Ansichten', async () => {
+  const wageTax =
+    'Lohnsteuer offen – die Merkmale für die Pflegeversicherung fehlen.'
+  get.mockResolvedValue({
+    success: true,
+    data: {
+      ...detail,
+      full: {
+        ...detail.full,
+        hours: { plannedMinutes: 0, overtimeMinutes: 0 },
+        baseWork: { allPlanned: false, rates: [] },
+        paidAbsence: [{ minutes: 160.2, hourlyRateCents: 1450 }],
+        components: { ...detail.full.components, base: 3872 },
+        grossCents: 3872,
+        tax: { lohnsteuer: null, soli: null, kirchensteuer: null },
+        missing: ['pv-merkmale'],
+        netCents: null,
+        payoutCents: null,
+        parameters: { ...detail.full.parameters, wageTax },
+      },
+    },
+  })
+  render(
+    <WithSession value={fakeSession({ role: 'inhaber' })}>
+      <PayrollDetailClient id={1} month="2026-02" />
+    </WithSession>
+  )
+  await screen.findByRole('heading', { name: 'Vera Beispiel' })
+  const print = within(screen.getByTestId('payroll-preview'))
+  const paidAbsence = 'Bezahlte Abwesenheit und Feiertag'
+  for (const row of [
+    screen.getByRole('row', { name: new RegExp(paidAbsence) }),
+    print.getByText(paidAbsence, { selector: 'th' }).closest('tr'),
+  ]) {
+    expect(row).toHaveTextContent('160,2 min')
+    expect(row).toHaveTextContent('14,50 €/h')
+    expect(row).not.toHaveTextContent('2:40 h')
+  }
+  expect(screen.getByRole('row', { name: /^Grundlohn / })).toHaveTextContent(
+    '38,72 €'
+  )
+  expect(
+    print.getByText('Grundlohn', { selector: 'th' }).closest('tr')
+  ).toHaveTextContent('38,72 €')
+  expect(screen.getAllByText(new RegExp(wageTax))).toHaveLength(2)
+  expect(print.queryByText(/Lohnsteuer nach PAP 2026/)).not.toBeInTheDocument()
+  expect(
+    within(screen.getByRole('row', { name: /^Netto / })).getAllByText(
+      'Die Merkmale für die Pflegeversicherung fehlen.'
+    )
+  ).toHaveLength(1)
 })
 
 it('blättert über die URL und ersetzt beim Monatswechsel die alten Beträge und den Ausdruck', async () => {
@@ -269,6 +391,14 @@ describe('Lohnvorschau', () => {
     expect(print.querySelector('style')).toHaveTextContent('counter(page)')
     expect(print).toHaveTextContent(value.full.parameters.wageTax ?? '')
     expect(print).not.toHaveTextContent('Abrechnung des Steuerberaters')
+    const otherDeductions = within(print)
+      .getByText('Sonstige Abzüge', { selector: 'th' })
+      .closest('tr')
+    expect(otherDeductions).toHaveTextContent('nicht berücksichtigt')
+    expect(otherDeductions).not.toHaveTextContent('0,00 €')
+    expect(
+      within(print).getByText('Auszahlung', { selector: 'th' }).closest('tr')
+    ).toHaveTextContent('Sonstige Abzüge nicht berücksichtigt.')
   })
 
   it('druckt offenes Netto mit fehlenden Merkmalen', () => {

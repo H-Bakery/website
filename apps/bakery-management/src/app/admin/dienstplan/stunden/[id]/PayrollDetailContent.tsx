@@ -26,6 +26,9 @@ import { InfoPopoverButton } from '../../HoursInfo'
 const percentFormat = new Intl.NumberFormat('de-DE', {
   maximumFractionDigits: 3,
 })
+const decimalMinutes = new Intl.NumberFormat('de-DE', {
+  maximumFractionDigits: 4,
+})
 const statutoryWindows = {
   estg_night_25: 'Nacht 20–6 Uhr (25 %)',
   estg_night_40: 'Nacht 0–4 Uhr (40 %)',
@@ -41,7 +44,9 @@ function money(value: number | null, minimum = false) {
 }
 
 function duration(minutes: number | null) {
-  return formatTargetMinutes(minutes === null ? null : Math.round(minutes))
+  if (minutes === null || Number.isInteger(minutes))
+    return formatTargetMinutes(minutes)
+  return `${decimalMinutes.format(minutes)} min`
 }
 
 type Line = {
@@ -49,6 +54,7 @@ type Line = {
   value: number | null
   reasonField: PayrollField
   minimum?: boolean
+  note?: string
 }
 
 function amount(
@@ -73,7 +79,11 @@ function summaryLines(
       minimum: period.grossCents === null && period.grossMinimumCents !== null,
     },
     { ...amount(LABEL.net, period.netCents, 'net'), key: 'netCents' },
-    { ...amount(COPY.payout, period.payoutCents, 'net'), key: 'payoutCents' },
+    {
+      ...amount(COPY.payout, period.payoutCents, 'net'),
+      key: 'payoutCents',
+      note: period.payoutDeductions.otherOmission,
+    },
     {
       ...amount(
         LABEL.employerTotal,
@@ -137,22 +147,26 @@ export function PayrollSummary({
           </tr>
         </thead>
         <tbody>
-          {summaryLines(period).map((line) => (
-            <tr key={line.key}>
-              <th scope="row" className="fp-label">
-                {line.label}
-              </th>
-              <td>
-                {money(line.value, line.minimum)}
-                {reasons(line, period).map((reason) => (
-                  <span className="payroll-reason" key={reason}>
-                    {reason}
-                  </span>
-                ))}
-              </td>
-              {statement && <td>{money(statement[line.key])}</td>}
-            </tr>
-          ))}
+          {summaryLines(period).map((line) => {
+            const explanation = reasons(line, period).join(' ')
+            return (
+              <tr key={line.key}>
+                <th scope="row" className="fp-label">
+                  {line.label}
+                </th>
+                <td>
+                  {money(line.value, line.minimum)}
+                  {explanation && (
+                    <span className="payroll-reason">{explanation}</span>
+                  )}
+                  {line.note && (
+                    <span className="payroll-reason">{line.note}</span>
+                  )}
+                </td>
+                {statement && <td>{money(statement[line.key])}</td>}
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </PayrollSection>
@@ -259,7 +273,7 @@ export function PayrollWork({
             <th scope="col" className="fp-label">
               Zeitfenster oder Stundenart
             </th>
-            <th scope="col">Stunden</th>
+            <th scope="col">Dauer</th>
             <th scope="col">Stundensatz</th>
             <th scope="col">Zuschlag</th>
           </tr>
@@ -305,22 +319,29 @@ export function PayrollWork({
               <td>–</td>
             </tr>
           )}
-          {Object.entries(statutoryWindows).map(([key, label]) => {
-            const minutes =
-              surcharges.minutes[key as keyof typeof statutoryWindows]
-            if (minutes === 0) return null
-            return (
-              <tr key={key}>
-                <th scope="row" className="fp-label">
-                  {label} (§ 3b)
-                </th>
-                <td>{duration(minutes)}</td>
-                <td colSpan={2}>
-                  {minutes === null ? 'Jahresparameter fehlen' : '–'}
-                </td>
-              </tr>
-            )
-          })}
+          {surcharges.taxStatus === 'no-config' ? (
+            <tr>
+              <th scope="row" className="fp-label">
+                Steuerliche Zeitfenster (§ 3b)
+              </th>
+              <td colSpan={3}>offen – Jahresparameter fehlen</td>
+            </tr>
+          ) : (
+            Object.entries(statutoryWindows).map(([key, label]) => {
+              const minutes =
+                surcharges.minutes[key as keyof typeof statutoryWindows]
+              if (minutes === 0) return null
+              return (
+                <tr key={key}>
+                  <th scope="row" className="fp-label">
+                    {label} (§ 3b)
+                  </th>
+                  <td>{duration(minutes)}</td>
+                  <td colSpan={2}>–</td>
+                </tr>
+              )
+            })
+          )}
           {surcharges.paidWindows.map(
             (
               { kind, fromTime, toTime, percent, hourlyBaseCents, minutes },
@@ -345,6 +366,13 @@ export function PayrollWork({
           auf Cent gerundet.
         </div>
       )}
+      {rates.some(
+        ({ minutes }) => minutes !== null && !Number.isInteger(minutes)
+      ) && (
+        <div className="payroll-caption">
+          Gebrochene Minuten sind mit bis zu vier Nachkommastellen angegeben.
+        </div>
+      )}
     </PayrollSection>
   )
 }
@@ -353,10 +381,12 @@ function PayrollAmountsTable({
   lines,
   period,
   print,
+  children,
 }: {
   lines: Line[]
   period: PayrollDetailPeriod
   print?: boolean
+  children?: React.ReactNode
 }) {
   return (
     <table className="fp-table payroll-table">
@@ -367,6 +397,9 @@ function PayrollAmountsTable({
             <tr key={line.label}>
               <th scope="row" className="fp-label">
                 {line.label}
+                {line.note && (
+                  <span className="payroll-reason">{line.note}</span>
+                )}
                 {!print && info.length > 0 && (
                   <InfoPopoverButton
                     label={`Erklärung für ${line.label}`}
@@ -378,6 +411,7 @@ function PayrollAmountsTable({
             </tr>
           )
         })}
+        {children}
       </tbody>
     </table>
   )
@@ -391,20 +425,47 @@ export function PayrollCalculation({
   print?: boolean
 }) {
   const { components, tax, sv, payoutDeductions } = period
+  const { baseAndOvertimeCents, surchargeUnsplitCents } = components
   const gross = [
-    amount(LABEL.base, components.base, 'base'),
+    ...(baseAndOvertimeCents === null
+      ? [
+          amount(LABEL.base, components.base, 'base'),
+          amount(LABEL.overtime, components.overtime, 'overtime'),
+        ]
+      : [
+          {
+            ...amount(
+              'Grundlohn und Überstunden',
+              baseAndOvertimeCents,
+              'base'
+            ),
+            note: 'Aufteilung in Grundlohn und Überstunden offen.',
+          },
+        ]),
     amount('Monatszulage', components.allowance, 'allowance'),
-    amount(LABEL.overtime, components.overtime, 'overtime'),
-    amount(
-      LABEL.surchargeTaxFree,
-      components.surchargeTaxFree,
-      'surchargeTaxFree'
-    ),
-    amount(
-      LABEL.surchargeTaxable,
-      components.surchargeTaxable,
-      'surchargeTaxable'
-    ),
+    ...(surchargeUnsplitCents === null
+      ? [
+          amount(
+            LABEL.surchargeTaxFree,
+            components.surchargeTaxFree,
+            'surchargeTaxFree'
+          ),
+          amount(
+            LABEL.surchargeTaxable,
+            components.surchargeTaxable,
+            'surchargeTaxable'
+          ),
+        ]
+      : [
+          {
+            ...amount(
+              'Vertragliche Zuschläge',
+              surchargeUnsplitCents,
+              'surchargeTaxFree'
+            ),
+            note: 'Steuerfreie und steuerpflichtige Anteile offen.',
+          },
+        ]),
     amount('Verpflegung', components.mealBenefit, 'benefitsTotal'),
     amount('Weiterer Sachbezug', components.benefit, 'benefitsTotal'),
   ]
@@ -425,7 +486,6 @@ export function PayrollCalculation({
       payoutDeductions.benefit,
       'benefitsTotal'
     ),
-    amount('Sonstige Abzüge', period.deductionsCents, 'net'),
   ]
   const employer = [
     ...Object.entries(branches).map(([branch, label]) =>
@@ -455,7 +515,14 @@ export function PayrollCalculation({
         </PayrollSection>
       </div>
       <PayrollSection title="Abzüge" print={print}>
-        <PayrollAmountsTable lines={deductions} period={period} print={print} />
+        <PayrollAmountsTable lines={deductions} period={period} print={print}>
+          <tr>
+            <th scope="row" className="fp-label">
+              Sonstige Abzüge
+            </th>
+            <td>nicht berücksichtigt</td>
+          </tr>
+        </PayrollAmountsTable>
         {print && (
           <div className="payroll-caption">
             {Array.from(
@@ -473,7 +540,14 @@ export function PayrollCalculation({
 }
 
 export function PayrollChecks({ period }: { period: PayrollDetailPeriod }) {
-  const { checks, minimumWageOpen, assumptions, notes, surcharges } = period
+  const {
+    checks,
+    minimumWageOpen,
+    assumptions,
+    notes,
+    surcharges,
+    payoutDeductions,
+  } = period
   return (
     <PayrollSection title="Prüfungen und Hinweise">
       <Box component="ul" sx={{ my: 0, pl: 2.5 }}>
@@ -516,9 +590,11 @@ export function PayrollChecks({ period }: { period: PayrollDetailPeriod }) {
         ).map((message) => (
           <li key={message}>{message}</li>
         ))}
-        {Array.from(new Set([...assumptions, ...notes])).map((message) => (
-          <li key={message}>{message}</li>
-        ))}
+        {Array.from(new Set([...assumptions, ...notes]))
+          .filter((message) => message !== payoutDeductions.otherOmission)
+          .map((message) => (
+            <li key={message}>{message}</li>
+          ))}
       </Box>
     </PayrollSection>
   )

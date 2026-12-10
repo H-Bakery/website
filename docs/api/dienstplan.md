@@ -622,8 +622,16 @@ keine Summe über Personen. Im laufenden Monat wechselt die Ansicht zwischen `to
 Lohnvorschau. `contracts` nennt die Zeiträume im Monat mit `from`, `to`, `validFrom`,
 `employmentType` und `weeklyHours`. Bei einer Vertragslücke sind die Vertragsfelder
 `null`. `baseWork.rates` und `paidAbsence` zeigen Minuten je verwendetem Stundensatz.
+Bezahlte Abwesenheiten können gebrochene Minuten enthalten. Detail und Druck zeigen dann
+Dezimalminuten. Der Grundlohn folgt der exakten Berechnung im Kern.
 Mit `baseWork.allPlanned: true` bleibt die Trennung von Normalstunden und Überstunden offen.
 `overtimeRateCents` nennt den zur Auszahlung verwendeten Satz.
+
+`components.baseAndOvertimeCents` enthält den bekannten gemeinsamen Betrag, wenn die
+Aufteilung in Grundlohn und Überstunden offen bleibt. `components.surchargeUnsplitCents`
+enthält den bekannten vertraglichen Zuschlag bei offener steuerlicher Aufteilung.
+Die gemeinsamen Posten stehen jeweils anstelle der offenen Teilposten. Fehlt der gemeinsame
+Betrag oder ist die Aufteilung bekannt, ist das jeweilige Feld `null`.
 
 `surcharges.paidWindows` enthält die Minuten je Vertragsfenster, Prozentsatz und verwendeter
 Stundenbasis. Der Stundenbasiswert in Cent kann Nachkommastellen enthalten. Die
@@ -631,8 +639,10 @@ Berechnung rundet weiterhin erst die Beträge. Die steuerlichen Zeitfenster steh
 `surcharges.minutes`. Nacht- und Tageszuschläge können dieselben Minuten betreffen.
 
 `parameters` liefert Kalenderjahr, Stand des hinterlegten Jahressatzes und den Text zur
-Lohnsteuermethode bzw. zum offenen Betrag. `payoutDeductions` enthält die berücksichtigten
-Abzüge für Verpflegung und weiteren Sachbezug. `minimumWageOpen` nennt offene Teile der
+Lohnsteuermethode bzw. den Grund für offene Lohnsteuer. Fehlen etwa PV-Merkmale für den PAP,
+bleibt die Lohnsteuer offen. `payoutDeductions` enthält die berücksichtigten Abzüge für
+Verpflegung und weiteren Sachbezug. `payoutDeductions.otherOmission` nennt direkt bei der
+Auszahlung die Annahme zu den sonstigen Abzügen. `minimumWageOpen` nennt offene Teile der
 Mindestlohnprüfung. Das Detail zeigt den ganzen geplanten Monat.
 
 `statement` ist `null`, wenn für Person und Monat keine Abrechnung erfasst ist. Sonst stehen

@@ -232,6 +232,9 @@ it('filtert Personen und Summen wie Stunden, lädt den Vortag, Monatsabweichung 
       },
     ],
     parameters: { year: 2026, wageTax: 'Lohnsteuer nach PAP 2026' },
+    payoutDeductions: {
+      otherOmission: 'Sonstige Abzüge nicht berücksichtigt.',
+    },
   })
   expect(row.full).not.toHaveProperty('contracts')
   expect(JSON.stringify(individual.body.data)).not.toMatch(

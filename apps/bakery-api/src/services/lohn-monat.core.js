@@ -41,6 +41,7 @@ const EMPLOYMENT = {
 }
 const OVERTIME_MODES = Object.freeze(['auszahlung', 'freizeit'])
 const DEDUCTIONS_CENTS = 0
+const OTHER_DEDUCTIONS_ASSUMPTION = 'Sonstige Abzüge nicht berücksichtigt.'
 const OPEN_TARGET_ASSUMPTION =
   'Soll offen – Aufteilung Grundlohn/Überstunden offen.'
 
@@ -243,6 +244,21 @@ function payrollGross({
   return { grossCents, taxGrossCents, svGrossCents }
 }
 
+function wageTaxDescription(year, wageTaxes, taxCents, missingProfile) {
+  if (!wageTaxes) return null
+  if (taxCents !== null) {
+    return wageTaxes.kind === 'pap'
+      ? `Lohnsteuer nach PAP ${year}`
+      : 'Pauschalbesteuerung im Minijob'
+  }
+  if (wageTaxes.status === 'no-config') return wageTaxes.message
+  if (missingProfile)
+    return 'Lohnsteuer offen – die Steuer- und SV-Merkmale fehlen.'
+  if (wageTaxes.status === 'open' || wageTaxes.status === 'unsupported')
+    return `Lohnsteuer offen. ${wageTaxes.message}`
+  return wageTaxes.message ?? 'Lohnsteuer offen.'
+}
+
 function deductionsAndCosts({
   commonGrossCents,
   grossMinimumCents = null,
@@ -392,20 +408,17 @@ function deductionsAndCosts({
       parameters: {
         year,
         stand: params ? PARAMETER_STAND : null,
-        wageTax:
-          taxEstimate?.kind === 'pap'
-            ? `Lohnsteuer nach PAP ${year}`
-            : taxEstimate?.kind === 'pauschal'
-            ? 'Pauschalbesteuerung im Minijob'
-            : wageTaxes?.status === 'no-config'
-            ? wageTaxes.message
-            : missingProfile
-            ? 'Lohnsteuer offen – die Steuer- und SV-Merkmale fehlen.'
-            : wageTaxes?.message ?? null,
+        wageTax: wageTaxDescription(
+          year,
+          wageTaxes,
+          tax.lohnsteuer,
+          missingProfile
+        ),
       },
       payoutDeductions: {
         meal: meal.payoutDeductionCents,
         benefit: benefit.payoutDeductionCents,
+        otherOmission: OTHER_DEDUCTIONS_ASSUMPTION,
       },
     }),
     employerContributionsCents,
@@ -625,6 +638,12 @@ function payrollPeriod(
       benefitsTotal === null && knownBenefits.length
         ? sumKnown(...knownBenefits)
         : null,
+    ...(detail && {
+      baseAndOvertimeCents:
+        targetOpen && (!openExit || payCents > 0) ? payCents : null,
+      surchargeUnsplitCents:
+        surcharges.taxableCents === null ? surcharges.contractualCents : null,
+    }),
   }
   const fullEmploymentMonth =
     dates.length === daysInclusive(month.from, month.to)
@@ -698,7 +717,7 @@ function payrollPeriod(
     ...(variants && { variants }),
     assumptions: [
       ...result.assumptions,
-      'Sonstige Abzüge nicht berücksichtigt.',
+      OTHER_DEDUCTIONS_ASSUMPTION,
       ...(targetMissing && payCents !== null ? [OPEN_TARGET_ASSUMPTION] : []),
       ...(employment && !lastContract.employmentConfirmed
         ? ['Beschäftigungsart nicht bestätigt.']

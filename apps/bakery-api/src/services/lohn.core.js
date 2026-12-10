@@ -1904,7 +1904,7 @@ function wageComparisonAt(employee, date, wages) {
  * @typedef {WageTaxContext & {
  *   status: 'no-config' | 'no-tax-profile' | 'unsupported' | 'open', message: string
  * }} WageTaxUnavailable
- * @typedef {WageTaxContext & {status: 'ok', lohnsteuerCents: number | null,
+ * @typedef {WageTaxContext & {status: 'ok', message?: string, lohnsteuerCents: number | null,
  *   soliCents: number | null, kirchensteuerCents: number | null,
  *   kirchensteuerBaseCents: number | null} & (
  *     {kind: 'pap', papInput: Parameters<typeof lohnsteuer2026>[0] | null} |
@@ -2074,6 +2074,8 @@ function wageTax({
       ...context,
       status: 'ok',
       kind: 'pap',
+      message:
+        'Lohnsteuer offen – die Merkmale für die Pflegeversicherung fehlen.',
       lohnsteuerCents: null,
       soliCents: null,
       kirchensteuerCents: null,

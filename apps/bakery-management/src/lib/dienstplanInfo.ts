@@ -187,7 +187,7 @@ export function payrollAmountInfo(
     employerField && row.grossCents !== null
       ? [...EMPLOYER_INPUTS, 'benefit']
       : PAYROLL_INPUTS[field]
-  const reasons = relevant
+  const reasons = Array.from(new Set(relevant))
     .filter((key) => row.missing.includes(key))
     .map((key) => PAYROLL_MISSING[key])
   const message =

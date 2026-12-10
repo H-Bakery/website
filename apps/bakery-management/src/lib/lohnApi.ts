@@ -120,6 +120,8 @@ export interface PayrollDetailPeriod extends PayrollPeriod, PayrollComparison {
   components: PayrollPeriod['components'] & {
     mealBenefit: Cents
     benefit: Cents
+    baseAndOvertimeCents: Cents
+    surchargeUnsplitCents: Cents
   }
   grossMinimumCents: Cents
   sv: {
@@ -128,8 +130,7 @@ export interface PayrollDetailPeriod extends PayrollPeriod, PayrollComparison {
     levies: Record<'u1' | 'u2' | 'insolvency', Cents> | null
     flatTaxCents: Cents
   }
-  payoutDeductions: { meal: Cents; benefit: Cents }
-  deductionsCents: Cents
+  payoutDeductions: { meal: Cents; benefit: Cents; otherOmission: string }
   overtimeRateCents: Cents
   overtimeMode: 'auszahlung' | 'freizeit'
   baseWork: { allPlanned: boolean; rates: RateMinutes[] }
@@ -143,6 +144,7 @@ export interface PayrollDetailPeriod extends PayrollPeriod, PayrollComparison {
   }[]
   surcharges: {
     hourlyOnly: boolean
+    taxStatus: 'ok' | 'no-config' | 'no-profile' | 'no-wage'
     minutes: Record<
       | 'estg_night_25'
       | 'estg_night_40'

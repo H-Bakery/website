@@ -907,7 +907,10 @@ Kopf **„Lohnvorschau - geschätzt - keine Lohnabrechnung“**, Person (Anzeige
 Vertragsstände, Stunden je Zeitfenster, Brutto-Aufbau, Abzüge, Netto, Auszahlung und
 Arbeitgeberkosten. Der Parameterstand und die Lohnsteuer-Methode oder der Grund für offene
 Lohnsteuer kommen aus der API. Fehlen Steuer- und SV-Merkmale, steht auch im Druck „Netto offen“
-mit Grund. „Lohnvorschau drucken“ öffnet den Druckdialog des Browsers mit der Möglichkeit,
+mit Grund. Bei offener Aufteilung bleiben bekannte gemeinsame Beträge für Grundlohn und
+Überstunden oder vertragliche Zuschläge sichtbar. Bezahlte Abwesenheit mit gebrochenen Minuten
+steht in Dezimalminuten. Neben der Auszahlung steht der Hinweis zu den unberücksichtigten
+sonstigen Abzügen. „Lohnvorschau drucken“ öffnet den Druckdialog des Browsers mit der Möglichkeit,
 als PDF zu speichern. Die Fußzeile zeigt „Erstellt am …“ und „Seite X von Y“ in Browsern mit
 Unterstützung für CSS-Seitenrandfelder. Auf der Box entsteht keine Datei.
 
