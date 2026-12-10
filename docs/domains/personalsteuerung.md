@@ -941,7 +941,8 @@ Unterstützung für CSS-Seitenrandfelder. Auf der Box entsteht keine Datei.
   zählen tageweise. Ohne Schichten im Monat zeigt das Modell den Hinweis „ohne Zuschläge“.
   Bei offenen Wochenstunden und allen anderen Änderungen bleibt die Stundenquelle der Basis
   maßgeblich. Das Szenario liest Live-Daten und vorhandene Schnappschüsse der Zeiterfassung
-  ohne Schreibzugriff.
+  ohne Schreibzugriff. Erkennt es eine Wiederöffnung, sperrt es den alten Schnappschuss
+  im Arbeitsspeicher des API-Prozesses auch für das Lohn-Detail.
 - **Hinweise und Übernahme:** Die Schätzung prüft Mindestlohn, Minijob-Grenze, Übergangsbereich
   und Gehaltsumwandlung. Die Beschäftigungsart wechselt nur bei einer ausdrücklich eingegebenen
   Änderung. Die Minijob-Prüfung zählt auch bei einem Wechsel der Beschäftigungsart die Tage

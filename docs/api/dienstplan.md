@@ -797,8 +797,11 @@ eine persönliche Inhabersitzung. Antworten tragen `Cache-Control: no-store`. Di
 Anfrage rechnet ohne Schreibzugriff oder Audit. Die Stundenquelle entspricht dem
 Personendetail. Ein verwertbarer Monatsabschluss liefert Ist, andernfalls gilt Plan.
 Die Route liest Live-Daten und vorhandene Schnappschüsse der Zeiterfassung. Sie
-speichert, verwirft und bereinigt dabei keine Schnappschüsse. Der Request-Body wird
-nicht protokolliert.
+sperrt einen durch Live-Daten widerlegten Schnappschuss im Arbeitsspeicher des
+API-Prozesses. Bei einem anschließenden Ausfall verwenden Szenario und Lohn-Detail
+für diesen Monat den Plan. Die Sperre gilt bis zur erneuten Bestätigung durch
+einen Lohnabruf oder bis zum Prozessneustart. Der Request-Body wird nicht
+protokolliert.
 
 | JSON-Feld            | Bedeutung                                                                                                                                                                                                                                                                                                                                                                 |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

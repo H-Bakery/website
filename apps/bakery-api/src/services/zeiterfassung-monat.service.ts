@@ -78,6 +78,7 @@ export async function pruneMonthSnapshots(
 
 export class ZeiterfassungMonat {
   private readonly pending = new Map<string, Promise<MonthRead>>()
+  private readonly rejectedSnapshots = new Map<string, { closeHash: string }>()
 
   constructor(private readonly sync: ZeiterfassungSync) {}
 
@@ -167,6 +168,7 @@ export class ZeiterfassungMonat {
     today: string
   ): Promise<MonthRead> {
     const month = period.from.slice(0, 7)
+    const rejectionAtStart = this.rejectedSnapshots.get(month)
     const empty = {
       payload: null,
       excessiveScope: false,
@@ -177,6 +179,9 @@ export class ZeiterfassungMonat {
       const cutoff = req
         ? await pruneMonthSnapshots(today)
         : snapshotCutoffMonth(today)
+      for (const key of this.rejectedSnapshots.keys()) {
+        if (key < cutoff) this.rejectedSnapshots.delete(key)
+      }
       const retain = month >= cutoff
       const fresh = await this.sync.monthEnvelopes(month)
       const status = normalizeMonthStatus(month, fresh.status)
@@ -187,6 +192,26 @@ export class ZeiterfassungMonat {
             excessiveScope: boolean
           } | null)
         : null
+      const error = fresh.ok ? 'invalid_response' : fresh.error ?? null
+      const observed = (status ?? summary) as MonthEvidence | null
+      const retryable = error && MONTH_SNAPSHOT_FALLBACK_ERRORS.includes(error)
+      const saved =
+        retain && (parsed ? !req : observed || retryable)
+          ? await this.latest(month)
+          : undefined
+      const contradicted =
+        saved &&
+        [status, summary].some(
+          (answer: MonthEvidence | null) =>
+            answer &&
+            (answer.status !== 'abgeschlossen' ||
+              answer.closeHash !== saved.close_hash)
+        )
+      if (saved && contradicted) {
+        if (req) await this.invalidate(month, saved)
+        else this.rejectedSnapshots.set(month, { closeHash: saved.close_hash })
+      }
+
       if (parsed) {
         const changedAt =
           req && retain
@@ -196,27 +221,26 @@ export class ZeiterfassungMonat {
                 fresh.fetchedAt
               )
             : null
+        // Ein bestätigter Abschluss in der Lohnschätzung darf die Sperre
+        // lösen. Eine Beobachtung während dieses Abrufs bleibt wirksam.
+        if (
+          req &&
+          retain &&
+          parsed.payload.status === 'abgeschlossen' &&
+          rejectionAtStart &&
+          this.rejectedSnapshots.get(month) === rejectionAtStart
+        ) {
+          this.rejectedSnapshots.delete(month)
+        }
         return { ...parsed, error: null, origin: 'live', changedAt }
       }
 
-      const error = fresh.ok ? 'invalid_response' : fresh.error ?? null
-      const observed = (status ?? summary) as MonthEvidence | null
-      const retryable = error && MONTH_SNAPSHOT_FALLBACK_ERRORS.includes(error)
-      const saved =
-        retain && (observed || retryable) ? await this.latest(month) : undefined
       if (
         saved &&
-        [status, summary].some(
-          (answer: MonthEvidence | null) =>
-            answer &&
-            (answer.status !== 'abgeschlossen' ||
-              answer.closeHash !== saved.close_hash)
-        )
+        retryable &&
+        !contradicted &&
+        this.rejectedSnapshots.get(month)?.closeHash !== saved.close_hash
       ) {
-        // Jede gültige Antwort kann den bisherigen Stand widerlegen.
-        // Die nächste Anfrage darf ihn auch bei einem Totalausfall nicht verwenden.
-        if (req) await this.invalidate(month, saved)
-      } else if (saved && retryable) {
         const payload: Payload = JSON.parse(saved.payload)
         const coverage = observed
           ? observed.coverage &&

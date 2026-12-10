@@ -706,6 +706,58 @@ describe('Szenario mit der Basis des Lohn-Details', () => {
       .expect(200)
       .expect('Cache-Control', 'no-store')
 
+  it.each([false, 'summary'] as const)(
+    'sperrt bei Wiederöffnung im Szenario den alten Schnappschuss für beide Routen (Timeout: %s)',
+    async (timeout) => {
+      expect((await payroll(month, 7).expect(200)).body.data.source).toBe('ist')
+      const saved = await snapshots()
+      expect(saved).toHaveLength(1)
+      feeds.status.data = {
+        ...feeds.status.data,
+        status: 'offen',
+        closeHash: null,
+        closedAt: null,
+      }
+      feeds.summary.data = {
+        ...feeds.summary.data,
+        status: 'offen',
+        closeHash: null,
+      }
+      hanging = timeout
+
+      const query = jest.spyOn(api.sequelize, 'query')
+      try {
+        const reopened = (await postScenario()).body.data.row
+        expect(reopened.baseSource).toBe('plan')
+        unavailable = true
+        expect((await postScenario()).body.data.row).toEqual(reopened)
+        expect(query).toHaveBeenCalled()
+        for (const [sql] of query.mock.calls) {
+          expect(sql).not.toMatch(
+            /\b(?:INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\s/i
+          )
+        }
+        expect(await snapshots()).toEqual(saved)
+      } finally {
+        query.mockRestore()
+      }
+
+      const offline = (await payroll(month, 7).expect(200)).body.data
+      expect(offline).toMatchObject({
+        source: 'plan',
+        istMonth: { status: 'no-data', error: 'network' },
+      })
+
+      // Ein erneut bestätigter Abschluss kann denselben Hash tragen.
+      feeds = closed()
+      hanging = false
+      unavailable = false
+      expect((await payroll(month, 7).expect(200)).body.data.source).toBe('ist')
+      unavailable = true
+      expect((await postScenario()).body.data.row.baseSource).toBe('ist')
+    }
+  )
+
   it('vergleicht mit dem abgeschlossenen Ist und liest Live-Daten und Schnappschüsse schreibfrei', async () => {
     await request(server)
       .put('/api/dienstplan/employees/7/tax-profiles/2026-11-01')
