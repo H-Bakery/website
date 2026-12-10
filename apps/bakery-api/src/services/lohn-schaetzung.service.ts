@@ -31,7 +31,7 @@ const [payoutMode, creditMode] = OVERTIME_MODES as readonly [
   'freizeit'
 ]
 
-function requireMonth(value: unknown) {
+export function requireMonth(value: unknown) {
   const month = hoursMonth(value)
   if (!month) {
     throw new DienstplanError(
@@ -43,7 +43,7 @@ function requireMonth(value: unknown) {
   return month
 }
 
-function profileFields(row: EmployeeTaxProfile) {
+export function profileFields(row: EmployeeTaxProfile) {
   const profile = row.get({ plain: true, clone: true })
   // DECIMAL kann je SQL-Treiber als Zeichenkette vorliegen.
   for (const field of [

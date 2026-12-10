@@ -25,10 +25,35 @@ export type HoursInfoKey =
   | 'fairness'
   | 'sachbezug'
 
+const RECHNER_INFO = {
+  rechner: {
+    title: 'Brutto-Netto-Rechner',
+    paragraphs: [
+      'Die Schätzung gilt für einen vollen Monat. Das Grundbrutto ist der Monatslohn vor Sachbezug und Zuschlägen. Das Wunsch-Netto enthält beides, die Auszahlung zieht den Sachbezug wieder ab.',
+      'Für den Stundensatz rechnet die App mit 13 Wochen je drei Monaten. Übernommene Merkmale gelten am Monatsende oder am früheren Austritt.',
+    ],
+  },
+  rechnerNacht: {
+    title: 'Typische Nachtstunden',
+    paragraphs: [
+      'Gib deine typischen Nachtstunden pro Woche und das Zeitfenster an, über das sie sich verteilen. Beginnt das Fenster vor Mitternacht und endet danach, kann der höhere Nachtzuschlag greifen.',
+      'Die Schätzung verwendet die Regeln des gewählten Profils am Monatsende. Sonn- und Feiertagszuschläge sind in diesem Nachtmodell nicht enthalten.',
+    ],
+  },
+  rechnerMehrNetto: {
+    title: '1 € mehr netto',
+    paragraphs: [
+      'Die App rechnet vom angezeigten Netto aus und sucht das kleinste Brutto für 1 € zusätzliches Netto. Sie vergleicht die Arbeitgeberkosten mit denen der angezeigten Zeile.',
+      'Bei offenen Arbeitgeberkosten oder wenn das höhere Netto innerhalb der Beschäftigungsart oder der Rechnergrenze unerreichbar ist, bleibt die Angabe offen.',
+    ],
+  },
+} satisfies Record<string, HoursInfo>
+
 export type DienstplanInfoKey =
   | HoursInfoKey
   | keyof TaxProfileFields
   | 'taxProfileValidFrom'
+  | keyof typeof RECHNER_INFO
 
 export interface HoursInfo {
   title: string
@@ -123,6 +148,9 @@ export function dienstplanInfo(
   key: DienstplanInfoKey,
   ctx?: HoursInfoContext
 ): HoursInfo {
+  if (Object.hasOwn(RECHNER_INFO, key)) {
+    return RECHNER_INFO[key as keyof typeof RECHNER_INFO]
+  }
   return Object.hasOwn(TAX_PROFILE_INFO, key)
     ? TAX_PROFILE_INFO[key as keyof typeof TAX_PROFILE_INFO]
     : hoursInfo(key as HoursInfoKey, ctx)

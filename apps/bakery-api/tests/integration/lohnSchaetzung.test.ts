@@ -3,6 +3,7 @@ import { createServer } from 'http'
 import { QueryTypes } from 'sequelize'
 import request from 'supertest'
 import {
+  AuditLog,
   Employee,
   EmployeeBenefitOverride,
   EmployeeContract,
@@ -320,4 +321,204 @@ it('akzeptiert Midijob in den Vertragsstammdaten', async () => {
     .set(owner)
     .expect(200)
   expect(row.body.data.full.employment).toBe('midijob')
+})
+
+describe('POST /api/dienstplan/lohn/rechner', () => {
+  const calculator = `${base}/rechner`
+  const input = {
+    direction: 'net-to-gross',
+    month,
+    targetNetCents: 53000,
+  }
+
+  it('übernimmt ab dem Deaktivierungsmonat ohne Austritt keine Merkmale oder bestätigte Art', async () => {
+    const employee = await Employee.create({
+      displayName: 'Theo Beispiel',
+      area: 'buero',
+      entryDate: '2026-01-01',
+      active: false,
+    })
+    await EmployeeContract.create({
+      employeeId: employee.id,
+      validFrom: '2026-01-01',
+      employmentType: 'minijob',
+      employmentConfirmed: true,
+    })
+    await request(server)
+      .put(`/api/dienstplan/employees/${employee.id}/tax-profiles/2026-01-01`)
+      .set(owner)
+      .send({ rvExemptMinijob: true })
+      .expect(201)
+    const calculate = (month: string) =>
+      request(server)
+        .post(calculator)
+        .set(owner)
+        .send({ ...input, month, employeeId: employee.id })
+        .expect(200)
+    const expectOpenExit = ({
+      body: { data },
+    }: Awaited<ReturnType<typeof calculate>>) => {
+      expect(data.person).toMatchObject({
+        confirmedEmploymentType: null,
+        profileDate: null,
+        message: expect.stringContaining('Austrittsdatum fehlt'),
+      })
+      expect(data.rows).toHaveLength(3)
+      for (const row of data.rows) {
+        expect(row).toMatchObject({
+          status: 'no-exit',
+          message: expect.stringContaining('Austrittsdatum'),
+          netCents: null,
+          payoutCents: null,
+        })
+      }
+    }
+
+    expectOpenExit(await calculate('2026-01'))
+    await AuditLog.create({
+      action: 'deactivate',
+      entity: 'employee',
+      entityId: String(employee.id),
+      userId: null,
+      createdAt: new Date('2026-02-12T10:00:00Z'),
+    })
+    const january = await calculate('2026-01')
+    expect(january.body.data.person).toMatchObject({
+      confirmedEmploymentType: 'minijob',
+      profileDate: '2026-01-01',
+    })
+    expect(january.body.data.rows[0]).toMatchObject({
+      status: 'ok',
+      netCents: 53000,
+    })
+    expectOpenExit(await calculate('2026-02'))
+    expectOpenExit(await calculate('2026-03'))
+  })
+
+  it('erfordert eine persönliche Inhabersitzung und liefert deutsche Validierungsfehler', async () => {
+    const call = () => request(server).post(calculator).send(input)
+    await call().expect('Cache-Control', 'no-store').expect(401)
+    await call().set(other).expect('Cache-Control', 'no-store').expect(403)
+    await call().set(station).expect('Cache-Control', 'no-store').expect(403)
+    const malformed = await request(server)
+      .post(calculator)
+      .set(owner)
+      .type('json')
+      .send('{"assumption":')
+      .expect(400)
+    expect(malformed.body).toMatchObject({
+      error: 'invalid_json',
+      message: 'Die Anfrage enthält kein gültiges JSON.',
+    })
+    for (const [invalid, label] of [
+      [{ month: '2026-13' }, 'Monat'],
+      [{ targetNetCents: 333.67 }, 'Wunsch-Netto'],
+      [{ employeeId: vera.id, assumption: {} }, 'Person oder eigene Annahmen'],
+      [{ assumption: { taxClass: 9 } }, 'Steuerklasse'],
+      [{ weeklyHours: 8, surcharges: { weeklyHours: 9 } }, 'Nachtstunden'],
+    ] as const) {
+      const response = await request(server)
+        .post(calculator)
+        .set(owner)
+        .send({ ...input, ...invalid })
+        .expect('Cache-Control', 'no-store')
+        .expect(400)
+      expect(response.body).toMatchObject({
+        error: expect.any(String),
+        message: expect.stringContaining(label),
+      })
+    }
+  })
+
+  it('liest die Merkmale und bestätigte Art am Monatsende und führt keine Datenbank-Schreibzugriffe aus', async () => {
+    await EmployeeContract.create({
+      employeeId: vera.id,
+      validFrom: '2026-03-01',
+      employmentType: 'midijob',
+      employmentConfirmed: true,
+      weeklyHours: 24,
+    })
+    await request(server)
+      .put(`/api/dienstplan/employees/${vera.id}/tax-profiles/2026-03-01`)
+      .set(owner)
+      .send({ taxClass: 6 })
+      .expect(201)
+    const query = jest.spyOn(api.sequelize, 'query')
+    try {
+      const feb = await request(server)
+        .post(calculator)
+        .set(owner)
+        .send({ ...input, employeeId: vera.id })
+        .expect('Cache-Control', 'no-store')
+        .expect(200)
+      expect(feb.body.data).toMatchObject({
+        month,
+        estimated: true,
+        assumptions: { source: 'employee', profile: null },
+        person: {
+          name: 'Vera Beispiel',
+          confirmedEmploymentType: 'teilzeit',
+          profileDate: '2026-02-20',
+        },
+      })
+      expect(feb.body.data.rows[1]).toMatchObject({
+        status: 'ok',
+        netCents: expect.any(Number),
+      })
+      const march = await request(server)
+        .post(calculator)
+        .set(owner)
+        .send({ ...input, employeeId: vera.id, month: '2026-03' })
+        .expect(200)
+      expect(march.body.data.person).toMatchObject({
+        confirmedEmploymentType: 'midijob',
+        profileDate: '2026-03-01',
+      })
+      expect(march.body.data.rows[1]).toMatchObject({
+        netCents: null,
+        status: 'open',
+      })
+      const assumed = await request(server)
+        .post(calculator)
+        .set(owner)
+        .send({
+          month,
+          direction: 'gross-to-net',
+          grossCents: 45029,
+          benefitCents: 2200,
+          assumption: { taxClass: 1, rvExemptMinijob: true },
+        })
+        .expect(200)
+      expect(assumed.body.data).toMatchObject({
+        person: null,
+        assumptions: {
+          source: 'assumption',
+          profile: { taxClass: 1, rvExemptMinijob: true },
+        },
+        rows: [
+          { employment: 'minijob', netCents: 47229, payoutCents: 45029 },
+          { employment: 'midijob', status: 'unreachable' },
+          { employment: 'versicherungspflichtig', status: 'unreachable' },
+        ],
+      })
+      const open = await request(server)
+        .post(calculator)
+        .set(owner)
+        .send({ ...input, assumption: { taxClass: null } })
+        .expect(200)
+      expect(open.body.data.assumptions.source).toBe('open')
+      expect(open.body.data.rows[0]).toMatchObject({
+        status: 'no-tax-profile',
+        netCents: null,
+      })
+      expect(query).toHaveBeenCalled()
+      for (const [sql] of query.mock.calls) {
+        expect(sql).not.toMatch(
+          /\b(?:INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\s/i
+        )
+      }
+    } finally {
+      query.mockRestore()
+    }
+  })
 })

@@ -11,9 +11,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  MenuItem,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material'
 import useLatestRequest from '../../../../../components/analytics/useLatestRequest'
@@ -25,90 +23,28 @@ import {
 import {
   checkTaxProfile,
   deleteTaxProfile,
-  formatCents,
   formatDateDe,
   isIsoDate,
   listTaxProfiles,
-  numberToInput,
-  parseBenefitInput,
   putTaxProfile,
   taxProfileAt,
   validFromWithinEmployment,
-  wageToInput,
   type Employee,
   type EmployeeTaxProfile,
-  type TaxProfileFields,
 } from '../../../../../lib/dienstplanApi'
-import { dienstplanInfo } from '../../../../../lib/dienstplanInfo'
 import { useFullScreenDialog, useSubmit } from '../../AbsenceDialog'
 import { InfoButton } from '../../HoursInfo'
+import {
+  TaxProfileFieldsForm,
+  taxProfileInputs,
+  readTaxProfileInputs,
+  taxProfileSummary,
+  type TaxField,
+} from '../../TaxProfileFieldsForm'
 import { ContractDateField, defaultContractDate } from '../ContractDateField'
 import { messageOf } from '../EmployeeDialog'
 
 type Person = Pick<Employee, 'id' | 'entryDate' | 'exitDate'>
-
-const fields = {
-  taxClass: 'number',
-  factor: 'number',
-  childAllowances: 'number',
-  churchTax: 'boolean',
-  healthInsurance: 'insurance',
-  kvAdditionalRate: 'number',
-  pvChildless: 'boolean',
-  pvChildrenUnder25: 'number',
-  rvExemptMinijob: 'boolean',
-  minijobFlatTax: 'boolean',
-  monthlyAllowanceCents: 'cents',
-  otherMinijobCents: 'cents',
-} satisfies Record<
-  keyof TaxProfileFields,
-  'number' | 'boolean' | 'insurance' | 'cents'
->
-type Field = keyof typeof fields
-const fieldNames = Object.keys(fields) as Field[]
-const booleanOptions = { true: 'Ja', false: 'Nein' }
-const insuranceOptions = { gesetzlich: 'Gesetzlich', privat: 'Privat' }
-
-function inputValue(field: Field, value: TaxProfileFields[Field]): string {
-  if (value === null) return ''
-  if (typeof value !== 'number') return String(value)
-  return fields[field] === 'cents' ? wageToInput(value) : numberToInput(value)
-}
-
-function profileValue(field: Field, value: string) {
-  const clean = value.trim()
-  if (!clean) return null
-  switch (fields[field]) {
-    case 'cents':
-      return parseBenefitInput(clean)
-    case 'boolean':
-      return clean === 'true'
-    case 'insurance':
-      return clean
-    case 'number':
-      return /^\d+(?:[,.]\d+)?$/.test(clean)
-        ? Number(clean.replace(',', '.'))
-        : NaN
-  }
-}
-
-function summary(profile: EmployeeTaxProfile) {
-  return fieldNames
-    .flatMap((field) => {
-      const value = profile[field]
-      if (value === null) return []
-      const { title } = dienstplanInfo(field)
-      if (typeof value === 'boolean')
-        return [`${title} ${value ? 'ja' : 'nein'}`]
-      if (typeof value === 'number' && fields[field] === 'cents') {
-        return [
-          `${title.replace(/ \(€(?:\/Monat)?\)$/, '')} ${formatCents(value)}`,
-        ]
-      }
-      return [`${title} ${inputValue(field, value)}`]
-    })
-    .join(' · ')
-}
 
 type Edit =
   | { mode: 'new' }
@@ -207,7 +143,7 @@ export default function TaxProfilesSection({
                       color="text.secondary"
                       sx={{ mt: 0.5 }}
                     >
-                      {summary(profile) || 'Alle Angaben offen.'}
+                      {taxProfileSummary(profile) || 'Alle Angaben offen.'}
                     </Typography>
                     <Button
                       size="small"
@@ -281,22 +217,12 @@ function TaxProfileDialog({
         ? employee.exitDate
         : defaultDate)
   )
-  const [values, setValues] = React.useState(() =>
-    Object.fromEntries(
-      fieldNames.map((field) => [
-        field,
-        inputValue(field, profile?.[field] ?? null),
-      ])
-    )
-  )
+  const [values, setValues] = React.useState(() => taxProfileInputs(profile))
   const [validation, setValidation] = React.useState<{
-    field: Field | 'date' | null
+    field: TaxField | 'date' | null
     message: string
   } | null>(null)
-  const toInput = () =>
-    Object.fromEntries(
-      fieldNames.map((field) => [field, profileValue(field, values[field])])
-    ) as unknown as TaxProfileFields
+  const toInput = () => readTaxProfileInputs(values)
   const { busy, error, submit } = useSubmit<unknown>(async () => {
     if (deleting) return deleteTaxProfile(employee.id, date)
     try {
@@ -388,51 +314,15 @@ function TaxProfileDialog({
               </Box>
               <InfoButton info="taxProfileValidFrom" />
             </Stack>
-            {fieldNames.map((field) => {
-              const options =
-                fields[field] === 'boolean'
-                  ? booleanOptions
-                  : fields[field] === 'insurance'
-                  ? insuranceOptions
-                  : null
-              const fieldError =
-                validation?.field === field ? validation.message : null
-              return (
-                <Stack
-                  key={field}
-                  direction="row"
-                  spacing={1}
-                  alignItems="center"
-                >
-                  <TextField
-                    label={dienstplanInfo(field).title}
-                    select={options !== null}
-                    fullWidth
-                    value={values[field]}
-                    disabled={busy}
-                    error={!!fieldError}
-                    helperText={fieldError}
-                    inputProps={options ? undefined : { inputMode: 'decimal' }}
-                    onChange={(event) => {
-                      setValues({ ...values, [field]: event.target.value })
-                      setValidation(null)
-                    }}
-                  >
-                    {options && [
-                      <MenuItem key="open" value="">
-                        Offen
-                      </MenuItem>,
-                      ...Object.entries(options).map(([value, label]) => (
-                        <MenuItem key={value} value={value}>
-                          {label}
-                        </MenuItem>
-                      )),
-                    ]}
-                  </TextField>
-                  <InfoButton info={field} />
-                </Stack>
-              )
-            })}
+            <TaxProfileFieldsForm
+              values={values}
+              disabled={busy}
+              error={validation}
+              onChange={(next) => {
+                setValues(next)
+                setValidation(null)
+              }}
+            />
           </Stack>
         )}
         {(validation?.field === null || error) && (
