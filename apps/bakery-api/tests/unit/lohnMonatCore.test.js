@@ -191,6 +191,29 @@ it('prüft Mias Minijob einschließlich weiterem Verdienst, ohne die Beschäftig
   expect(full.checks.minijob).not.toHaveProperty('otherMinijobCents')
 })
 
+it('lässt Netto und Auszahlung bei RV-Pflicht und einem weiteren Minijob offen', () => {
+  const { full } = payroll({
+    contracts: [terms('minijob', { weeklyHours: 6 })],
+    taxProfiles: [
+      { ...profile, otherMinijobCents: 7100, rvExemptMinijob: false },
+    ],
+    shifts: [shift('2026-02-03')],
+  })
+  expect(full).toMatchObject({
+    status: 'open',
+    message: expect.stringContaining(
+      'RV-Mindestbemessung bei mehreren Minijobs'
+    ),
+    grossCents: 12800,
+    netCents: null,
+    payoutCents: null,
+    sv: { an: { rv: null, total: null }, ag: { rv: expect.any(Number) } },
+    employerTotalCents: expect.any(Number),
+    minimum: false,
+  })
+  expect(full.missing).toContain('minijob-rv-mindestbemessung')
+})
+
 it('rechnet Theo im Midijob und hält fehlende Merkmale oder Teilbeträge offen', () => {
   const contracts = [terms('midijob', { employmentConfirmed: false })]
   const shifts = sampleShifts.slice(0, 10)

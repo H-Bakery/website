@@ -99,7 +99,12 @@ function ResultRow({ row }: { row: CalculatorRow }) {
         {row.message && (
           <Typography color="text.secondary">{row.message}</Typography>
         )}
-        {row.status !== 'unreachable' && (
+        {row.overshootCents === 1 && !row.message && (
+          <Typography variant="body2" color="text.secondary">
+            Ziel um {money(row.overshootCents)} überschritten.
+          </Typography>
+        )}
+        {row.status !== 'unreachable' && row.status !== 'calculator-limit' && (
           <>
             <Box
               component="dl"
@@ -199,11 +204,12 @@ function Results({ result }: { result: CalculatorResult }) {
               {confirmed ? EMPLOYMENT_TYPE_LABELS[confirmed] : 'offen'}
             </Typography>
             <Typography color="text.secondary">
-              {person.profileDate
-                ? `Steuer- und SV-Merkmale aus dem Stand ab ${formatDateDe(
-                    person.profileDate
-                  )}`
-                : 'Steuer- und SV-Merkmale offen'}
+              {person.message ??
+                (person.profileDate
+                  ? `Steuer- und SV-Merkmale aus dem Stand ab ${formatDateDe(
+                      person.profileDate
+                    )}`
+                  : 'Steuer- und SV-Merkmale offen')}
             </Typography>
           </>
         )}

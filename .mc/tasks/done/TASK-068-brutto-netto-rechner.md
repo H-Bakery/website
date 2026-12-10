@@ -42,8 +42,11 @@ nötige Brutto, den Stundensatz und die Kosten für den Betrieb.
 
 ## Abnahme
 
-- [x] Tests: Hin- und Rückweg (Netto → Brutto → Netto) trifft das Ziel auf den Cent oder
-      liegt höchstens 1 Cent darüber; Ziel knapp über dem Minijob-Netto → Minijob `unreachable`,
+- [x] Tests: Hin- und Rückweg (Netto → Brutto → Netto) trifft das Ziel abseits der
+      Art-Untergrenzen und ohne Rundungssprung auf den Cent oder liegt höchstens 1 Cent
+      darüber. Ein Rundungssprung kann beim kleinsten passenden Brutto mehr als 1 Cent
+      Überschuss ergeben. Der Regressionstest für PAP 2026 und Steuerklasse VI prüft den
+      Überschuss von 3 Cent und den Hinweis. Ziel knapp über dem Minijob-Netto → Minijob `unreachable`,
       Übergangsbereich mit Ergebnis; Fall, in dem ein höheres Brutto im Übergangsbereich weniger
       Netto bringt als der Minijob.
 - [x] Jest der Seite; erfundene Annahmen; nichts wird gespeichert (Test auf DB-Schreibzugriffe).

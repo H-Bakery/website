@@ -10,6 +10,10 @@ const { deductionsAndCosts, payrollGross } = require('./lohn-monat.core')
 const { lohnParameter, SV_DAYS_PER_MONTH } = require('./lohn-parameter.core')
 
 const MAX_CALCULATOR_CENTS = 10_000_000
+const EURO = new Intl.NumberFormat('de-DE', {
+  style: 'currency',
+  currency: 'EUR',
+})
 const EMPLOYMENTS = Object.freeze([
   'minijob',
   'midijob',
@@ -31,6 +35,7 @@ function prepare({
   weeklyHours,
   benefitCents = 0,
   surcharges,
+  openExit = false,
 }) {
   const params = lohnParameter(year)
   const monthHours = weeklyHours ? monthlyHoursNumerator(weeklyHours) : null
@@ -62,6 +67,7 @@ function prepare({
   }
   const amountsAt = (baseGrossCents) => ({
     ...FULL_MONTH,
+    openExit,
     commonGrossCents: baseGrossCents,
     meal,
     benefit,
@@ -106,9 +112,7 @@ function prepare({
       ? ['Weitere Beschäftigung nicht angegeben.']
       : []),
     ...(profile?.otherMinijobCents > 0
-      ? [
-          'Ein weiterer Minijob verkleinert den Spielraum im Minijob. Beiträge aus mehreren Beschäftigungen sind offen.',
-        ]
+      ? ['Ein weiterer Minijob verkleinert den Spielraum im Minijob.']
       : []),
     'Sonstige Abzüge und BG-Beitrag nicht berücksichtigt.',
   ]
@@ -245,33 +249,62 @@ function searchFor(context, employment) {
   return {
     at,
     find(target) {
-      if (high < low || svAt(low) < minSv) return unreachable(employment)
+      if (svAt(low) < minSv) return calculatorLimit(employment)
+      if (high < low) return unreachable(employment)
       const first = at(low)
       if (first.netCents === null) return first
       const base = firstNet(low, high, target)
-      return base === null
-        ? unreachable(employment)
-        : context.result(employment, base, at(base))
+      if (base === null) {
+        return high === MAX_CALCULATOR_CENTS
+          ? calculatorLimit(employment)
+          : unreachable(employment)
+      }
+      const current = at(base)
+      const overshootCents = current.netCents - target
+      let message
+      if (base === low && overshootCents > 0) {
+        message = 'Ziel liegt unter dem kleinsten Netto dieser Art.'
+      } else if (overshootCents > 1) {
+        const taxDrop = at(base - 1).tax.lohnsteuer > current.tax.lohnsteuer
+        const excess = EURO.format(overshootCents / 100)
+        message = taxDrop
+          ? `Ziel wegen eines Rundungssprungs der Lohnsteuer um ${excess} überschritten.`
+          : `Ziel wegen eines Rundungssprungs um ${excess} überschritten.`
+      }
+      return {
+        ...context.result(employment, base, current),
+        overshootCents,
+        ...(message && { message }),
+      }
     },
   }
 }
 
 function unreachable(
   employment,
-  message = 'Das Wunsch-Netto ist mit dieser Beschäftigungsart innerhalb der Rechnergrenzen nicht erreichbar.'
+  message = 'Das Wunsch-Netto ist mit dieser Beschäftigungsart nicht erreichbar.'
 ) {
   return { employment, status: 'unreachable', message }
 }
 
-function withMarginalCost(outcome, target, find) {
-  const extra = outcome.netCents == null ? null : find(target + 100)
+function calculatorLimit(employment) {
+  return {
+    employment,
+    status: 'calculator-limit',
+    message:
+      'Rechnerlimit erreicht. Das Nettoziel liegt außerhalb des Suchbereichs.',
+  }
+}
+
+function withMarginalCost(outcome, find) {
+  const extra =
+    outcome.status === 'ok' && outcome.netCents != null && !outcome.minimum
+      ? find(outcome.netCents + 100)
+      : null
   return {
     ...outcome,
     marginalEmployerCents:
-      extra?.status === 'ok' &&
-      outcome.status === 'ok' &&
-      !outcome.minimum &&
-      !extra.minimum
+      extra?.status === 'ok' && !extra.minimum
         ? extra.employerTotalCents - outcome.employerTotalCents
         : null,
   }
@@ -292,10 +325,11 @@ function grossFromNet(input) {
         notes: outcome.notes ?? [],
         netCents: null,
         payoutCents: null,
+        overshootCents: null,
         marginalEmployerCents: null,
       }
     }
-    return withMarginalCost(outcome, input.targetNetCents, find)
+    return withMarginalCost(outcome, find)
   })
 }
 
@@ -323,12 +357,10 @@ function payrollCalculator(input) {
       }
     }
     const { at, find } = searchFor(context, employment)
-    const outcome = context.result(employment, grossCents, at(grossCents))
-    if (outcome.netCents === null)
-      return { ...outcome, marginalEmployerCents: null }
-    const base = find(outcome.netCents)
-    const marginal = withMarginalCost(base, outcome.netCents, find)
-    return { ...outcome, marginalEmployerCents: marginal.marginalEmployerCents }
+    return withMarginalCost(
+      context.result(employment, grossCents, at(grossCents)),
+      find
+    )
   })
 }
 

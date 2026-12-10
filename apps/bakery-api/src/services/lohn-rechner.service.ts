@@ -6,11 +6,16 @@ import {
   EmployeeTaxProfile,
   SurchargeProfile,
 } from '../models'
-import { bodyOf, DienstplanError, employeeNotFound } from './dienstplan.service'
+import {
+  bodyOf,
+  DienstplanError,
+  employeeNotFound,
+  loadDeactivationDates,
+} from './dienstplan.service'
 import { profileFields, requireMonth } from './lohn-schaetzung.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
-const { contractAt, taxProfileAt } = require('./lohn.core')
+const { contractAt, employmentExitOpen, taxProfileAt } = require('./lohn.core')
 const { withinEmployment } = require('./dienstplan-datum.core')
 const { checkShiftTimes } = require('./vacation.core')
 const { checkTaxProfile } = require('./lohn-steuermerkmale.core')
@@ -172,7 +177,7 @@ function calculatorInput(req: Request) {
 async function personAt(id: number, period: { from: string; to: string }) {
   const options = { logging: false }
   const person = await Employee.findByPk(id, {
-    attributes: ['id', 'displayName', 'entryDate', 'exitDate'],
+    attributes: ['id', 'displayName', 'active', 'entryDate', 'exitDate'],
     ...options,
   })
   if (!person) return employeeNotFound()
@@ -181,20 +186,31 @@ async function personAt(id: number, period: { from: string; to: string }) {
   const employed =
     date >= period.from &&
     withinEmployment(date, person.entryDate, person.exitDate)
+  const openExit =
+    employed &&
+    !person.active &&
+    !person.exitDate &&
+    employmentExitOpen(period.from, {
+      active: person.active,
+      exitDate: person.exitDate,
+      deactivatedOn: (await loadDeactivationDates([id])).get(id),
+    })
   const where = { employeeId: id, validFrom: { [Op.lte]: date } }
-  const [contracts, profiles] = employed
-    ? await Promise.all([
-        EmployeeContract.findAll({
-          ...options,
-          where,
-          attributes: ['validFrom', 'employmentType', 'employmentConfirmed'],
-        }),
-        EmployeeTaxProfile.findAll({ ...options, where }),
-      ])
-    : [[], []]
+  const [contracts, profiles] =
+    employed && !openExit
+      ? await Promise.all([
+          EmployeeContract.findAll({
+            ...options,
+            where,
+            attributes: ['validFrom', 'employmentType', 'employmentConfirmed'],
+          }),
+          EmployeeTaxProfile.findAll({ ...options, where }),
+        ])
+      : [[], []]
   const contract: EmployeeContract | null = contractAt(contracts, date)
   const profile: EmployeeTaxProfile | null = taxProfileAt(profiles, date)
   return {
+    openExit,
     profile: profile && profileFields(profile),
     person: {
       id,
@@ -203,6 +219,10 @@ async function personAt(id: number, period: { from: string; to: string }) {
         ? contract.employmentType
         : null,
       profileDate: profile?.validFrom ?? null,
+      ...(openExit && {
+        message:
+          'Austrittsdatum fehlt. Die Steuer- und SV-Merkmale bleiben offen.',
+      }),
     },
   }
 }
@@ -240,6 +260,7 @@ export async function calculatePayroll(req: Request) {
       year,
       month: period.to,
       profile: selected?.profile ?? assumed,
+      openExit: selected?.openExit,
       surcharges,
     }),
   }

@@ -50,7 +50,8 @@ const MINIJOB_FLAT_TAX_ASSUMPTION = 'Pauschalbesteuerung im Minijob angenommen.'
  * frühestens ab dem Folgemonat nach Vollendung des 23. Lebensjahres (§ 55 Abs. 3 SGB XI).
  * @property {number | null} [pvChildrenUnder25] Fertige Anzahl vom Aufrufer, ggf. 0. Kinder zählen
  * bis einschließlich des Monats, in dem sie 25 werden (§ 55 Abs. 3 SGB XI).
- * @property {boolean} [rvExemptMinijob]
+ * @property {boolean | null} [rvExemptMinijob]
+ * @property {number | null} [otherMinijobCents]
  * @property {boolean | null} [minijobFlatTax] Vorgabe: pauschal
  *
  * @typedef {object} InsuranceInput
@@ -67,12 +68,12 @@ const MINIJOB_FLAT_TAX_ASSUMPTION = 'Pauschalbesteuerung im Minijob angenommen.'
  * @property {number} avCents
  * @property {number} pvCents
  * @property {number} [employeeTransitionCents] Reduzierte AN-Bemessung im Übergangsbereich
- * @property {number} [employeeMinijobRvCents] RV-Mindestbemessung berücksichtigt, bei Befreiung 0
+ * @property {number | null} [employeeMinijobRvCents] RV-Mindestbemessung berücksichtigt, bei Befreiung 0
  *
  * KV im gesetzlichen Beitragsverfahren: kvParts enthält den allgemeinen Beitrag
  * und den Zusatzbeitrag getrennt. kv ist die Summe. Beim Minijob enthält kv die Pauschale.
  * @typedef {BranchAmounts & {total: number, kvParts?: KvParts}} EmployerShares
- * @typedef {{kv: number, rv: number, av: number, pv: number | null, total: number | null, kvParts?: KvParts}} EmployeeShares
+ * @typedef {{kv: number, rv: number | null, av: number, pv: number | null, total: number | null, kvParts?: KvParts}} EmployeeShares
  *
  * @typedef {object} InsuranceContext
  * @property {number} year
@@ -83,7 +84,7 @@ const MINIJOB_FLAT_TAX_ASSUMPTION = 'Pauschalbesteuerung im Minijob angenommen.'
  *
  * @typedef {InsuranceContext & {status: 'no-config' | 'unsupported', message: string}} InsuranceUnavailable
  * @typedef {InsuranceContext & {status: 'ok', kind: 'regulaer' | 'uebergangsbereich' | 'minijob',
- *   bases: ContributionBases, an: EmployeeShares, ag: EmployerShares}} InsuranceEstimate
+ *   bases: ContributionBases, an: EmployeeShares, ag: EmployerShares, message?: string}} InsuranceEstimate
  */
 
 // Kaufmännische Rundung für nicht negative Brüche. Eingaben und Zwischenwerte
@@ -173,7 +174,10 @@ function pvAdjustments(profile, sv) {
  */
 function minijobShares(cents, svDays, profile, params) {
   const { minijob, sv } = params
-  const minimum = prorateMonthlyCents(minijob.rvMinimumBaseCents, svDays)
+  const minimum =
+    cents === 0 ? 0 : prorateMonthlyCents(minijob.rvMinimumBaseCents, svDays)
+  const minimumOpen =
+    !profile.rvExemptMinijob && (profile.otherMinijobCents ?? 0) > 0
   const bases = {
     kvCents: profile.healthInsurance === 'privat' ? 0 : cents,
     rvCents: cents,
@@ -181,6 +185,8 @@ function minijobShares(cents, svDays, profile, params) {
     pvCents: 0,
     employeeMinijobRvCents: profile.rvExemptMinijob
       ? 0
+      : minimumOpen
+      ? null
       : Math.max(cents, minimum),
   }
   const ag = withTotal({
@@ -189,14 +195,22 @@ function minijobShares(cents, svDays, profile, params) {
     av: 0,
     pv: 0,
   })
-  let rv = 0
-  if (!profile.rvExemptMinijob) {
-    rv =
-      cents < minimum
-        ? contribution(minimum, sv.rvRate) - ag.rv
-        : contribution(cents, minijob.rvEmployeeRate)
+  const rv = profile.rvExemptMinijob
+    ? 0
+    : minimumOpen
+    ? null
+    : cents < minimum
+    ? contribution(minimum, sv.rvRate) - ag.rv
+    : contribution(cents, minijob.rvEmployeeRate)
+  return {
+    bases,
+    ag,
+    an: { kv: 0, rv, av: 0, pv: 0, total: rv },
+    ...(minimumOpen && {
+      message:
+        'Netto offen – die RV-Mindestbemessung bei mehreren Minijobs wird noch nicht unterstützt.',
+    }),
   }
-  return { bases, ag, an: withTotal({ kv: 0, rv, av: 0, pv: 0 }) }
 }
 
 // § 1 BVV. Erst die anteilige BBG auf Cent runden, dann das Entgelt begrenzen.
@@ -390,26 +404,18 @@ function socialInsurance({
   // Auch die übrigen entgeltabhängigen Beiträge sind bei 0 Cent Entgelt 0.
   if (
     svGrossCents === 0 &&
-    (employment === 'minijob' ||
-      employment === 'midijob' ||
-      employment === 'versicherungspflichtig')
+    (employment === 'midijob' || employment === 'versicherungspflichtig')
   ) {
     const shares = withTotal({ kv: 0, rv: 0, av: 0, pv: 0 })
     return {
       ...context,
       status: 'ok',
-      kind:
-        employment === 'minijob'
-          ? 'minijob'
-          : employment === 'midijob'
-          ? 'uebergangsbereich'
-          : 'regulaer',
+      kind: employment === 'midijob' ? 'uebergangsbereich' : 'regulaer',
       bases: {
         kvCents: 0,
         rvCents: 0,
         avCents: 0,
         pvCents: 0,
-        ...(employment === 'minijob' ? { employeeMinijobRvCents: 0 } : {}),
         ...(employment === 'midijob' ? { employeeTransitionCents: 0 } : {}),
       },
       an: shares,
@@ -417,12 +423,19 @@ function socialInsurance({
     }
   }
   if (employment === 'minijob') {
-    if (insuranceProfile.healthInsurance == null) {
+    if (svGrossCents > 0 && insuranceProfile.healthInsurance == null) {
       context.assumptions.push(
         'Gesetzliche Krankenversicherung im Minijob angenommen.'
       )
     }
-    if (insuranceProfile.rvExemptMinijob == null) {
+    const shares = minijobShares(svGrossCents, svDays, insuranceProfile, params)
+    if (shares.message) {
+      context.missing.push('minijob-rv-mindestbemessung')
+    }
+    if (
+      (svGrossCents > 0 || shares.message) &&
+      insuranceProfile.rvExemptMinijob == null
+    ) {
       context.assumptions.push(
         'Rentenversicherungspflicht im Minijob angenommen.'
       )
@@ -431,7 +444,7 @@ function socialInsurance({
       ...context,
       status: 'ok',
       kind: 'minijob',
-      ...minijobShares(svGrossCents, svDays, insuranceProfile, params),
+      ...shares,
     }
   }
   if (employment !== 'versicherungspflichtig' && employment !== 'midijob') {

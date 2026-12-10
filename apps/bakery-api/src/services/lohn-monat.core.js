@@ -300,6 +300,7 @@ function deductionsAndCosts({
       'no-tax-profile',
       'Netto offen – Steuer- und SV-Merkmale fehlen.',
     ],
+    cost?.sv.status === 'ok' && cost.sv.message && ['open', cost.sv.message],
     components.targetHoursMissing && ['open', 'Sollstunden offen.'],
     benefit.status === 'open' &&
       benefit.taxableCents === null && [

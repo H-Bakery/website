@@ -43,8 +43,8 @@ const RECHNER_INFO = {
   rechnerMehrNetto: {
     title: '1 € mehr netto',
     paragraphs: [
-      'Die App sucht das kleinste Brutto für das Ziel und für das Ziel plus 1 €. Der Unterschied sind die geschätzten Mehrkosten für den Arbeitgeber in derselben Beschäftigungsart.',
-      'Bei offenen Arbeitgeberkosten oder wenn das höhere Ziel außerhalb der Beschäftigungsart liegt, bleibt die Angabe offen.',
+      'Die App rechnet vom angezeigten Netto aus und sucht das kleinste Brutto für 1 € zusätzliches Netto. Sie vergleicht die Arbeitgeberkosten mit denen der angezeigten Zeile.',
+      'Bei offenen Arbeitgeberkosten oder wenn das höhere Netto innerhalb der Beschäftigungsart oder der Rechnergrenze unerreichbar ist, bleibt die Angabe offen.',
     ],
   },
 } satisfies Record<string, HoursInfo>

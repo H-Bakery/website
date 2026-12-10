@@ -1,4 +1,5 @@
 const {
+  MAX_CALCULATOR_CENTS,
   grossFromNet,
   netFromGross,
   payrollCalculator,
@@ -44,10 +45,11 @@ it.each([
       employment,
       grossCents: found.baseGrossCents - 1,
     })
-    const next = reverse(employment, target + 100, options)
+    const next = reverse(employment, found.netCents + 100, options)
     expect(found.status).toBe('ok')
     expect(found.netCents).toBeGreaterThanOrEqual(target)
     expect(found.netCents).toBeLessThanOrEqual(target + 1)
+    expect(found.overshootCents).toBe(found.netCents - target)
     expect(back.netCents).toBe(found.netCents)
     expect(before.netCents).toBeLessThan(target)
     expect(back.hourlyCents).toBe(
@@ -58,6 +60,55 @@ it.each([
     )
   }
 )
+
+it('weist bei einem PAP-Rundungssprung drei Cent über dem Ziel aus', () => {
+  const options = { ...input, profile: { ...profile, taxClass: 6 } }
+  const employment = 'versicherungspflichtig'
+  const row = reverse(employment, 123301, options)
+  expect(row).toMatchObject({
+    status: 'ok',
+    baseGrossCents: 200087,
+    netCents: 123304,
+    overshootCents: 3,
+    message: expect.stringMatching(
+      /Ziel wegen eines Rundungssprungs der Lohnsteuer um 0,03\s€ überschritten/
+    ),
+  })
+  expect(
+    netFromGross({ ...options, employment, grossCents: 200086 }).netCents
+  ).toBeLessThan(123301)
+})
+
+it('berechnet Mehrkosten vom erreichten Midijob-Netto an der Untergrenze', () => {
+  const row = reverse('midijob', 50000)
+  expect(row).toMatchObject({
+    status: 'ok',
+    baseGrossCents: uebergangsbereich.lowerLimitCents,
+    netCents: 60301,
+    overshootCents: 10301,
+    message: 'Ziel liegt unter dem kleinsten Netto dieser Art.',
+  })
+  const extra = reverse('midijob', row.netCents + 100)
+  expect(row.marginalEmployerCents).toBeGreaterThan(0)
+  expect(row.marginalEmployerCents).toBe(
+    extra.employerTotalCents - row.employerTotalCents
+  )
+})
+
+it('unterscheidet das Rechnerlimit von den Grenzen der Beschäftigungsart', () => {
+  const [mini, midi, regular] = grossFromNet({
+    ...input,
+    targetNetCents: MAX_CALCULATOR_CENTS,
+  })
+  expect(mini.status).toBe('unreachable')
+  expect(midi.status).toBe('unreachable')
+  expect(regular).toMatchObject({
+    status: 'calculator-limit',
+    message: expect.stringContaining('Rechnerlimit erreicht'),
+    netCents: null,
+    overshootCents: null,
+  })
+})
 
 it('beendet den Minijob exakt an der Grenze und sucht ab dem nächsten Cent im Midijob', () => {
   const max = minijob.limitCents
@@ -206,6 +257,32 @@ it('prüft die Art über SV-Entgelt und berücksichtigt weiteren Verdienst im Mi
     status: 'ok',
     hourlyCents: null,
     svGrossCents: uebergangsbereich.lowerLimitCents,
+  })
+})
+
+it('lässt bei RV-Pflicht und einem weiteren Minijob beide Rechenrichtungen offen', () => {
+  const options = {
+    ...input,
+    profile: { ...profile, rvExemptMinijob: false, otherMinijobCents: 7100 },
+  }
+  const open = {
+    status: 'open',
+    message: expect.stringContaining(
+      'RV-Mindestbemessung bei mehreren Minijobs'
+    ),
+    netCents: null,
+    payoutCents: null,
+    marginalEmployerCents: null,
+  }
+  const [row] = payrollCalculator({
+    ...options,
+    direction: 'gross-to-net',
+    grossCents: 13700,
+  })
+  expect(row).toMatchObject({ ...open, employerTotalCents: expect.any(Number) })
+  expect(reverse('minijob', 12500, options)).toMatchObject({
+    ...open,
+    overshootCents: null,
   })
 })
 

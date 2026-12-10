@@ -606,7 +606,9 @@ Die Bruttosumme übernimmt bei offenem Austritt die belegte Untergrenze, sofern 
 
 - `ok` – Netto berechenbar. Offene Arbeitgeberanteile können die Arbeitgeberkosten
   weiterhin auf eine Untergrenze beschränken.
-- `open` – einzelne Abzüge, Angaben oder die Steuerfreiheit eines Gutscheins offen.
+- `open` – einzelne Abzüge, Angaben oder die Steuerfreiheit eines Gutscheins offen. Bei
+  RV-Pflicht und einem angegebenen weiteren Minijob bleiben AN-RV, Netto und Auszahlung
+  offen (`missing: ['minijob-rv-mindestbemessung']`, ggf. neben weiteren Angaben).
 - `no-config` – Jahresparameter oder ein erforderlicher PAP fehlen. Pauschal versteuerte Minijobs brauchen keinen PAP.
 - `no-wage` – der zur Berechnung benötigte Stundenlohn fehlt.
 - `no-tax-profile` – Steuer-/SV-Merkmale fehlen ganz oder die nötige Steuerklasse fehlt.
@@ -646,12 +648,16 @@ an einer PIN-Station `403`. Erfolg liefert `{ success: true, data }`.
 `confirmedEmploymentType` und `profileDate`, beide ggf. `null`), `assumptions` mit
 `source` (`employee`, `assumption`, `open`) und dem ausdrücklich eingegebenen
 `profile` sowie `rows`. Gespeicherte Merkmalswerte werden in der Antwort nicht mitgeliefert.
+Bei einer deaktivierten Person ohne Austrittsdatum bleiben Art und Merkmale ab dem Monat
+der Deaktivierung offen. Fehlt auch der Audit-Zeitpunkt, gilt das für jeden angefragten
+Beschäftigungsmonat. `person.message` nennt den Grund.
 
 `rows` enthält je eine Zeile für `minijob`, `midijob` und `versicherungspflichtig`.
 Die Grenzen gelten für das beitragspflichtige Brutto. Die Minijob-Zeile verwendet
 Pauschalsteuer zu Lasten des Arbeitgebers. Das gesuchte Grundbrutto ist auf 100.000 €
-monatlich begrenzt. Liegt der Betrag außerhalb der Art oder ist das Nettoziel im
-Suchbereich zu hoch, gilt `unreachable` mit deutschem Grund. Bei berechenbaren
+monatlich begrenzt. Liegt der Betrag außerhalb der Art oder lässt sich ihr Nettoziel
+innerhalb ihrer eigenen Entgeltgrenzen nicht erreichen, gilt `unreachable`. Begrenzt
+das technische Rechnerlimit die Suche, gilt `calculator-limit`. Bei berechenbaren
 Zeilen stehen die Beträge und Hinweise wie in der Monatsschätzung, zusätzlich
 
 - `baseGrossCents` für den Grundlohn und `hourlyCents` für den daraus ermittelten
@@ -659,10 +665,13 @@ Zeilen stehen die Beträge und Hinweise wie in der Monatsschätzung, zusätzlich
 - `netBaseCents`, `taxFreeSurchargeCents`, `taxFreeBenefitCents` und
   `netTaxableExtrasCents` für Grundlohn-Netto, steuerfreie Teile und den übrigen
   Nettoeffekt. `netCents` enthält den Sachbezug, `payoutCents` zieht ihn ab.
-- `marginalEmployerCents` für die Arbeitgeberkosten-Differenz zwischen dem
-  kleinsten Brutto für das Ziel und für das Ziel plus 100 Cent, bei Brutto → Netto
-  mit dem erreichten Netto als Ziel. Bei unerreichbarem Folge-Ziel oder offenen
-  Arbeitgeberkosten ist die Differenz `null`.
+- `overshootCents` ist bei Netto → Brutto das erreichte Netto minus Wunsch-Netto,
+  bei offenen oder unerreichbaren Ergebnissen `null`. Liegt das Ziel unter der
+  Untergrenze der Art oder führt ein Rundungssprung zu mehr als einem Cent Überschuss,
+  enthält `message` den Grund.
+- `marginalEmployerCents` vergleicht die Arbeitgeberkosten der angezeigten Zeile mit
+  den Kosten für das kleinste Brutto, das ihr erreichtes Netto plus 100 Cent erreicht.
+  Bei unerreichbarem Folge-Ziel oder offenen Arbeitgeberkosten ist die Differenz `null`.
 
 Ohne PAP liefern die davon abhängigen Zeilen `no-config` mit deutschem Hinweis.
 Für 2027 liefert der pauschal besteuerte Minijob bei vorliegenden Merkmalen Netto

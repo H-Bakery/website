@@ -193,6 +193,44 @@ it('sendet bei Brutto → Netto die Person und zeigt ihren bestätigten Stand ü
   })
 })
 
+it('zeigt den Hinweis zur Untergrenze, zur PAP-Rundung und zum Rechnerlimit je Art', async () => {
+  const lower = 'Ziel liegt unter dem kleinsten Netto dieser Art.'
+  const rounding =
+    'Ziel wegen eines Rundungssprungs der Lohnsteuer um 0,03 € überschritten.'
+  const limit =
+    'Rechnerlimit erreicht. Das Nettoziel liegt außerhalb des Suchbereichs.'
+  calculate.mockResolvedValue({
+    ...estimated,
+    rows: [
+      {
+        employment: 'minijob',
+        status: 'ok',
+        message: lower,
+        overshootCents: 500,
+      },
+      {
+        employment: 'midijob',
+        status: 'ok',
+        message: rounding,
+        overshootCents: 3,
+      },
+      {
+        employment: 'versicherungspflichtig',
+        status: 'calculator-limit',
+        message: limit,
+      },
+    ],
+  })
+  show(<RechnerClient initialMonth="2026-02" />)
+  enter(/^Wunsch-Netto \(€\)/, '450')
+  fireEvent.click(screen.getByRole('button', { name: 'Berechnen' }))
+
+  expect(await screen.findByText(lower)).toBeVisible()
+  expect(screen.getByText(rounding)).toBeVisible()
+  const limited = screen.getByText(limit).closest('section')
+  expect(limited).not.toHaveTextContent('Arbeitgeberkosten')
+})
+
 it('zeigt offene Merkmale und übernimmt Fehlermeldungen der API', async () => {
   calculate
     .mockResolvedValueOnce({

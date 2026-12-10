@@ -677,8 +677,9 @@ Wie bei allen Formeln (CLAUDE.md): **genau einmal**, dependency-freies CommonJS 
 | `vacation.core.js` (besteht)                                                            | Soll/Plan je Tag mit dem gültigen Vertragsstand (`contractAt`). Re-exportiert `MINIJOB_LIMIT_CENTS` aus `lohn-parameter.core.js`.                                                                                          |
 | [`lohn-parameter.core.js`](../../apps/bakery-api/src/services/lohn-parameter.core.js)   | Gebaut. `lohnParameter(year)` liefert tief eingefrorene Jahresparameter (Abschnitt 3) oder `null`. Geldbeträge stehen in Cent, Beitragssätze in Tausendstel Prozent und der Faktor F in Zehntausendsteln.                  |
 | `lohnsteuer-2026.core.js` (gebaut), `lohnsteuer-2027.core.js` (offen)                   | Lohnsteuer, Solidaritätszuschlag und Bemessungsgrundlage der Kirchensteuer nach dem **Programmablaufplan (PAP)** des BMF für das Jahr - aus dem XML-Pseudocode des BMF erzeugt, Ganzzahl-/Dezimalrechnung ohne Fremdpaket. |
-| [`lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js)                       | Gebaut sind `wageTax(input)` (6.2), `socialInsurance(input)` und `employerCost(input)` (6.3) sowie Zuschlagsfenster und Aufteilung (5.2/5.3). Brutto aus Netto und der Szenario-Vergleich folgen.                          |
+| [`lohn.core.js`](../../apps/bakery-api/src/services/lohn.core.js)                       | Gebaut sind `wageTax(input)` (6.2), `socialInsurance(input)` und `employerCost(input)` (6.3) sowie Zuschlagsfenster und Aufteilung (5.2/5.3).                                                                              |
 | [`lohn-monat.core.js`](../../apps/bakery-api/src/services/lohn-monat.core.js)           | TASK-065. Gemeinsamer Brutto-Aufbau aus Stunden, Vertragsständen und Sachbezügen, Schätzung der Abzüge und Arbeitgeberkosten sowie Summen mit Angabelücken.                                                                |
+| [`lohn-rechner.core.js`](../../apps/bakery-api/src/services/lohn-rechner.core.js)       | TASK-068. Brutto↔Netto-Rechner mit Suche je Beschäftigungsart. Nutzt den gemeinsamen Rechenweg über `lohn-monat.core.js` für Brutto-Aufbau, Abzüge, Auszahlung und Arbeitgeberkosten.                                      |
 | [`lohn-abrechnung.core.js`](../../apps/bakery-api/src/services/lohn-abrechnung.core.js) | Feldreihenfolge, Validierung und Plausibilitätsprüfungen der erfassten Abrechnung sowie Summen mit Angabelücken für den späteren Abgleich (TASK-070).                                                                      |
 
 ### 6.2 Lohnsteuer nach dem PAP (Teillohnzahlungszeitraum umgesetzt mit TASK-065)
@@ -777,7 +778,8 @@ werden in Abschnitt 6.3 ermittelt.
 - Kurzfristige Beschäftigungen sowie privat Versicherte in regulärer Beschäftigung oder im
   Midijob liefern `unsupported`. Im Minijob entfällt die KV-Pauschale bei privater Versicherung.
   Fehlen Angaben, erscheinen die Annahmen zur gesetzlichen KV und zur RV-Pflicht unter
-  `assumptions`. Die RV-Mindestbemessung für mehrere Beschäftigungen ist nicht unterstützt.
+  `assumptions`. Bei einem RV-pflichtigen Minijob und einem angegebenen weiteren Minijob bleiben
+  der AN-RV-Beitrag, Netto und Auszahlung wegen der offenen gemeinsamen Mindestbemessung offen.
 - Bei einem Kalendermonat ohne Arbeitsentgelt fallen keine entgeltabhängigen SV-Beiträge
   an. Im Minijob greift dann auch die RV-Mindestbemessung nach § 163 Abs. 8 SGB VI nicht.
   [Geringfügigkeits-Richtlinien 2026, C 3.2.1](https://www.minijob-zentrale.de/SharedDocs/Downloads/DE/Rundschreiben/Geringfuegigkeitsrichtlinien-2026.pdf?__blob=publicationFile#page=72)
@@ -795,13 +797,19 @@ werden in Abschnitt 6.3 ermittelt.
   Entgelt. Ein eingetragener zweiter Minijob verkleinert den Spielraum im Minijob. Beim Wechsel
   in den Übergangsbereich kann das Netto zunächst sinken. Auch innerhalb einer Art kann
   SV- oder PAP-Rundung zu einzelnen Rückgängen führen. Die Intervallhalbierung berücksichtigt
-  solche Rundungsstufen sowie den RV-Mindestbeitrag im Minijob.
+  solche Rundungsstufen sowie den RV-Mindestbeitrag im Minijob. Ein PAP-Rundungssprung kann
+  das Ziel selbst beim kleinsten passenden Brutto um mehr als einen Cent überschreiten.
+  Die Rückrechnung liefert die Differenz als `overshootCents` und erklärt solche Sprünge.
+  Liegt das Ziel unter dem Netto an der Untergrenze der Art, zeigt der Rechner das Ergebnis
+  an dieser Untergrenze mit einem Hinweis. Wenn die Suche durch das technische Limit von
+  100.000 € Grundbrutto begrenzt ist, meldet sie „Rechnerlimit erreicht“.
 - Das Ergebnis zeigt Grundbrutto, Gesamtbrutto, Netto, Auszahlung, Stundensatz und Arbeitgeberkosten
   je Art. Netto aus Grundlohn, steuerfreie Nachtzuschläge und steuerfreier Sachbezug werden
   getrennt ausgewiesen. Sachbezug zählt zum Netto und wird vor der Auszahlung abgezogen.
 - Der Stundensatz ist das Grundbrutto geteilt durch Wochenstunden × 13/3, kaufmännisch auf Cent
   gerundet. Bei offenen Wochenstunden bleibt der Satz offen. Für die Mehrkosten vergleicht der
-  Rechner das kleinste Brutto für das Nettoziel mit dem kleinsten Brutto für das Ziel plus 1 €.
+  Rechner die Arbeitgeberkosten der angezeigten Zeile mit den Kosten beim kleinsten Brutto für
+  das erreichte Netto plus 1 €.
   Sind diese Kosten offen oder ist das höhere Ziel in derselben Art unerreichbar, bleibt die
   Differenz offen.
 

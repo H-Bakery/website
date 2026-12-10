@@ -36,14 +36,17 @@ export interface CalculatorRow {
   status:
     | 'ok'
     | 'unreachable'
+    | 'calculator-limit'
     | 'no-config'
     | 'no-tax-profile'
+    | 'no-exit'
     | 'open'
     | 'unsupported'
   message?: string
   baseGrossCents?: number | null
   grossCents?: number | null
   netCents?: number | null
+  overshootCents?: number | null
   payoutCents?: number | null
   hourlyCents?: number | null
   employerTotalCents?: number | null
@@ -66,6 +69,7 @@ export interface CalculatorResult {
     name: string
     confirmedEmploymentType: EmploymentType | null
     profileDate: string | null
+    message?: string
   } | null
   assumptions: {
     source: 'assumption' | 'employee' | 'open'

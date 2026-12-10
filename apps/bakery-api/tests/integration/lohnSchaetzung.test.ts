@@ -3,6 +3,7 @@ import { createServer } from 'http'
 import { QueryTypes } from 'sequelize'
 import request from 'supertest'
 import {
+  AuditLog,
   Employee,
   EmployeeBenefitOverride,
   EmployeeContract,
@@ -329,6 +330,70 @@ describe('POST /api/dienstplan/lohn/rechner', () => {
     month,
     targetNetCents: 53000,
   }
+
+  it('übernimmt ab dem Deaktivierungsmonat ohne Austritt keine Merkmale oder bestätigte Art', async () => {
+    const employee = await Employee.create({
+      displayName: 'Theo Beispiel',
+      area: 'buero',
+      entryDate: '2026-01-01',
+      active: false,
+    })
+    await EmployeeContract.create({
+      employeeId: employee.id,
+      validFrom: '2026-01-01',
+      employmentType: 'minijob',
+      employmentConfirmed: true,
+    })
+    await request(server)
+      .put(`/api/dienstplan/employees/${employee.id}/tax-profiles/2026-01-01`)
+      .set(owner)
+      .send({ rvExemptMinijob: true })
+      .expect(201)
+    const calculate = (month: string) =>
+      request(server)
+        .post(calculator)
+        .set(owner)
+        .send({ ...input, month, employeeId: employee.id })
+        .expect(200)
+    const expectOpenExit = ({
+      body: { data },
+    }: Awaited<ReturnType<typeof calculate>>) => {
+      expect(data.person).toMatchObject({
+        confirmedEmploymentType: null,
+        profileDate: null,
+        message: expect.stringContaining('Austrittsdatum fehlt'),
+      })
+      expect(data.rows).toHaveLength(3)
+      for (const row of data.rows) {
+        expect(row).toMatchObject({
+          status: 'no-exit',
+          message: expect.stringContaining('Austrittsdatum'),
+          netCents: null,
+          payoutCents: null,
+        })
+      }
+    }
+
+    expectOpenExit(await calculate('2026-01'))
+    await AuditLog.create({
+      action: 'deactivate',
+      entity: 'employee',
+      entityId: String(employee.id),
+      userId: null,
+      createdAt: new Date('2026-02-12T10:00:00Z'),
+    })
+    const january = await calculate('2026-01')
+    expect(january.body.data.person).toMatchObject({
+      confirmedEmploymentType: 'minijob',
+      profileDate: '2026-01-01',
+    })
+    expect(january.body.data.rows[0]).toMatchObject({
+      status: 'ok',
+      netCents: 53000,
+    })
+    expectOpenExit(await calculate('2026-02'))
+    expectOpenExit(await calculate('2026-03'))
+  })
 
   it('erfordert eine persönliche Inhabersitzung und liefert deutsche Validierungsfehler', async () => {
     const call = () => request(server).post(calculator).send(input)
