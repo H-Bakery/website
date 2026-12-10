@@ -10,7 +10,7 @@
  * Text übersetzt.
  */
 
-import { addDays, isIsoDate, isoWeekday } from './backzettelFormat'
+import { addDays, isIsoDate, isoWeekday, todayIso } from './backzettelFormat'
 import {
   AREAS,
   formatMinutes,
@@ -36,6 +36,25 @@ export const CALENDAR_VIEW_LABELS: Record<CalendarView, string> = {
 }
 
 export type AreaFilter = Area | 'alle'
+
+export const STUNDEN_VIEWS = ['stunden', 'lohn'] as const
+export type StundenView = (typeof STUNDEN_VIEWS)[number]
+
+export const STUNDEN_VIEW_LABELS: Record<StundenView, string> = {
+  stunden: 'Stunden',
+  lohn: 'Lohn',
+}
+
+export function parseStundenView(raw: string | undefined) {
+  return STUNDEN_VIEWS.find((view) => view === raw)
+}
+
+/** Gültiger erster Monatsabruf, um das Datum der Box zu erfahren. */
+export function initialDienstplanMonth(): string {
+  const [year, month] = todayIso().split('-')
+  const clampedYear = Math.min(YEAR_MAX, Math.max(YEAR_MIN, Number(year)))
+  return `${clampedYear}-${month}`
+}
 
 /** `?ansicht=` lesen; alles Unbekannte ist die Woche (Standard). */
 export function parseView(raw: string | undefined): CalendarView {
@@ -271,11 +290,13 @@ export function dienstplanHref(state: {
 /** URL der Stundenübersicht für den Monat und den ausgewählten Bereich. */
 export function stundenHref(
   monthStart: string | undefined,
-  area: AreaFilter
+  area: AreaFilter,
+  view?: StundenView
 ): string {
   const params = new URLSearchParams()
   if (monthStart) params.set('monat', monthStart.slice(0, 7))
   if (area !== 'alle') params.set('bereich', area)
+  if (view) params.set('sicht', view)
   const query = params.toString()
   return query
     ? `/admin/dienstplan/stunden?${query}`

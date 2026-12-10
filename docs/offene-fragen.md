@@ -352,6 +352,10 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     Nachtzeitfenster, oder brauchst du mehrere Zeitfenster und getrennte Sonn- und
     Feiertagsstunden? Vorgabe für TASK-068 ist ein eingegebenes Nachtzeitfenster mit den
     Zuschlagsregeln des ausgewählten Profils am Monatsende.
+27. **P27 Stundensatz im Lohnjournal (TASK-066).** Reicht bei einem Satzwechsel der Satz am
+    letzten Beschäftigungstag des angezeigten Zeitraums mit Datum, oder sollen die einzelnen
+    Sätze mit ihren Gültigkeitszeiträumen direkt im Journal stehen? Vorerst zeigt das Journal
+    den Satz zum Stichtag. Der geschätzte Grundlohn folgt weiterhin den Tagessätzen.
 
 ## TASK-081 - Produktinfo für den Verkauf
 

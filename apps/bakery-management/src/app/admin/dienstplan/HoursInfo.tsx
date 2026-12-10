@@ -19,6 +19,7 @@ import {
   hoursInfo,
   dienstplanInfo,
   type HoursInfoContext,
+  type HoursInfo,
   type DienstplanInfoKey,
 } from '../../../lib/dienstplanInfo'
 import {
@@ -40,36 +41,57 @@ export function InfoButton({
   info: DienstplanInfoKey
   context?: HoursInfoContext
 }) {
+  return (
+    <InfoPopoverButton text={dienstplanInfo(info, context)} infoKey={info} />
+  )
+}
+
+export function InfoPopoverButton({
+  text,
+  infoKey,
+  label = `Erklärung: ${text.title}`,
+}: {
+  text: HoursInfo
+  infoKey?: DienstplanInfoKey
+  label?: string
+}) {
   const [anchor, setAnchor] = React.useState<HTMLElement | null>(null)
-  const text = dienstplanInfo(info, context)
   const id = React.useId()
   return (
     <>
       <IconButton
         size="small"
-        aria-label={`Erklärung: ${text.title}`}
+        aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={anchor !== null}
         aria-controls={anchor ? id : undefined}
-        data-testid={`info-${info}`}
+        data-testid={infoKey ? `info-${infoKey}` : undefined}
         onClick={(e) => {
           // nicht die Zeile/Karte darunter auslösen
           e.stopPropagation()
           setAnchor(e.currentTarget)
         }}
-        sx={{
-          p: 0.25,
-          ml: 0.25,
-          // die Zeile nicht höher machen als der Text
-          my: '-4px',
-          verticalAlign: 'middle',
-          color: 'text.secondary',
-          // Touch: 44 px Trefferfläche, ohne die Bezeichnung umzubrechen -
-          // die Fläche wächst unsichtbar über den kleinen Knopf hinaus.
-          [TOUCH_MEDIA]: {
-            '&::after': { content: '""', position: 'absolute', inset: -12 },
-          },
-        }}
+        sx={
+          infoKey
+            ? {
+                p: 0.25,
+                ml: 0.25,
+                // die Zeile nicht höher machen als der Text
+                my: '-4px',
+                verticalAlign: 'middle',
+                color: 'text.secondary',
+                // Touch: 44 px Trefferfläche, ohne die Bezeichnung umzubrechen -
+                // die Fläche wächst unsichtbar über den kleinen Knopf hinaus.
+                [TOUCH_MEDIA]: {
+                  '&::after': {
+                    content: '""',
+                    position: 'absolute',
+                    inset: -12,
+                  },
+                },
+              }
+            : { width: 44, height: 44, color: 'text.secondary' }
+        }
       >
         <InfoIcon sx={{ fontSize: 16 }} />
       </IconButton>
@@ -88,8 +110,8 @@ export function InfoButton({
           } as object,
         }}
       >
-        <Box data-testid={`info-popover-${info}`}>
-          <InfoContent info={info} context={context} />
+        <Box data-testid={infoKey ? `info-popover-${infoKey}` : undefined}>
+          <InfoContent text={text} />
         </Box>
       </Popover>
     </>
@@ -143,15 +165,12 @@ export function MonthEndWageLabel() {
 }
 
 function InfoContent({
-  info,
-  context,
+  text,
   headingComponent = 'h2',
 }: {
-  info: DienstplanInfoKey
-  context?: HoursInfoContext
+  text: HoursInfo
   headingComponent?: 'h2' | 'h4'
 }) {
-  const text = dienstplanInfo(info, context)
   return (
     <>
       <Typography
@@ -214,7 +233,10 @@ export function HowItWorks({ context }: { context: HoursInfoContext }) {
         >
           {HOURS_INFO_ORDER.map((key) => (
             <Box key={key}>
-              <InfoContent info={key} context={context} headingComponent="h4" />
+              <InfoContent
+                text={hoursInfo(key, context)}
+                headingComponent="h4"
+              />
             </Box>
           ))}
         </Box>

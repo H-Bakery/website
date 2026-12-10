@@ -1,22 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { todayIso } from '../../../lib/backzettelFormat'
 import { fetchHoursOverview } from '../../../lib/dienstplanApi'
 import {
-  YEAR_MIN,
-  YEAR_MAX,
+  initialDienstplanMonth,
   type AreaFilter,
 } from '../../../lib/dienstplanCalendar'
 import type { OverviewState } from './HoursOverview'
 import { messageOf } from './mitarbeiter/EmployeeDialog'
-
-/** Gültiger erster Abruf, um den Monat der Box zu erfahren. */
-function initialMonth(): string {
-  const [year, month] = todayIso().split('-')
-  const clampedYear = Math.min(YEAR_MAX, Math.max(YEAR_MIN, Number(year)))
-  return `${clampedYear}-${month}`
-}
 
 export function useHoursOverview({
   week,
@@ -48,7 +39,7 @@ export function useHoursOverview({
         // Die API verlangt einen Zeitraum. Ohne gültigen Monat dient der
         // erste Abruf nur dazu, das Datum der Box zu ermitteln.
         let overview = await fetchHoursOverview(
-          week ? { week } : { month: month ?? initialMonth() },
+          week ? { week } : { month: month ?? initialDienstplanMonth() },
           areaParam
         )
         if (cancelled) return

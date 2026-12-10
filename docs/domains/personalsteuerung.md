@@ -1,6 +1,6 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 09.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), E1 (TASK-070), D3 (TASK-068) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
+**Stand 10.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), D1/D3 (TASK-066/068), E1 (TASK-070) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
 Die Aufgaben stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
@@ -848,19 +848,28 @@ werden in Abschnitt 6.3 ermittelt.
 Alles unter **Büro › Dienstplan**, Reiter **Plan · Stunden & Lohn · Mitarbeiter** (TASK-055). Nur
 Inhaber mit persönlicher Sitzung, an der PIN-Station gesperrt (wie heute).
 
-### 7.1 Reiter „Stunden & Lohn“ → Lohnübersicht
+### 7.1 Reiter „Stunden & Lohn“ → Lohnübersicht (umgesetzt mit TASK-066)
 
-`/admin/dienstplan/stunden?monat=JJJJ-MM&sicht=stunden|lohn|abgleich` - ein Umschalter oben:
+`/admin/dienstplan/stunden?monat=JJJJ-MM&sicht=stunden|lohn` öffnet die gewählte Ansicht.
+Ohne Auswahl gilt „Stunden“. Der Bereich in `bereich` filtert Personen und Summen über die API.
 
 - **Stunden** (wie heute, `HoursOverview`).
 - **Lohn:** Tabelle Monat × Person (am Handy Karten), Spalten wie ein Lohnjournal: Stunden,
   Stundensatz, Grundlohn, Zulage, Zuschläge (steuerfrei / steuerpflichtig), Überstunden,
-  Sachbezug, **Brutto**, Lohnsteuer, Soli, KiSt, SV Arbeitnehmer, **Netto**, SV Arbeitgeber +
-  Umlagen, **Kosten Arbeitgeber**. Summenzeile. Kopfkennzahlen: Personalkosten des Monats
-  (geschätzt), davon Brutto, Arbeitgeberanteile, Anteil steuerfreier Zuschläge. Jede Zelle ohne
+  Sachbezug, **Brutto**, Lohnsteuer, Soli, KiSt, SV Arbeitnehmer, **Netto**, SV Arbeitgeber,
+  Umlagen und ggf. Minijob-Pauschsteuer, **Kosten Arbeitgeber**. Über der Summenzeile stehen
+  die Einzelwerte. Die Kopfkennzahlen zeigen geschätzte Personalkosten, den Brutto- und
+  Arbeitgeberanteil sowie steuerfreie Zuschläge. Jede Zelle ohne
   Wert zeigt „offen“ mit Grund (i). Banner „Geschätzt nach Dienstplan - keine Lohnabrechnung“.
-  Laufender Monat: „bis heute“ und „ganzer Monat geplant“ wie beim Stundenteil.
-- **Abgleich:** Abschnitt 8.
+  Im laufenden Monat ist „Bis heute“ vorausgewählt und „Ganzer Monat geplant“ umschaltbar.
+  Am Handy sind Brutto, Netto und Arbeitgeberkosten sofort sichtbar. Die weiteren Werte
+  lassen sich aufklappen. In der Tabelle bleibt beim Querrollen die Namensspalte stehen.
+  Der Stundensatz gilt am letzten Beschäftigungstag des angezeigten Zeitraums. Das Datum
+  steht beim Satz. Der Grundlohn folgt den Tagessätzen wie in Abschnitt 5.1.
+  Bei einem fehlenden Vertragsstand bleibt der betroffene Sachbezug offen. Erfasste
+  Monatswerte und belegte Teilbeträge gehen als Untergrenze in die Summe ein.
+  [Offene Frage P27](../offene-fragen.md#personalsteuerung)
+- **Abgleich:** TASK-071 ergänzt die dritte Auswahl (Abschnitt 8).
 - **Jahr:** zwölf Monate Personalkosten geschätzt / laut Abrechnung / laut Bank als Balken
   (später, Teil von TASK-071).
 
