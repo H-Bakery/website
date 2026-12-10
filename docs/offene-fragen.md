@@ -365,8 +365,7 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
 28. **P28 Zeitraum im Lohn-Detail und in der Lohnvorschau (TASK-067).** Soll für den
     laufenden Monat zusätzlich eine Fassung „Bis heute“ verfügbar sein? Vorerst verwenden
     Detail und Druck den ganzen geplanten Monat.
-
-28. **P28 Ist-Lohn bei Satz- oder Fensterwechsel im Monat (TASK-074).** Braucht der
+29. **P29 Ist-Lohn bei Satz- oder Fensterwechsel im Monat (TASK-074).** Braucht der
     Monatsabruf getrennte Minuten je Vertragsabschnitt, damit auch untermonatliche
     Änderungen direkt bewertbar sind? Die Zeiterfassung liefert bisher Monatssummen.
     Bis zur Klärung bleiben die betroffenen Grundlohn- und Zuschlagsbeträge offen,
