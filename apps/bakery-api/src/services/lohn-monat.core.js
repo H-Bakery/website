@@ -122,7 +122,7 @@ function minijobPayrollCheck({
           { diffMinutes: minijobOvertimeMinutes },
           overtimePayResult.hourlyWageCents
         ).amountCents
-  const cost = minijobCheck(null, Number(month.from.slice(0, 4)), {
+  return minijobCheck(null, Number(month.from.slice(0, 4)), {
     employee,
     // Ende des Zeitraums bestimmt die Tage für die Grenzprüfung. Der
     // Nebenverdienst hat denselben Monatsstichtag wie die Steuermerkmale.
@@ -145,6 +145,10 @@ function minijobPayrollCheck({
     minijobSvLiableCents: surcharges.minijobSvLiableCents,
     benefits,
   })
+}
+
+/** Die Lohn-API weist nur den Gesamtverdienst aus. */
+function publicMinijobCheck(cost) {
   if (!cost) return null
   const { otherMinijobCents, variants, ...result } = cost
   return {
@@ -343,7 +347,7 @@ function deductionsAndCosts({
   }
 }
 
-function payrollPeriod(input, to) {
+function payrollPeriod(input, to, minijobOnly = false) {
   const {
     month,
     employee,
@@ -459,6 +463,22 @@ function payrollPeriod(input, to) {
   const benefit = dates.length
     ? benefits.benefit
     : benefitCheck(month, [], params)
+  const minijob = minijobPayrollCheck({
+    employee,
+    month,
+    period,
+    wages,
+    payCents,
+    baseDays,
+    allowanceOpen: openExit,
+    targetHoursMissing,
+    overtimeDays: targetOpen ? [] : overtimeDays,
+    overtimeMode,
+    overtimePayResult,
+    surcharges,
+    benefits: { meal, benefit },
+  })
+  if (minijobOnly) return minijob
   const commonGrossCents = openExit
     ? null
     : sumKnown(allowance, targetMissing ? payCents : sumKnown(base, overtime))
@@ -583,21 +603,7 @@ function payrollPeriod(input, to) {
     ],
     checks: {
       minimumWage: minimumWageWarnings(employee, period, wages),
-      minijob: minijobPayrollCheck({
-        employee,
-        month,
-        period,
-        wages,
-        payCents,
-        baseDays,
-        allowanceOpen: openExit,
-        targetHoursMissing,
-        overtimeDays: targetOpen ? [] : overtimeDays,
-        overtimeMode,
-        overtimePayResult,
-        surcharges,
-        benefits: { meal, benefit },
-      }),
+      minijob: publicMinijobCheck(minijob),
       benefitLimit: {
         status: benefit.status,
         limitCents: benefit.limitCents,
@@ -608,9 +614,8 @@ function payrollPeriod(input, to) {
   }
 }
 
-/** Monatsschätzung aus den Tagesständen, für den laufenden Monat zusätzlich bis heute. */
-function monthPayroll(input) {
-  const { month, today, contracts, taxProfiles, days } = input
+function payrollMonthInput(input) {
+  const { month, contracts, taxProfiles, days } = input
   const employee = { ...input.employee }
   employee.contracts = contracts ??
     employee.contracts ?? [
@@ -618,9 +623,8 @@ function monthPayroll(input) {
     ]
   employee.taxProfiles = taxProfiles ?? employee.taxProfiles
   const year = Number(month.from.slice(0, 4))
-  const phase = monthPhase(month, today)
   const dayMap = new Map((days ?? []).map((day) => [day.date, day]))
-  const common = {
+  return {
     ...input,
     employee,
     year,
@@ -629,6 +633,18 @@ function monthPayroll(input) {
     getDayInfo: (date) =>
       dayMap.get(date) ?? dayInfo(date, input.closedWeekdays),
   }
+}
+
+/** Dieselbe Minijob-Prüfung wie in der Lohnschätzung für den gesamten Monat. */
+function fullMonthMinijobCheck(input) {
+  return payrollPeriod(payrollMonthInput(input), input.month.to, true)
+}
+
+/** Monatsschätzung aus den Tagesständen, für den laufenden Monat zusätzlich bis heute. */
+function monthPayroll(input) {
+  const { month, today } = input
+  const phase = monthPhase(month, today)
+  const common = payrollMonthInput(input)
   const full = payrollPeriod(common, month.to)
   return {
     estimated: true,
@@ -739,4 +755,9 @@ function monthPayrollOverview(rows, phase) {
   }
 }
 
-module.exports = { OVERTIME_MODES, monthPayroll, monthPayrollOverview }
+module.exports = {
+  OVERTIME_MODES,
+  fullMonthMinijobCheck,
+  monthPayroll,
+  monthPayrollOverview,
+}

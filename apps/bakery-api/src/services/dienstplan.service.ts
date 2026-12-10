@@ -37,6 +37,7 @@ import {
   EmployeeBenefitOverride,
   EmployeeContract,
   EmployeeTaxProfile,
+  OvertimeChoice,
   ResponsibilityLevel,
   ResponsibilityLevelRate,
   WageRate,
@@ -141,12 +142,6 @@ type BenefitOverride = Pick<
   EmployeeBenefitOverride,
   'mealCents' | 'benefitCents'
 >
-
-function plainBenefitOverride(
-  row: BenefitOverride | null
-): BenefitOverride | null {
-  return row && { mealCents: row.mealCents, benefitCents: row.benefitCents }
-}
 
 type ContractInput = Partial<
   ContractFields &
@@ -287,6 +282,53 @@ async function minijobTaxProfiles(
     else groups.set(employeeId, [profile])
   }
   return groups
+}
+
+async function loadBenefitOverrides(
+  fromMonth: string,
+  toMonth: string,
+  employeeId?: number
+) {
+  const rows = await EmployeeBenefitOverride.findAll({
+    where: {
+      month: { [Op.between]: [fromMonth, toMonth] },
+      ...(employeeId === undefined ? {} : { employeeId }),
+    },
+    logging: false,
+  })
+  const byEmployee = new Map<number, Map<string, BenefitOverride>>()
+  for (const row of rows) {
+    let months = byEmployee.get(row.employeeId)
+    if (!months) {
+      months = new Map()
+      byEmployee.set(row.employeeId, months)
+    }
+    months.set(row.month, {
+      mealCents: row.mealCents,
+      benefitCents: row.benefitCents,
+    })
+  }
+  return byEmployee
+}
+
+async function loadOvertimeChoices(year: number, employeeId?: number) {
+  const rows = await OvertimeChoice.findAll({
+    where: {
+      month: { [Op.between]: [`${year}-01`, `${year}-12`] },
+      ...(employeeId === undefined ? {} : { employeeId }),
+    },
+    logging: false,
+  })
+  const byEmployee = new Map<number, Map<string, OvertimeChoice['mode']>>()
+  for (const row of rows) {
+    let months = byEmployee.get(row.employeeId)
+    if (!months) {
+      months = new Map()
+      byEmployee.set(row.employeeId, months)
+    }
+    months.set(row.month, row.mode)
+  }
+  return byEmployee
 }
 
 /** Letzte Deaktivierung je angefragter Person, als Kalendertag in Berlin. */
@@ -2338,66 +2380,89 @@ export class DienstplanService {
     today: string,
     closedWeekdays: number[],
     wages: WageSettings
-  ): Promise<{ week: Plain; month: Plain }> {
+  ): Promise<{ week: Plain; month: Plain; minijobYearForecast: Plain | null }> {
     const weekFrom = core.addDays(today, 1 - core.isoWeekday(today))
     const weekTo = core.addDays(weekFrom, 6)
     const monthFrom = `${today.slice(0, 7)}-01`
     const monthTo = core.addDays(core.addMonths(monthFrom, 1), -1)
     const from = weekFrom < monthFrom ? weekFrom : monthFrom
     const to = weekTo > monthTo ? weekTo : monthTo
+    const year = Number(today.slice(0, 4))
+    const yearFrom = `${year}-01-01`
+    const yearTo = `${year}-12-31`
+    const dataFrom = from < yearFrom ? from : yearFrom
+    const dataTo = to > yearTo ? to : yearTo
     const [
       shifts,
       absences,
       deactivated,
       surchargeProfiles,
-      benefitOverride,
+      benefitOverrides,
       taxProfiles,
+      overtimeChoices,
     ] = await Promise.all([
       Shift.findAll({
         // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag mit.
         where: {
           employeeId: employee.id,
-          date: { [Op.between]: [core.addDays(from, -1), to] },
+          date: {
+            [Op.between]: [core.addDays(dataFrom, -1), dataTo],
+          },
         },
       }),
       Absence.findAll({
         where: {
           employeeId: employee.id,
-          startDate: { [Op.lte]: to },
-          endDate: { [Op.gte]: from },
+          startDate: { [Op.lte]: dataTo },
+          endDate: { [Op.gte]: dataFrom },
         },
       }),
-      deactivationDates([employee]),
+      deactivationDates([employee], true),
       loadSurchargeProfiles(),
-      EmployeeBenefitOverride.findOne({
-        where: { employeeId: employee.id, month: monthFrom.slice(0, 7) },
-        logging: false,
-      }),
-      minijobTaxProfiles(monthTo, employee.id),
+      loadBenefitOverrides(`${year}-01`, `${year}-12`, employee.id),
+      minijobTaxProfiles(yearTo, employee.id),
+      loadOvertimeChoices(year, employee.id),
     ])
+    const overrides = benefitOverrides.get(employee.id)
+    const person = employeeForHours(
+      employee,
+      today,
+      deactivated.get(employee.id),
+      overrides?.get(monthFrom.slice(0, 7)),
+      taxProfiles.get(employee.id)
+    )
+    const plainShifts = shifts.map(plainShift)
+    const plainAbsences = absences.map(absenceShape)
     const overview = core.hoursOverview({
       periods: {
         week: { from: weekFrom, to: weekTo },
         month: { from: monthFrom, to: monthTo },
       },
       today,
-      employees: [
-        employeeForHours(
-          employee,
-          today,
-          deactivated.get(employee.id),
-          plainBenefitOverride(benefitOverride),
-          taxProfiles.get(employee.id)
-        ),
-      ],
+      employees: [person],
       wages,
       surchargeProfiles,
-      shifts: shifts.map(plainShift),
-      absences: absences.map(absenceShape),
+      shifts: plainShifts,
+      absences: plainAbsences,
       closedWeekdays,
     })
     const row = overview.rows[0]
-    return { week: row.week, month: row.month }
+    return {
+      week: row.week,
+      month: row.month,
+      minijobYearForecast: core.minijobYearForecast({
+        year,
+        employee: person,
+        shifts: plainShifts,
+        absences: plainAbsences,
+        closedWeekdays,
+        wages,
+        surchargeProfiles,
+        benefitOverrides: overrides,
+        overtimeChoices: overtimeChoices.get(employee.id),
+        today,
+      }),
+    }
   }
 
   // ---------------------------------------------------------- entitlements
@@ -3549,7 +3614,10 @@ export class DienstplanService {
         employees: inputs.shown.map((e) =>
           plainEmployee(e, inputs.today, undefined, inputs.wages)
         ),
-        rows: overview.rows,
+        rows: overview.rows.map((row: Plain, index: number) => ({
+          ...row,
+          minijobYearForecast: inputs.forecasts?.[index] ?? null,
+        })),
         totals: overview.totals,
       },
     }
@@ -3569,6 +3637,12 @@ export class DienstplanService {
       .reverse()[0]
     const closedWeekdays = this.closedWeekdays()
     const { payroll, employeeId } = options
+    const month = periods.month.from.slice(0, 7)
+    const year = Number(month.slice(0, 4))
+    const yearFrom = `${year}-01-01`
+    const yearTo = `${year}-12-31`
+    const dataFrom = payroll || from < yearFrom ? from : yearFrom
+    const dataTo = payroll || to > yearTo ? to : yearTo
     const employeeWhere =
       employeeId === undefined
         ? area === 'alle'
@@ -3579,55 +3653,61 @@ export class DienstplanService {
     const [
       employees,
       fetchedShifts,
-      absences,
+      fetchedAbsences,
       wages,
       surchargeProfiles,
       benefitOverrides,
       taxProfiles,
+      overtimeChoices,
     ] = await Promise.all([
       Employee.findAll({ where: employeeWhere, include: ['contracts'] }),
       // Vortag mit: eine Schicht über Mitternacht zählt am Folgetag.
       Shift.findAll({
         where: {
           ...entryWhere,
-          date: { [Op.between]: [core.addDays(from, -1), to] },
+          date: { [Op.between]: [core.addDays(dataFrom, -1), dataTo] },
         },
       }),
       Absence.findAll({
         where: {
           ...entryWhere,
-          startDate: { [Op.lte]: to },
-          endDate: { [Op.gte]: from },
+          startDate: { [Op.lte]: dataTo },
+          endDate: { [Op.gte]: dataFrom },
         },
       }),
       loadWages(),
       loadSurchargeProfiles(),
-      EmployeeBenefitOverride.findAll({
-        where: { ...entryWhere, month: periods.month.from.slice(0, 7) },
-        logging: false,
-      }),
-      payroll ? undefined : minijobTaxProfiles(periods.month.to),
+      loadBenefitOverrides(
+        payroll ? month : `${year}-01`,
+        payroll ? month : `${year}-12`,
+        employeeId
+      ),
+      payroll ? undefined : minijobTaxProfiles(yearTo, employeeId),
+      payroll ? undefined : loadOvertimeChoices(year, employeeId),
     ])
     if (employeeId !== undefined && !employees.length) employeeNotFound()
-    const shifts = shiftsFrom(fetchedShifts, from)
-    const today = this.today()
-    const deactivated = await deactivationDates(employees, payroll)
-    const overrides = new Map(
-      benefitOverrides.map((row) => [row.employeeId, plainBenefitOverride(row)])
+    const shifts = shiftsFrom(
+      fetchedShifts.filter((shift) => shift.date <= to),
+      from
     )
+    const absences = fetchedAbsences.filter(
+      (absence) => absence.startDate <= to && absence.endDate >= from
+    )
+    const today = this.today()
+    const deactivated = await deactivationDates(employees, true)
     const forHours = (e: Employee) =>
       employeeForHours(
         e,
         today,
         deactivated.get(e.id),
-        overrides.get(e.id),
+        benefitOverrides.get(e.id)?.get(month),
         taxProfiles?.get(e.id)
       )
     const shown =
       employeeId !== undefined
         ? employees
         : shownEmployees(employees, shifts, absences, (e) => {
-            if (overrides.has(e.id)) return true
+            if (benefitOverrides.get(e.id)?.has(month)) return true
             const person = forHours(e)
             if (lohn.monthlyAllowanceCents(person, periods.month, wages) !== 0)
               return true
@@ -3638,15 +3718,37 @@ export class DienstplanService {
             )
             return meal.amountCents !== 0 || benefit.status !== 'none'
           })
+    const people = shown.map(forHours)
+    const forecasts = payroll
+      ? undefined
+      : people.map((employee) =>
+          core.minijobYearForecast({
+            year,
+            employee,
+            shifts: fetchedShifts
+              .filter((shift) => shift.employeeId === employee.id)
+              .map(plainShift),
+            absences: fetchedAbsences
+              .filter((absence) => absence.employeeId === employee.id)
+              .map(absenceShape),
+            closedWeekdays: closedWeekdays.weekdays,
+            wages,
+            surchargeProfiles,
+            benefitOverrides: benefitOverrides.get(employee.id),
+            overtimeChoices: overtimeChoices?.get(employee.id),
+            today,
+          })
+        )
     return {
       shown,
       today,
       wages,
-      employees: shown.map(forHours),
+      employees: people,
       shifts: shifts.map(plainShift),
       surchargeProfiles,
       absences: absences.map(absenceShape),
       closedWeekdays,
+      forecasts,
     }
   }
 }

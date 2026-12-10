@@ -27,6 +27,7 @@ import {
   ExpandMore as ExpandMoreIcon,
 } from '@mui/icons-material'
 import { BenefitOverrideDialog } from './BenefitOverrideDialog'
+import { MinijobYearForecast } from './MinijobYearForecast'
 import {
   AREA_LABELS,
   BENEFIT_KIND_LABELS,
@@ -37,6 +38,7 @@ import {
   formatMinutes,
   formatWage,
   groupByArea,
+  minijobMonthWarning,
   minijobText,
   monthBasisText,
   payFormula,
@@ -384,15 +386,25 @@ function WeekHoursSummary({ overview }: { overview: HoursOverview }) {
 function MinijobNotice({ overview }: { overview: HoursOverview }) {
   const t = overview.totals.month.minijob
   if (t.overCount === 0 && t.openCount === 0) return null
-  const names = (status: MinijobCheck['status'][]) =>
-    overview.rows
-      .filter((r) => r.month.minijob && status.includes(r.month.minijob.status))
+  const names = (rows: HoursOverviewRow[]) =>
+    rows
       .map(
         (r) =>
           overview.employees.find((e) => e.id === r.employeeId)?.displayName
       )
       .filter(Boolean)
       .join(', ')
+  const over = overview.rows.filter(
+    (row) => row.month.minijob?.status === 'over'
+  )
+  const warnings = new Map<string, HoursOverviewRow[]>()
+  for (const row of over) {
+    const warning = minijobMonthWarning(row.minijobYearForecast)
+    if (warning) warnings.set(warning, [...(warnings.get(warning) ?? []), row])
+  }
+  const overWithoutYearHint = over.filter(
+    (row) => !minijobMonthWarning(row.minijobYearForecast)
+  )
   const limit =
     t.limitCents === null ? 'nicht hinterlegt' : formatCents(t.limitCents)
   return (
@@ -402,22 +414,26 @@ function MinijobNotice({ overview }: { overview: HoursOverview }) {
       sx={{ mt: 1.5 }}
       action={<InfoButton info="minijob" context={infoContext(overview)} />}
     >
-      {t.overCount > 0 && (
+      {overWithoutYearHint.length > 0 && (
         <Box component="span" sx={{ display: 'block' }}>
           Über der Minijob-Grenze ({limit} im Monat, geplanter Minijob-Verdienst
-          des ganzen Monats): <strong>{names(['over'])}</strong>.
+          des ganzen Monats): <strong>{names(overWithoutYearHint)}</strong>.
         </Box>
       )}
+      {Array.from(warnings, ([warning, rows]) => (
+        <Box key={warning} sx={{ display: 'block' }}>
+          {warning} · <strong>{names(rows)}</strong>
+        </Box>
+      ))}
       {t.openCount > 0 && (
         <Box component="span" sx={{ display: 'block' }}>
           Minijob-Grenze offen für{' '}
-          {names([
-            'no-wage',
-            'no-exit',
-            'no-limit',
-            'no-surcharges',
-            'open-benefit',
-          ])}
+          {names(
+            overview.rows.filter(
+              ({ month }) =>
+                month.minijob && !['ok', 'over'].includes(month.minijob.status)
+            )
+          )}
           .
         </Box>
       )}
@@ -495,6 +511,20 @@ export function HoursOverviewSection({
               />
               <MinijobNotice overview={overview} />
             </FigureGroup>
+            {overview.employees.map((employee) => {
+              const forecast = overview.rows.find(
+                (row) => row.employeeId === employee.id
+              )?.minijobYearForecast
+              return (
+                forecast && (
+                  <MinijobYearForecast
+                    key={`${employee.id}-${forecast.year}`}
+                    name={employee.displayName}
+                    forecast={forecast}
+                  />
+                )
+              )
+            })}
             <HowItWorks context={infoContext(overview)} />
           </Box>
           <OverviewTable overview={overview} onOpen={onOpen} />
@@ -791,6 +821,7 @@ function OverviewRow({
       check={month.minijob}
       employeeId={id}
       year={month.from.slice(0, 4)}
+      forecast={row.minijobYearForecast}
     />
   )
   const testId = `overview-${id}`
@@ -895,10 +926,12 @@ function MinijobLine({
   check,
   employeeId,
   year,
+  forecast,
 }: {
   check: MinijobCheck
   employeeId: number
   year?: string
+  forecast?: HoursOverviewRow['minijobYearForecast']
 }) {
   const over = check.status === 'over'
   return (
@@ -918,7 +951,7 @@ function MinijobLine({
           sx={{ fontSize: 14, mr: 0.5, verticalAlign: '-2px' }}
         />
       )}
-      <span>{minijobText(check, year)}</span>
+      <span>{minijobText(check, year, forecast)}</span>
     </Typography>
   )
 }
@@ -1010,6 +1043,7 @@ export function HoursDrawer({
               <MonthDetails
                 month={row.month}
                 title={`Monat ${periodLabel(overview, 'month')}`}
+                forecast={row.minijobYearForecast}
               />
 
               {onBenefitSaved && (
@@ -1277,9 +1311,11 @@ function SurchargeDetails({ month }: { month: MonthHours }) {
 export function MonthDetails({
   month,
   title,
+  forecast,
 }: {
   month: MonthHours
   title: string
+  forecast?: HoursOverviewRow['minijobYearForecast']
 }) {
   const current = month.phase === 'current'
   return (
@@ -1366,7 +1402,7 @@ export function MonthDetails({
               year: month.from.slice(0, 4),
             })}
             hint="geplanter Minijob-Verdienst des ganzen Monats"
-            value={minijobText(month.minijob, month.from.slice(0, 4))}
+            value={minijobText(month.minijob, month.from.slice(0, 4), forecast)}
             tone={month.minijob.status === 'over' ? 'warning' : undefined}
             testId="drawer-minijob"
           />

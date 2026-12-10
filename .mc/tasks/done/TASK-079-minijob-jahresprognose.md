@@ -2,7 +2,7 @@
 id: TASK-079
 title: Minijob-Grenze über das Jahr prüfen (saisonale Stunden, zweiter Minijob)
 slug: minijob-jahresprognose
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -17,7 +17,7 @@ depends_on:
   - TASK-057
 due_date: ''
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # Minijob-Grenze über das Jahr prüfen (saisonale Stunden, zweiter Minijob)
@@ -49,9 +49,10 @@ bestätigen).
   je Monat `{ month, source: 'ist-plan' | 'plan' | 'vertrag', earningsCents }`, Summe, Jahresgrenze
   (= Monatsgrenze × 12), `overLimit`, `monthsOver` (Monate über der Monatsgrenze).
   - Monate mit Schichten: geplante Lohnkosten wie heute (`wageCost`).
-  - Künftige Monate ohne Schichten: aus dem dann gültigen Vertragsstand,
+  - Laufender und künftige Monate ohne Minijob-Schichten: aus dem dann gültigen Vertragsstand,
     Wochenstunden × 13/3 × Stundenlohn, als „nach Vertrag“ beschriftet.
-  - Ohne Stundenlohn oder ohne Vertragsstand in einem Monat: Summe „offen“, nie 0.
+  - Fehlt an einem Beschäftigungstag der Vertragsstand, bleiben Monat und Jahressumme offen.
+    Dasselbe gilt bei fehlendem Stundenlohn oder für vergangene Monate ohne Minijob-Schichten.
   - Vorgabe Zeitraum: **Kalenderjahr** (vorläufig, Inhaber/Steuerberater bestätigen).
 - **Anderer Minijob:** optionales Feld am Vertragsstand „Verdienst aus anderem Minijob, wird
   zusammengerechnet (€/Monat, Angabe der Person)“, leer = nicht angegeben. Es zählt in Monats- und
@@ -69,16 +70,33 @@ plus Minijob, kurzfristige Beschäftigung, Midijob.
 
 ## Abnahme
 
-- [ ] Unit-Test (erfundene Mia, 2026, Grenze 603 €, 14,00 €/h): Jan-März und Okt-Dez 10 h/Woche,
+- [x] Unit-Test (erfundene Mia, 2026, Grenze 603 €, 14,00 €/h): Jan-März und Okt-Dez 10 h/Woche,
       Apr-Sept 2 h/Woche (Vertragsstände), im Januar Schichten mit 650 € Lohnkosten → Januar über
       der Monatsgrenze, Jahresprognose unter 7.236 € → Monatshinweis „im Jahresschnitt noch
       darunter“, kein Jahresalarm.
-- [ ] Unit-Test: dieselbe Person mit 600 €/Monat anderem Minijob in den Ständen Apr-Sept →
+- [x] Unit-Test: dieselbe Person mit 600 €/Monat anderem Minijob in den Ständen Apr-Sept →
       Sommermonate werden zusammengerechnet, Jahresprognose über 7.236 € → Alarm, „davon anderer
       Minijob“ getrennt ausgewiesen.
-- [ ] Unit-Test: ein Monat ohne Stundenlohn → Summe „offen“, nie 0; künftiger Monat ohne Schichten
+- [x] Unit-Test: ein Monat ohne Stundenlohn → Summe „offen“, nie 0; künftiger Monat ohne Schichten
       → `source: 'vertrag'`.
-- [ ] Integrationstest: Feld „anderer Minijob“ speichern/lesen nur als Inhaber (403 sonst), Audit
+- [x] Integrationstest: Feld „anderer Minijob“ speichern/lesen nur als Inhaber (403 sonst), Audit
       ohne Betrag.
-- [ ] `npx nx test bakery-api`, `npx nx test bakery-management`, Lint, Typprüfung grün; nur
-      erfundene Personen und Beträge.
+- [x] Gezielte Jest-Suites für `bakery-api` (361 Tests) und `bakery-management` (148 Tests),
+      Typprüfung und Formatprüfung erfolgreich. Nx-Lint für die Verwaltung und direkter ESLint
+      für die geänderten API-Dateien ohne Fehler. Testdaten verwenden erfundene Personen und Beträge.
+
+## Ergebnis
+
+- **Anderer Minijob:** Der Betrag steht im vorhandenen Steuer- und SV-Merkmal
+  `employee_tax_profiles.other_minijob_cents` aus TASK-064. Der Verlauf mit „Gültig ab“ bildet
+  auch saisonale Beträge ab und verwendet die bestehenden Inhaberrechte und das Audit ohne
+  Merkmalswerte. Monatsprüfung und Jahresprognose lesen dadurch denselben Betrag.
+- Stundenübersicht und Profil zeigen die Prognose mit Quelle und anderem Verdienst je Monat.
+  Das Profil zeigt das laufende Kalenderjahr, die Stundenübersicht das Jahr des gewählten Monats.
+- Seit TASK-065 übernimmt die Prognose für Monate mit Minijob-Schichten den Monatsverdienst
+  aus der Lohnschätzung einschließlich Abwesenheiten, Feiertagslohn und Überstundenwahl.
+- Seit dem Review von PR #239 nennt die Monatstabelle fehlende Vertragsstände und fehlende
+  Minijob-Schichten in vergangenen Monaten. Bei offenem Nebenverdienst ergänzt der
+  Monatshinweis „nach den bekannten Angaben“.
+- Vorläufig gilt das Kalenderjahr. Der Inhaber klärt den Zeitraum mit dem Steuerberater.
+  [Offene Frage P25](../../../docs/offene-fragen.md#personalsteuerung)

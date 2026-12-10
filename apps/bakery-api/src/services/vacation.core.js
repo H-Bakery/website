@@ -31,7 +31,7 @@
 
 'use strict'
 
-const { MINIJOB_LIMIT_CENTS } = require('./lohn-parameter.core')
+const { lohnParameter, MINIJOB_LIMIT_CENTS } = require('./lohn-parameter.core')
 const {
   isValidDate,
   addDays,
@@ -47,6 +47,7 @@ const {
   isWageCents,
   knownWage,
   hourlyRateAt,
+  employmentExitOpen,
   monthlyAllowanceCents,
   monthWindowMinutes,
   monthBenefits,
@@ -1721,8 +1722,7 @@ function overtimePay(hours, hourlyWageCents, employee, month, wages) {
 
 /** Minijob-Grenze des Jahres in Cent oder `null` (nicht hinterlegt). */
 function minijobLimitCents(year) {
-  const value = MINIJOB_LIMIT_CENTS[Number(year)]
-  return typeof value === 'number' ? value : null
+  return lohnParameter(Number(year))?.minijob.limitCents ?? null
 }
 
 /**
@@ -1737,6 +1737,12 @@ function monthPhase(month, today) {
   if (today < month.from) return 'future'
   if (today > month.to) return 'past'
   return 'current'
+}
+
+function withMonthlyAllowance(amountCents, allowance) {
+  return amountCents === null || allowance === null
+    ? null
+    : amountCents + (allowance ?? 0)
 }
 
 /**
@@ -1808,8 +1814,10 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
     status: missingWage || missingExit ? 'no-wage' : 'ok',
     plannedMinutes,
     hourlyWageCents: missingWage ? null : wage,
-    amountCents:
-      missingWage || missingExit ? null : amountCents + (allowance ?? 0),
+    amountCents: withMonthlyAllowance(
+      missingWage ? null : amountCents,
+      allowance
+    ),
   }
 }
 
@@ -1821,6 +1829,27 @@ function otherMinijobForMonth(employee, month) {
   return taxProfileAt(taxProfiles, to)?.otherMinijobCents ?? null
 }
 
+/** Monatsstunden aus der Woche, je Kalendertag mit seinem Vertragsstand. */
+function contractForecastAmount(employee, dates, daysInMonth, wages) {
+  // Wochenstunden sind in Hundertsteln gespeichert. Erst den Monatswert runden.
+  let centHundredths = 0
+  for (const date of dates) {
+    const hours = contractNumber(termsAt(employee, date).weeklyHours)
+    const rate = hourlyRateAt(employee, date, wages)
+    if (!Number.isFinite(hours) || rate === null) return null
+    centHundredths += Math.round(hours * 100) * rate
+  }
+  return Math.round((centHundredths * 13) / (3 * daysInMonth * 100))
+}
+
+function employedMinijobDates(employee, month) {
+  return listDates(month.from, month.to).filter(
+    (date) =>
+      withinEmployment(date, employee.entryDate, employee.exitDate) &&
+      termsAt(employee, date)?.employmentType === 'minijob'
+  )
+}
+
 /**
  * Minijob-Prüfung des ganzen Monats einschließlich beitragspflichtiger
  * Zuschläge und Sachbezüge. Genau die Grenze ist noch in Ordnung.
@@ -1830,49 +1859,43 @@ function otherMinijobForMonth(employee, month) {
  */
 function minijobCheck(cost, year, input) {
   if (input) {
-    const { employee, month, shifts, wages } = input
+    const { employee, month, shifts, wages, payrollCost } = input
     if (employee.contracts) {
-      if (
-        !listDates(month.from, month.to).some(
-          (date) =>
-            withinEmployment(date, employee.entryDate, employee.exitDate) &&
-            termsAt(employee, date)?.employmentType === 'minijob'
-        )
-      ) {
-        return null
-      }
-      if (input.payrollCost) cost = input.payrollCost
+      const minijobDates = employedMinijobDates(employee, month)
+      if (minijobDates.length === 0) return null
+      if (payrollCost) cost = payrollCost
       else {
-        const minijobDays = shiftDaysInPeriod(
+        const workDays = shiftDaysInPeriod(
           employee.id,
           shifts,
           month.from,
           month.to
-        ).filter(
-          (day) => termsAt(employee, day.date)?.employmentType === 'minijob'
-        )
-        const minutes = minijobDays.reduce((sum, day) => sum + day.minutes, 0)
-        cost = wageCost(minutes, null, {
-          employee,
-          shiftDays: minijobDays,
-          wages,
-          monthlyAllowanceCents: monthlyAllowanceCents(
+        ).filter((day) => minijobDates.includes(day.date))
+        cost = wageCost(
+          workDays.reduce((sum, day) => sum + day.minutes, 0),
+          null,
+          {
             employee,
-            month,
+            shiftDays: workDays,
             wages,
-            month.to,
-            'minijob'
-          ),
-          ...month,
-        })
+            monthlyAllowanceCents: monthlyAllowanceCents(
+              employee,
+              month,
+              wages,
+              month.to,
+              'minijob'
+            ),
+            ...month,
+          }
+        )
       }
     } else if (employee.employmentType !== 'minijob') return null
   }
+  const surchargeCents = input ? input.minijobSvLiableCents : 0
   const limitCents = minijobLimitCents(year)
   const otherMinijobCents = input
     ? otherMinijobForMonth(input.employee, input.taxProfileMonth ?? input.month)
     : null
-  const surchargeCents = input ? input.minijobSvLiableCents : 0
   const { meal, benefit } = input?.benefits ?? {}
   const mealCents = meal ? meal.minijobCents : 0
   const voucherCents = benefit ? benefit.minijobCents : 0
@@ -1924,6 +1947,145 @@ function minijobCheck(cost, year, input) {
     }
   }
   return { ...base, status: base.overCents === null ? 'ok' : 'over' }
+}
+
+/**
+ * Jahresprognose für die Tage mit Minijob-Stand. Unbekannter Nebenverdienst
+ * bleibt getrennt offen, wie bei der Monatsprüfung.
+ */
+function minijobYearForecast({
+  year,
+  employee,
+  shifts = [],
+  absences = [],
+  closedWeekdays,
+  wages,
+  surchargeProfiles,
+  benefitOverrides,
+  overtimeChoices,
+  today,
+}) {
+  if (!employee.contracts?.length) return null
+  // Die Monatslohnschätzung verwendet ihrerseits die Grenzprüfung aus diesem Kern.
+  const { fullMonthMinijobCheck } = require('./lohn-monat.core')
+  const months = []
+  let hasMinijobMonth = false
+  for (let index = 1; index <= 12; index += 1) {
+    const month = `${year}-${String(index).padStart(2, '0')}`
+    const period = monthOf(`${month}-01`)
+    const minijobDates = employedMinijobDates(employee, period)
+    hasMinijobMonth ||= minijobDates.length > 0
+    // Ein Stand gilt bis zum nächsten. Ist der erste Beschäftigungstag
+    // eines Monats abgedeckt, sind es auch alle folgenden.
+    const firstDay =
+      employee.entryDate && employee.entryDate > period.from
+        ? employee.entryDate
+        : period.from
+    const missingContract =
+      firstDay <= period.to &&
+      withinEmployment(firstDay, employee.entryDate, employee.exitDate) &&
+      !termsAt(employee, firstDay)
+    if (!minijobDates.length && !missingContract) continue
+
+    const past = monthPhase(period, today) === 'past'
+    const hasShifts = shiftDaysInPeriod(
+      employee.id,
+      shifts,
+      period.from,
+      period.to
+    ).some((day) => minijobDates.includes(day.date))
+    const source =
+      hasShifts && past
+        ? 'ist-plan'
+        : hasShifts || past || !minijobDates.length
+        ? 'plan'
+        : 'vertrag'
+    const openReason = missingContract
+      ? 'no-contract'
+      : past && !hasShifts
+      ? 'no-shifts'
+      : null
+    const benefitOverride = benefitOverrides?.get(month)
+    let check
+    if (!openReason && hasShifts) {
+      check = fullMonthMinijobCheck({
+        month: period,
+        employee: { ...employee, benefitOverride },
+        shifts,
+        absences,
+        closedWeekdays,
+        wages,
+        surchargeProfiles,
+        overtimeMode: overtimeChoices?.get(month),
+      })
+    } else if (!openReason) {
+      const allowance = monthlyAllowanceCents(
+        employee,
+        period,
+        wages,
+        period.to,
+        'minijob'
+      )
+      const amount = employmentExitOpen(period.from, employee)
+        ? null
+        : contractForecastAmount(
+            employee,
+            minijobDates,
+            daysInclusive(period.from, period.to),
+            wages
+          )
+      check = minijobCheck(null, year, {
+        employee,
+        month: period,
+        payrollCost: {
+          amountCents: withMonthlyAllowance(amount, allowance),
+          monthlyAllowanceCents: allowance,
+        },
+        minijobSvLiableCents: 0,
+        benefits: monthBenefits(period, employee, wages, benefitOverride),
+      })
+    }
+    const earningsCents = check?.totalCents ?? null
+    months.push({
+      month,
+      source,
+      earningsCents,
+      otherMinijobCents: check
+        ? check.otherMinijobCents
+        : otherMinijobForMonth(employee, period),
+      ...(openReason ? { openReason } : {}),
+      status:
+        earningsCents === null
+          ? 'offen'
+          : check.status === 'no-limit'
+          ? 'no-config'
+          : check.status,
+    })
+  }
+  if (!hasMinijobMonth) return null
+
+  const monthlyLimit = minijobLimitCents(year)
+  const limitCents = monthlyLimit === null ? null : monthlyLimit * 12
+  const totalCents = months.some((month) => month.earningsCents === null)
+    ? null
+    : months.reduce((sum, month) => sum + month.earningsCents, 0)
+  const otherMinijobTotalCents = months.reduce(
+    (sum, { otherMinijobCents }) =>
+      otherMinijobCents === null ? sum : (sum ?? 0) + otherMinijobCents,
+    null
+  )
+  return {
+    year,
+    months,
+    totalCents,
+    limitCents,
+    overLimit:
+      limitCents === null || totalCents === null
+        ? null
+        : totalCents > limitCents,
+    monthsOver: months.filter((month) => month.status === 'over').length,
+    otherMinijobTotalCents,
+  }
 }
 
 /**
@@ -2291,6 +2453,7 @@ module.exports = {
   monthPhase,
   wageCost,
   minijobCheck,
+  minijobYearForecast,
   otherMinijobForMonth,
   monthHours,
   hoursOverview,

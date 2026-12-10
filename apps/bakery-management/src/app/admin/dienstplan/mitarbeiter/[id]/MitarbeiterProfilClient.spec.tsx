@@ -1469,7 +1469,71 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     )
     expect(
       await screen.findByRole('dialog', { name: 'Minijob-Grenze' })
-    ).toHaveTextContent('höchstens 603,00 € verdienen (Stand 2026')
+    ).toHaveTextContent('Die Monatsgrenze beträgt 603,00 € (Stand 2026')
+  })
+
+  it('zeigt im Profil eine offene Jahresprognose mit Quelle und Erklärung', async () => {
+    api.fetchEmployeeProfile.mockResolvedValue(
+      profile({
+        hours: {
+          ...profile().hours,
+          minijobYearForecast: {
+            year: 2026,
+            totalCents: null,
+            limitCents: 723600,
+            overLimit: null,
+            monthsOver: 0,
+            otherMinijobTotalCents: null,
+            months: [
+              {
+                month: '2026-09',
+                source: 'plan',
+                status: 'offen',
+                openReason: 'no-contract',
+                earningsCents: null,
+                otherMinijobCents: null,
+              },
+              {
+                month: '2026-10',
+                source: 'plan',
+                status: 'offen',
+                openReason: 'no-shifts',
+                earningsCents: null,
+                otherMinijobCents: null,
+              },
+              {
+                month: '2026-12',
+                source: 'vertrag',
+                status: 'offen',
+                earningsCents: null,
+                otherMinijobCents: null,
+              },
+            ],
+          },
+        },
+      })
+    )
+    renderProfile()
+    expect(
+      await screen.findByText('offen von 7.236,00 € (Prognose)')
+    ).toBeVisible()
+    const table = within(
+      screen.getByRole('table', { name: 'Minijob-Monatswerte 2026' })
+    )
+    expect(table.getByText('nach Vertrag')).toBeVisible()
+    const september = within(table.getByRole('row', { name: /September/ }))
+    expect(september.getByText('Vertragsstand fehlt')).toBeVisible()
+    const october = within(table.getByRole('row', { name: /Oktober/ }))
+    expect(october.getByRole('cell', { name: 'Plan' })).toBeVisible()
+    expect(
+      october.getByRole('cell', { name: 'offen keine Schichten geplant' })
+    ).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Erklärung: Minijob-Grenze im Jahr' })
+    )
+    expect(
+      await screen.findByRole('dialog', { name: 'Minijob-Grenze im Jahr' })
+    ).toHaveTextContent('Kalenderjahr')
   })
 
   it('Beschäftigung nicht erfasst: „offen“', async () => {

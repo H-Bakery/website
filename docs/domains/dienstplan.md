@@ -191,8 +191,8 @@ Vorlagen: `ShiftTemplatesDialog.tsx`; Liste und Profil unter `mitarbeiter/`). AP
     der geplante Verdienst des **ganzen Monats** über der Grenze liegt. Er umfasst die
     Lohnkosten und beitragspflichtigen Zuschläge der Tage mit Minijob-Vertrag sowie
     beitragspflichtige Sachbezüge und einen erfassten anderen Minijob. Genau
-    die Grenze ist noch in Ordnung. Grenze **2026: 603 €, 2027: 633 € im Monat**, einmal in `MINIJOB_LIMIT_CENTS` (`vacation.core.js`,
-    je Jahr; Mindestlohn × 130 ÷ 3). Ein Jahr ohne Wert prüft nichts („Minijob-Grenze … nicht
+    die Grenze ist noch in Ordnung. Die Monatsgrenze kommt aus den Jahresparametern in
+    `lohn-parameter.core.js`. Ein Jahr ohne Wert prüft nichts („Minijob-Grenze … nicht
     hinterlegt“). Bei fehlendem Stundenlohn oder offenen beitragspflichtigen Zuschlägen
     steht „Minijob-Grenze offen“. Die Beschäftigung (Vollzeit, Teilzeit,
     Minijob, Aushilfe; leer = „offen“) gab es schon im Profil (`employment_type`) - keine Migration.
@@ -273,6 +273,33 @@ eines anderen Minijobs aus dem Stand am Monatsende oder am früheren Austritt. S
 anderen Verdienst und den verbleibenden **Spielraum bei uns** aus. Leer bedeutet unbekannt und
 führt zum Hinweis „weitere Beschäftigung nicht angegeben“. Wenn es keinen weiteren Minijob gibt,
 trage 0 € ein.
+
+### Minijob-Jahresprognose (TASK-079)
+
+Über der Stundenübersicht steht die Prognose für das Kalenderjahr des gewählten Monats, im
+Mitarbeiterprofil unter **Stunden (Plan)** diejenige des laufenden Kalenderjahrs. Die Jahressumme
+steht neben der zwölffachen Monatsgrenze. Die Monatstabelle zeigt Verdienst, Quelle und den darin
+enthaltenen Verdienst aus einem anderen Minijob. Für saisonale Änderungen dieses Verdienstes legst
+du unter **Steuer- und SV-Merkmale** einen Stand mit dem passenden Datum „Gültig ab“ an.
+
+Die Prognose zählt Beschäftigungstage mit Minijob-Vertrag. Bei Schichten an solchen Tagen
+übernimmt sie den Minijob-Verdienst aus der [Lohnschätzung](../api/dienstplan.md#lohnschätzung-je-person-und-monat-task-065).
+Darin zählen auch bezahlte Abwesenheiten, Feiertagslohn und die Monatswahl für Überstunden. Ein
+vergangener Monat mit Schichten ist als **Plan (vergangen)** gekennzeichnet. Ohne Minijob-Schichten
+bleibt er **offen** mit dem Hinweis „keine Schichten geplant“. Ab dem laufenden Monat schätzt die
+App den Verdienst ohne Minijob-Schichten **nach Vertrag** mit Wochenstunden × 13 ÷ 3 × Stundensatz. Sie gewichtet
+Vertrags- und Lohnwechsel sowie Ein- und Austritt nach Kalendertagen. Monatszulagen und
+beitragspflichtige Sachbezüge zählen wie in der Monatsprüfung. Fehlt an einem Beschäftigungstag
+der Vertragsstand oder für die Rechnung eine nötige Lohnangabe, bleiben Monats- und Jahressumme
+offen. Bei einer deaktivierten Person ohne Austrittsdatum bleibt der Vertragswert ab dem
+Monat der Deaktivierung offen. Bei einem unbekannten Nebenverdienst sind die bekannten Beträge
+als Prognose sichtbar.
+
+Ein Monat über der Grenze erhält bei einer bekannten, darunterliegenden Jahresprognose den
+Hinweis „Monat über der Grenze - im Jahresschnitt noch darunter“. Fehlt in einem Monat der
+Nebenverdienst, ergänzt die App „nach den bekannten Angaben“. Mehr als zwei Monate über der
+Monatsgrenze lösen den Hinweis „mit dem Steuerberater klären“ aus. Die Einordnung der
+Beschäftigung bleibt beim Steuerberater.
 
 ### Grundlohn & Stufen (TASK-058)
 
