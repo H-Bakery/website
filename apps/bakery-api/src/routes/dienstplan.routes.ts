@@ -55,6 +55,7 @@ import {
 } from '../services/stundenmeldung.service'
 import { sendError } from '../utils/http-error'
 import { createPayrollEstimateRouter } from './lohn.routes'
+import { createPayrollReconciliationRouter } from './lohn-abgleich.routes'
 import { createPayrollStatementRouter } from './lohn-abrechnung.routes'
 import { registerDienstplanTrainings } from './dienstplan-trainings.routes'
 
@@ -102,6 +103,10 @@ export function createDienstplanRouter(
     next()
   })
   router.use(requireRole('inhaber'), requirePersonalSession)
+  router.use(
+    '/lohn/abgleich',
+    createPayrollReconciliationRouter(service, options.financeDir)
+  )
   router.use('/lohn', createPayrollEstimateRouter(service))
   router.use('/abrechnung', createPayrollStatementRouter())
   registerDienstplanTrainings(router, () => service.today(), handle)

@@ -467,6 +467,21 @@ Beträge bleiben sichtbar, auch in den Summen. Die Werte kommen aus
 [API](../api/dienstplan.md#lohnschätzung-je-person-und-monat-task-065) beschreiben den
 Aufbau. Die Lohnansicht im Reiter „Stunden & Lohn“ zeigt diese API-Werte (TASK-066).
 
+### Abgleich Plan, Abrechnung und Ist (TASK-071)
+
+Unter **Stunden & Lohn → Abgleich** (`?sicht=abgleich`) stehen die drei Auszahlungsbeträge je
+Person und Lohnmonat. Bestätige eine Gegenseite für künftige Zuordnungen oder ordne eine einzelne
+Buchung einer Person und einem Lohnmonat zu. Nachzahlungen lassen sich einem früheren Monat
+zuordnen. Über **Bar oder anders ausgezahlt** erfasst du Betrag, Datum und optional einen Vermerk.
+Fehlt jede zugeordnete Auszahlung, zeigt die Zeile **Auszahlung fehlt** und die Differenzen
+bleiben offen.
+
+Darunter stehen die Sozialversicherung mit Erstattungen und die Lohnsteuer mit dem je Jahr
+einstellbaren Anmeldungszeitraum. Abweichungen lassen sich mit einem Vermerk als geklärt markieren.
+Die Jahresübersicht zeigt die Auszahlungen und die Buchungen der Berufsgenossenschaft. Alle
+Lohndaten sind nur in der persönlichen Inhabersitzung verfügbar. Die Zeitfenster und Schwellen
+stehen im [Konzept Personalsteuerung](personalsteuerung.md#8-abgleich-plan--abrechnung--bank-umgesetzt-mit-task-071).
+
 ### Brutto-Netto-Rechner für Gehaltsgespräche (TASK-068)
 
 **Stunden & Lohn › Brutto-Netto-Rechner** öffnet `/admin/dienstplan/stunden/rechner` für

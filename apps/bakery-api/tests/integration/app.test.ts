@@ -74,6 +74,7 @@ describe('createTestApp', () => {
       '20270714000000-stundenmeldung.js',
       '20270720000000-payroll-statements.js',
       '20270801000000-overtime-choices.js',
+      '20270803000000-lohn-abgleich.js',
     ])
   })
 })

@@ -36,6 +36,7 @@ function prepare({
   benefitCents = 0,
   surcharges,
   openExit = false,
+  minijobFlatTax = true,
 }) {
   const params = lohnParameter(year)
   const monthHours = weeklyHours ? monthlyHoursNumerator(weeklyHours) : null
@@ -90,9 +91,7 @@ function prepare({
     employment,
     profile:
       profile &&
-      (employment === 'minijob'
-        ? { ...profile, minijobFlatTax: true }
-        : profile),
+      (employment === 'minijob' ? { ...profile, minijobFlatTax } : profile),
   })
   const netFromGross = (employment, baseGrossCents) =>
     deductionsAndCosts({
@@ -341,6 +340,21 @@ function netFromGross(input) {
   return context.result(employment, grossCents, outcome)
 }
 
+/** Netto beim verbleibenden Minijob-Spielraum, mit den hinterlegten Merkmalen. */
+function minijobNetAtLimit(year, profile) {
+  const employment = 'minijob'
+  const context = prepare({
+    year,
+    profile,
+    minijobFlatTax: profile.minijobFlatTax ?? true,
+  })
+  if (!context.params) return null
+  const [, grossCents] = limitsFor(context, employment)
+  return grossCents < 0
+    ? null
+    : context.netFromGross(employment, grossCents).netCents
+}
+
 function payrollCalculator(input) {
   if (input.direction === 'net-to-gross') return grossFromNet(input)
   const context = prepare(input)
@@ -368,5 +382,6 @@ module.exports = {
   MAX_CALCULATOR_CENTS,
   grossFromNet,
   netFromGross,
+  minijobNetAtLimit,
   payrollCalculator,
 }

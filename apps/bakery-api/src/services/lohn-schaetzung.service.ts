@@ -61,11 +61,30 @@ export async function estimatePayroll(
   dienstplan: DienstplanService,
   detail = false
 ) {
-  const month = requireMonth(req.query.monat)
+  const period = requireMonth(req.query.monat)
   const employeeId = detail
     ? pathId(req.params.employeeId, employeeNotFound)
     : undefined
   const area = detail ? 'alle' : hoursArea(req.query.area)
+  const payroll = await estimatePayrollForMonth(
+    dienstplan,
+    period,
+    area,
+    employeeId
+  )
+  if (detail) {
+    const { month, period, today, rows } = payroll
+    return { month, period, today, ...rows[0] }
+  }
+  return payroll
+}
+
+export async function estimatePayrollForMonth(
+  dienstplan: DienstplanService,
+  month: ReturnType<typeof requireMonth>,
+  area = 'alle',
+  employeeId?: number
+) {
   const inputs = await dienstplan.hoursInputs({ month }, area, {
     payroll: true,
     employeeId,
@@ -105,7 +124,6 @@ export async function estimatePayroll(
     }),
   }))
   const common = { month: monthKey, period: month, today: inputs.today }
-  if (detail) return { ...common, ...rows[0] }
   const phase = monthPhase(month, inputs.today)
   return {
     ...common,

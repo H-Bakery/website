@@ -144,3 +144,148 @@ module.exports = {
   SYNTHETIC_LABELS,
   buildSyntheticTransactionMonths,
 }
+
+/** Lohnabschlag, Rest im Folgemonat, Nachzahlung und Sammelabbuchungen. */
+function buildSyntheticPayrollMonths() {
+  const payment = (
+    id,
+    date,
+    amount,
+    counterparty,
+    subcategory,
+    purpose,
+    status
+  ) =>
+    tx({
+      id: `071000000000${id}`,
+      date,
+      amount,
+      counterparty,
+      subcategory,
+      purpose,
+      status,
+      category: subcategory === 'lohnsteuer' ? 'steuern' : 'personal',
+      text: amount < 0 ? 'UEBERWEISUNG' : 'GUTSCHRIFT',
+    })
+  return {
+    '2026-01': monthFile('2026-01', [
+      payment(
+        '0001',
+        '2026-01-15',
+        -610,
+        '  Beispiel Vera ',
+        'loehne',
+        'Abschlag Lohn 02/2026'
+      ),
+      payment(
+        '0002',
+        '2026-01-28',
+        -85,
+        'Kasse Beispiel A',
+        'sozialversicherung'
+      ),
+      payment(
+        '0003',
+        '2026-01-29',
+        -115,
+        'Kasse Beispiel B',
+        'sozialversicherung'
+      ),
+      payment(
+        '0004',
+        '2026-01-29',
+        -70,
+        'Kasse Beispiel C',
+        'sozialversicherung'
+      ),
+      payment(
+        '0005',
+        '2026-01-30',
+        -30,
+        'Minijob-Kasse Beispiel',
+        'sozialversicherung'
+      ),
+      payment(
+        '0006',
+        '2026-01-15',
+        27.01,
+        'Kasse Beispiel A',
+        'sozialversicherung',
+        'U1 Erstattung'
+      ),
+      payment(
+        '0007',
+        '2026-01-26',
+        -450,
+        'Bernd Mustar',
+        'loehne',
+        'Lohn 01/2026'
+      ),
+      payment(
+        '0008',
+        '2026-01-31',
+        -42,
+        'Vera Beispiel',
+        'loehne',
+        'Lohn 01/2026',
+        'vorgemerkt'
+      ),
+    ]),
+    '2026-02': monthFile('2026-02', [
+      payment(
+        '0009',
+        '2026-02-03',
+        -390,
+        'Beispiel Vera',
+        'loehne',
+        'Rest Lohn 01/2026'
+      ),
+      payment(
+        '0010',
+        '2026-02-25',
+        -320,
+        'Kasse Beispiel A',
+        'sozialversicherung'
+      ),
+      payment(
+        '0011',
+        '2026-02-25',
+        -145,
+        'Bernd Muster',
+        'loehne',
+        'Lohn 02/2026'
+      ),
+    ]),
+    '2026-03': monthFile('2026-03', [
+      payment(
+        '0012',
+        '2026-03-26',
+        -215,
+        'Kasse Beispiel A',
+        'sozialversicherung'
+      ),
+    ]),
+    '2026-04': monthFile('2026-04', [
+      payment('0013', '2026-04-10', -120, 'Finanzkasse Beispiel', 'lohnsteuer'),
+      payment(
+        '0014',
+        '2026-04-23',
+        -173,
+        'Berufsgenossenschaft Beispiel',
+        'berufsgenossenschaft'
+      ),
+    ]),
+    '2026-09': monthFile('2026-09', [
+      payment(
+        '0015',
+        '2026-09-22',
+        -24.01,
+        'Beispiel Vera',
+        'loehne',
+        'Korrektur Lohn 01/2026'
+      ),
+    ]),
+  }
+}
+
+module.exports.buildSyntheticPayrollMonths = buildSyntheticPayrollMonths

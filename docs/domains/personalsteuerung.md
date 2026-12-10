@@ -1,6 +1,6 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 10.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), D1/D3 (TASK-066/068), E1 (TASK-070) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
+**Stand 10.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), D1/D3 (TASK-066/068), E1/E2 (TASK-070/071) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
 Die Aufgaben stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
@@ -370,18 +370,26 @@ Der Sachbezug steht also im Gesamtbrutto, wird versteuert/verbeitragt und vor de
 wieder abgezogen. TASK-060 liefert die steuer- und beitragspflichtigen Anteile und leitet aus
 einem gegebenen Netto die Auszahlung ab. Die vollständige Monatsschätzung folgt in TASK-065.
 
-### 4.6 Ist-Auszahlungen - `cash_payouts`, `payee_links`, `payment_assignments`
+### 4.6 Ist-Auszahlungen (umgesetzt mit TASK-071)
 
 - `cash_payouts`: `employee_id`, `month`, `amount_cents`, `paid_on` - „bar ausgezahlt“ bzw.
   anders als per Überweisung vom Geschäftskonto gezahlt. Laut Inhaber (03.12.2026, P10) wird
   „eigentlich keiner mehr bar bezahlt, vielleicht“; einige Minijobber erscheinen aber nicht als
   Überweisung auf dem Geschäftskonto. Die Eingabe bleibt deshalb; offen ist: **Wie werden die
-  Minijobber ausgezahlt (anderes Konto?)**
+  Minijobber ausgezahlt (anderes Konto?)** Die Eingabemaske speichert **einen Eintrag je Person
+  und Lohnmonat** mit einem tatsächlichen Auszahlungsdatum und optionalem Vermerk. Erneutes
+  Speichern korrigiert diesen Eintrag.
 - `payee_links`: Gegenseite der Lohnüberweisung (wie in den Bankbuchungen) → `employee_id`, vom
   Inhaber bestätigt. Liegt in der Box, weil sie Namen mit Mitarbeitern verknüpft.
 - `payment_assignments`: Buchungs-ID (16-stellige ID aus hq) → `employee_id`, `month` - nur, wo
   der Inhaber die automatische Zuordnung überschreibt (Korrektur für einen früheren Monat,
-  falscher Monat im Verwendungszweck).
+  falscher Monat im Verwendungszweck). Eine Einzelzuordnung bleibt beim Ändern der Gegenseite
+  erhalten. Nach dem Zurücksetzen greifen Gegenseite und Buchungsdatum wieder.
+- `payroll_reconciliations`: Markierung „geklärt“ mit optionalem Vermerk je Person und Monat,
+  SV-Beitragsmonat oder Lohnsteuer-Anmeldungszeitraum. Der Vermerk bleibt zur Prüfung sichtbar,
+  bis er geändert oder die Markierung aufgehoben wird.
+- `payroll_tax_periods`: Anmeldungszeitraum der Lohnsteuer je Jahr (P11). Die Vorgabe ist
+  vierteljährlich.
 
 ### 4.7 Später: Ist-Stunden - aus der Zeiterfassung (keine eigene Erfassung)
 
@@ -871,7 +879,7 @@ Ohne Auswahl gilt „Stunden“. Der Bereich in `bereich` filtert Personen und S
   [Offene Frage P27](../offene-fragen.md#personalsteuerung)
 - **Abgleich:** TASK-071 ergänzt die dritte Auswahl (Abschnitt 8).
 - **Jahr:** zwölf Monate Personalkosten geschätzt / laut Abrechnung / laut Bank als Balken
-  (später, Teil von TASK-071).
+  (umgesetzt mit TASK-071).
 
 ### 7.2 Person im Detail
 
@@ -914,7 +922,7 @@ verwendete Parameter („Parameter 2027, Stand …; Lohnsteuer nach PAP 2027“)
   gespeichert**, kein Audit; „Als Vertragsstand übernehmen“ öffnet den Dialog „Neuer Stand“
   vorausgefüllt.
 
-## 8. Abgleich Plan ↔ Abrechnung ↔ Bank
+## 8. Abgleich Plan ↔ Abrechnung ↔ Bank (umgesetzt mit TASK-071)
 
 ### 8.1 Drei Quellen
 
@@ -948,8 +956,9 @@ das Layout des Steuerberaters - erst, wenn ein echtes Beispiel vorliegt (lokal a
 nutzen ein nachgebautes, erfundenes Beispiel). Personen werden über eine Zuordnung
 „Personalnummer beim Steuerberater → Mitarbeiter“ verknüpft (in der Box gespeichert).
 
-**„bar ausgezahlt“:** in der Sicht „Abgleich“ (TASK-071) je Person und Monat Betrag und Datum einer Barzahlung
-(Minijobs, Aushilfen). Ohne Eintrag und ohne Überweisung steht „Auszahlung fehlt“.
+**„Bar oder anders ausgezahlt“:** In der Sicht „Abgleich“ je Person und Lohnmonat Betrag,
+tatsächliches Auszahlungsdatum und optionalen Vermerk erfassen. Ohne Eintrag und ohne
+zugeordnete Überweisung steht „Auszahlung fehlt“. Rest wartet auf P10.
 
 ### 8.3 Wie Lohnzahlungen auf dem Konto aussehen (Muster)
 
@@ -980,10 +989,10 @@ sind erfunden):
 
 | Ebene                     | Plan (geschätzt)                                                                                     | Abrechnung (Steuerberater)          | Ist (Bank / bar)                                                                                                                           |
 | ------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| **je Person und Monat**   | Stunden, Brutto, **Netto**, AG-Kosten                                                                | Stunden, Brutto, Netto, Auszahlung  | **Σ Überweisungen** an die Person (Abschlag + Rest, Korrekturen dem gemeinten Monat zugeordnet) **+ „bar ausgezahlt“**                     |
+| **je Person und Monat**   | Auszahlung (`payoutCents`)                                                                           | Auszahlung (`payoutCents`)          | **Σ Überweisungen** an die Person (Abschlag + Rest, Korrekturen dem gemeinten Monat zugeordnet) **+ „bar ausgezahlt“**                     |
 | **je Monat (Summe)**      | SV gesamt (AN + AG + Umlagen + Minijob-Abgaben)                                                      | dieselbe Summe aus den Abrechnungen | Σ Abbuchungen `personal/sozialversicherung` aller Kassen und der Minijob-Zentrale; **U1/U2-Erstattungen getrennt daneben**, nie verrechnet |
 | **je Anmeldungszeitraum** | Σ LSt + Soli + KiSt (Minijob-Pauschsteuer geht an die Minijob-Zentrale, steckt also in der SV-Summe) | dieselbe Summe                      | Abbuchung `steuern/lohnsteuer` bis zum 10. nach Ende des Zeitraums (beim Quartal also im Folgequartal)                                     |
-| **je Jahr**               | BG-Schätzung                                                                                         | -                                   | `personal/berufsgenossenschaft`                                                                                                            |
+| **je Jahr**               | BG offen                                                                                             | offen                               | `personal/berufsgenossenschaft`                                                                                                            |
 
 **Zuordnung Überweisung → Person und Monat** (Regeln einmal im Kern):
 
@@ -992,20 +1001,22 @@ sind erfunden):
    in hq. Unbekannte Gegenseiten in `personal/loehne` stehen als „nicht zugeordnet“ da.
 2. **Monat:** Vorgabe ist der Monat, in dem die Buchung liegt (Abschlag Mitte M, Rest Ende M);
    Buchungen bis zum 5. zählen noch zum Vormonat, falls der Rest über ein Wochenende rutscht
-   (Zahlungsfenster 6. M bis 5. M+1, P10). Ein „Lohn MM/JJJJ“ im Zweck, der
-   höchstens einen Monat vom Fenster abweicht, ist nur ein Hinweis; „Korrektur“ mit anderem Monat
-   wird diesem Monat zugeordnet, wenn der Inhaber das bestätigt. Jede Zuordnung lässt sich von
-   Hand ändern (Box-DB).
+   (Zahlungsfenster 6. M bis 5. M+1, P10). Ein „Lohn MM/JJJJ“ im Zweck erscheint als
+   Hinweis. Eine Korrektur mit anderem Lohnmonat wird diesem Monat zugeordnet, wenn der
+   Inhaber das bestätigt. Jede Zuordnung lässt sich von Hand ändern (Box-DB).
 3. **Abschlag + Rest** einer Person im selben Fenster werden addiert.
 
 **Plausibilitätsprüfungen** (Hinweise, nie Sperren):
 
 - **„Beschäftigungsart passt nicht zur Auszahlung“:** Person steht als Minijob, bekommt aber
   regelmäßig mehr ausgezahlt, als bei der Minijob-Grenze netto möglich ist (oder eine Teilzeitkraft
-  liegt dauerhaft unter der Grenze). Vorschlag: Vertragsstand mit dem Steuerberater prüfen - nur
-  ein Hinweis, die App stellt die Art nie selbst um.
-- Person mit Schichten, aber ohne Überweisung und ohne „bar ausgezahlt“ → „Auszahlung fehlt“.
-- Überweisung an eine Person ohne Schichten im Monat → „Zahlung ohne geplante Stunden“.
+  liegt dauerhaft unter der Grenze). „Regelmäßig“ heißt drei aufeinanderfolgende Monate mit
+  belegter Auszahlung und derselben Beschäftigungsart. Die Netto-Grenze kommt aus dem
+  Brutto-Netto-Rechner mit dem zum Lohnmonat gültigen Stand. Bekannte steuerfreie Zuschläge
+  erhöhen die Vergleichsgrenze beim Minijob. Fehlen die dafür nötigen Merkmale, bleibt der Hinweis
+  aus. Die Beschäftigungsart lässt sich mit dem Steuerberater prüfen.
+- Person ohne zugeordnete Überweisung und ohne „bar oder anders ausgezahlt“ → „Auszahlung fehlt“.
+- Auszahlung an eine Person ohne Schichten im Monat → „Zahlung ohne geplante Stunden“.
 - Auszahlung der Abrechnung ≠ Σ Ist-Auszahlungen → Abweichung (Vorschuss, Pfändung, Korrektur?).
 
 **Regeln für Abweichungen:**
@@ -1018,10 +1029,23 @@ sind erfunden):
 - **Beitragsmonat:** SV-Beiträge für Monat M sind am drittletzten Bankarbeitstag von M fällig
   (geschätzt, Korrektur im Folgemonat). Eine Abbuchung gehört zu dem Beitragsmonat, in dessen
   Fälligkeitsfenster sie liegt (drittletzter Bankarbeitstag ± 5 Tage, Vorgabe); eine Differenz,
-  die sich im Folgemonat ausgleicht, wird als solche gezeigt. U1/U2-Erstattungen sind Erträge
-  eines früheren Krankheits-/Mutterschutzfalls und stehen als eigene Zeile, nicht als Abweichung.
+  die sich im Nachbarmonat ausgleicht, wird als solche gezeigt. Bankarbeitstage sind Montag bis
+  Freitag ohne gesetzliche Feiertage im Saarland, Heiligabend und Silvester. Gutschriften
+  derselben Kategorie erscheinen als U1/U2-Erstattungen im Buchungsmonat, getrennt von den
+  Abbuchungen und unabhängig von deren Fälligkeitsfenster.
+- **Lohnsteuer:** Das Buchungsfenster umfasst den Kalendermonat nach dem Anmeldungszeitraum.
+  Der Vergleich beginnt nach dem 10. dieses Monats. Spätere Zahlungen innerhalb dieses
+  Buchungsmonats werden mitgezählt.
+- **Jahresübersicht:** Die Balken zeigen geschätzte, abgerechnete und zugeordnete Ist-Auszahlungen.
+  Bei Lücken sind die bekannten Beträge als Teilsummen mit der Anzahl der Monate gekennzeichnet.
+  Für die Berufsgenossenschaft erscheinen die Buchungen des Kalenderjahres als Ist und der
+  Plan bleibt offen.
 - **Fehlende Daten:** Monat ohne Abrechnung = „Abrechnung fehlt“, Monat ohne Bankdaten = „keine
-  Bankdaten“, Quartal noch nicht fällig = „noch nicht fällig“ - nie 0, nie eine Differenz.
+  Bankdaten“, Quartal noch nicht fällig = „noch nicht fällig“. Bis zum Ende des Lohn- bzw.
+  SV-Zahlungsfensters und bei fehlenden Monatsdateien bleibt der Vergleich mit Ist offen.
+  Beträge aus vorhandenen Buchungen und erfasste andere Auszahlungen bleiben sichtbar.
+  Fehlen für eine SV- oder Lohnsteuersumme Abrechnungen oder Einzelposten, bleibt die
+  Abrechnungssumme offen.
 
 ### 8.5 Monatliche Stundenmeldung an den Steuerberater (umgesetzt mit TASK-076)
 

@@ -277,7 +277,11 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     Einige Minijobber tauchen aber nicht als Überweisung auf dem Geschäftskonto auf. Darum bleibt
     die Eingabe „bar ausgezahlt“ (bzw. andere Zahlung) je Person und Monat. **Neu zu klären:** Wie
     werden die Minijobber ausgezahlt (anderes Konto?). Noch offen: das Zahlungsfenster
-    (Abschlag/Rest).
+    (Abschlag/Rest). **Rest nach TASK-071:** Zahlungsweg und buchungsführendes Konto bestätigen.
+    Bei einem weiteren Konto erst den passenden Bankexport und seine Abdeckung klären, dann
+    dessen Buchungen in den Abgleich aufnehmen und doppelte Erfassung mit manuellen Einträgen
+    vermeiden. Bis dahin kann der Inhaber Zahlungen manuell als „bar oder anders ausgezahlt“
+    erfassen. Fehlt jede Zuordnung, steht „Auszahlung fehlt“.
 11. **P11 Lohnsteuer-Anmeldung:** monatlich, vierteljährlich oder jährlich (hängt von der
     Lohnsteuer des Vorjahres ab)? Vorgabe: vierteljährlich, als Einstellung je Jahr änderbar.
 12. **P12 Einmalzahlungen und Abzüge:** Weihnachts-/Urlaubsgeld, VWL, Vorschüsse,
