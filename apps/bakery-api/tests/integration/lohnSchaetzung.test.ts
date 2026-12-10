@@ -183,16 +183,37 @@ it('filtert Personen und Summen wie Stunden, lädt den Vortag, Monatsabweichung 
     asOf: '2026-02-15',
     full: {
       status: 'ok',
+      hourlyRateCents: 1600,
+      hourlyRateDate: '2026-02-28',
       hours: { plannedMinutes: 600, overtimeMinutes: 240 },
-      components: { base: 9600, overtime: 6400, mealBenefit: 1250 },
+      components: {
+        base: 9600,
+        overtime: 6400,
+        mealBenefit: 1250,
+        benefitsTotal: 1250,
+      },
       grossCents: 17250,
     },
-    toDate: { status: 'ok', hours: { plannedMinutes: 600 } },
+    toDate: {
+      status: 'ok',
+      hourlyRateDate: '2026-02-15',
+      hours: { plannedMinutes: 600 },
+    },
   })
   expect(response.body.data.totals.full.grossCents).toEqual({
     value: 17250,
     minimum: false,
     openCount: 0,
+  })
+  expect(response.body.data.totals.full).toMatchObject({
+    components: {
+      benefitsTotal: { value: 1250, minimum: false, openCount: 0 },
+    },
+    employerContributionsCents: {
+      value: row.full.employerContributionsCents,
+      minimum: false,
+      openCount: 0,
+    },
   })
   expect(JSON.stringify(data)).not.toMatch(
     /taxClass|childAllowances|kvAdditionalRate|papInput|otherMinijobCents/

@@ -3,64 +3,92 @@
 import React from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Box, Button } from '@mui/material'
+import { Box, Button, ToggleButton, ToggleButtonGroup } from '@mui/material'
 import { DayNavigator } from '../../../../components/layout'
 import {
   dienstplanHref,
   formatMonthTitle,
   parseAreaFilter,
   parseMonth,
+  parseStundenView,
   parseYear,
   periodStart,
   stepPeriod,
   stundenHref,
+  STUNDEN_VIEWS,
+  STUNDEN_VIEW_LABELS,
   YEAR_MAX,
   YEAR_MIN,
   type AreaFilter,
+  type StundenView,
 } from '../../../../lib/dienstplanCalendar'
 import { AreaFilterButtons } from '../AreaFilterButtons'
 import { DienstplanPageLayout } from '../DienstplanPageLayout'
 import { HoursDrawer, HoursOverviewSection } from '../HoursOverview'
 import { useHoursOverview } from '../useHoursOverview'
 import { AbrechnungSection } from './AbrechnungSection'
+import { PayrollOverviewSection } from './PayrollOverview'
 import { Stundenmeldung } from './Stundenmeldung'
 import { ZeiterfassungStatusLine } from './ZeiterfassungStatusLine'
+import { usePayrollOverview } from './usePayrollOverview'
 
 export default function StundenClient({
   month,
   area,
+  view,
 }: {
   month?: string
   area?: string
+  view?: string
 }) {
   const router = useRouter()
   const monthFromUrl = parseYear(month?.slice(0, 4)) ? parseMonth(month) : null
   const areaFromUrl = parseAreaFilter(area)
+  const viewFromUrl = parseStundenView(view)
   const [search, setSearch] = React.useState({
     month: monthFromUrl,
     area: areaFromUrl,
+    view: viewFromUrl,
   })
   const [employeeId, setEmployeeId] = React.useState<number | null>(null)
 
   React.useEffect(() => {
-    setSearch({ month: monthFromUrl, area: areaFromUrl })
+    setSearch({ month: monthFromUrl, area: areaFromUrl, view: viewFromUrl })
     setEmployeeId(null)
-  }, [monthFromUrl, areaFromUrl])
+  }, [monthFromUrl, areaFromUrl, viewFromUrl])
 
+  const activeView = search.view ?? 'stunden'
+  const monthKey = search.month?.slice(0, 7)
   const { state, today, retry } = useHoursOverview({
-    month: search.month?.slice(0, 7),
+    month: monthKey,
     area: search.area,
+    enabled: activeView === 'stunden',
   })
+  const payroll = usePayrollOverview(
+    activeView === 'lohn',
+    monthKey,
+    search.area
+  )
   const overview = state.status === 'ok' ? state.value : null
-  const todayMonth = today ? periodStart('monat', today) : undefined
-  const start = search.month ?? overview?.periods.month.from
+  const payrollOverview =
+    payroll.state.status === 'ok' ? payroll.state.value : null
+  const boxToday = payrollOverview?.today ?? today
+  const todayMonth = boxToday ? periodStart('monat', boxToday) : undefined
+  const start =
+    search.month ?? overview?.periods.month.from ?? payrollOverview?.period.from
   const planSearch = start
     ? dienstplanHref({ view: 'monat', start, area: search.area }).split('?')[1]
     : undefined
-  const navigate = (nextMonth: string | undefined, nextArea: AreaFilter) => {
-    setSearch({ month: nextMonth ?? null, area: nextArea })
+  const navigate = (
+    nextMonth: string | undefined,
+    nextArea: AreaFilter,
+    nextView = search.view
+  ) => {
+    setSearch({ month: nextMonth ?? null, area: nextArea, view: nextView })
     setEmployeeId(null)
-    router.replace(stundenHref(nextMonth, nextArea), { scroll: false })
+    router.replace(stundenHref(nextMonth, nextArea, nextView), {
+      scroll: false,
+    })
   }
 
   return (
@@ -68,6 +96,22 @@ export default function StundenClient({
       title="Stunden & Lohn"
       tabSearch={{ '/admin/dienstplan': planSearch }}
     >
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        value={activeView}
+        onChange={(_, nextView: StundenView | null) =>
+          nextView && navigate(start, search.area, nextView)
+        }
+        aria-label="Ansicht Stunden & Lohn"
+        sx={{ alignSelf: 'flex-start', '@media print': { display: 'none' } }}
+      >
+        {STUNDEN_VIEWS.map((option) => (
+          <ToggleButton key={option} value={option} sx={{ minHeight: 44 }}>
+            {STUNDEN_VIEW_LABELS[option]}
+          </ToggleButton>
+        ))}
+      </ToggleButtonGroup>
       <Box
         sx={{
           display: 'flex',
@@ -105,26 +149,35 @@ export default function StundenClient({
         >
           Brutto-Netto-Rechner
         </Button>
-        {start && (
+        {start && activeView === 'stunden' && (
           <Stundenmeldung key={start.slice(0, 7)} month={start.slice(0, 7)} />
         )}
       </Box>
-      {start && (
-        <AbrechnungSection key={start.slice(0, 7)} month={start.slice(0, 7)} />
+      {activeView === 'lohn' ? (
+        <PayrollOverviewSection state={payroll.state} onRetry={payroll.retry} />
+      ) : (
+        <>
+          {start && (
+            <AbrechnungSection
+              key={start.slice(0, 7)}
+              month={start.slice(0, 7)}
+            />
+          )}
+          <ZeiterfassungStatusLine />
+          <HoursOverviewSection
+            state={state}
+            onRetry={retry}
+            onOpen={setEmployeeId}
+          />
+          <HoursDrawer
+            employee={overview?.employees.find((e) => e.id === employeeId)}
+            state={state}
+            onRetry={retry}
+            onClose={() => setEmployeeId(null)}
+            onBenefitSaved={retry}
+          />
+        </>
       )}
-      <ZeiterfassungStatusLine />
-      <HoursOverviewSection
-        state={state}
-        onRetry={retry}
-        onOpen={setEmployeeId}
-      />
-      <HoursDrawer
-        employee={overview?.employees.find((e) => e.id === employeeId)}
-        state={state}
-        onRetry={retry}
-        onClose={() => setEmployeeId(null)}
-        onBenefitSaved={retry}
-      />
     </DienstplanPageLayout>
   )
 }

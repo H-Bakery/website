@@ -319,6 +319,12 @@ function deductionsAndCosts({
     cost?.totalCents ??
     grossMinimumCents ??
     (benefit.status === 'open' && svGrossCents === null ? null : grossCents)
+  const employerContributionsCents =
+    cost?.totalCents != null
+      ? cost.totalCents - grossCents
+      : hasEmployment
+      ? null
+      : 0
   return {
     estimated: true,
     status,
@@ -337,6 +343,7 @@ function deductionsAndCosts({
       deductionsCents: DEDUCTIONS_CENTS,
     }),
     deductionsCents: DEDUCTIONS_CENTS,
+    employerContributionsCents,
     employerTotalCents,
     minimum: Boolean(
       cost?.minimum ||
@@ -532,6 +539,7 @@ function payrollPeriod(input, to, minijobOnly = false) {
     surchargeTaxable: surcharges.taxableCents,
     mealBenefit: meal.grossCents,
     benefit: benefit.grossCents,
+    benefitsTotal: sumKnown(meal.grossCents, benefit.grossCents),
   }
   const fullEmploymentMonth =
     dates.length === daysInclusive(month.from, month.to)
@@ -561,6 +569,10 @@ function payrollPeriod(input, to, minijobOnly = false) {
       },
     })
   const result = calculate()
+  const rateDate = openExit ? null : dates.at(-1) ?? null
+  const hourlyRateCents = rateDate
+    ? hourlyRateAt(employee, rateDate, wages)
+    : null
   const variants = benefit.variants && {
     ifFree: {
       ...calculate({ ...benefit, ...benefit.variants.ifFree }),
@@ -574,6 +586,8 @@ function payrollPeriod(input, to, minijobOnly = false) {
   return {
     ...result,
     employment,
+    hourlyRateCents,
+    hourlyRateDate: hourlyRateCents === null ? null : rateDate,
     hours: {
       ...hours,
       ...((targetOpen || noTargetAushilfe) && {
@@ -718,6 +732,11 @@ function periodTotals(rows) {
       (row) => row.employerTotalCents,
       (row) => row.minimum
     ),
+    employerContributionsCents: total(
+      rows,
+      (row) => row.employerContributionsCents,
+      (row) => row.minimum
+    ),
     hours: fields(
       [
         'plannedMinutes',
@@ -738,6 +757,7 @@ function periodTotals(rows) {
         'surchargeTaxable',
         'mealBenefit',
         'benefit',
+        'benefitsTotal',
       ],
       (row) => row.components
     ),

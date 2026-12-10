@@ -2,7 +2,7 @@
 id: TASK-066
 title: Personalsteuerung D1 - Lohnübersicht im Reiter „Stunden & Lohn“
 slug: lohnuebersicht-stunden-und-lohn
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -17,7 +17,7 @@ depends_on:
   - TASK-055
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-10
 ---
 
 # Personalsteuerung D1 - Lohnübersicht im Reiter „Stunden & Lohn“
@@ -44,6 +44,15 @@ Umschalter **Stunden · Lohn · Abgleich** (Abgleich erst mit TASK-071).
 
 ## Abnahme
 
-- [ ] Jest: Tabelle, Summen, offene Werte, Banner, Handy-Karten.
-- [ ] Bereichsfilter wirkt auf Zeilen und Summen (von der API).
-- [ ] Dark Mode und 44-px-Flächen; Bildschirmfotos mit erfundenen Personen.
+- [x] Jest: Tabelle, Summen, offene Werte, Banner, Handy-Karten.
+- [x] Bereichsfilter wirkt auf Zeilen und Summen (von der API).
+- [x] Dark Mode und 44-px-Flächen; Bildschirmfotos mit erfundenen Personen.
+
+## Ergebnis (10.12.2026)
+
+- „Stunden“ bleibt die Standardansicht. „Lohn“ zeigt im laufenden Monat zuerst „Bis heute“.
+  TASK-071 ergänzt die Ansicht „Abgleich“. Die Detailseite je Person folgt mit TASK-067.
+- Die bestehende Lohn-API liefert den Stundensatz mit Stichtag sowie die Summen für Sachbezüge
+  und Arbeitgeberanteile. Zu Satzwechseln siehe [P27](../../../docs/offene-fragen.md#personalsteuerung).
+- Die Desktop- und Handyaufnahmen entstanden aus der lokalen API mit synthetischer SQLite.
+  Geprüft sind auch die stehende Namensspalte und die 44-px-Trefferflächen der neuen Bedienelemente.

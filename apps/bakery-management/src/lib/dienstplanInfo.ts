@@ -7,6 +7,178 @@
  * hier nie als Zahl im Text.
  */
 import { formatCents, type TaxProfileFields } from './dienstplanApi'
+import type {
+  PayrollMinijobCheck,
+  PayrollPeriod,
+  PayrollTotal,
+} from './lohnApi'
+
+export const PAYROLL_LABELS = {
+  hours: 'Stunden',
+  rate: 'Stundensatz',
+  base: 'Grundlohn',
+  allowance: 'Zulage',
+  surchargeTaxFree: 'Zuschläge steuerfrei',
+  surchargeTaxable: 'Zuschläge steuerpflichtig',
+  overtime: 'Überstunden',
+  benefitsTotal: 'Sachbezug',
+  gross: 'Brutto',
+  lohnsteuer: 'LSt',
+  soli: 'Soli',
+  kirchensteuer: 'KiSt',
+  employeeInsurance: 'SV-AN',
+  net: 'Netto',
+  employerContributions: 'SV-AG + Umlagen',
+  employerTotal: 'Kosten Arbeitgeber',
+} as const
+
+export type PayrollField = keyof typeof PAYROLL_LABELS
+
+const PAYROLL_MISSING: Record<string, string> = {
+  'hourly-wage': 'Der benötigte Stundenlohn fehlt.',
+  'target-hours': 'Die Sollstunden fehlen.',
+  'exit-date': 'Das Austrittsdatum fehlt.',
+  'surcharge-profile':
+    'Für die betreffenden Schichten fehlt ein Zuschlagsprofil.',
+  'meal-benefit': 'Der Wert für die Verpflegung ist offen.',
+  benefit: 'Der Wert oder die Steuerfreiheit des Sachbezugs ist offen.',
+  'tax-profile': 'Die Steuer- und SV-Merkmale fehlen.',
+  taxClass: 'Die Steuerklasse fehlt.',
+  kirchensteuer: 'Die Angabe zur Kirchensteuerpflicht fehlt.',
+  kinderfreibetraege: 'Die Kinderfreibeträge fehlen.',
+  'pv-merkmale': 'Die Merkmale für die Pflegeversicherung fehlen.',
+  'minijob-rv-mindestbemessung':
+    'Die Rentenversicherung bei mehreren Minijobs kann noch nicht vollständig geschätzt werden.',
+  sozialversicherung:
+    'Für diese Beschäftigung ist die SV-Schätzung noch nicht verfügbar.',
+  'faktor-f': 'Der Faktor für den Übergangsbereich fehlt.',
+  parameter: 'Die benötigten Jahresparameter sind nicht hinterlegt.',
+  pap: 'Der Programmablaufplan für die Lohnsteuer ist nicht hinterlegt.',
+  lohnsteuer:
+    'Für diese Beschäftigung ist die Lohnsteuerschätzung noch nicht verfügbar.',
+  u1: 'Der Umlagesatz U1 fehlt.',
+  u2: 'Der Umlagesatz U2 fehlt.',
+}
+
+const GROSS_INPUTS = [
+  'exit-date',
+  'hourly-wage',
+  'target-hours',
+  'surcharge-profile',
+  'meal-benefit',
+  'benefit',
+]
+const TAX_INPUTS = [
+  'pap',
+  'lohnsteuer',
+  'tax-profile',
+  'taxClass',
+  'pv-merkmale',
+]
+const SV_INPUTS = [
+  'sozialversicherung',
+  'faktor-f',
+  'pv-merkmale',
+  'minijob-rv-mindestbemessung',
+]
+const EMPLOYER_INPUTS = ['u1', 'u2', 'sozialversicherung', 'faktor-f']
+const PAYROLL_INPUTS: Record<PayrollField, string[]> = {
+  hours: [],
+  rate: ['exit-date', 'hourly-wage'],
+  base: ['exit-date', 'hourly-wage', 'target-hours'],
+  allowance: ['exit-date'],
+  surchargeTaxFree: [
+    'parameter',
+    'hourly-wage',
+    'surcharge-profile',
+    'exit-date',
+  ],
+  surchargeTaxable: [
+    'parameter',
+    'hourly-wage',
+    'surcharge-profile',
+    'exit-date',
+  ],
+  overtime: ['exit-date', 'hourly-wage', 'target-hours'],
+  benefitsTotal: ['exit-date', 'meal-benefit'],
+  gross: GROSS_INPUTS,
+  lohnsteuer: [...TAX_INPUTS, ...GROSS_INPUTS, 'parameter'],
+  soli: [...TAX_INPUTS, 'kinderfreibetraege', ...GROSS_INPUTS, 'parameter'],
+  kirchensteuer: [
+    ...TAX_INPUTS,
+    'kirchensteuer',
+    'kinderfreibetraege',
+    ...GROSS_INPUTS,
+    'parameter',
+  ],
+  employeeInsurance: [...SV_INPUTS, ...GROSS_INPUTS, 'parameter'],
+  net: [
+    ...TAX_INPUTS,
+    'kirchensteuer',
+    'kinderfreibetraege',
+    ...SV_INPUTS,
+    ...GROSS_INPUTS,
+    'parameter',
+  ],
+  employerContributions: [...EMPLOYER_INPUTS, ...GROSS_INPUTS, 'parameter'],
+  employerTotal: [...EMPLOYER_INPUTS, ...GROSS_INPUTS, 'parameter'],
+}
+
+export function payrollAmountInfo(
+  field: PayrollField,
+  row: PayrollPeriod,
+  minimum: boolean
+): HoursInfo {
+  const relevant = minimum ? ['u1', 'u2'] : PAYROLL_INPUTS[field]
+  const reasons = relevant
+    .filter((key) => row.missing.includes(key))
+    .map((key) => PAYROLL_MISSING[key])
+  const message =
+    row.status === 'no-employment'
+      ? 'In diesem Zeitraum liegt keine Beschäftigung vor.'
+      : field === 'rate' && !reasons.length
+      ? PAYROLL_MISSING['hourly-wage']
+      : row.message ?? 'Die Angaben für diesen Wert sind unvollständig.'
+  return {
+    title: PAYROLL_LABELS[field],
+    paragraphs: reasons.length ? reasons : [message],
+  }
+}
+
+export function payrollTotalInfo(
+  title: string,
+  total: PayrollTotal
+): HoursInfo {
+  return {
+    title,
+    paragraphs: [
+      total.value === null
+        ? 'Für diese Summe ist kein Betrag bekannt.'
+        : 'Die Summe enthält die bekannten Beträge und Untergrenzen.',
+      total.openCount === 1
+        ? 'Bei einer Person ist der Wert ganz oder teilweise offen.'
+        : `Bei ${total.openCount} Personen ist der Wert ganz oder teilweise offen.`,
+    ],
+  }
+}
+
+const MINIJOB_OPEN_REASONS = {
+  'no-limit': 'Die Monatsgrenze ist nicht hinterlegt.',
+  'no-exit': PAYROLL_MISSING['exit-date'],
+  'no-target': PAYROLL_MISSING['target-hours'],
+  'no-wage': PAYROLL_MISSING['hourly-wage'],
+  'no-surcharges': 'Die beitragspflichtigen Zuschläge sind offen.',
+  'open-benefit': 'Der anrechenbare Sachbezug ist offen.',
+}
+
+export function payrollMinijobHint(check: PayrollMinijobCheck) {
+  if (check.status === 'ok') return check.message
+  const reason =
+    check.status === 'over'
+      ? `Monatsgrenze um ${formatCents(check.overCents)} überschritten.`
+      : `Grenzprüfung offen. ${MINIJOB_OPEN_REASONS[check.status]}`
+  return [reason, check.message].filter(Boolean).join(' ')
+}
 
 export type HoursInfoKey =
   | 'bisHeute'

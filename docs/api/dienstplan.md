@@ -566,12 +566,14 @@ zeigen die Planung einschließlich prognostizierter Mehrarbeit in `full`.
 | `employment`                                                             | Beschäftigungsart für die Abzüge aus dem Stand am Monatsende bzw. früheren Austrittstag.                                                                                                                                    |
 | `hours`                                                                  | Arbeitssoll, Plan, Differenz, Normalarbeitsminuten, geschätzte bezahlte Abwesenheit und Mehrarbeit.                                                                                                                         |
 | `overtimeMode`, `overtimeCreditMinutes`, `wageChangedInMonth`            | Auszahlungswahl, Zeitguthaben bei Freizeitausgleich und Hinweis auf geänderten Satz.                                                                                                                                        |
-| `components`                                                             | `base`, `allowance`, `overtime`, `surchargeTaxFree`, `surchargeTaxable`, `mealBenefit`, `benefit` (Cent).                                                                                                                   |
+| `hourlyRateCents`, `hourlyRateDate`                                      | Für das Lohnjournal gilt der Stundensatz am letzten bekannten Beschäftigungstag des angezeigten Zeitraums. Ist der Satz oder der Stichtag offen, sind beide Felder `null`. Der Grundlohn folgt den Tagessätzen wie bisher.  |
+| `components`                                                             | `base`, `allowance`, `overtime`, `surchargeTaxFree`, `surchargeTaxable`, `mealBenefit`, `benefit` (Cent). `benefitsTotal` vereint Verpflegung und weiteren Sachbezug. Fehlt einer der beiden Werte, bleibt das Feld offen.  |
 | `grossCents`, `taxGrossCents`, `svGrossCents`, `surcharges`              | Gesamtbrutto und Bemessung für Steuer und SV. Zuschläge weisen die Steuer- und SV-Anteile getrennt aus. Ein möglicher Rundungscent bei der Aufteilung des gerundeten Gesamtzuschlags steht in der steuerfreien Bruttozeile. |
 | `grossMinimumCents`                                                      | Bei offenem Austritt die belegte Brutto-Untergrenze in Cent, sonst `null`. Ohne belegten Betrag bleibt auch die Untergrenze offen.                                                                                          |
 | `tax`, `sv`                                                              | `tax: { status, lohnsteuer, soli, kirchensteuer }`. `sv: { status, an, ag, levies, flatTaxCents }` mit SV-Anteilen je Zweig und Seite sowie U1, U2 und Insolvenzgeldumlage.                                                 |
 | `netCents`, `payoutCents`, `deductionsCents`                             | Netto nach Lohnsteuer und AN-SV. Für die Auszahlung gehen Verpflegung, Gutschein und sonstige Abzüge ab. Sonstige Abzüge werden in dieser Stufe mit 0 Cent angesetzt und als Annahme genannt.                               |
 | `employerTotalCents`, `minimum`                                          | Brutto zuzüglich bekannter AG-SV, Umlagen und ggf. Minijob-Pauschsteuer. `minimum: true` kennzeichnet die Untergrenze bei offenen Arbeitgeberanteilen. Der BG-Beitrag ist nicht enthalten.                                  |
+| `employerContributionsCents`                                             | Bekannte AG-SV, Umlagen und ggf. Minijob-Pauschsteuer zusammen. Bei `minimum: true` ist ein vorhandener Wert eine Untergrenze. Fehlt die Schätzung der AG-Anteile, bleibt der Wert offen.                                   |
 | `checks`                                                                 | `minimumWage`, `minijob` (inklusive eines angegebenen weiteren Minijobs in der Summe), `benefitLimit`, `nightWithoutSurcharge`.                                                                                             |
 | `variants`                                                               | Bei offener Steuerfreiheit des Gutscheins zwei Berechnungen unter `ifFree` und `ifTaxable`, jeweils mit Bemessungsbrutto, Abzügen, Netto, Auszahlung und Arbeitgeberkosten. Die davon abhängigen Hauptwerte sind offen.     |
 
@@ -601,6 +603,12 @@ die bekannten Werte und ist `null`, wenn bei vorhandenen Zeilen alle Werte offen
 Die Bruttosumme übernimmt bei offenem Austritt die belegte Untergrenze, sofern vorhanden.
 `openCount` zählt offene Werte und Zeilen mit einer Untergrenze. `minimum: true` steht für
 „mind.“.
+
+Die Lohnansicht (TASK-066) liest nur den Übersichts-Endpunkt. Sie zeigt die gefilterten
+Kennzahlen und Journalbeträge aus `totals` und `rows`. `totals` enthält auch
+`components.benefitsTotal` und `employerContributionsCents`. Für den Stundensatz gibt es
+keine Summe über Personen. Im laufenden Monat wechselt die Ansicht zwischen `toDate` und
+`full` aus derselben Antwort.
 
 ### Schätzstatus
 

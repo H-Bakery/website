@@ -465,7 +465,7 @@ Monat. Brutto, Netto, Auszahlung und Arbeitgeberkosten werden separat ausgewiese
 Beträge bleiben sichtbar, auch in den Summen. Die Werte kommen aus
 `lohn-monat.core.js`. Die [Rechenregeln](personalsteuerung.md#5-lohnmodell) und die
 [API](../api/dienstplan.md#lohnschätzung-je-person-und-monat-task-065) beschreiben den
-Aufbau. Die Lohnansicht folgt mit TASK-066.
+Aufbau. Die Lohnansicht im Reiter „Stunden & Lohn“ zeigt diese API-Werte (TASK-066).
 
 ### Brutto-Netto-Rechner für Gehaltsgespräche (TASK-068)
 
@@ -553,10 +553,10 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
     die Erfolgsmeldung, und ein Ladefehler beim Nachladen zeigt sich nur, solange kein Fehler einer
     Aktion dasteht.
   - Farbe ist nie der einzige Träger: Kürzel, Text und eine Legende stehen dabei.
-- **Stunden & Lohn** (`/admin/dienstplan/stunden?monat=JJJJ-MM&bereich=…`): Monatswechsel mit
+- **Stunden & Lohn** (`/admin/dienstplan/stunden?monat=JJJJ-MM&bereich=…&sicht=stunden|lohn`): Monatswechsel mit
   Pfeilen und „Heute“, Bereich wie im Plan. Bei fehlendem oder ungültigem Monat gilt das Datum
   der Box. Der Reiter „Plan“ führt mit demselben Monat und Bereich in die Monatsansicht.
-  Oben stehen bis zu vier Kennzahlen für den Monat („bis heute (…) · wird bezahlt“,
+  Die Ansicht **Stunden** ist vorausgewählt. Oben stehen dort bis zu vier Kennzahlen für den Monat („bis heute (…) · wird bezahlt“,
   Überstunden netto, geschätzte Lohnkosten, ganzer Monat geplant) und Hinweise zur Minijob-Grenze.
   Je Person stehen Stundenlohn, Plan, Soll, Differenz, geschätzte Überstundenbezahlung und
   Lohnkosten in eigenen Spalten. Die Spaltenköpfe nennen den Zeitraum („bis heute (…)“,
@@ -570,6 +570,12 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
   Der Name öffnet die Schublade mit Rechenwegen und dem Link zum Profil.
   Werte und Summen kommen aus `GET /api/dienstplan/hours`. (i)-Knöpfe und „So rechnet die App“
   erklären die Regeln aus `src/lib/dienstplanInfo.ts`. Die Minijob-Grenze kommt aus der Antwort.
+  In der Ansicht **Lohn** kommen Zeilen, Summen, Untergrenzen und Prüfungen aus
+  `GET /api/dienstplan/lohn`. Der Bereichsfilter gilt für die gesamte Schätzung. Der laufende
+  Monat beginnt mit „Bis heute“ und lässt sich auf „Ganzer Monat geplant“ umschalten.
+  Das Journal zeigt offene Werte mit Erklärung und bekannte Untergrenzen als „mind.“.
+  Auf breiten Bildschirmen bleibt der Name beim horizontalen Scrollen stehen. Auf dem Handy
+  lassen sich zu Brutto, Netto und Arbeitgeberkosten die weiteren Werte je Person aufklappen.
 - **Mitarbeiter** (`/admin/dienstplan/mitarbeiter`): Liste (aktiv / ausgeschieden / alle),
   Mitarbeiter anlegen, Grundlohn und Stufen mit Verlauf pflegen, Fairness-Liste prüfen.
 - **`/admin/dienstplan/mitarbeiter/[id]` - Profil:** Stammdaten (mit **Beschäftigung** und
