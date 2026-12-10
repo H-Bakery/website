@@ -97,6 +97,9 @@ it('liest Monat und Bereich aus der URL, markiert den Reiter und wechselt den Fi
     'href',
     '/admin/dienstplan?ansicht=monat&monat=2026-11&bereich=verkauf'
   )
+  expect(
+    screen.getByRole('link', { name: 'Brutto-Netto-Rechner' })
+  ).toHaveAttribute('href', '/admin/dienstplan/stunden/rechner?monat=2026-11')
   expect(await screen.findByTestId('overview-3')).toBeVisible()
   expect(
     await screen.findByText('Abrechnung 11/2026: 0 von 0 erfasst')

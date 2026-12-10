@@ -1370,7 +1370,12 @@ function exemptSurcharge(segment, base, cappedBase, config) {
   )
 }
 
-function surchargeAmounts(parts, config, missingProfile = false) {
+function surchargeAmounts(
+  parts,
+  config,
+  missingProfile = false,
+  scale = { numerator: 1n, denominator: 1n }
+) {
   const groups = new Map()
   const ruleMinutes = Object.fromEntries(
     SURCHARGE_KINDS.map((kind) => [kind, missingProfile ? null : 0])
@@ -1436,7 +1441,10 @@ function surchargeAmounts(parts, config, missingProfile = false) {
     denominator *= divisor
   }
   const [contractual, taxFree, svFree, taxable, svLiable] = totals.map((sum) =>
-    roundRatio(sum, denominator * 60n * RATE_SCALE)
+    roundRatio(
+      sum * scale.numerator,
+      denominator * 60n * RATE_SCALE * scale.denominator
+    )
   )
   const contractStatus = missingProfile
     ? 'no-profile'
@@ -1459,19 +1467,24 @@ function surchargeAmounts(parts, config, missingProfile = false) {
 }
 
 /** Aufteilung für Abschnitte eines Abrechnungsjahrs und einen Stundensatz in Cent. */
-function surchargeSplit(segments, rules, baseRate, params) {
-  const base = {
-    numerator: baseRate == null ? null : BigInt(baseRate),
-    denominator: 1n,
-    hourlyOnly: false,
-  }
+function surchargeSplit(segments, rules, baseRate, params, scale) {
+  const base =
+    typeof baseRate === 'object' && baseRate !== null
+      ? baseRate
+      : {
+          numerator: baseRate == null ? null : BigInt(baseRate),
+          denominator: 1n,
+          hourlyOnly: false,
+        }
   return surchargeAmounts(
     segments.flatMap((segment) =>
       paidSegments(segment, surchargeRulesAt(rules, segment.date)).map(
         (part) => ({ segment: part, base })
       )
     ),
-    params?.zuschlaege3b
+    params?.zuschlaege3b,
+    false,
+    scale
   )
 }
 
@@ -1864,7 +1877,10 @@ function wageTax({
 }) {
   /** @type {WageTaxContext} */
   const context = { year, estimated: true, assumptions: [], missing: [] }
-  if (!Object.hasOwn(PAP_BY_YEAR, year)) {
+  const minijob = employment === 'minijob'
+  const minijobFlatTax = profile?.minijobFlatTax
+  const flatTax = minijob && minijobFlatTax !== false
+  if ((!flatTax || !params) && !Object.hasOwn(PAP_BY_YEAR, year)) {
     return {
       ...context,
       status: 'no-config',
@@ -1884,7 +1900,6 @@ function wageTax({
     }
   }
 
-  const minijob = employment === 'minijob'
   if (
     !minijob &&
     employment !== 'versicherungspflichtig' &&
@@ -1915,8 +1930,7 @@ function wageTax({
       missing: ['tax-gross'],
     }
   }
-  const minijobFlatTax = profile?.minijobFlatTax
-  if (minijob && minijobFlatTax !== false) {
+  if (flatTax) {
     requireCents(monthlyTaxGrossCents, 'Der steuerpflichtige Monatslohn')
     if (minijobFlatTax == null)
       context.assumptions.push(MINIJOB_FLAT_TAX_ASSUMPTION)

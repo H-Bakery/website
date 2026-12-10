@@ -467,6 +467,17 @@ Beträge bleiben sichtbar, auch in den Summen. Die Werte kommen aus
 [API](../api/dienstplan.md#lohnschätzung-je-person-und-monat-task-065) beschreiben den
 Aufbau. Die Lohnansicht folgt mit TASK-066.
 
+### Brutto-Netto-Rechner für Gehaltsgespräche (TASK-068)
+
+**Stunden & Lohn › Brutto-Netto-Rechner** öffnet `/admin/dienstplan/stunden/rechner` für
+den ausgewählten Monat. Der Reiter bleibt markiert. Der Rechner steht Inhabern mit
+persönlicher Anmeldung zur Verfügung. Er zeigt beim Vergleich die bestätigte Beschäftigungsart
+der gewählten Person und kennzeichnet eigene Steuerannahmen. Grundbrutto, Netto,
+Auszahlung und Arbeitgeberkosten werden separat gezeigt. Der Rechner erzeugt keine
+gespeicherten Daten und keinen Audit-Eintrag. Rechenregeln und offene Parameter stehen
+in [Personalsteuerung › 6.4](personalsteuerung.md#64-brutto--netto-umgesetzt-mit-task-068),
+die Felder in der [API](../api/dienstplan.md#brutto-netto-rechner-task-068).
+
 ## Oberfläche
 
 Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mitarbeiter**.

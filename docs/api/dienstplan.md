@@ -607,7 +607,7 @@ Die Bruttosumme übernimmt bei offenem Austritt die belegte Untergrenze, sofern 
 - `ok` – Netto berechenbar. Offene Arbeitgeberanteile können die Arbeitgeberkosten
   weiterhin auf eine Untergrenze beschränken.
 - `open` – einzelne Abzüge, Angaben oder die Steuerfreiheit eines Gutscheins offen.
-- `no-config` – Jahresparameter oder PAP fehlen. Für 2027 ist der PAP offen.
+- `no-config` – Jahresparameter oder ein erforderlicher PAP fehlen. Pauschal versteuerte Minijobs brauchen keinen PAP.
 - `no-wage` – der zur Berechnung benötigte Stundenlohn fehlt.
 - `no-tax-profile` – Steuer-/SV-Merkmale fehlen ganz oder die nötige Steuerklasse fehlt.
   Ohne Profil enthält `missing` den Schlüssel `tax-profile`. Das Netto bleibt
@@ -622,6 +622,53 @@ Die Bruttosumme übernimmt bei offenem Austritt die belegte Untergrenze, sofern 
 Der Änderungs-Audit für die Überstundenwahl speichert unter `overtime_choice` zur
 Person nur einen Text wie „Überstunden 01/2027: Freizeitausgleich“. Er enthält
 keine Stunden, Beiträge oder Lohnbeträge.
+
+## Brutto-Netto-Rechner (TASK-068)
+
+`POST /api/dienstplan/lohn/rechner` schätzt einen vollen Monat für eine persönliche
+Inhabersitzung. Antworten tragen `Cache-Control: no-store`. Die API liest bei Bedarf Person,
+Vertragsstand, Steuermerkmale und Zuschlagsprofil. Sie speichert nichts, erstellt keinen
+Audit-Eintrag und protokolliert den Request-Body nicht.
+
+| JSON-Feld                                          | Bedeutung                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `month`                                            | `JJJJ-MM` (2000–2100).                                                                                                                                                                                                                                                                                                                             |
+| `direction` mit `grossCents` oder `targetNetCents` | `gross-to-net` erhält den Grundlohn vor Sachbezug und Nachtzuschlägen. `net-to-gross` erhält das Nettoziel einschließlich Bezügen. Beträge in ganzen Cent, zwischen 0 und 100.000 €.                                                                                                                                                               |
+| `employeeId` oder `assumption`                     | Wahlweise eine ganze positive Personen-ID oder ein Objekt mit den optionalen [Steuer- und SV-Merkmalen](#steuer--und-sv-merkmale-task-064). Ohne beide bleibt Netto offen. Für bekannte Personen gilt der Stand am Monatsende bzw. am früheren Austritt.                                                                                           |
+| `weeklyHours`                                      | Optional, größer als 0 bis 60, höchstens zwei Nachkommastellen. Fehlende Wochenstunden lassen den Stundensatz offen.                                                                                                                                                                                                                               |
+| `benefitCents`                                     | Optionaler monatlicher Gutschein, ganze Cent bis 100.000 €. Der Rechner setzt zusätzliche, begünstigte Sachbezüge bis zur Freigrenze als steuerfrei an. Oberhalb ist der ganze Sachbezug steuer- und SV-pflichtig.                                                                                                                                 |
+| `surcharges`                                       | Optional mit `profileId`, typischen Nachtstunden je Woche (`weeklyHours`) und `startTime`/`endTime` im Format `HH:MM`. Die Nachtstunden dürfen die Wochenstunden des Szenarios nicht übersteigen. Endzeit vor der Startzeit bezeichnet den Folgetag. Das Zeitfenster verteilt die Nachtstunden auf die hinterlegten Zuschlagsregeln am Monatsende. |
+
+Ungültige Eingaben ergeben `400` mit `error` und deutscher `message`. Eine unbekannte
+Person ergibt `404 employee_not_found`. Ohne Sitzung gilt `401`, mit falscher Rolle oder
+an einer PIN-Station `403`. Erfolg liefert `{ success: true, data }`.
+`data` enthält `estimated: true`, `month`, die gewählte `person` (mit
+`confirmedEmploymentType` und `profileDate`, beide ggf. `null`), `assumptions` mit
+`source` (`employee`, `assumption`, `open`) und dem ausdrücklich eingegebenen
+`profile` sowie `rows`. Gespeicherte Merkmalswerte werden in der Antwort nicht mitgeliefert.
+
+`rows` enthält je eine Zeile für `minijob`, `midijob` und `versicherungspflichtig`.
+Die Grenzen gelten für das beitragspflichtige Brutto. Die Minijob-Zeile verwendet
+Pauschalsteuer zu Lasten des Arbeitgebers. Das gesuchte Grundbrutto ist auf 100.000 €
+monatlich begrenzt. Liegt der Betrag außerhalb der Art oder ist das Nettoziel im
+Suchbereich zu hoch, gilt `unreachable` mit deutschem Grund. Bei berechenbaren
+Zeilen stehen die Beträge und Hinweise wie in der Monatsschätzung, zusätzlich
+
+- `baseGrossCents` für den Grundlohn und `hourlyCents` für den daraus ermittelten
+  Stundensatz auf Basis von 13 Wochen je drei Monaten.
+- `netBaseCents`, `taxFreeSurchargeCents`, `taxFreeBenefitCents` und
+  `netTaxableExtrasCents` für Grundlohn-Netto, steuerfreie Teile und den übrigen
+  Nettoeffekt. `netCents` enthält den Sachbezug, `payoutCents` zieht ihn ab.
+- `marginalEmployerCents` für die Arbeitgeberkosten-Differenz zwischen dem
+  kleinsten Brutto für das Ziel und für das Ziel plus 100 Cent, bei Brutto → Netto
+  mit dem erreichten Netto als Ziel. Bei unerreichbarem Folge-Ziel oder offenen
+  Arbeitgeberkosten ist die Differenz `null`.
+
+Ohne PAP liefern die davon abhängigen Zeilen `no-config` mit deutschem Hinweis.
+Für 2027 liefert der pauschal besteuerte Minijob bei vorliegenden Merkmalen Netto
+und Auszahlung. Die in den Jahresparametern noch offenen Umlagen U1 und U2 machen die
+Arbeitgeberkosten zur Untergrenze (`minimum: true`). Bei einem fehlenden Steuerprofil
+und ohne eigene Annahmen bleiben Netto und Auszahlung `null`.
 
 ## Abrechnung des Steuerberaters (TASK-070)
 

@@ -389,6 +389,13 @@ describe('getNavigationForRole', () => {
     }
   })
 
+  it('öffnet den Brutto-Netto-Rechner nur in einer persönlichen Inhabersitzung', () => {
+    const path = '/admin/dienstplan/stunden/rechner'
+    expect(isPathAllowedForRole(path, 'inhaber', 'personal')).toBe(true)
+    expect(isPathAllowedForRole(path, 'inhaber', 'station')).toBe(false)
+    expect(isPathAllowedForRole(path, 'verkauf', 'personal')).toBe(false)
+  })
+
   it('Dienstplan im Pilotbetrieb: nur der Inhaber sieht ihn (Entscheidung 2026-11-08)', () => {
     expect(hrefs(getNavigationForRole('inhaber', true))).toContain(
       '/admin/dienstplan'

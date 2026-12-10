@@ -1,6 +1,6 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 09.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), E1 (TASK-070) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
+**Stand 09.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), E1 (TASK-070), D3 (TASK-068) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
 Die Aufgaben stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
@@ -786,26 +786,33 @@ werden in Abschnitt 6.3 ermittelt.
   insgesamt offen, kann die Monatsschätzung das bekannte Brutto als Untergrenze der
   Arbeitgeberkosten ausweisen.
 
-### 6.4 Brutto ↔ Netto
+### 6.4 Brutto ↔ Netto (umgesetzt mit TASK-068)
 
-- **Netto aus Brutto (umgesetzt mit TASK-065):** Brutto-Aufbau → SV-Anteile → Lohnsteuer/Soli/KiSt (PAP) → Netto →
-  Auszahlung (Netto − Sachbezug − Abzüge; Abzüge erst mit P12).
-- **Brutto aus Netto:** **je Beschäftigungsart getrennt** (Minijob mit Pauschsteuer, Übergangsbereich,
-  voll beitragspflichtig) - innerhalb einer Art steigt das Netto mit dem Brutto, über die Grenzen
-  hinweg nicht (Netto kann beim Wechsel aus dem Minijob fallen). Je Art sucht der Kern das
-  kleinste Brutto in Cent innerhalb der Grenzen dieser Art, dessen Netto das Ziel erreicht
-  (Intervallhalbierung, höchstens ~25 Schritte). Ergebnis: je Art Brutto, erreichtes Netto,
-  Stundensatz bei gegebenen Wochenstunden, Arbeitgeberkosten - oder „mit dieser Art nicht
-  erreichbar“. Der Rechner zeigt die erreichbaren Arten nebeneinander; die bestätigte Art der
-  Person steht oben.
-- Steuerfreie Zuschläge und Sachbezug fließen netto voll durch; der Rechner zeigt sie getrennt
-  („Netto aus Grundlohn“, „steuerfrei obendrauf“).
+- **Netto aus Brutto:** Rechner und Monatsschätzung aus TASK-065 nutzen denselben Brutto-Aufbau
+  und dieselben SV-, Steuer-, Auszahlungs- und Arbeitgeberkostenregeln.
+- **Brutto aus Netto:** Der Kern sucht je Beschäftigungsart das kleinste Monatsgrundbrutto in Cent,
+  das das Ziel erreicht. Die Beschäftigungsgrenzen beziehen sich auf das beitragspflichtige
+  Entgelt. Ein eingetragener zweiter Minijob verkleinert den Spielraum im Minijob. Beim Wechsel
+  in den Übergangsbereich kann das Netto zunächst sinken. Auch innerhalb einer Art kann
+  SV- oder PAP-Rundung zu einzelnen Rückgängen führen. Die Intervallhalbierung berücksichtigt
+  solche Rundungsstufen sowie den RV-Mindestbeitrag im Minijob.
+- Das Ergebnis zeigt Grundbrutto, Gesamtbrutto, Netto, Auszahlung, Stundensatz und Arbeitgeberkosten
+  je Art. Netto aus Grundlohn, steuerfreie Nachtzuschläge und steuerfreier Sachbezug werden
+  getrennt ausgewiesen. Sachbezug zählt zum Netto und wird vor der Auszahlung abgezogen.
+- Der Stundensatz ist das Grundbrutto geteilt durch Wochenstunden × 13/3, kaufmännisch auf Cent
+  gerundet. Bei offenen Wochenstunden bleibt der Satz offen. Für die Mehrkosten vergleicht der
+  Rechner das kleinste Brutto für das Nettoziel mit dem kleinsten Brutto für das Ziel plus 1 €.
+  Sind diese Kosten offen oder ist das höhere Ziel in derselben Art unerreichbar, bleibt die
+  Differenz offen.
 
 ### 6.5 Fehlende Angaben und Beschriftung
 
 - Seit TASK-065 trägt jede Schätzung `estimated: true`. Status und Angabenlücken sind in der
   [Dienstplan-API](../api/dienstplan.md#lohnschätzung-je-person-und-monat-task-065) dokumentiert.
-  Der PAP 2027 bleibt bis TASK-063 bzw. der Entscheidung zu P22 offen.
+  Der PAP 2027 bleibt bis TASK-063 bzw. der Entscheidung zu P22 offen. Beim pauschal
+  versteuerten Minijob sind 2027 Netto und Auszahlung mit vorhandenen Merkmalen berechenbar.
+  U1 und U2 sind im hinterlegten Jahresstand offen. Arbeitgeberkosten sind deshalb eine
+  Untergrenze und ihre Änderung für 1 € mehr Netto bleibt offen.
   Steuerklasse VI ist im PAP abgedeckt. Aktivrente, Werkstudium und Ausbildung benötigen
   eigene Regeln für Steuer oder SV.
 - **Ohne Steuermerkmale** rechnet der Kern Brutto und Arbeitgeberkosten (die hängen nur am
@@ -873,10 +880,13 @@ verwendete Parameter („Parameter 2027, Stand …; Lohnsteuer nach PAP 2027“)
 
 `/admin/dienstplan/stunden/rechner`:
 
-- **Rechner:** Richtung wählen (Wunsch-Netto → Brutto oder Brutto → Netto), Wochenstunden,
-  Merkmale aus einer Person übernehmen oder als Annahme eingeben, Sachbezug, Zuschlagsprofil mit
-  typischen Nachtstunden je Woche. Ergebnis: Brutto, Netto, nötiger Stundensatz, Kosten
-  Arbeitgeber, „1 € mehr netto kostet … € Arbeitgeberkosten“. Für Verhandlungen.
+- **Rechner (umgesetzt mit TASK-068):** Im Reiter „Stunden & Lohn“ Richtung und Monat wählen,
+  Wochenstunden, Sachbezug und typische Nachtstunden mit Zuschlagsprofil eingeben. Die
+  Steuer- und SV-Merkmale kommen vom Monatsende bzw. früheren Austritt oder aus einer
+  ausdrücklich ausgewiesenen Annahme. Der Rechner zeigt die bestätigte Art der gewählten
+  Person oben. Die Nachtstunden verteilen sich über das angegebene Zeitfenster und
+  verwenden die Zuschlagsregeln am Monatsende (P26). Der Minijob wird mit Pauschalsteuer
+  zu Lasten des Arbeitgebers geschätzt. Die Eingaben und Ergebnisse bleiben im Rechner.
 - **Stundenmodell im Szenario:** Das Brutto kommt sonst aus den Schichten. Ändert ein Szenario die
   Wochenstunden, rechnet es mit **Monatsstunden = Wochenstunden × Öffnungstage des Monats ÷ offene
   Wochentage** (wie das Soll) und verteilt Zuschlagsminuten im selben Verhältnis wie im Plan des

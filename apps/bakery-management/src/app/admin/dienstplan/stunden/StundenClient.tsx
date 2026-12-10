@@ -2,7 +2,8 @@
 
 import React from 'react'
 import { useRouter } from 'next/navigation'
-import { Box } from '@mui/material'
+import Link from 'next/link'
+import { Box, Button } from '@mui/material'
 import { DayNavigator } from '../../../../components/layout'
 import {
   dienstplanHref,
@@ -95,6 +96,15 @@ export default function StundenClient({
           area={search.area}
           onChange={(nextArea) => navigate(start, nextArea)}
         />
+        <Button
+          component={Link}
+          href={`/admin/dienstplan/stunden/rechner${
+            start ? `?monat=${start.slice(0, 7)}` : ''
+          }`}
+          sx={{ minHeight: 44 }}
+        >
+          Brutto-Netto-Rechner
+        </Button>
         {start && (
           <Stundenmeldung key={start.slice(0, 7)} month={start.slice(0, 7)} />
         )}

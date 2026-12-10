@@ -321,3 +321,139 @@ it('akzeptiert Midijob in den Vertragsstammdaten', async () => {
     .expect(200)
   expect(row.body.data.full.employment).toBe('midijob')
 })
+
+describe('POST /api/dienstplan/lohn/rechner', () => {
+  const calculator = `${base}/rechner`
+  const input = {
+    direction: 'net-to-gross',
+    month,
+    targetNetCents: 53000,
+  }
+
+  it('erfordert eine persönliche Inhabersitzung und liefert deutsche Validierungsfehler', async () => {
+    const call = () => request(server).post(calculator).send(input)
+    await call().expect('Cache-Control', 'no-store').expect(401)
+    await call().set(other).expect('Cache-Control', 'no-store').expect(403)
+    await call().set(station).expect('Cache-Control', 'no-store').expect(403)
+    const malformed = await request(server)
+      .post(calculator)
+      .set(owner)
+      .type('json')
+      .send('{"assumption":')
+      .expect(400)
+    expect(malformed.body).toMatchObject({
+      error: 'invalid_json',
+      message: 'Die Anfrage enthält kein gültiges JSON.',
+    })
+    for (const [invalid, label] of [
+      [{ month: '2026-13' }, 'Monat'],
+      [{ targetNetCents: 333.67 }, 'Wunsch-Netto'],
+      [{ employeeId: vera.id, assumption: {} }, 'Person oder eigene Annahmen'],
+      [{ assumption: { taxClass: 9 } }, 'Steuerklasse'],
+      [{ weeklyHours: 8, surcharges: { weeklyHours: 9 } }, 'Nachtstunden'],
+    ] as const) {
+      const response = await request(server)
+        .post(calculator)
+        .set(owner)
+        .send({ ...input, ...invalid })
+        .expect('Cache-Control', 'no-store')
+        .expect(400)
+      expect(response.body).toMatchObject({
+        error: expect.any(String),
+        message: expect.stringContaining(label),
+      })
+    }
+  })
+
+  it('liest die Merkmale und bestätigte Art am Monatsende und führt keine Datenbank-Schreibzugriffe aus', async () => {
+    await EmployeeContract.create({
+      employeeId: vera.id,
+      validFrom: '2026-03-01',
+      employmentType: 'midijob',
+      employmentConfirmed: true,
+      weeklyHours: 24,
+    })
+    await request(server)
+      .put(`/api/dienstplan/employees/${vera.id}/tax-profiles/2026-03-01`)
+      .set(owner)
+      .send({ taxClass: 6 })
+      .expect(201)
+    const query = jest.spyOn(api.sequelize, 'query')
+    try {
+      const feb = await request(server)
+        .post(calculator)
+        .set(owner)
+        .send({ ...input, employeeId: vera.id })
+        .expect('Cache-Control', 'no-store')
+        .expect(200)
+      expect(feb.body.data).toMatchObject({
+        month,
+        estimated: true,
+        assumptions: { source: 'employee', profile: null },
+        person: {
+          name: 'Vera Beispiel',
+          confirmedEmploymentType: 'teilzeit',
+          profileDate: '2026-02-20',
+        },
+      })
+      expect(feb.body.data.rows[1]).toMatchObject({
+        status: 'ok',
+        netCents: expect.any(Number),
+      })
+      const march = await request(server)
+        .post(calculator)
+        .set(owner)
+        .send({ ...input, employeeId: vera.id, month: '2026-03' })
+        .expect(200)
+      expect(march.body.data.person).toMatchObject({
+        confirmedEmploymentType: 'midijob',
+        profileDate: '2026-03-01',
+      })
+      expect(march.body.data.rows[1]).toMatchObject({
+        netCents: null,
+        status: 'open',
+      })
+      const assumed = await request(server)
+        .post(calculator)
+        .set(owner)
+        .send({
+          month,
+          direction: 'gross-to-net',
+          grossCents: 45029,
+          benefitCents: 2200,
+          assumption: { taxClass: 1, rvExemptMinijob: true },
+        })
+        .expect(200)
+      expect(assumed.body.data).toMatchObject({
+        person: null,
+        assumptions: {
+          source: 'assumption',
+          profile: { taxClass: 1, rvExemptMinijob: true },
+        },
+        rows: [
+          { employment: 'minijob', netCents: 47229, payoutCents: 45029 },
+          { employment: 'midijob', status: 'unreachable' },
+          { employment: 'versicherungspflichtig', status: 'unreachable' },
+        ],
+      })
+      const open = await request(server)
+        .post(calculator)
+        .set(owner)
+        .send({ ...input, assumption: { taxClass: null } })
+        .expect(200)
+      expect(open.body.data.assumptions.source).toBe('open')
+      expect(open.body.data.rows[0]).toMatchObject({
+        status: 'no-tax-profile',
+        netCents: null,
+      })
+      expect(query).toHaveBeenCalled()
+      for (const [sql] of query.mock.calls) {
+        expect(sql).not.toMatch(
+          /\b(?:INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\s/i
+        )
+      }
+    } finally {
+      query.mockRestore()
+    }
+  })
+})

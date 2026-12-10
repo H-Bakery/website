@@ -7,6 +7,7 @@ import {
   estimatePayroll,
   putOvertimeChoice,
 } from '../services/lohn-schaetzung.service'
+import { calculatePayroll } from '../services/lohn-rechner.service'
 import { sendError } from '../utils/http-error'
 
 function handle(fn: (req: Request) => Promise<unknown>): RequestHandler {
@@ -30,6 +31,7 @@ export function createPayrollEstimateRouter(
   dienstplan: DienstplanService
 ): Router {
   const router = Router()
+  router.post('/rechner', handle(calculatePayroll))
   router.get(
     '/',
     handle((req) => estimatePayroll(req, dienstplan))

@@ -168,18 +168,19 @@ function publicMinijobCheck(cost) {
   }
 }
 
-function deductionsAndCosts({
+function payrollGross({
   commonGrossCents,
-  grossCents,
-  grossMinimumCents,
-  components,
   meal,
   benefit,
   surcharges,
-  taxInput,
   employedDays,
-  openExit,
 }) {
+  const grossCents = sumKnown(
+    commonGrossCents,
+    surcharges.contractualCents,
+    meal.grossCents,
+    benefit.grossCents
+  )
   const hasEmployment = employedDays > 0
   const taxGrossCents = hasEmployment
     ? sumKnown(
@@ -197,6 +198,28 @@ function deductionsAndCosts({
         benefit.svLiableCents
       )
     : 0
+  return { grossCents, taxGrossCents, svGrossCents }
+}
+
+function deductionsAndCosts({
+  commonGrossCents,
+  grossMinimumCents = null,
+  components = {},
+  meal,
+  benefit,
+  surcharges,
+  taxInput,
+  employedDays,
+  openExit = false,
+}) {
+  const hasEmployment = employedDays > 0
+  const { grossCents, taxGrossCents, svGrossCents } = payrollGross({
+    commonGrossCents,
+    meal,
+    benefit,
+    surcharges,
+    employedDays,
+  })
   const { profile, year, params, employment } = taxInput
   // employerCost liefert die SV-Aufteilung aus demselben Aufruf von socialInsurance.
   const cost =
@@ -482,12 +505,6 @@ function payrollPeriod(input, to, minijobOnly = false) {
   const commonGrossCents = openExit
     ? null
     : sumKnown(allowance, targetMissing ? payCents : sumKnown(base, overtime))
-  const grossCents = sumKnown(
-    commonGrossCents,
-    surcharges.contractualCents,
-    meal.grossCents,
-    benefit.grossCents
-  )
   // Ohne Austrittsdatum zählen für die Untergrenze nur belegte Schichten
   // und erfasste Monatsabweichungen. Der Audit-Tag belegt keinen Anspruch.
   const grossMinimumCents = openExit
@@ -520,7 +537,6 @@ function payrollPeriod(input, to, minijobOnly = false) {
   const calculate = (variant = benefit) =>
     deductionsAndCosts({
       commonGrossCents,
-      grossCents,
       grossMinimumCents,
       components: {
         ...components,
@@ -758,6 +774,8 @@ function monthPayrollOverview(rows, phase) {
 module.exports = {
   OVERTIME_MODES,
   fullMonthMinijobCheck,
+  deductionsAndCosts,
+  payrollGross,
   monthPayroll,
   monthPayrollOverview,
 }

@@ -348,6 +348,10 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
 25. **P25 Zeitraum der Minijob-Jahresprognose (TASK-079).** Soll die Auswertung in der App
     nach Kalenderjahr laufen oder braucht der Steuerberater einen anderen Startmonat? Bis
     zur Rückmeldung gilt Januar bis Dezember. Überschreitungen bewertet der Steuerberater.
+26. **P26 Zuschläge im Brutto-Netto-Rechner.** Reicht für Gehaltsgespräche ein typisches
+    Nachtzeitfenster, oder brauchst du mehrere Zeitfenster und getrennte Sonn- und
+    Feiertagsstunden? Vorgabe für TASK-068 ist ein eingegebenes Nachtzeitfenster mit den
+    Zuschlagsregeln des ausgewählten Profils am Monatsende.
 
 ## TASK-081 - Produktinfo für den Verkauf
 
