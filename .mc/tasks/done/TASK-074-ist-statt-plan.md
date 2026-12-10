@@ -128,5 +128,5 @@ ihren Stundensätzen und Zuschlagsprozenten (TASK-058/059, Rechenkern TASK-065).
 - „Plan ↔ Ist“ steht als eigener Abschnitt in „Stunden & Lohn“. Die Monatswerte sind
   direkt vergleichbar. Die Zeile der Person öffnet den Vergleich der Schichten und
   Sitzungen nach Starttag.
-- Offene Entscheidung P27: Minuten nach Vertragsabschnitt. Bis zur Klärung bleiben
+- Offene Entscheidung P28: Minuten nach Vertragsabschnitt. Bis zur Klärung bleiben
   Grundlohn oder Zuschläge offen, sofern ihre Monatsminuten nicht eindeutig bewertbar sind.

@@ -1173,7 +1173,7 @@ Datum, belegt eine Schicht oder gemeldete Abwesenheit die Zugehörigkeit zum Mon
   Lieferte der Token separate Krankheitsminuten, werden diese und der daraus rückrechenbare
   Quellsaldo verworfen. Die Statuszeile meldet die zu weit
   gefasste Berechtigung auch aus dem Schnappschuss.
-- **Zuordnung der Beträge (P27):** Ein Ist-Bucket wird nur bewertet, wenn der vertragliche Satz,
+- **Zuordnung der Beträge (P28):** Ein Ist-Bucket wird nur bewertet, wenn der vertragliche Satz,
   die Zuschlagsbasis und die Zuordnung zum Fenster über die abgedeckten Beschäftigungstage
   eindeutig sind. Die Summe eines Monats enthält keine Zuschlags- oder Abwesenheitsminuten je
   Datum. Bei einem Satzwechsel bleiben davon abhängige Beträge offen. Plan verwendet seine
