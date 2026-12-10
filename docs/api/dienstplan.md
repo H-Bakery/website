@@ -765,6 +765,41 @@ SV-Summe und Arbeitgeberkosten die AG-Einzelposten. Eine Summe ohne ausgewiesene
 `null`. Beim späteren Import (TASK-072) steht die Herkunft `csv` oder `pdf` in derselben
 Tabelle. Deren Schema erlaubt unvollständige Abrechnungen.
 
+## Lohnabgleich (TASK-071)
+
+Alle Routen unter `/api/dienstplan/lohn/abgleich` erfordern eine persönliche Inhabersitzung
+und antworten mit `Cache-Control: no-store`. Erfolgsantworten enthalten `{ success: true, data }`.
+Die API verarbeitet Beträge in ganzen Cent.
+
+| Methode und Pfad relativ zum Präfix                 | Eingaben und Ergebnis                                                                                                                                                                                                 |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET …?monat=JJJJ-MM`                               | Lohnfenster und Bankstatus, Personenzeilen (`rows`), offene Zuordnungen (`unassigned`), SV-Monat (`sv`), Lohnsteuerzeitraum (`tax`) und Personen für die Auswahl (`employees`).                                       |
+| `GET …?jahr=JJJJ`                                   | Auszahlungsbalken (`payouts`), zwölf SV-Monate, Lohnsteuerzeiträume und BG-Ist (`bg`). Bei Teilsummen nennt die Antwort `monthsWithAmounts` und `complete: false`.                                                    |
+| `PUT …/payee-links`                                 | `{ transactionId, employeeId }`. Bestätigt die Gegenseite einer gebuchten Lohnüberweisung für diese Person.                                                                                                           |
+| `PUT …/payment-assignments/:transactionId`          | `{ employeeId, month }`. Ordnet eine Lohnüberweisung einzeln zu, auch in einen früheren Monat.                                                                                                                        |
+| `DELETE …/payment-assignments/:transactionId`       | Entfernt die Einzelzuordnung. Die Buchung fällt wieder in das Zahlungsfenster und nutzt die bestätigte Gegenseite, falls vorhanden.                                                                                   |
+| `PUT …/bar/:employeeId/:month`                      | `{ amountCents, paidOn, note? }`. Ein positiver Betrag und das Datum `JJJJ-MM-TT` bis heute sind Pflicht. Ersetzt den Eintrag je Person und Lohnmonat.                                                                |
+| `DELETE …/bar/:employeeId/:month`                   | Entfernt den Eintrag.                                                                                                                                                                                                 |
+| `PUT/DELETE …/geklaert/:scope/:period/:employeeId?` | PUT mit `{ note? }` markiert als geklärt, DELETE hebt die Markierung auf. `person` braucht die Personen-ID, `sv` verwendet den Beitragsmonat und `lohnsteuer` den ersten Monat des eingestellten Anmeldungszeitraums. |
+| `PUT …/lohnsteuer-zeitraum/:year`                   | `{ frequency }` mit `monatlich`, `vierteljaehrlich` oder `jaehrlich`. Die Vorgabe je Jahr ist vierteljährlich.                                                                                                        |
+
+Monat oder Jahr müssen eindeutig angegeben sein. Buchungs-IDs sind 16 kleine Hex-Zeichen.
+Vermerke sind optional und bis zu 300 Zeichen lang. Falsche Eingaben liefern 400 mit
+`error` und deutscher `message`. Unbekannte Personen oder Lohnbuchungen liefern 404.
+Änderungen und Audit verwenden dieselbe Transaktion. PUT mit gleichen Werten und wiederholtes
+DELETE liefern `changed: false`. Im Audit stehen nur Aktion, Bezug und Zeitraum ohne Betrag,
+Datum der Auszahlung, Gegenseite, Anmeldungsrhythmus oder Vermerk.
+
+`planCents` und `statementCents` der Personenzeilen sind die jeweiligen Auszahlungsbeträge.
+`transferredCents`, `cashCents` und `actualCents` geben die bekannten Ist-Beträge an.
+`planDifference` und `bankDifference` sind `null` oder `{ cents, flagged }`. Plan und Abrechnung
+lassen sich auch bei fehlender Ist-Auszahlung vergleichen. Für den Bankvergleich muss das
+Finanz-Summary die benötigten Tage des Zahlungsfensters abdecken, zusätzlich zu den
+Monatsdateien. Ein positiver Differenzwert bedeutet, dass die zweite Quelle höher ist.
+Fehlende Beträge bleiben `null`.
+Die Buchungsvorschau enthält Buchungs-ID, Datum, Gegenpartei, Betrag, Lohnmonat und ggf.
+den Monat aus dem Zweck. Die Regeln stehen im [Konzept Personalsteuerung](../domains/personalsteuerung.md#8-abgleich-plan--abrechnung--bank-umgesetzt-mit-task-071).
+
 ## Schulungen (TASK-085)
 
 Alle Routen liegen unter `/api/dienstplan`. Sie brauchen eine persönliche Sitzung des Inhabers

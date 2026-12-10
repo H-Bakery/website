@@ -336,6 +336,15 @@ function rangesOverlap(a, b) {
   return a.startDate <= b.endDate && b.startDate <= a.endDate
 }
 
+/** Überschneidet sich die Beschäftigungszeit mit dem Lohnmonat? */
+function employedInMonth(employee, month) {
+  const { from, to } = monthOf(`${month}-01`)
+  return rangesOverlap(
+    { startDate: from, endDate: to },
+    { startDate: employee.entryDate ?? from, endDate: employee.exitDate ?? to }
+  )
+}
+
 // ============================================================================
 // ANSPRUCH UND JAHRESKONTO
 // ============================================================================
@@ -2405,6 +2414,7 @@ module.exports = {
   absenceDays,
   absenceCovers,
   rangesOverlap,
+  employedInMonth,
   employmentMonthsInYear,
   proRataEntitlement,
   vacationBalance,

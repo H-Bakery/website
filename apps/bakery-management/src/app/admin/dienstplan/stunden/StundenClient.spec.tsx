@@ -29,6 +29,7 @@ jest.mock('../../../../lib/dienstplanApi', () => ({
   saveBenefitOverride: jest.fn(),
   deleteBenefitOverride: jest.fn(),
 }))
+jest.mock('./abgleich/AbgleichSection', () => ({ AbgleichSection: () => null }))
 jest.mock('./lohnAbrechnungApi', () => ({
   ...jest.requireActual('./lohnAbrechnungApi'),
   fetchPayrollMonth: async (month: string) => ({
@@ -131,6 +132,36 @@ it('liest Monat und Bereich aus der URL, markiert den Reiter und wechselt den Fi
   )
   expect(await screen.findByTestId('overview-4')).toBeVisible()
   expect(screen.queryByTestId('overview-3')).not.toBeInTheDocument()
+})
+
+it('liest sicht=abgleich und behält die Ansicht beim Monatswechsel', async () => {
+  renderPage(
+    await StundenPage({
+      searchParams: Promise.resolve({ monat: '2026-11', sicht: 'abgleich' }),
+    })
+  )
+  expect(screen.getByRole('button', { name: 'Abgleich' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  expect(screen.getByRole('button', { name: 'Stunden' })).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  )
+  expect(
+    screen.queryByRole('button', { name: 'Verkauf' })
+  ).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Voriger Monat' }))
+  expect(mockReplace).toHaveBeenLastCalledWith(
+    '/admin/dienstplan/stunden?monat=2026-10&sicht=abgleich',
+    { scroll: false }
+  )
+  expect(api.fetchHoursOverview).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Stunden' }))
+  expect(mockReplace).toHaveBeenLastCalledWith(
+    '/admin/dienstplan/stunden?monat=2026-10&sicht=stunden',
+    { scroll: false }
+  )
 })
 
 it.each(['2026-13', '1500-11', 'falsch', undefined])(

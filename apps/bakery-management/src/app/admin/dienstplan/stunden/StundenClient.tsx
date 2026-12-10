@@ -8,6 +8,7 @@ import { DayNavigator } from '../../../../components/layout'
 import {
   dienstplanHref,
   formatMonthTitle,
+  initialDienstplanMonth,
   parseAreaFilter,
   parseMonth,
   parseStundenView,
@@ -27,6 +28,7 @@ import { DienstplanPageLayout } from '../DienstplanPageLayout'
 import { HoursDrawer, HoursOverviewSection } from '../HoursOverview'
 import { useHoursOverview } from '../useHoursOverview'
 import { AbrechnungSection } from './AbrechnungSection'
+import { AbgleichSection } from './abgleich/AbgleichSection'
 import { PayrollOverviewSection } from './PayrollOverview'
 import { Stundenmeldung } from './Stundenmeldung'
 import { ZeiterfassungStatusLine } from './ZeiterfassungStatusLine'
@@ -75,7 +77,10 @@ export default function StundenClient({
   const boxToday = payrollOverview?.today ?? today
   const todayMonth = boxToday ? periodStart('monat', boxToday) : undefined
   const start =
-    search.month ?? overview?.periods.month.from ?? payrollOverview?.period.from
+    search.month ??
+    overview?.periods.month.from ??
+    payrollOverview?.period.from ??
+    (activeView === 'abgleich' ? `${initialDienstplanMonth()}-01` : undefined)
   const planSearch = start
     ? dienstplanHref({ view: 'monat', start, area: search.area }).split('?')[1]
     : undefined
@@ -136,10 +141,12 @@ export default function StundenClient({
             data-testid="month-navigator"
           />
         )}
-        <AreaFilterButtons
-          area={search.area}
-          onChange={(nextArea) => navigate(start, nextArea)}
-        />
+        {activeView !== 'abgleich' && (
+          <AreaFilterButtons
+            area={search.area}
+            onChange={(nextArea) => navigate(start, nextArea)}
+          />
+        )}
         <Button
           component={Link}
           href={`/admin/dienstplan/stunden/rechner${
@@ -153,7 +160,11 @@ export default function StundenClient({
           <Stundenmeldung key={start.slice(0, 7)} month={start.slice(0, 7)} />
         )}
       </Box>
-      {activeView === 'lohn' ? (
+      {activeView === 'abgleich' ? (
+        start && (
+          <AbgleichSection key={start.slice(0, 7)} month={start.slice(0, 7)} />
+        )
+      ) : activeView === 'lohn' ? (
         <PayrollOverviewSection state={payroll.state} onRetry={payroll.retry} />
       ) : (
         <>

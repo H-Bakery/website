@@ -296,7 +296,7 @@ it('validiert Monat und Auswahl und hält den Lohn-Namensraum für weitere Route
     .expect('Cache-Control', 'no-store')
     .expect(404)
   expect(body.error).toBe('employee_not_found')
-  for (const route of ['rechner', 'szenario', 'abgleich']) {
+  for (const route of ['rechner', 'szenario']) {
     const res = await request(server)
       .get(`${base}/${route}`)
       .set(owner)

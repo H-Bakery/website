@@ -143,6 +143,11 @@ Weiterer Ausbau (Rechnungen verknüpfen, Kategorien in der App setzen):
   Auszugs). Wird ein Auszug neu eingelesen und eine ID ändert sich, zeigt die Detailseite „Diese
   Buchung gibt es nicht“ mit Weg zurück zur Liste.
 
+Der [Lohnabgleich in Stunden & Lohn](personalsteuerung.md#8-abgleich-plan--abrechnung--bank-umgesetzt-mit-task-071)
+verwendet dieselben Monatsdateien und Kategorien für Löhne, Sozialversicherung, Lohnsteuer
+und Berufsgenossenschaft. Bestätigte Gegenseiten, Einzelzuordnungen und Barzahlungen werden
+in der Box-Datenbank gespeichert. Die Finanzdateien bleiben die Lesequelle.
+
 ## Belege (`/admin/finance/belege`)
 
 Der Inhaber fotografiert am Handy, lädt PDF oder reine XML hoch oder ergänzt einen Beleg direkt

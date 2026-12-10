@@ -2,7 +2,7 @@
 id: TASK-071
 title: Personalsteuerung E2 - Abgleich Plan ↔ Abrechnung ↔ Ist (Bank und bar)
 slug: abgleich-plan-abrechnung-bank
-status: backlog
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -17,7 +17,7 @@ depends_on:
   - TASK-070
 due_date: ''
 created: 2026-12-03
-updated: 2026-12-04
+updated: 2026-12-10
 ---
 
 # Personalsteuerung E2 - Abgleich Plan ↔ Abrechnung ↔ Ist (Bank und bar)
@@ -34,7 +34,7 @@ siehe `docs/domains/finanzen.md`) plus „bar ausgezahlt“. Offene Fragen P10, 
 Minijobber erscheinen aber nicht als Überweisung auf dem Geschäftskonto. Die Eingabe „bar
 ausgezahlt“ bleibt (Beschriftung „bar oder anders ausgezahlt“, optional mit Vermerk, z. B.
 „anderes Konto“). Offen: **Wie werden die Minijobber ausgezahlt (anderes Konto?)** Bis das
-geklärt ist, steht bei ihnen ohne Eintrag „Auszahlung fehlt“, nie eine Differenz.
+geklärt ist, steht bei ihnen ohne Eintrag „Auszahlung fehlt“. Der Vergleich Abrechnung ↔ Ist bleibt offen.
 
 Muster, mit denen der Abgleich umgehen muss (Konzept 8.3; Tests nur erfunden):
 
@@ -52,7 +52,7 @@ Muster, mit denen der Abgleich umgehen muss (Konzept 8.3; Tests nur erfunden):
 ## Umfang
 
 - Migrationen `cash_payouts`, `payee_links`, `payment_assignments` (Konzept 4.6), Box-DB.
-- Kern `lohn.core.js`:
+- Kern `lohn-abgleich.core.js`:
   - `assignWagePayments({ transactions, payeeLinks, assignments, window })` → je Person und Monat
     die Überweisungen (Abschlag + Rest addiert, Fenster 6. M bis 5. M+1 als Vorgabe, Zweck-Monat
     nur Hinweis, manuelle Zuordnung gewinnt), Rest „nicht zugeordnet“.
@@ -77,11 +77,21 @@ Muster, mit denen der Abgleich umgehen muss (Konzept 8.3; Tests nur erfunden):
 
 ## Abnahme
 
-- [ ] Core-Tests mit erfundenen Buchungen: Abschlag + Rest; Rest am 3. des Folgemonats; Zweck mit
+- [x] Core-Tests mit erfundenen Buchungen: Abschlag + Rest; Rest am 3. des Folgemonats; Zweck mit
       falschem Monat; Korrektur für einen früheren Monat (manuell zugeordnet); Minijob bar; Person
       ohne Auszahlung; SV über drei Kassen + Minijob-Zentrale mit U1-Erstattung; Lohnsteuer im
       Quartal; Monat ohne Bankdaten.
-- [ ] Test „Beschäftigungsart passt nicht“: als Minijob geführte, erfundene Person mit
+- [x] Test „Beschäftigungsart passt nicht“: als Minijob geführte, erfundene Person mit
       gleichbleibend höherem Netto als bei der Grenze möglich → Hinweis.
-- [ ] Jest der Abgleich-Sicht; synthetische Fixtures (`finance-transactions.synthetic.js`
+- [x] Jest der Abgleich-Sicht; synthetische Fixtures (`finance-transactions.synthetic.js`
       erweitern), nie ein echter Auszug.
+
+## Ergebnis (10.12.2026)
+
+- Monatsabgleich je Person und für die Sozialversicherung, Lohnsteuer nach
+  Anmeldungszeitraum und Jahresübersicht mit Berufsgenossenschaft.
+- Zuordnungen, ein Eintrag „bar oder anders ausgezahlt“ je Person und Lohnmonat sowie
+  Klärvermerke liegen in der Box-Datenbank. Das Audit führt nur Bezüge und Zeiträume.
+- **Rest wartet auf P10.** Nach Bestätigung des Zahlungswegs klären, ob ein weiterer
+  Bankexport benötigt wird, und ggf. dessen Buchungen ohne doppelte Erfassung anbinden.
+  Ohne zugeordnete Überweisung oder manuellen Eintrag steht „Auszahlung fehlt“.

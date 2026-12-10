@@ -35,7 +35,7 @@ const core = require('./lohn-abrechnung.core') as {
   }
 }
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { contractAt, rangesOverlap } = require('./vacation.core')
+const { contractAt, employedInMonth } = require('./vacation.core')
 
 const ENTITY = 'payroll_statement'
 const ACTION_TEXT = {
@@ -115,19 +115,6 @@ export async function statementsForMonths(months: readonly string[]) {
     logging: false,
   })
   return rows.map(statementView)
-}
-
-/** Für den Datumsvergleich reicht der obere Rand aller Tage des Monats. */
-function employedInMonth(employee: Employee, month: string): boolean {
-  const startDate = `${month}-01`
-  const endDate = `${month}-31`
-  return rangesOverlap(
-    { startDate, endDate },
-    {
-      startDate: employee.entryDate ?? startDate,
-      endDate: employee.exitDate ?? endDate,
-    }
-  )
 }
 
 function auditView(event: AuditLog, month: string, actorName?: string) {

@@ -37,12 +37,13 @@ export const CALENDAR_VIEW_LABELS: Record<CalendarView, string> = {
 
 export type AreaFilter = Area | 'alle'
 
-export const STUNDEN_VIEWS = ['stunden', 'lohn'] as const
+export const STUNDEN_VIEWS = ['stunden', 'lohn', 'abgleich'] as const
 export type StundenView = (typeof STUNDEN_VIEWS)[number]
 
 export const STUNDEN_VIEW_LABELS: Record<StundenView, string> = {
   stunden: 'Stunden',
   lohn: 'Lohn',
+  abgleich: 'Abgleich',
 }
 
 export function parseStundenView(raw: string | undefined) {

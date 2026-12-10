@@ -3,6 +3,9 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const transactions = require('./finance-transactions.core')
+const finance = require('./finance.core')
+
+const SUMMARY_FILENAME = 'finance-summary.json'
 
 /** Verzeichnis der Finanzdaten, relativ zu `apps/bakery-api/`. */
 function defaultFinanceDir() {
@@ -17,6 +20,35 @@ function defaultFinanceDir() {
     'data',
     'finance'
   )
+}
+
+/**
+ * Liest und bereinigt die Zusammenfassung. Liefert das Ergebnis von
+ * `finance.parseSummary()` oder `{ status: 'no-data', reason }` - wirft nie.
+ * Es wird bei jeder Anfrage gelesen: die Datei entsteht durch manuelle
+ * Skriptläufe im `hq`-Repo, ein Cache würde alte Stände zeigen.
+ */
+function loadSummary(financeDir, log) {
+  const file = path.join(financeDir, SUMMARY_FILENAME)
+  if (!fs.existsSync(file)) {
+    log.warn(`HQ finance summary not found: ${file}`)
+    return {
+      status: 'no-data',
+      reason: 'Finanzdaten nicht gefunden (hq/data/finance fehlt).',
+    }
+  }
+  let text
+  try {
+    text = fs.readFileSync(file, 'utf-8')
+  } catch (err) {
+    log.warn(`HQ finance summary not readable: ${file} (${err.message})`)
+    return { status: 'no-data', reason: 'Finanzdaten nicht lesbar.' }
+  }
+  const parsed = finance.parseSummary(text)
+  if (parsed.status !== 'ok') {
+    log.warn(`HQ finance summary rejected: ${parsed.reason}`)
+  }
+  return parsed
 }
 
 function createFinanceTransactionSource(options = {}) {
@@ -59,4 +91,8 @@ function createFinanceTransactionSource(options = {}) {
   return { financeDir, log, transactionMonths, readMonth }
 }
 
-module.exports = { createFinanceTransactionSource, defaultFinanceDir }
+module.exports = {
+  createFinanceTransactionSource,
+  defaultFinanceDir,
+  loadSummary,
+}
