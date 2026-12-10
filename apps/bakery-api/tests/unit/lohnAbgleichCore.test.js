@@ -31,6 +31,7 @@ const full = (payoutCents, plannedMinutes = 60) => ({
   payoutCents,
   grossCents: payoutCents,
   hours: { plannedMinutes },
+  components: {},
   sv: {},
   surcharges: { taxFreeCents: 0 },
 })
