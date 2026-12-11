@@ -85,6 +85,7 @@ Einnahmen vollständig sind.
 6. Erster echter Lauf (`bakery-bank freigabe bank1saar`), dann `--aktivieren bank1saar`.
 
 Offen bis zum ersten Lauf:
+
 - welche camt-Version die Bank liefert (beide Versionen werden gelesen)
 - ob die Spalten des Volksbank-CSV genau dem bekannten Format entsprechen
 - die genaue Nummer des TAN-Verfahrens
@@ -100,5 +101,5 @@ Offen bis zum ersten Lauf:
 
 - [ ] Täglicher Abruf beider Konten läuft, Freigabe-/Sperrlogik wie bei TASK-044 je Konto.
 - [ ] Umsätze des zweiten Kontos in hq (Auswertung vorbereitet: Konten-Abschnitt, Umbuchungen neutral), Auswertung zeigt beide Konten und Summe, ohne Doppelzählung
-  interner Umbuchungen.
+      interner Umbuchungen.
 - [x] Doku in hq `data/finance/docs/AUTOMATION.md` und `agent/CLAUDE.md` §10 ergänzt.
