@@ -10,9 +10,8 @@
  *
  * Rechenregeln:
  *   - Netto-Umsatz = Kasse netto + Rechnungsumsatz netto.
- *     Kasse netto = Bruttoumsatz − USt laut Kassenabschluss
- *     (`daily_summary.vat_totals`); fehlt die Aufteilung an einem Tag, wird
- *     dieser Tag mit `vat.kasse_fallback` herausgerechnet und gezählt
+ *     Kasse netto aus den Nettofeldern, sonst Bruttoumsatz − USt laut
+ *     Kassenabschluss. Für fehlende USt greift `vat.kasse_fallback`, der Tag zählt
  *     (`estimated_days`). Rechnungsumsatz = Bank `umsatz/rechnung` ÷ (1 + USt).
  *   - Personalkosten = alle Unterkategorien von `personal` (Löhne,
  *     Sozialversicherung, Berufsgenossenschaft …) + `steuern/lohnsteuer`,
@@ -40,6 +39,7 @@
 'use strict'
 
 const reportsCore = require('./reports.core')
+const { netOf } = reportsCore
 const report = require('./finance-report.core')
 
 /** So viele Monate zeigt die Tabelle (der laufende eingeschlossen). */
@@ -135,11 +135,6 @@ function euro(c) {
 function pct(part, whole) {
   if (!(whole > 0)) return null
   return Math.round((part / whole) * 10000) / 100 || 0
-}
-
-/** Bruttobetrag in Cent ohne USt (`rate` in Prozent). */
-function netOf(grossCents, rate) {
-  return Math.round(grossCents / (1 + rate / 100))
 }
 
 /** „7 %“, „1,07“ - für die Hinweistexte. */
@@ -274,14 +269,10 @@ function kasseNetOf(month, days, fallbackRate) {
   let net = 0
   let estimated = 0
   for (const day of list) {
-    const g = cents(day.revenue)
-    gross += g
-    if (isPlainObject(day.vat) && day.vat.available) {
-      net += g - cents(day.vat.amount)
-    } else {
-      net += netOf(g, fallbackRate)
-      estimated += 1
-    }
+    const result = reportsCore.netRevenue(day, { fallbackRate })
+    gross += cents(day.revenue)
+    net += result.amount
+    if (result.estimated) estimated += 1
   }
   return { gross, net, days: list.length, estimated_days: estimated }
 }
@@ -376,7 +367,7 @@ function monthRow(month, ctx) {
   const running = month === ctx.today.slice(0, 7)
   const flags = []
 
-  // Kasse: Abdeckung wie im Jahresabschluss, Netto aus den USt-Summen.
+  // Kasse: Abdeckung wie im Jahresabschluss, Netto aus den Abschlüssen.
   const aggregate = reportsCore.aggregateMonth(month, ctx.days)
   const kasseNet = kasseNetOf(month, ctx.days, config.vat.kasse_fallback)
   let kasseCov = null

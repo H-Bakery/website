@@ -24,7 +24,9 @@ Routen `src/routes/abgleich.routes.ts` (`/api/abgleich`) · Management-App
 - **Die Rechnung steht genau einmal**, in `abgleich.core.js`. Gebacken, CAP und Rest kommen aus
   den Bausteinen von Rest am Abend (`backzettelLines`, `lineComplete`, `lineRest`,
   `countDayStatus`, Restquote `rate`), verkauft aus der Z4-Referenz (`itemSoldInfo`,
-  `sizeSoldInfo`, `soldOnDay`, Stornos saldiert). Keine zweite Implementierung.
+  `sizeSoldInfo`, `soldOnDay`). Die [Kassenaggregation](kassenberichte.md#regeln) entfernt
+  mit `netted` markierte Paare vor dem Stück- und Euro-Abgleich. Einzelne Korrekturen
+  gehen mit ihrem Vorzeichen ein.
 - **Je Posten wie Rest am Abend:** Backzettel-Posten × Sorte × Laibgröße. Die Kasse kennt keine
   Sorten (Nuss, Mohn …): verglichen wird der Posten über alle Sorten, die Sorten stehen beim
   Aufklappen zur Information. **Brot je Laibgröße** wird je Größe verglichen, wenn jede Größe
@@ -119,7 +121,7 @@ Samstagsteig. Geplante Mengen und fehlende Backzettel oder Kassenberichte sind j
   bleiben offen. Dasselbe gilt für Soll und Differenz bei offener Grundmenge.
 - Ein Ersatzpreis setzt vollständige Positionsdaten und gültige Mengen aller Buchungen zu
   dieser Kassennummer voraus. Bei fehlenden Mengen bleibt der Positionsumsatz auswertbar.
-- **Ist** stammt aus den Kassenpositionen einschließlich Stornos. Sammelnummern („Sonstige“,
+- **Ist** stammt aus den ausgewerteten Kassenpositionen. Sammelnummern („Sonstige“,
   „Diverse“, „Sammelnummer“) zählen beim Abschnitt über eine eindeutige Kassengruppe oder einen
   eindeutig benannten Produktionsabschnitt. Das gilt auch bei separat zugeordnetem Zukauf im
   selben Abschnitt. Fehlt dieser Hinweis, zählt ein PLU-Hunderter nur dann, wenn seine bekannten

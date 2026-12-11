@@ -32,12 +32,9 @@
  * noch zu den Bons. Genau mit dieser Regel stimmt die Summe mit dem
  * Kassenabschluss (`daily_summary.total_revenue`) der Tagesfiles überein.
  *
- * Positionsmengen sind je Tag mit Vorsicht zu lesen: Fehleingaben werden an
- * der Kasse durch eine negative Gegenbuchung ausgeglichen, die auch am
- * Folgetag liegen kann. Die Tagessumme stimmt dadurch, die Menge eines
- * einzelnen Produkts an einem einzelnen Tag nicht immer. Produkte mit
- * negativer Nettomenge bleiben deshalb sichtbar (`quantity < 0`) statt
- * stillschweigend zu verschwinden.
+ * Positionen mit `netted` sind bereits gepaarte Fehlbuchungen und entfallen
+ * auf beiden Seiten. Andere Korrekturen bleiben in den Positionsmengen,
+ * auch wenn die Nettomenge dadurch negativ wird.
  */
 
 'use strict'
@@ -264,6 +261,54 @@ function closingVat(data) {
   return values.reduce((sum, v) => sum + toCents(v), 0)
 }
 
+function closingNet(summary) {
+  if (Number.isFinite(summary?.net_revenue)) return toCents(summary.net_revenue)
+  const breakdown = summary?.vat_breakdown
+  if (!breakdown || typeof breakdown !== 'object' || Array.isArray(breakdown)) {
+    return null
+  }
+  const rates = Object.values(breakdown)
+  if (!rates.length || !rates.every((rate) => Number.isFinite(rate?.net))) {
+    return null
+  }
+  return rates.reduce((sum, rate) => sum + toCents(rate.net), 0)
+}
+
+/** Bruttobetrag in Cent ohne USt-Satz in Prozent. */
+function netOf(grossCents, rate) {
+  return Math.round(grossCents / (1 + rate / 100))
+}
+
+/** Netto in Cent. Ohne neue Nettofelder greift die bisherige Rechnung je Tag. */
+function netRevenue(day, { closingOnly = false, fallbackRate } = {}) {
+  const closings = day.netClosings ?? [
+    {
+      gross: toCents(day.revenue),
+      net: null,
+      vat: day.vat?.available ? toCents(day.vat.amount) : null,
+    },
+  ]
+  let amount = 0
+  let estimatedGross = 0
+  let estimated = false
+  for (const { gross, net, vat } of closings) {
+    if (net !== null) amount += net
+    else if (closingOnly) return null
+    else if (vat !== null) amount += gross - vat
+    else {
+      if (fallbackRate === undefined) return null
+      estimated = true
+      estimatedGross += gross
+    }
+  }
+  if (estimated) amount += netOf(estimatedGross, fallbackRate)
+  return { amount, estimated }
+}
+
+function isNettedItem(item) {
+  return typeof item.netted === 'string' && item.netted.trim() !== ''
+}
+
 /**
  * Bons eines oder mehrerer Abschlüsse zu einem Tag verdichten.
  *
@@ -274,7 +319,8 @@ function closingVat(data) {
  *
  * `includeVat` hängt `vat: { amount, available }` an (Summe der USt aller
  * Abschlüsse des Tages, `available: false`, sobald einem die Aufteilung
- * fehlt) - für die Netto-Umsätze der Kennzahlen (`kennzahlen.core.js`).
+ * fehlt). Bei neuen Nettofeldern kommen die Beträge je Abschluss für
+ * `netRevenue` hinzu.
  */
 function aggregateDay(
   date,
@@ -304,8 +350,7 @@ function aggregateDay(
   }
   const closingInfos = []
   let positionsMissing = false
-  let vatCents = 0
-  let vatMissing = false
+  const netClosings = []
 
   for (const entry of list) {
     const data = entry && entry.data ? entry.data : entry
@@ -323,12 +368,7 @@ function aggregateDay(
     }
     closingInfos.push(closing)
 
-    if (includeVat) {
-      const vat = closingVat(data)
-      if (vat === null) vatMissing = true
-      else vatCents += vat
-    }
-
+    const revenueBeforeClosing = acc.revenue
     for (const tx of transactions) {
       if (!tx || typeof tx !== 'object') continue
       if (tx.type === 'cancelled') {
@@ -373,6 +413,7 @@ function aggregateDay(
           if (includeProductGroups) positionsMissing = true
           continue
         }
+        if (isNettedItem(item)) continue
         const key =
           item.product_id != null && item.product_id !== ''
             ? String(item.product_id)
@@ -396,6 +437,13 @@ function aggregateDay(
         p.revenue += toCents(item.total)
         acc.products.set(key, p)
       }
+    }
+    if (includeVat) {
+      netClosings.push({
+        gross: acc.revenue - revenueBeforeClosing,
+        net: closingNet(data.daily_summary),
+        vat: closingVat(data),
+      })
     }
   }
 
@@ -433,9 +481,17 @@ function aggregateDay(
     ...(positionsMissing ? { positionsMissing: true } : {}),
     ...(includeVat
       ? {
-          vat: vatMissing
+          vat: netClosings.some(({ vat }) => vat === null)
             ? { amount: null, available: false }
-            : { amount: fromCents(vatCents), available: true },
+            : {
+                amount: fromCents(
+                  netClosings.reduce((sum, { vat }) => sum + vat, 0)
+                ),
+                available: true,
+              },
+          ...(netClosings.some(({ net }) => net !== null)
+            ? { netClosings }
+            : {}),
         }
       : {}),
     products,
@@ -666,6 +722,8 @@ module.exports = {
   isoWeek,
   isoWeekStart,
   parseReportFilename,
+  netOf,
+  netRevenue,
   aggregateDay,
   toDailySummary,
   aggregateRange,

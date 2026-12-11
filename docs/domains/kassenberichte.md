@@ -44,8 +44,17 @@ Pfad: `HQ_REPORTS_DIR`, sonst `<website>/../hq/data/reports`.
 - **Bons zählen ohne Storno-Gegenbuchungen - überall gleich:** Kachel (`receiptCount`), Zahlungsmix
   (`payments.*.count`) und Kassenabschluss (`closings[].receiptCount`) ergeben dieselbe Zahl; die rohe
   Buchungszahl inkl. Stornos und Abbrüche steht nur in `closings[].transactionCount`.
-- Positionsmengen einzelner Tage können durch Storno-Paare über die Tagesgrenze **negativ** sein -
-  die Detailseite warnt dann, statt die Zeile zu verstecken.
+- **Saldierte Korrekturpaare** tragen an beiden Positionen `netted` mit der ID des Gegenbons.
+  Diese Positionen entfallen in Artikelmengen, Positionsumsätzen, Ranglisten und im Abgleich,
+  auch über Tagesgrenzen. Bonumsatz, Bonzahl und Zahlungsmix folgen weiterhin den Bonregeln.
+  `correction_of` und `corrected_by` sind Bonreferenzen. Negative Korrekturen mit
+  `unpaired_correction: true` und alte Positionen ohne `netted` bleiben in der Auswertung.
+  Die Detailseite warnt bei negativen Positionsmengen.
+- Die neuen Abschlüsse können je Position den Steuersatz `vat_rate` in Prozent und in
+  `daily_summary` den Gesamtbetrag `net_revenue` sowie `vat_breakdown` je Satz mit
+  `gross`, `net` und `vat` enthalten. Für Netto hat der Gesamtbetrag Vorrang vor der Summe
+  der Nettoanteile je Satz. Die [Finanzkennzahlen](finanzen.md#kennzahlen-adminfinancekennzahlen-task-086)
+  verwenden ersatzweise die bisherige Rechnung mit `vat_totals` oder dem Schätzsatz.
 - **Ein Zeitraum ist höchstens `MAX_RANGE_DAYS` (400) Tage lang.** Die Zahl steht im Core; die
   Routen lehnen längere Anfragen mit `range_too_large` ab, die Archivseite kürzt `?from=&to=` mit
   `clampRange` (das Ende bleibt, der Anfang rückt nach) und sagt es an. Ohne die Kappung liefert

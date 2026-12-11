@@ -310,6 +310,12 @@ function reportText(date, reason) {
   return date ? `Liegt vor bis ${deDate(date)}.` : `Daten fehlen: ${reason}`
 }
 
+function collectiveShare(total, collective, unclassified) {
+  return total > 0 && (collective !== 0 || !unclassified)
+    ? collective / total
+    : null
+}
+
 function positionDrivers(cash, plu, cashCompleteness) {
   const available =
     cash.length > 0 &&
@@ -318,26 +324,45 @@ function positionDrivers(cash, plu, cashCompleteness) {
     )
   const rows = new Map()
   const grouped = new Map()
+  const fromPlus = plu.format === 'plus'
+  const bookedPositions = cash.flatMap((day) => day.products)
+  const unmapped = new Set(
+    bookedPositions
+      .map((position) => position.productId?.trim())
+      .filter((id) => /^\d+$/.test(id) && !plu.entries?.has(id))
+  )
+  const uncertain = fromPlus
+    ? [...plu.entries.values()].filter((entry) => entry.unsicher).length
+    : 0
+  const mappingHints = [
+    plu.entries && unmapped.size
+      ? unmapped.size === 1
+        ? '1 PLU ohne Zuordnung.'
+        : `${unmapped.size} PLUs ohne Zuordnung.`
+      : null,
+    uncertain === 1
+      ? '1 Zuordnung unsicher.'
+      : uncertain
+      ? `${uncertain} Zuordnungen unsicher.`
+      : null,
+  ]
   let total = 0
   let collective = 0
   let unclassified = false
   const positionsWithGroups = available
-    ? cash
-        .flatMap((day) => day.products)
-        .map((position) => {
-          const assignment = plu.entries?.get(position.productId?.trim())
-          const name =
-            assignment?.produkt ?? (position.productName?.trim() || '')
-          return {
-            key: position.productId
-              ? `plu:${position.productId}`
-              : `name:${name}`,
-            position,
-            name,
-            assignment,
-            group: assignment?.gruppe ?? position.groupName ?? null,
-          }
-        })
+    ? bookedPositions.map((position) => {
+        const assignment = plu.entries?.get(position.productId?.trim())
+        const name = assignment?.produkt ?? (position.productName?.trim() || '')
+        return {
+          key: position.productId
+            ? `plu:${position.productId}`
+            : `name:${name}`,
+          position,
+          name,
+          assignment,
+          group: assignment?.gruppe ?? position.groupName ?? null,
+        }
+      })
     : []
   const groupsByPosition = new Map()
   for (const { key, group } of positionsWithGroups) {
@@ -358,9 +383,10 @@ function positionDrivers(cash, plu, cashCompleteness) {
       group ?? (knownGroups?.size === 1 ? [...knownGroups][0] : null)
     const sammel =
       assignment?.sammel ??
-      (isCollectivePosition(position.productName) ? true : null)
+      (!fromPlus && isCollectivePosition(position.productName) ? true : null)
     const amount = reports.toCents(position.revenue)
-    unclassified ||= amount !== 0 && sammel === null
+    const unknown = amount !== 0 && sammel === null
+    unclassified ||= unknown
     total += amount
     if (sammel) collective += amount
     const map = groupName ? grouped : rows
@@ -374,18 +400,41 @@ function positionDrivers(cash, plu, cashCompleteness) {
             : 'Unbenannte Kassenposition')),
       umsatz: 0,
       sammel: 0,
+      unclassified: false,
       typ: groupName ? 'gruppe' : 'position',
     }
     row.umsatz += amount
     if (sammel) row.sammel += amount
+    row.unclassified ||= unknown
     map.set(rowKey, row)
   }
-  const share =
-    total > 0 && (collective !== 0 || !unclassified)
-      ? (collective / total) * 100
-      : null
+  const share = collectiveShare(total, collective, unclassified)
+  const groupShares = fromPlus
+    ? [...grouped.values()]
+        .flatMap((group) => {
+          const value = collectiveShare(
+            group.umsatz,
+            group.sammel,
+            group.unclassified
+          )
+          return value === null
+            ? []
+            : [
+                {
+                  gruppe: group.name,
+                  wert: value * 100,
+                  teilwert: Boolean(cashCompleteness || group.unclassified),
+                },
+              ]
+        })
+        .sort((a, b) => a.gruppe.localeCompare(b.gruppe, 'de'))
+    : []
   const groupsWithCollective = [...grouped.values()]
-    .filter((g) => g.umsatz > 0 && g.sammel / g.umsatz > RULES.collectiveLimit)
+    .filter(
+      (g) =>
+        (collectiveShare(g.umsatz, g.sammel, g.unclassified) ?? 0) >
+        RULES.collectiveLimit
+    )
     .map((g) => g.name)
     .sort((a, b) => a.localeCompare(b, 'de'))
   const allowedPositions = [...rows.entries()]
@@ -426,7 +475,9 @@ function positionDrivers(cash, plu, cashCompleteness) {
   const shareHint = [
     incompleteShare,
     pluNote,
-    'Erfasst sind zugeordnete und am Namen erkennbare Sammeltasten.',
+    fromPlus
+      ? 'Erfasst sind die in der PLU-Datei markierten Sammeltasten.'
+      : 'Erfasst sind zugeordnete und am Namen erkennbare Sammeltasten.',
   ]
     .filter(Boolean)
     .join(' ')
@@ -435,8 +486,12 @@ function positionDrivers(cash, plu, cashCompleteness) {
     anteil:
       share === null
         ? missing(reason)
-        : measured(share, !incompleteShare, incompleteShare),
-    hinweis: share === null ? positionsReason : shareHint,
+        : measured(share * 100, !incompleteShare, incompleteShare),
+    hinweis:
+      [share === null ? positionsReason : shareHint, ...mappingHints]
+        .filter(Boolean)
+        .join(' ') || null,
+    ...(groupShares.length ? { gruppenanteile: groupShares } : {}),
     gruppen_ohne_produktrangliste: groupsWithCollective,
     top: positions.slice(0, 5),
     flop: positions.slice(-5).reverse(),
@@ -609,6 +664,9 @@ function dataStand(current, input, abgleich, positions) {
           latest(current.cash)
         )}`,
       hinweis: positions.hinweis,
+      ...(positions.gruppenanteile
+        ? { gruppenanteile: positions.gruppenanteile }
+        : {}),
     },
     {
       key: 'kalender',
@@ -831,6 +889,13 @@ function buildWeek(windows, input) {
   const current = summarizeWeek(windows.current, input)
   const previous = windows.previous.map((week) => summarizeWeek(week, input))
   const lastYear = windows.lastYear && summarizeWeek(windows.lastYear, input)
+  let netCents = 0
+  const missingNet = []
+  for (const day of current.cash) {
+    const net = reports.netRevenue(day, { closingOnly: true })
+    if (net) netCents += net.amount
+    else missingNet.push(day.date)
+  }
   const position = positionDrivers(
     current.cash,
     input.plu,
@@ -854,7 +919,7 @@ function buildWeek(windows, input) {
     letzte_abgeschlossene_woche: windows.latest,
     datenstand: stand,
     hinweise: [
-      'Der Kassenumsatz ist brutto. Nettowerte sind nach der USt-Korrektur im Kassenkonverter belastbar.',
+      'Netto stammt aus den Kassenabschlüssen, wenn für jeden ausgewerteten Abschluss Netto vorliegt.',
       `${rest.RATE_BASIS} Die Kachel vergleicht Stückmengen.`,
       'Personalstunden sind die geplanten Arbeitsstunden aller Bereiche nach Pausen.',
     ],
@@ -865,6 +930,17 @@ function buildWeek(windows, input) {
         key,
         ...info,
         ...currentValue,
+        ...(key === 'umsatz'
+          ? {
+              netto:
+                current.cash.length && !missingNet.length
+                  ? reports.fromCents(netCents)
+                  : null,
+              netto_hinweis: missingNet.length
+                ? `Netto fehlt für ${missingNet.map(deDate).join(', ')}.`
+                : null,
+            }
+          : {}),
         zeitraum: { von: current.from, bis: current.to },
         zielband,
         zielstatus:

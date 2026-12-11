@@ -120,8 +120,9 @@ Vor dem Agenten kommt Phase 0: die Daten (Rezeptkosten, Einkaufspreise, weniger 
 
 - **P31 Zielbänder.** Welche Unter- oder Obergrenzen gelten für die sechs Kacheln? Wer pflegt
   sie im Betrieb? Vorgabe: leer, der Inhaber kann sie auf der Seite setzen.
-- **P32 PLU-Zuordnung.** Welches Format erhält `hq/config/plu-produkte.yaml`? Vorgabe: PLU-Map
-  oder Liste mit `produkt`, `gruppe` und `sammel`, wie im [API-Vertrag](api/kennzahlen.md#optionale-plu-datei).
+- **P32 PLU-Zuordnung. Erledigt.** Das Format aus hq nutzt die Liste `plus` mit
+  `plu`, `kassenname`, `warengruppe`, `sammeltaste`, `produkte` und optional `unsicher`.
+  Siehe [API-Vertrag](api/kennzahlen.md#optionale-plu-datei).
 - **P33 Personalstunden.** Soll die Kachel auf aggregierte Ist-Stunden der Zeiterfassung
   wechseln, sobald deren Abdeckung geklärt ist? Vorgabe: geplante Dienstplanstunden.
 

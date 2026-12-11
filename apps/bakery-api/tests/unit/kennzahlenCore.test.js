@@ -108,6 +108,62 @@ describe('kennzahlen.core - Bausteine', () => {
     expect(kz.kasseNetOf('2026-05', list, 7)).toBeNull()
   })
 
+  it('bevorzugt Netto gesamt, dann Netto je Satz, dann USt-Summe und zuletzt den Schätzsatz', () => {
+    const date = '2026-03-03'
+    const report = (summary, vat = true) => {
+      const data = reportFile(date, { vat })
+      Object.assign(data.daily_summary, summary)
+      return { data }
+    }
+    const explicit = report({
+      net_revenue: 0,
+      vat_breakdown: { '7%': { net: 96 } },
+    })
+    const breakdown = report({
+      net_revenue: null,
+      vat_breakdown: { '7%': { net: 70.02 }, '0%': { net: 26.98 } },
+    })
+    const vat = report({
+      vat_breakdown: { '7%': { net: 80 }, '0%': { net: null } },
+    })
+    const estimated = report({}, false)
+    const aggregate = (...closings) =>
+      reportsCore.aggregateDay(date, closings, { includeVat: true })
+    const monthlyNet = (...closings) =>
+      kz.kasseNetOf('2026-03', [aggregate(...closings)], 7)
+    expect(monthlyNet(explicit, breakdown, vat, estimated)).toEqual({
+      gross: 42800,
+      net: 29700,
+      estimated_days: 1,
+      days: 1,
+    })
+    expect(
+      reportsCore.netRevenue(aggregate(explicit, breakdown), {
+        closingOnly: true,
+      })
+    ).toEqual({ amount: 9700, estimated: false })
+    expect(
+      reportsCore.netRevenue(aggregate(explicit, vat), { closingOnly: true })
+    ).toBeNull()
+  })
+
+  it('schätzt einen rein alten Tag bei fehlender USt weiterhin mit dem gesamten Bonumsatz', () => {
+    const date = '2026-03-03'
+    const day = reportsCore.aggregateDay(
+      date,
+      [
+        { data: reportFile(date, { vat: true }) },
+        { data: reportFile(date, { vat: false }) },
+      ],
+      { includeVat: true }
+    )
+    expect(kz.kasseNetOf('2026-03', [day], 10)).toMatchObject({
+      gross: 21400,
+      net: 19455,
+      estimated_days: 1,
+    })
+  })
+
   it('Bank: Personal mit Lohnsteuer, Erstattung mindert, Waren und Verpackung netto', () => {
     const vat = kz.DEFAULTS.vat
     expect(kz.bankFiguresOf(bankMonth('2025-10'), vat)).toEqual({

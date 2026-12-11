@@ -75,6 +75,18 @@ export function Datenstand({
                   {source.hinweis}
                 </Box>
               )}
+              {!!source.gruppenanteile?.length && (
+                <Box component="ul" sx={{ mt: 1, mb: 0, pl: 2 }}>
+                  {source.gruppenanteile.map(({ gruppe, wert, teilwert }) => (
+                    <li key={gruppe}>
+                      {gruppe}
+                      {' · '}
+                      {formatValue(wert, '%')}
+                      {teilwert && ' (Teilwert)'}
+                    </li>
+                  ))}
+                </Box>
+              )}
               {!!source.freigaben?.length && (
                 <Box component="ul" sx={{ mt: 1, mb: 0, pl: 2 }}>
                   {source.freigaben.map(({ datum, status }) => (
@@ -181,7 +193,16 @@ export function KennzahlenKacheln({
                 ) : (
                   <Typography variant="h4" component="p">
                     {formatValue(tile.wert, tile.einheit)}
+                    {tile.key === 'umsatz' && ' brutto'}
                   </Typography>
+                )}
+                {tile.netto != null && (
+                  <Typography variant="body2">
+                    {formatEuro(tile.netto)} netto
+                  </Typography>
+                )}
+                {tile.netto_hinweis && (
+                  <Typography variant="body2">{tile.netto_hinweis}</Typography>
                 )}
                 {tile.hinweis && (
                   <Typography variant="body2">{tile.hinweis}</Typography>

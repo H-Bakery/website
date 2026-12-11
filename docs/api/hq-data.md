@@ -50,11 +50,18 @@ finance/targets); 401/403 come from the auth guards via `sendError`.
 - **`/api/finance/year|month`** also read the cash-register reports (`HQ_REPORTS_DIR`, passed as
   `reportsDir` by `hq-data.routes.ts`) for the monthly Kasse totals of the Kassenabgleich; a month
   without reports has no `kasse` (`null`), never zeros.
-- **`/api/finance/kennzahlen`** reads the last twelve months of reports with
-  `aggregateDay(…, { includeVat: true })` (adds `vat: { amount, available }` from
-  `daily_summary.vat_totals`) for the net register revenue, plus the optional
-  `config/kennzahlen.json` (benchmarks, VAT rates; invalid keys are logged and fall back to the
-  defaults in `kennzahlen.core.js`). No summary → `status: 'no-data'`.
+- **`/api/finance/kennzahlen`** liest die letzten zwölf Monate mit
+  `aggregateDay(…, { includeVat: true })`. Für Kasse netto gilt je Abschluss zuerst
+  `daily_summary.net_revenue`, dann die Summe `daily_summary.vat_breakdown[*].net`.
+  Es folgen Brutto abzüglich `daily_summary.vat_totals` und der konfigurierbare Schätzsatz.
+  Bei Tagen mit ausschließlich alten Abschlüssen greift der bisherige Fallback für den
+  gesamten Tag. Ungültige Schlüssel der optionalen `config/kennzahlen.json` werden
+  protokolliert und fallen auf die Vorgaben in `kennzahlen.core.js` zurück.
+  Ohne Finanzübersicht gilt `status: 'no-data'`.
+- **Kassenpositionen** mit `netted` entfallen vor der Aggregation für Berichte und Analysen.
+  `unpaired_correction: true` bleibt in der Positionsrechnung. Die
+  [Kassenregeln](../domains/kassenberichte.md#regeln) gelten auch für Abgleich und Wochenkennzahlen.
+  Der Umsatz der Bons und die Bonzählung verwenden weiterhin die Bonfelder.
 - **Bundling.** The modules are `require`d by literal from TS, so esbuild bundles them and the
   `*.core.js` files they pull in; `scripts/boot-smoke.sh` checks `/api/reports/daily` and
   `/api/finance/targets/status` from the bundle against `tests/fixtures/hq-data.synthetic.js`.

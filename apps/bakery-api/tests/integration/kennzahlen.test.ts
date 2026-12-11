@@ -106,6 +106,148 @@ it('liefert für die letzte abgeschlossene Woche ohne Daten sechs Lücken', asyn
   expect(res.body.data.empfehlungen).toEqual([])
 })
 
+it('wertet Nettofelder, Korrekturpaare und die hq-PLU-Liste zusammen aus', async () => {
+  const converted = path.join(reportsDir, 'converted')
+  const pluFile = path.join(root, 'config', 'plu-produkte.yaml')
+  const files = ['2027-01-12_90000001.json', '2027-01-13_90000001.json'].map(
+    (file) => path.join(converted, file)
+  )
+  const readWeek = async () => {
+    const res = await request(api.app)
+      .get(`${BASE}/woche`)
+      .set(owner)
+      .expect(200)
+    return res.body.data
+  }
+  const single = {
+    product_id: '501',
+    product: 'Musterbrot',
+    group_name: 'Altgruppe',
+    quantity: 1,
+    total: 12,
+  }
+  const collective = {
+    product_id: '502',
+    product: 'Probeposition',
+    quantity: 1,
+    total: 4,
+  }
+  const wrong = {
+    product_id: '503',
+    product: 'Fehleingabe',
+    quantity: 1,
+    total: 6,
+  }
+  const unknown = {
+    product_id: '504',
+    product: 'Diverse',
+    quantity: 1,
+    total: 5,
+  }
+  try {
+    fs.writeFileSync(
+      pluFile,
+      `stand: 2027-01-13
+zeitraum: [2027-01-01, 2027-01-13]
+plus:
+  - {plu: "501", kassenname: Musterbrot, warengruppe: Brot, sammeltaste: false, produkte: [musterbrot]}
+  - {plu: "502", kassenname: Probeposition, warengruppe: Brot, sammeltaste: true, umsatzanteil: 92, produkte: [], unsicher: true}
+  - {plu: "505", kassenname: Testartikel, warengruppe: null, sammeltaste: false, produkte: [], unsicher: true}
+`
+    )
+    fs.writeFileSync(
+      files[0],
+      JSON.stringify({
+        daily_summary: { net_revenue: 25 },
+        transactions: [
+          {
+            id: 'fehler',
+            corrected_by: 'korrektur',
+            total: 27,
+            items: [
+              single,
+              collective,
+              unknown,
+              { ...wrong, netted: 'korrektur' },
+            ],
+          },
+        ],
+      })
+    )
+    const transactions = [
+      {
+        id: 'korrektur',
+        correction_of: 'fehler',
+        type: 'storno',
+        total: -6,
+        items: [{ ...wrong, quantity: -1, total: -6, netted: 'fehler' }],
+      },
+      { type: 'sale', total: 5, items: [unknown] },
+      {
+        type: 'storno',
+        total: -1,
+        items: [
+          { ...single, quantity: -1, total: -1, unpaired_correction: true },
+        ],
+      },
+    ]
+    fs.writeFileSync(
+      files[1],
+      JSON.stringify({
+        transactions,
+        daily_summary: {
+          vat_breakdown: { '7%': { gross: -2, net: -1.87, vat: -0.13 } },
+        },
+      })
+    )
+    const data = await readWeek()
+    expect(data.kacheln).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'umsatz',
+          wert: 25,
+          netto: 23.13,
+          netto_hinweis: null,
+        }),
+        expect.objectContaining({ key: 'bons', wert: 2 }),
+      ])
+    )
+    expect(data.treiber.positionen.top).toEqual([
+      { name: 'Brot', typ: 'gruppe', umsatz: 15 },
+      { name: 'Diverse', typ: 'position', umsatz: 10 },
+    ])
+    const share = data.datenstand.find(
+      ({ key }: { key: string }) => key === 'sammeltasten'
+    )
+    expect(share).toMatchObject({
+      wert: 16,
+      gruppenanteile: [
+        { gruppe: 'Brot', wert: expect.closeTo(26.67), teilwert: true },
+      ],
+    })
+    expect(share.hinweis).toContain('1 PLU ohne Zuordnung.')
+    expect(share.hinweis).toContain('2 Zuordnungen unsicher.')
+
+    fs.writeFileSync(
+      files[1],
+      JSON.stringify({
+        transactions,
+        daily_summary: { vat_totals: { '7%': -0.13 } },
+      })
+    )
+    expect((await readWeek()).kacheln).toContainEqual(
+      expect.objectContaining({
+        key: 'umsatz',
+        wert: 25,
+        netto: null,
+        netto_hinweis: 'Netto fehlt für 13.01.2027.',
+      })
+    )
+  } finally {
+    for (const file of [...files, pluFile]) fs.rmSync(file, { force: true })
+  }
+})
+
 it('zählt nur Tage mit gültigen Bonlisten und unterscheidet leere von fehlenden Listen', async () => {
   const closings = [
     ['2027-01-12_90000001.json', {}],

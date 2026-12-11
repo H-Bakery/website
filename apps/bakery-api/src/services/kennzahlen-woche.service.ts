@@ -57,6 +57,7 @@ export function createKennzahlenWocheService(
     const reportOptions = {
       includeProductGroups: true,
       includeClosingCoverage: true,
+      includeVat: true,
     }
     const usableReport = (report: {
       status: string
