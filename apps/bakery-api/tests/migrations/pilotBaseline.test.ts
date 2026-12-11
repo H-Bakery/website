@@ -65,6 +65,7 @@ const TRAININGS = '20270605000000-employee-trainings.js'
 const GRUNDLOHN = '20270710000000-grundlohn-stufen.js'
 const SHIFT_BATCHES = '20270620000000-dienstplan-shift-batches.js'
 const ZUSCHLAEGE = '20270711000000-zuschlagsregeln.js'
+const KENNZAHLEN = '20270810000000-kennzahlen-experimente.js'
 const ZE_MONTHS = '20270805000000-ze-month-snapshots.js'
 const OVERTIME = '20270801000000-overtime-choices.js'
 const RECONCILIATION = '20270803000000-lohn-abgleich.js'
@@ -150,6 +151,7 @@ describe('pilot baseline on a fresh database', () => {
       OVERTIME,
       RECONCILIATION,
       ZE_MONTHS,
+      KENNZAHLEN,
     ])
   })
 
@@ -170,6 +172,8 @@ describe('pilot baseline on a fresh database', () => {
         'ze_work_sessions',
         'ze_sync_state',
         'ze_month_snapshots',
+        'kennzahlen_ziele',
+        'kennzahlen_experimente',
         'wage_rates',
         'responsibility_levels',
         'responsibility_level_rates',
@@ -717,6 +721,10 @@ describe('pilot baseline down()', () => {
   it('drops every baseline table (after B7 and B3 auth are undone)', async () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, quiet)
+    await MIGRATIONS.find((m) => m.name === KENNZAHLEN)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
     await MIGRATIONS.find((m) => m.name === ZE_MONTHS)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize
@@ -1859,4 +1867,49 @@ describe('Zahlungsweg und Mischzahlung bei Vorbestellungen', () => {
       }
     }
   )
+})
+
+describe('Wochenkennzahlen-Migration', () => {
+  it('legt leere Zielbänder und Experimente an und baut beide Tabellen wieder ab', async () => {
+    const sequelize = await freshDb()
+    try {
+      await runMigrations(sequelize, {
+        ...quiet,
+        migrations: MIGRATIONS.filter((m) => m.name !== KENNZAHLEN),
+      })
+      const before = await tableNames(sequelize)
+      const migration = MIGRATIONS.find((m) => m.name === KENNZAHLEN)?.module
+      expect(migration).toBeDefined()
+      await migration?.up(sequelize.getQueryInterface(), Sequelize)
+      await migration?.up(sequelize.getQueryInterface(), Sequelize)
+      expect(await columns(sequelize, 'kennzahlen_ziele')).toEqual(
+        ['kpi_key', 'min', 'max', 'updated_at', 'updated_by'].sort()
+      )
+      expect(await columns(sequelize, 'kennzahlen_experimente')).toEqual(
+        [
+          'id',
+          'hypothese',
+          'messgroesse',
+          'start',
+          'ende',
+          'status',
+          'ergebnis',
+          'bewertung',
+          'created_at',
+          'updated_at',
+          'created_by',
+          'updated_by',
+        ].sort()
+      )
+      expect(
+        await sequelize.query('SELECT kpi_key FROM kennzahlen_ziele', {
+          type: QueryTypes.SELECT,
+        })
+      ).toEqual([])
+      await migration?.down?.(sequelize.getQueryInterface(), Sequelize)
+      expect(await tableNames(sequelize)).toEqual(before)
+    } finally {
+      await sequelize.close()
+    }
+  })
 })

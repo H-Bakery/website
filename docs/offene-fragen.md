@@ -100,7 +100,7 @@ offen:
 
 Läuft seit 29.11.2026 täglich auf dem Pi (hq #50/#52), Betrieb: hq `data/finance/docs/AUTOMATION.md`.
 
-## TASK-046 - Agentische Bäckerei-Beratung (nicht begonnen)
+## TASK-046 - Agentische Bäckerei-Beratung (Wochenübersicht umgesetzt)
 
 Wartet auf diese Entscheidungen (Vorstudie: `hq/projects/PROJ-002-bakery-2026/specs/kennzahlen-vorstudie.md`).
 Vor dem Agenten kommt Phase 0: die Daten (Rezeptkosten, Einkaufspreise, weniger Sammeltasten).
@@ -115,6 +115,15 @@ Vor dem Agenten kommt Phase 0: die Daten (Rezeptkosten, Einkaufspreise, weniger 
 7. Branchen-Benchmarks beschaffen (DSGV-Branchenreport, Betriebsvergleich der Innung)?
 8. Schwerpunkt der ersten drei Monate (Vorschlag: Rest/Überproduktion + CAP).
 9. Werkzeug-Code im öffentlichen `website` (nur synthetische Tests) oder im privaten `hq`?
+
+### Wochenkennzahlen
+
+- **P31 Zielbänder.** Welche Unter- oder Obergrenzen gelten für die sechs Kacheln? Wer pflegt
+  sie im Betrieb? Vorgabe: leer, der Inhaber kann sie auf der Seite setzen.
+- **P32 PLU-Zuordnung.** Welches Format erhält `hq/config/plu-produkte.yaml`? Vorgabe: PLU-Map
+  oder Liste mit `produkt`, `gruppe` und `sammel`, wie im [API-Vertrag](api/kennzahlen.md#optionale-plu-datei).
+- **P33 Personalstunden.** Soll die Kachel auf aggregierte Ist-Stunden der Zeiterfassung
+  wechseln, sobald deren Abdeckung geklärt ist? Vorgabe: geplante Dienstplanstunden.
 
 ## TASK-080 - Angabe „vegan“
 

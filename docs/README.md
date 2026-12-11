@@ -28,6 +28,7 @@ Die PR-Schritte und Prüfergebnisse stehen in der [Abnahme von TASK-050](../.mc/
 [Finanzen & Tagesziel](./domains/finanzen.md) ·
 [Personalsteuerung (Konzept)](./domains/personalsteuerung.md) ·
 [Kassenberichte](./domains/kassenberichte.md) ·
+[Kennzahlen & Handlungsempfehlungen](./domains/kennzahlen.md) ·
 [Liefertouren](./domains/liefertouren.md) ·
 [Produkte](./domains/produkte.md) ·
 [Rechnungen (ZUGFeRD)](./domains/rechnungen.md) ·
@@ -38,7 +39,7 @@ Die PR-Schritte und Prüfergebnisse stehen in der [Abnahme von TASK-050](../.mc/
 [Vorbestellungen](./domains/vorbestellungen.md)
 
 **Real API internals** (English): [overview](./api/overview.md) · [auth](./api/auth.md) ·
-[hq-data](./api/hq-data.md) · [hq-products](./api/hq-products.md) ·
+[hq-data](./api/hq-data.md) · [Kennzahlen](./api/kennzahlen.md) · [hq-products](./api/hq-products.md) ·
 [partners](./api/partners.md) · [preorders](./api/preorders.md) ·
 [deliveries](./api/deliveries.md) · [backzettel](./api/backzettel.md) · [rest](./api/rest.md) · [Spracheingabe](./api/sprache.md) ·
 [abgleich](./api/abgleich.md) ·

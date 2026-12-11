@@ -48,6 +48,11 @@ describe('ROLE_ACCESS - die eine Rollen-Tabelle', () => {
 
   it.each<[PilotRole, string, boolean]>([
     ['inhaber', '/admin/finance/tagesziel', true],
+    ['inhaber', '/admin/kennzahlen', true],
+    ['verkauf', '/admin/kennzahlen', false],
+    ['backstube', '/admin/kennzahlen', false],
+    ['backstubenleiter', '/admin/kennzahlen', false],
+    ['fahrer', '/admin/kennzahlen', false],
     ['inhaber', '/admin/finance/jahr', true],
     ['inhaber', '/admin/finance/monat/2026-01', true],
     ['verkauf', '/admin/finance/jahr', false],
@@ -365,8 +370,8 @@ describe('getNavigationForRole', () => {
   })
 
   it.each([
-    ['inhaber', 'personal', 18],
-    ['inhaber', 'station', 14],
+    ['inhaber', 'personal', 19],
+    ['inhaber', 'station', 15],
     ['verkauf', 'station', 9],
     ['fahrer', 'personal', 4],
   ] as const)(

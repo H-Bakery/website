@@ -480,6 +480,7 @@ describe('Kalender', () => {
   it('rechnet ISO-Wochen', () => {
     expect(core.isoWeek('2026-01-01')).toBe('2026-W01')
     expect(core.isoWeek('2027-01-01')).toBe('2026-W53')
+    expect(core.isoWeek('2027-01-04')).toBe('2027-W01')
     expect(core.isoWeekStart('2026-01-04')).toBe('2025-12-29')
   })
 })

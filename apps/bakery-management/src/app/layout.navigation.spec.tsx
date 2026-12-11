@@ -38,7 +38,7 @@ describe('management navigation model', () => {
         'Laden',
         ['Vorbestellungen', 'Abholliste', 'Backschrank', 'Rest am Abend'],
       ],
-      ['Auswertung', ['Kasse', 'Rest & Abgleich']],
+      ['Auswertung', ['Kasse', 'Rest & Abgleich', 'Kennzahlen']],
       ['Büro', ['Finanzen', 'Rechnungen', 'Dienstplan']],
       ['Sortiment', ['Produkte', 'Social Media']],
       [null, ['Benutzer & Stationen', 'Einstellungen', 'Hilfe', 'Onlineladen']],
@@ -63,6 +63,7 @@ describe('getActiveNavHref', () => {
   it.each([
     ['/admin', '/admin'],
     ['/admin/reports', '/admin/reports'],
+    ['/admin/kennzahlen', '/admin/kennzahlen'],
     ['/admin/products', '/admin/products'],
     ['/admin/products/new', '/admin/products'],
     ['/admin/products/musterbrot', '/admin/products'],

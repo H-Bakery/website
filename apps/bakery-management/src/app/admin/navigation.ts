@@ -156,6 +156,13 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     description: 'Rest und Differenzen',
   },
   {
+    group: 'auswertung',
+    label: 'Kennzahlen',
+    href: '/admin/kennzahlen',
+    icon: 'kennzahlen',
+    description: 'Trends und Experimente',
+  },
+  {
     group: 'buero',
     label: 'Finanzen',
     href: '/admin/finance',

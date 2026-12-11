@@ -10,15 +10,11 @@
 import { NextFunction, Request, Response, Router } from 'express'
 
 import { requireRole } from '../auth/middleware'
-import {
-  createAbgleichService,
+import type {
+  AbgleichService,
   AbgleichOptions,
 } from '../services/abgleich.service'
-import { BackzettelSource } from '../services/backzettel-source'
-import {
-  BackzettelError,
-  BackzettelService,
-} from '../services/backzettel.service'
+import { BackzettelError } from '../services/backzettel.service'
 import { sendError } from '../utils/http-error'
 
 const BOM = String.fromCharCode(0xfeff)
@@ -44,12 +40,7 @@ function handle(
   }
 }
 
-export function createAbgleichRouter(
-  source: BackzettelSource,
-  backzettel: BackzettelService,
-  options: AbgleichRouterOptions = {}
-): Router {
-  const service = createAbgleichService(source, backzettel, options)
+export function createAbgleichRouter(service: AbgleichService): Router {
   const router = Router()
   const owner = requireRole('inhaber')
 

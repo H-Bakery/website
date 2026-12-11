@@ -33,6 +33,7 @@ const KEEP = [
   '/admin/reports',
   '/admin/reports/2026-01-02',
   '/admin/analytics',
+  '/admin/kennzahlen',
   '/admin/analytics/revenue',
   '/admin/finance',
   '/admin/finance/tagesziel',

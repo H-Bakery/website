@@ -172,4 +172,8 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270805000000-ze-month-snapshots.js',
     module: require('../../migrations/20270805000000-ze-month-snapshots.js'),
   },
+  {
+    name: '20270810000000-kennzahlen-experimente.js',
+    module: require('../../migrations/20270810000000-kennzahlen-experimente.js'),
+  },
 ]
