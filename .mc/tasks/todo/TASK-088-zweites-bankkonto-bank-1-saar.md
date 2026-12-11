@@ -57,7 +57,7 @@ Einnahmen vollständig sind.
   Konten** werden an der Gegen-IBAN erkannt und als neutral gezählt (`umbuchung_intern`), also
   weder als Einnahme noch als Ausgabe. Die Auswertung zeigt je Konto Buchungen und
   Kontoveränderung.
-- Überlappungstest je Konto (`fints_overlap.py --konto`).
+- Überlappungstest je Konto vorbereitet (`fints_overlap.py --konto`, ausgeführt wird er beim Einrichten).
 - Pi-Seite vorbereitet (`agent/fleet`, kein Repo):
   - `setup-fints-fetch.sh --konto/--aktivieren/--deaktivieren`
   - `deploy-fints-auth.sh --konto` (PIN tippt der Inhaber verdeckt)
