@@ -18,7 +18,7 @@ depends_on:
   - TASK-044
 due_date: ''
 created: 2026-12-10
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # Zweites Bankkonto (Bank 1 Saar) per FinTS einbinden
@@ -42,6 +42,54 @@ Einnahmen vollständig sind.
 - Überlappungstest gegen einen CSV-Export dieses Kontos, wie bei TASK-044.
 - Telegram-Statuszeile `bank-abruf` nennt beide Konten (weiterhin ohne Beträge oder Namen).
 
+## Stand 11.12.2026 (vorbereitet, noch nicht in Betrieb)
+
+**Erledigt (Code und Skripte):**
+
+- hq-Skripte sind mehrkontenfähig (hq PR #57):
+  - `fints_fetch.py --konto <name>` hat je Konto einen eigenen Zugang, eine eigene
+    AqBanking-Einrichtung, eigene Freigabe-/Sperrmarken, einen eigenen Abrufzeitraum und die Ablage
+    `data/finance/bank/<name>/fints/`.
+  - `fints_pipeline.sh` holt mit `FINTS_KONTEN` beide Konten in einem Lauf. Danach folgen ein Import
+    und ein Commit. Die Telegram-Zeile nennt jedes Konto, weiterhin ohne Beträge.
+  - Ohne `FINTS_KONTEN` läuft der Sparkassen-Abruf unverändert.
+- Import liest zusätzlich den Volksbank-CSV-Export (Atruvia). **Umbuchungen zwischen den eigenen
+  Konten** werden an der Gegen-IBAN erkannt und als neutral gezählt (`umbuchung_intern`), also
+  weder als Einnahme noch als Ausgabe. Die Auswertung zeigt je Konto Buchungen und
+  Kontoveränderung.
+- Überlappungstest je Konto vorbereitet (`fints_overlap.py --konto`, ausgeführt wird er beim Einrichten).
+- Pi-Seite vorbereitet (`agent/fleet`, kein Repo):
+  - `setup-fints-fetch.sh --konto/--aktivieren/--deaktivieren`
+  - `deploy-fints-auth.sh --konto` (PIN tippt der Inhaber verdeckt)
+  - `bakery-bank einrichten|freigabe|probe|entsperren <konto>` mit dem Ablauf für
+    **VR SecureGo plus** (Direktfreigabe)
+  - Schritt-für-Schritt-Anleitung `agent/fleet/BANK2-ANLEITUNG.md`
+  - Auf dem Pi ist noch nichts ausgeführt.
+- Recherche (öffentliche Quellen, Eckdaten in hq `data/finance/bank/README.md`):
+  - Volksbank im Atruvia-Verbund, FinTS 3.0 PIN/TAN über den Atruvia-Server. Die Server-Adresse
+    stammt aus einer öffentlichen Bankenliste und ist von der Bank nicht bestätigt.
+  - Anmeldung mit VR-NetKey oder Alias.
+  - TAN-Verfahren VR SecureGo plus (decoupled). Mit AqBanking ab 6.7.12 bei einer anderen
+    Atruvia-Bank belegt.
+
+**Noch offen, die Schritte macht der Inhaber (Anleitung `agent/fleet/BANK2-ANLEITUNG.md`):**
+
+1. Klären, ob Banking-Software (FinTS) für den Zugang erlaubt ist. VR-NetKey/Alias, PIN und
+   SecureGo plus bereithalten.
+2. Pi vorbereiten (`setup-fints-fetch.sh --konto bank1saar`).
+3. `deploy-fints-auth.sh --konto bank1saar` ausführen: PIN eingeben, dann die geführte Einrichtung.
+   TAN-Verfahren „SecureGo plus (Direktfreigabe)“ wählen und in der App freigeben.
+4. CSV der letzten 60 Tage nach hq legen und importieren.
+5. Probelauf und Überlappungstest (`fints_overlap.py --konto bank1saar`). Bei Abweichungen die
+   Abbildung anpassen (Folge-PR).
+6. Erster echter Lauf (`bakery-bank freigabe bank1saar`), dann `--aktivieren bank1saar`.
+
+Offen bis zum ersten Lauf:
+
+- welche camt-Version die Bank liefert (beide Versionen werden gelesen)
+- ob die Spalten des Volksbank-CSV genau dem bekannten Format entsprechen
+- die genaue Nummer des TAN-Verfahrens
+
 ## Offen beim Inhaber
 
 - Genaue Bank und welches Konto (Geschäftskonto? Wofür wird es genutzt?).
@@ -51,7 +99,7 @@ Einnahmen vollständig sind.
 
 ## Akzeptanzkriterien
 
-- Täglicher Abruf beider Konten läuft, Freigabe-/Sperrlogik wie bei TASK-044 je Konto.
-- Umsätze des zweiten Kontos in hq, Auswertung zeigt beide Konten und Summe, ohne Doppelzählung
-  interner Umbuchungen.
-- Doku in hq `data/finance/docs/AUTOMATION.md` und `agent/CLAUDE.md` §10 ergänzt.
+- [ ] Täglicher Abruf beider Konten läuft, Freigabe-/Sperrlogik wie bei TASK-044 je Konto.
+- [ ] Umsätze des zweiten Kontos in hq (Auswertung vorbereitet: Konten-Abschnitt, Umbuchungen neutral), Auswertung zeigt beide Konten und Summe, ohne Doppelzählung
+      interner Umbuchungen.
+- [x] Doku in hq `data/finance/docs/AUTOMATION.md` und `agent/CLAUDE.md` §10 ergänzt.
