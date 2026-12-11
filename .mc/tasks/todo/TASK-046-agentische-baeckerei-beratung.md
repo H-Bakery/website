@@ -89,7 +89,7 @@ nicht hier. Ergebnisse ohne echte Zahlen:
    - höchstens 3 Empfehlungen mit Evidenzlabel und Testplan;
    - ein Experiment-Log.
 
-   Umgesetzt mit PR (Seite `/admin/kennzahlen`), ohne Agent; Phasen 0–4 offen.
+   Umgesetzt mit PR #248 (Seite `/admin/kennzahlen`), ohne Agent; Phasen 0–4 offen.
 
 **Startbedingung für das Agenten-Team** (Vorschlag, kein Literaturwert):
 
