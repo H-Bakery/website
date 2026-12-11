@@ -7,21 +7,25 @@ wie bei der Kasse. Die [API](../api/kennzahlen.md) rechnet, die Oberfläche zeig
 
 ## Datenstand
 
-- Die **Kasse** zeigt den letzten lesbaren Kassentag und die Öffnungstage der gewählten Woche mit Abschluss.
+- Die **Kasse** zeigt den letzten auswertbaren Kassentag und die Öffnungstage der gewählten Woche mit Abschluss.
   Ladenzeiten einschließlich Schließtagen, Sonderöffnungen und verkürzten Tagen kommen aus
   der Kalenderlogik des [Dienstplans](dienstplan.md). Bei fehlendem Sonderkalender gelten der
-  Wochenplan und die gesetzlichen Feiertage. Ein fehlender Abschluss bleibt eine Lücke.
+  Wochenplan und die gesetzlichen Feiertage. Fehlt bei einem Abschluss des Tages die gültige
+  Bonliste, bleibt der Tag eine Lücke. Eine ausdrücklich leere Bonliste zählt mit null Bons.
 - **Rest und Backzettel** zeigen vollständig gezählte Öffnungstage aus
   [Rest am Abend](rest-am-abend.md) und freigegebene Öffnungstage aus dem
   [Abgleich](abgleich.md). Ein Tag ist freigegeben, wenn alle für seine Backliste nötigen
-  Backzettel freigegeben sind.
+  Backzettel freigegeben sind. Der Datenstand nennt den Status für jeden Öffnungstag.
 - Der **Dienstplan** zeigt den letzten Tag mit geplanten Arbeitsstunden in der gewählten Woche.
-  Es zählt nur die Summe aller Arbeitsminuten. Die Abdeckung sagt, ob ein Plan vorhanden ist.
+  Die Abdeckung zählt Öffnungstage mit positiven Planstunden. Bei fehlender Abdeckung
+  bleibt ein vorhandener Wert als Teilwert sichtbar. Trend und Zielbewertung entfallen.
 - Der Anteil der **Sammeltasten** teilt den Umsatz der Sammelpositionen durch den positiven
   Positionsumsatz der Woche. Die optionale PLU-Datei und die bekannten Kassenbezeichnungen wie
-  „Brot, sonstige“ bestimmen die Zuordnung. Ohne verwertbare Zuordnung oder erkennbare
-  Sammelposition bleibt der Wert offen. Bei Lücken in den Positionsdaten bleibt der Anteil offen.
-  Das [PLU-Format](../api/kennzahlen.md#optionale-plu-datei) kann ergänzt werden.
+  „Brot, sonstige“ bestimmen die Zuordnung. Ein Gruppenname allein belegt weder eine Sammel-
+  noch eine Einzelposition. Null Prozent erfordern eine belegte Klassifikation aller Positionen
+  mit Umsatz. Ein berechenbarer Anteil bleibt bei lückenhafter Kassenabdeckung oder unbekannter
+  Klassifikation als Teilwert gekennzeichnet. Bei Lücken in den Positionsdaten bleibt der Anteil
+  offen. Das [PLU-Format](../api/kennzahlen.md#optionale-plu-datei) kann ergänzt werden.
 - **BWA und Einkaufspreise** fehlen für die Wochenanalyse in der App.
 
 ## Kacheln und Treiber
@@ -30,8 +34,8 @@ wie bei der Kasse. Die [API](../api/kennzahlen.md) rechnet, die Oberfläche zeig
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Umsatz pro Woche         | Bruttosumme der vorhandenen Kassenabschlüsse, Stornos saldiert, abgebrochene Bons ausgeschlossen. Netto wird nach der USt-Korrektur im Kassenkonverter belastbar.                                                                                                                                                                                                                                                                                 |
 | Bons pro Woche           | `receiptCount` aus den Tagesabschlüssen ohne Storno-Gegenbuchungen und abgebrochene Bons.                                                                                                                                                                                                                                                                                                                                                         |
-| Bon-Durchschnitt         | Bruttoumsatz geteilt durch die Anzahl der zählbaren Bons.                                                                                                                                                                                                                                                                                                                                                                                         |
-| Umsatz je Öffnungsstunde | Bruttoumsatz geteilt durch die Öffnungsstunden der Tage mit Kassenbericht, entsprechend dem Öffnungskalender.                                                                                                                                                                                                                                                                                                                                     |
+| Bon-Durchschnitt         | Centgerundeter Bon-Durchschnitt aus dem Kassenaggregat bei positiver Bonzahl.                                                                                                                                                                                                                                                                                                                                                                     |
+| Umsatz je Öffnungsstunde | Bruttoumsatz geteilt durch die Öffnungsstunden derselben Kalendertage. In beide Summen gehen nur Öffnungstage mit auswertbarem Kassenbericht ein.                                                                                                                                                                                                                                                                                                 |
 | Restquote (Stück)        | Summe gezählter Stückreste geteilt durch Stückmengen für den Laden (gebacken abzüglich CAP), nach `RATE_BASIS` aus Rest am Abend. Freigegebene Backzettel und vollständige Zählzeilen sind die Grundlage. Bei teilweiser Zählung ist die Quote als unvollständig markiert. Geprüft werden müssen Tage mit mehr Rest als Backmenge für den Laden. Solche Tage entfallen aus der Rechnung. Andere Mengeneinheiten stehen getrennt in Rest am Abend. |
 | Umsatz je Personalstunde | Bruttoumsatz geteilt durch geplante Arbeitsstunden aller Bereiche. Pausen werden abgezogen. Nachtschichten zählen minutengenau am jeweiligen Kalendertag.                                                                                                                                                                                                                                                                                         |
 
@@ -53,7 +57,8 @@ zur Warengruppe, deren Umsatz als Gruppensumme sichtbar bleibt.
 
 Zielbänder beginnen leer. Der Inhaber setzt oder löscht je Kachel eine Untergrenze, eine
 Obergrenze oder beide. Die Grenzen zählen zum Zielband. Restquoten-Ziele werden in Prozent
-eingegeben. Die Statusbewertung erscheint bei vollständigem Kennzahlenwert.
+eingegeben. Restquote und Zielgrenzen werden für Bewertung und Anzeige auf zwei
+Prozent-Nachkommastellen gerundet. Die Statusbewertung erscheint bei vollständigem Kennzahlenwert.
 
 ## Empfehlungen und Experimente
 
@@ -68,9 +73,14 @@ Die Reihenfolge entscheidet, welche höchstens drei Hinweise erscheinen.
 | Hinweis vor dem Laden        | Aktueller Wochentag mit Bericht sowie vier vergleichbare Vorwochentage mit positivem Bonmittel. Die aktuelle Bonzahl liegt mindestens 20 % unter dem Mittel. Bei mehreren Tagen zählt der größte relative Rückgang.                                                  | Acht Wochen im Wechsel mit und ohne Hinweis, gemessen an Bons am Testtag.                      |
 
 Jeder Vorschlag nennt die Beobachtung und die Datenquelle, trägt „Hinweis, kein Beweis“ und
-enthält eine Messgröße, Leitplanken und eine Abbruchregel. Das Experiment-Log hält Hypothese,
-Messgröße, Zeitraum, Status, optionalen Ergebnistext und die Bewertung fest. Der Inhaber
-entscheidet, welches Experiment er erfasst und auswertet.
+enthält eine Messgröße, eine Erfolgsschwelle, Leitplanken und eine Abbruchregel. Die Prüfschwellen
+für die Auswertung sind mindestens 80 % vollständige Zähltage bei einer Verbesserung gegenüber
+der Ausgangslage, mindestens 2 Prozentpunkte weniger Stück-Rest, mindestens 5 % mehr im
+Bon-Durchschnitt oder mindestens 10 % mehr Bons je Testtag im Mittel. Die letzten drei
+Schwellen beziehen sich auf die jeweiligen Vergleichszeiträume.
+
+Das Experiment-Log hält Hypothese, Messgröße, Zeitraum, Status, optionalen Ergebnistext und die
+Bewertung fest. Der Inhaber kann ein Experiment auch ohne hinterlegte Erfolgsschwelle anlegen.
 
 ## Datenschutz
 

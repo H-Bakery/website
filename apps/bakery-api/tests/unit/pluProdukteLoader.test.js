@@ -37,3 +37,13 @@ it('meldet fehlende und unbekannte Dateien ohne Fehlerwurf', () => {
     expect(loadPluProdukte(file)).toEqual({ status: 'invalid', entries: null })
   }
 })
+
+it('unterscheidet ein fehlendes Sammelmerkmal von einem geprüften Einzelartikel', () => {
+  fs.writeFileSync(
+    file,
+    '501: {gruppe: Brot}\n502: {gruppe: Brot, sammel: false}\n'
+  )
+  const { entries } = loadPluProdukte(file)
+  expect(entries.get('501').sammel).toBeUndefined()
+  expect(entries.get('502').sammel).toBe(false)
+})

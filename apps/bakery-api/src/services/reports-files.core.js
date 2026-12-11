@@ -111,21 +111,41 @@ function readDailyReport(reportsDir, date, log) {
  * Alle vorhandenen Tage im Zeitraum (inklusive) als aggregierte Berichte.
  * Fehlende Tage stehen nicht in der Liste - wer Lücken zeigen will, nimmt
  * `core.listDates(from, to)` dazu.
+ * `includeClosingCoverage` ergänzt `closingsComplete` für Leser, die einen
+ * Tag nur bei gültiger Bonliste in jedem Abschluss auswerten.
  */
 function readDailyReportsInRange(reportsDir, from, to, log, options) {
   if (!core.isValidDate(from) || !core.isValidDate(to) || from > to) return []
   const dir = convertedDir(reportsDir)
   const byDate = new Map()
+  const incompleteDates = new Set()
   for (const f of listReportFiles(reportsDir, log)) {
     if (f.date < from || f.date > to) continue
     const data = readJson(path.join(dir, f.filename), log)
+    if (
+      options?.includeClosingCoverage &&
+      (!Array.isArray(data?.transactions) ||
+        data.transactions.some(
+          (transaction) =>
+            !transaction ||
+            typeof transaction !== 'object' ||
+            Array.isArray(transaction)
+        ))
+    ) {
+      incompleteDates.add(f.date)
+    }
     if (!data) continue
     if (!byDate.has(f.date)) byDate.set(f.date, [])
     byDate.get(f.date).push({ ...f, data })
   }
   return [...byDate.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([date, closings]) => core.aggregateDay(date, closings, options))
+    .map(([date, closings]) => {
+      const report = core.aggregateDay(date, closings, options)
+      return options?.includeClosingCoverage
+        ? { ...report, closingsComplete: !incompleteDates.has(date) }
+        : report
+    })
 }
 
 module.exports = {

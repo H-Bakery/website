@@ -68,19 +68,23 @@ it.each([
   }
 )
 
-it.each(['2027-W53', '2027-W1', '2027-01-04', '2027-W01&week=2027-W02'])(
-  'meldet eine ungültige Woche %s deutsch',
-  async (week) => {
-    const res = await request(api.app)
-      .get(`${BASE}/woche?week=${week}`)
-      .set(owner)
-      .expect(400)
-    expect(res.body).toMatchObject({
-      error: 'invalid_week',
-      message: expect.stringContaining('gültige ISO-Woche'),
-    })
-  }
-)
+it.each([
+  '2027-W53',
+  '2027-W1',
+  '2027-01-04',
+  '2027-W01&week=2027-W02',
+  '0099-W20',
+  '0100-W04',
+])('meldet eine ungültige Woche %s deutsch', async (week) => {
+  const res = await request(api.app)
+    .get(`${BASE}/woche?week=${week}`)
+    .set(owner)
+    .expect(400)
+  expect(res.body).toMatchObject({
+    error: 'invalid_week',
+    message: expect.stringContaining('gültige ISO-Woche'),
+  })
+})
 
 it('liefert für die letzte abgeschlossene Woche ohne Daten sechs Lücken', async () => {
   const res = await request(api.app)
@@ -100,6 +104,73 @@ it('liefert für die letzte abgeschlossene Woche ohne Daten sechs Lücken', asyn
     )
   )
   expect(res.body.data.empfehlungen).toEqual([])
+})
+
+it('zählt nur Tage mit gültigen Bonlisten und unterscheidet leere von fehlenden Listen', async () => {
+  const closings = [
+    ['2027-01-12_90000001.json', {}],
+    ['2027-01-13_90000001.json', { transactions: [] }],
+    [
+      '2027-01-14_90000001.json',
+      { transactions: [{ type: 'sale', total: 8 }] },
+    ],
+    ['2027-01-14_90000001_2.json', { transactions: {} }],
+    ['2027-01-18_90000001.json', {}],
+  ] as const
+  for (const [file, contents] of closings) {
+    fs.writeFileSync(
+      path.join(reportsDir, 'converted', file),
+      JSON.stringify(contents)
+    )
+  }
+  try {
+    const res = await request(api.app)
+      .get(`${BASE}/woche`)
+      .set(owner)
+      .expect(200)
+    expect(res.body.data.datenstand).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'letzte_kasse', bis: '2027-01-13' }),
+        expect.objectContaining({
+          key: 'kasse',
+          anzahl: 1,
+          status: 'unvollstaendig',
+        }),
+      ])
+    )
+    expect(res.body.data.kacheln).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'umsatz',
+          wert: 0,
+          status: 'unvollstaendig',
+        }),
+        expect.objectContaining({
+          key: 'bons',
+          wert: 0,
+          status: 'unvollstaendig',
+        }),
+      ])
+    )
+    expect(res.body.data.treiber.wochentage).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          datum: '2027-01-12',
+          umsatz: null,
+          bons: null,
+        }),
+        expect.objectContaining({ datum: '2027-01-13', umsatz: 0, bons: 0 }),
+        expect.objectContaining({
+          datum: '2027-01-14',
+          umsatz: null,
+          bons: null,
+        }),
+      ])
+    )
+  } finally {
+    for (const [file] of closings)
+      fs.rmSync(path.join(reportsDir, 'converted', file))
+  }
 })
 
 it('liest Kasse, PLU und die Mitarbeiterstunden nur als Wochensumme', async () => {
@@ -154,13 +225,21 @@ it('liest Kasse, PLU und die Mitarbeiterstunden nur als Wochensumme', async () =
           status: 'unvollstaendig',
         }),
         expect.objectContaining({ key: 'bons', wert: 1 }),
-        expect.objectContaining({ key: 'umsatz_personalstunde', wert: 4 }),
+        expect.objectContaining({
+          key: 'umsatz_personalstunde',
+          wert: 4,
+          status: 'unvollstaendig',
+        }),
       ])
     )
     expect(res.body.data.datenstand).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ key: 'letzte_kasse', bis: DATE }),
-        expect.objectContaining({ key: 'sammeltasten', wert: 100 }),
+        expect.objectContaining({
+          key: 'sammeltasten',
+          wert: 100,
+          status: 'unvollstaendig',
+        }),
       ])
     )
     expect(JSON.stringify(res.body.data)).not.toMatch(
@@ -224,7 +303,19 @@ Testprodukt
       .expect(200)
     expect(week.body.data.datenstand).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ key: 'backzettel', anzahl: 1, bis: DATE }),
+        expect.objectContaining({
+          key: 'backzettel',
+          anzahl: 1,
+          bis: DATE,
+          freigaben: [
+            { datum: DATE, status: 'freigegeben' },
+            { datum: '2027-01-13', status: 'geplant' },
+            { datum: '2027-01-14', status: 'geplant' },
+            { datum: '2027-01-15', status: 'geplant' },
+            { datum: '2027-01-16', status: 'geplant' },
+            { datum: '2027-01-17', status: 'geplant' },
+          ],
+        }),
         expect.objectContaining({ key: 'rest', anzahl: 0 }),
       ])
     )

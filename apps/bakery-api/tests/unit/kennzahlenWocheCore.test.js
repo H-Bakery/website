@@ -90,6 +90,15 @@ it('verwendet letzte abgeschlossene ISO-Woche und validiert Woche 53 über den J
   expect(weekBounds(['2027-W01'])).toBeNull()
 })
 
+it('prüft auch die für den Rest-Dienst benötigten Vorwochen auf gültige Kalenderdaten', () => {
+  expect(weekBounds('0099-W20')).toBeNull()
+  expect(weekWindows('0100-W04', TODAY)).toBeNull()
+  expect(weekWindows('0100-W05', TODAY)).toMatchObject({
+    current: { week: '0100-W05' },
+    lastYear: null,
+  })
+})
+
 it('liefert sechs Nullwerte mit Gründen und den Datenstand ohne Quellen', () => {
   const data = buildWeek(windows, sources())
   expect(data.kacheln).toHaveLength(6)
@@ -162,7 +171,7 @@ it('berechnet Kacheln und Trends aus Kasse, Stück-Rest und geteilten Nachtschic
   })
   expect(tile(data, 'umsatz_personalstunde').wert).toBe(24)
   expect(stand(data, 'letzte_kasse').text).toBe('Liegt vor bis 13.01.2027.')
-  expect(stand(data, 'dienstplan').status).toBe('ok')
+  expect(stand(data, 'dienstplan').status).toBe('unvollstaendig')
   expect(stand(data, 'backzettel')).toMatchObject({
     anzahl: 1,
     oeffnungstage: 2,
@@ -178,6 +187,100 @@ it('berechnet Kacheln und Trends aus Kasse, Stück-Rest und geteilten Nachtschic
   const json = JSON.stringify(data)
   expect(json).not.toMatch(
     /employeeId|operator|countedBy|Vera Beispiel|Max Muster|12345|34567/
+  )
+})
+
+it('bewertet Personalstunden nur bei belegten Planstunden an jedem Öffnungstag', () => {
+  const input = sources()
+  const previous = windows.previous[0]
+  fullCash([windows.current, previous], input)
+  input.targets.set('umsatz_personalstunde', { min: 5, max: 40 })
+  input.staffMinutes.set('2027-01-12', 60)
+  for (const offset of [1, 2]) {
+    input.staffMinutes.set(reports.addDays(previous.from, offset), 60)
+  }
+  const key = 'umsatz_personalstunde'
+  let data = buildWeek(windows, input)
+  expect(tile(data, key)).toMatchObject({
+    wert: 60,
+    status: 'unvollstaendig',
+    hinweis: expect.stringContaining('1 von 2 Öffnungstagen mit Planstunden'),
+    zielstatus: null,
+    vorwoche: { wert: null, differenz_prozent: null },
+  })
+  expect(stand(data, 'dienstplan')).toMatchObject({
+    status: 'unvollstaendig',
+    anzahl: 1,
+    oeffnungstage: 2,
+  })
+
+  input.staffMinutes.set('2027-01-13', 60)
+  data = buildWeek(windows, input)
+  expect(tile(data, key)).toMatchObject({
+    wert: 30,
+    status: 'ok',
+    zielstatus: 'im_band',
+    vorwoche: { wert: 30, differenz_prozent: 0 },
+  })
+  input.staffMinutes.delete(reports.addDays(previous.from, 2))
+  expect(tile(buildWeek(windows, input), key).vorwoche).toMatchObject({
+    wert: null,
+    differenz_prozent: null,
+  })
+})
+
+it('verwendet für Umsatz und Stunden dieselben geöffneten Berichtstage', () => {
+  const input = sources()
+  fullCash([windows.current], input, (date) => report(date, { price: 4 }))
+  const closed = windows.current.from
+  input.reports.set(closed, report(closed, { bons: 5, price: 4 }))
+
+  const data = buildWeek(windows, input)
+  expect(tile(data, 'umsatz')).toMatchObject({
+    wert: 100,
+    status: 'unvollstaendig',
+    hinweis: expect.stringContaining('laut Kalender geschlossen'),
+  })
+  expect(tile(data, 'umsatz_oeffnungsstunde')).toMatchObject({
+    wert: 5,
+    status: 'ok',
+  })
+})
+
+it('bewertet den centgerundeten Bon-Durchschnitt aus dem Kassenaggregat', () => {
+  const input = sources()
+  input.reports.set(
+    '2027-01-12',
+    report('2027-01-12', { bons: 1, price: 4.01 })
+  )
+  input.reports.set('2027-01-13', report('2027-01-13', { bons: 2, price: 4 }))
+  input.targets.set('bon_durchschnitt', { min: null, max: 4 })
+  expect(tile(buildWeek(windows, input), 'bon_durchschnitt')).toMatchObject({
+    wert: 4,
+    status: 'ok',
+    zielstatus: 'im_band',
+  })
+})
+
+it('wertet sieben Prozent Rest an der Obergrenze als im Band', () => {
+  const input = sources()
+  addRest(input, windows.current, 'counted', 7, 7)
+  input.targets.set('restquote', { min: null, max: 7 })
+  expect(tile(buildWeek(windows, input), 'restquote')).toMatchObject({
+    wert: 7,
+    zielstatus: 'im_band',
+  })
+  input.targets.set('restquote', { min: 7.004, max: null })
+  expect(tile(buildWeek(windows, input), 'restquote').zielstatus).toBe(
+    'im_band'
+  )
+  input.targets.set('restquote', { min: 7.005, max: null })
+  expect(tile(buildWeek(windows, input), 'restquote').zielstatus).toBe(
+    'darunter'
+  )
+  input.targets.set('restquote', { min: null, max: 6.99 })
+  expect(tile(buildWeek(windows, input), 'restquote').zielstatus).toBe(
+    'darueber'
   )
 })
 
@@ -307,6 +410,66 @@ it('verwendet PLU, group_name oder den deterministischen Sammelnamen', () => {
   expect(stand(buildWeek(windows, input), 'sammeltasten').wert).toBe(10)
 })
 
+it('unterscheidet Kassenabdeckung von belegter Sammel- und Einzelklassifikation', () => {
+  const input = sources({
+    plu: { status: 'ok', entries: new Map([['501', { gruppe: 'Brot' }]]) },
+  })
+  const share = () => stand(buildWeek(windows, input), 'sammeltasten')
+  fullCash([windows.current], input)
+  expect(share()).toMatchObject({ wert: null, status: 'no-data' })
+
+  input.plu.entries.set('501', { sammel: false })
+  expect(share()).toMatchObject({ wert: 0, status: 'ok' })
+
+  input.plu.entries.set('501', { sammel: true })
+  input.reports.delete('2027-01-13')
+  expect(share()).toMatchObject({
+    wert: 100,
+    status: 'unvollstaendig',
+    hinweis: expect.stringContaining('1 von 2 Öffnungstagen'),
+  })
+
+  input.reports.set(
+    '2027-01-13',
+    report('2027-01-13', {
+      products: [
+        { product_id: 502, product: 'Musterbrezel', total: 3, quantity: 1 },
+      ],
+    })
+  )
+  expect(share()).toMatchObject({
+    wert: 50,
+    status: 'unvollstaendig',
+    hinweis: expect.stringContaining('fehlt die Klassifikation'),
+  })
+})
+
+it('liefert für die Öffnungstage auch die Lücke zwischen freigegebenen Backzetteln', () => {
+  const input = sources({
+    closedWeekdays: [1, 6, 7],
+    abgleich: {
+      configStatus: 'ok',
+      days: [
+        { date: '2027-01-11', basis: 'freigegeben' },
+        { date: '2027-01-12', basis: 'freigegeben' },
+        { date: '2027-01-13', status: 'no_backzettel' },
+        { date: '2027-01-14', basis: 'freigegeben' },
+        { date: '2027-01-15', basis: 'geplant' },
+      ],
+    },
+  })
+  expect(stand(buildWeek(windows, input), 'backzettel')).toMatchObject({
+    anzahl: 2,
+    oeffnungstage: 4,
+    freigaben: [
+      { datum: '2027-01-12', status: 'freigegeben' },
+      { datum: '2027-01-13', status: 'fehlt' },
+      { datum: '2027-01-14', status: 'freigegeben' },
+      { datum: '2027-01-15', status: 'geplant' },
+    ],
+  })
+})
+
 it('führt ältere Berichte ohne Gruppennamen in die eindeutig bekannte Warengruppe ein', () => {
   const input = sources()
   input.reports.set(
@@ -412,4 +575,31 @@ it('priorisiert deterministisch maximal drei von vier ausgelösten Regeln', () =
   expect(
     buildWeek(windows, { ...input, today: windows.current.to }).empfehlungen
   ).toEqual([])
+})
+
+it('nennt für jede der vier Regeln eine messbare Erfolgsschwelle', () => {
+  const input = sources({ abgleich: released })
+  for (const week of windows.previous) addRest(input, week)
+  fullCash(weekSet, input, (date, i, d) =>
+    report(date, { price: 5 + i, bons: i === 0 ? (d === 1 ? 8 : 12) : 10 })
+  )
+  expect(
+    buildWeek(windows, input).empfehlungen.map(
+      (item) => item.testplan.erfolgsschwelle
+    )
+  ).toEqual([
+    expect.stringContaining('mindestens 80 %'),
+    expect.stringContaining('mindestens 2 Prozentpunkte unter'),
+    expect.stringContaining('mindestens 5 % über'),
+  ])
+  input.abgleich = null
+  expect(
+    buildWeek(windows, input).empfehlungen.map(
+      (item) => item.testplan.erfolgsschwelle
+    )
+  ).toContainEqual(
+    expect.stringContaining(
+      'mittlere Bonzahl der Testtage liegt mindestens 10 % über'
+    )
+  )
 })

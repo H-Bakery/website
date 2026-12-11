@@ -144,7 +144,7 @@ it('lädt die Vorwoche anhand der Serverantwort', async () => {
   expect(await screen.findByDisplayValue('2027-W01')).toBeInTheDocument()
 })
 
-it('legt ein Experiment an und übernimmt die Serverantwort in die Liste', async () => {
+it('legt ein Experiment ohne Erfolgsschwelle an und übernimmt die Serverantwort in die Liste', async () => {
   const user = userEvent.setup()
   jest.mocked(apiClient.post).mockImplementation(async (_endpoint, input) => ({
     success: true,
@@ -181,6 +181,54 @@ it('legt ein Experiment an und übernimmt die Serverantwort in die Liste', async
   expect(
     await screen.findByRole('table', { name: 'Experiment-Log' })
   ).toHaveTextContent('Musterbrot bringt mehr Bons')
+})
+
+it('zeigt den Freigabestatus je Öffnungstag und die Erfolgsschwelle im Testplan', async () => {
+  const data = fixture()
+  data.datenstand.push({
+    key: 'backzettel',
+    titel: 'Backzettel',
+    status: 'unvollstaendig',
+    text: '2 von 3 Öffnungstagen freigegeben.',
+    freigaben: [
+      { datum: '2027-01-12', status: 'freigegeben' },
+      { datum: '2027-01-13', status: 'fehlt' },
+      { datum: '2027-01-14', status: 'freigegeben' },
+    ],
+  })
+  data.empfehlungen = [
+    {
+      titel: 'Eine kleinere Backmenge erproben.',
+      warum: 'Die Restquote lag wiederholt über dem Wochenmittel.',
+      evidenz: 'Hinweis, kein Beweis',
+      testplan: {
+        design: 'Testtage und Vergleichstage abwechseln.',
+        dauer_wochen: 8,
+        messgroesse: 'Restquote in Stück am Testtag',
+        erfolgsschwelle:
+          'Die Restquote liegt mindestens 2 Prozentpunkte unter der Vergleichsquote.',
+        leitplanken: 'Bons und Umsatz beobachten.',
+        abbruch: 'Bei wiederholtem vorzeitigem Ausverkauf abbrechen.',
+      },
+    },
+  ]
+  jest.mocked(apiClient.get).mockImplementation(async (endpoint) => ({
+    success: true,
+    data: endpoint === '/api/kennzahlen/woche' ? data : [],
+  }))
+
+  renderWithTheme(<KennzahlenWocheClient />)
+  await screen.findByText('2 von 3 Öffnungstagen freigegeben.')
+  expect(
+    screen.getAllByRole('listitem').map((item) => item.textContent)
+  ).toEqual([
+    '12.01.2027 · Freigegeben',
+    '13.01.2027 · Kein Backzettel',
+    '14.01.2027 · Freigegeben',
+  ])
+  expect(screen.getByText('Erfolgsschwelle').parentElement).toHaveTextContent(
+    'Die Restquote liegt mindestens 2 Prozentpunkte unter der Vergleichsquote.'
+  )
 })
 
 it('speichert ein einseitiges Zielband mit Dezimalkomma', async () => {

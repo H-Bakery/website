@@ -23,7 +23,7 @@ export interface WochenKachel {
   fehlt: string | null
   hinweis: string | null
   zielband: Zielband | null
-  zielstatus: 'im_band' | 'darunter' | 'darueber' | 'kein_ziel'
+  zielstatus: 'im_band' | 'darunter' | 'darueber' | 'kein_ziel' | null
   vorwoche: WochenTrend
   vorjahreswoche: WochenTrend
   quellen: string[]
@@ -38,6 +38,7 @@ export interface WochenEmpfehlung {
     design: string
     dauer_wochen: number
     messgroesse: string
+    erfolgsschwelle: string
     leitplanken: string
     abbruch: string
   }
@@ -62,6 +63,10 @@ export interface KennzahlenWoche {
     status: DataStatus
     text: string
     hinweis?: string | null
+    freigaben?: {
+      datum: string
+      status: 'freigegeben' | 'geplant' | 'fehlt' | 'zukuenftig' | 'unbekannt'
+    }[]
   }[]
   kacheln: WochenKachel[]
   hinweise: string[]

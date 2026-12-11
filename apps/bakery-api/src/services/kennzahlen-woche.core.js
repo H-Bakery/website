@@ -12,12 +12,18 @@ const {
 const RULES = Object.freeze({
   restCoverage: 0.8,
   weekdayRestGap: 0.05,
+  restTestReductionPoints: 2,
   basketStableReceipts: 0.1,
+  basketTestIncreasePercent: 5,
   weekdayReceiptDrop: 0.2,
+  weekdayTestIncreasePercent: 10,
   collectiveLimit: 0.1,
   historyWeeks: 4,
   recommendationLimit: 3,
 })
+
+// Rest am Abend rundet die Quote vor der Umrechnung auf vier Nachkommastellen.
+const REST_PERCENT_DECIMALS = 2
 
 const KPIS = Object.freeze({
   umsatz: {
@@ -58,11 +64,11 @@ function weekBounds(week) {
     typeof week === 'string' && /^(\d{4})-W(0[1-9]|[1-4]\d|5[0-3])$/.exec(week)
   if (!match) return null
   const firstMonday = reports.isoWeekStart(`${match[1]}-01-04`)
-  if (!reports.isValidDate(firstMonday)) return null
+  if (!rest.isCalendarDate(firstMonday)) return null
   const from = reports.addDays(firstMonday, (Number(match[2]) - 1) * 7)
-  if (!reports.isValidDate(from)) return null
+  if (!rest.isCalendarDate(from)) return null
   const to = reports.addDays(from, 6)
-  return reports.isValidDate(to) && reports.isoWeek(from) === week
+  return rest.isCalendarDate(to) && reports.isoWeek(from) === week
     ? { week, from, to }
     : null
 }
@@ -107,10 +113,13 @@ function validTargetBand(min, max) {
   )
 }
 
-function evaluateTarget(value, band) {
+function evaluateTarget(value, band, normalize = (number) => number) {
   if (!band || value === null) return 'kein_ziel'
-  if (band.min !== null && value < band.min) return 'darunter'
-  if (band.max !== null && value > band.max) return 'darueber'
+  const normalizedValue = normalize(value)
+  if (band.min !== null && normalizedValue < normalize(band.min))
+    return 'darunter'
+  if (band.max !== null && normalizedValue > normalize(band.max))
+    return 'darueber'
   return 'im_band'
 }
 
@@ -120,6 +129,11 @@ const euro = new Intl.NumberFormat('de-DE', {
 })
 const decimal = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 })
 const percent = (n) => `${decimal.format(n)} %`
+const restPercentFormat = new Intl.NumberFormat('en', {
+  useGrouping: false,
+  maximumFractionDigits: REST_PERCENT_DECIMALS,
+})
+const roundRestPercent = (value) => Number(restPercentFormat.format(value))
 const mean = (values) => values.reduce((sum, n) => sum + n, 0) / values.length
 const deDate = (date) => date.split('-').reverse().join('.')
 const missing = (grund) => ({
@@ -172,15 +186,26 @@ function summarizeWeek(window, input) {
   const noCash = missing('kein Kassenbericht in der Woche.')
   const closedReports = cash.length - openReported.length
   const comparableCash = complete && closedReports === 0
-  const cashCompleteness = comparableCash
-    ? null
-    : closedReports
-    ? 'Es gibt Kassenberichte an Tagen, die laut Kalender geschlossen sind.'
-    : cashHint
+  const cashCompleteness =
+    [
+      complete ? null : cashHint,
+      closedReports
+        ? 'Es gibt Kassenberichte an Tagen, die laut Kalender geschlossen sind.'
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' ') || null
   const cashValue = (n) =>
     cash.length ? measured(n, comparableCash, cashCompleteness) : noCash
 
-  const { revenue, receiptCount } = aggregate
+  const { revenue, receiptCount, avgReceipt } = aggregate
+  const openingRevenue = closedReports
+    ? reports.aggregateRange(
+        window.from,
+        window.to,
+        openReported.map((day) => day.report)
+      ).revenue
+    : revenue
   const minutesOpen = openReported.reduce((sum, day) => {
     const hours = day.openingHours
     return (
@@ -191,6 +216,9 @@ function summarizeWeek(window, input) {
   const reportedHoursKnown = openReported.every((day) => day.openingHours)
   const staff = days.filter((d) => d.minutes > 0)
   const staffMinutes = staff.reduce((sum, day) => sum + day.minutes, 0)
+  const staffedOpenDays = open.filter((d) => d.minutes > 0).length
+  const staffComplete = open.length > 0 && staffedOpenDays === open.length
+  const staffHint = `Dienstplan unvollständig (${staffedOpenDays} von ${open.length} Öffnungstagen mit Planstunden).`
   const counted = open.filter((d) => d.rest?.status === 'counted')
   const noCount = !open.some(
     (d) => d.rest?.status === 'counted' || d.rest?.status === 'partial'
@@ -210,8 +238,11 @@ function summarizeWeek(window, input) {
     days,
     open,
     cash,
+    cashCompleteness,
     counted,
     staff,
+    staffedOpenDays,
+    staffComplete,
     openReported,
     kpis: {
       umsatz: cashValue(revenue),
@@ -219,17 +250,13 @@ function summarizeWeek(window, input) {
       bon_durchschnitt: !cash.length
         ? noCash
         : receiptCount > 0
-        ? cashValue(revenue / receiptCount)
+        ? cashValue(avgReceipt)
         : missing('kein zählbarer Bon für den Durchschnitt.'),
       umsatz_oeffnungsstunde: !cash.length
         ? noCash
         : !reportedHoursKnown || !minutesOpen
         ? missing('keine passenden Öffnungsstunden zu den Kassenberichten.')
-        : measured(
-            revenue / (minutesOpen / 60),
-            comparableCash,
-            cashCompleteness
-          ),
+        : measured(openingRevenue / (minutesOpen / 60), complete, cashHint),
       restquote:
         restRate === null
           ? missing(
@@ -238,7 +265,7 @@ function summarizeWeek(window, input) {
                 : 'keine auswertbare Zählmenge und Backmenge in Stück.'
             )
           : measured(
-              restRate * 100,
+              roundRestPercent(restRate * 100),
               restComplete,
               'Rest-Zählung oder Backzettel unvollständig oder Zählung zu prüfen.'
             ),
@@ -246,7 +273,13 @@ function summarizeWeek(window, input) {
         ? missing('kein Dienstplan mit Arbeitsstunden für die Woche.')
         : !cash.length
         ? noCash
-        : cashValue(revenue / (staffMinutes / 60)),
+        : measured(
+            revenue / (staffMinutes / 60),
+            comparableCash && staffComplete,
+            [staffComplete ? null : staffHint, cashCompleteness]
+              .filter(Boolean)
+              .join(' ')
+          ),
     },
   }
 }
@@ -265,7 +298,7 @@ function trend(current, comparison, key) {
     : null
   return {
     week,
-    wert: value?.status === 'ok' ? value.wert : null,
+    wert: current.status === 'ok' && value?.status === 'ok' ? value.wert : null,
     differenz_prozent: fehlt
       ? null
       : ((current.wert - value.wert) / value.wert) * 100,
@@ -277,7 +310,7 @@ function reportText(date, reason) {
   return date ? `Liegt vor bis ${deDate(date)}.` : `Daten fehlen: ${reason}`
 }
 
-function positionDrivers(cash, plu) {
+function positionDrivers(cash, plu, cashCompleteness) {
   const available =
     cash.length > 0 &&
     cash.every(
@@ -287,8 +320,7 @@ function positionDrivers(cash, plu) {
   const grouped = new Map()
   let total = 0
   let collective = 0
-  let matched = false
-  let detected = false
+  let unclassified = false
   const positionsWithGroups = available
     ? cash
         .flatMap((day) => day.products)
@@ -325,10 +357,10 @@ function positionDrivers(cash, plu) {
     const groupName =
       group ?? (knownGroups?.size === 1 ? [...knownGroups][0] : null)
     const sammel =
-      assignment?.sammel ?? isCollectivePosition(position.productName)
+      assignment?.sammel ??
+      (isCollectivePosition(position.productName) ? true : null)
     const amount = reports.toCents(position.revenue)
-    matched ||= Boolean(assignment)
-    detected ||= sammel
+    unclassified ||= amount !== 0 && sammel === null
     total += amount
     if (sammel) collective += amount
     const map = groupName ? grouped : rows
@@ -349,7 +381,9 @@ function positionDrivers(cash, plu) {
     map.set(rowKey, row)
   }
   const share =
-    total > 0 && (matched || detected) ? (collective / total) * 100 : null
+    total > 0 && (collective !== 0 || !unclassified)
+      ? (collective / total) * 100
+      : null
   const groupsWithCollective = [...grouped.values()]
     .filter((g) => g.umsatz > 0 && g.sammel / g.umsatz > RULES.collectiveLimit)
     .map((g) => g.name)
@@ -381,19 +415,28 @@ function positionDrivers(cash, plu) {
     positionsReason ??
     (total <= 0
       ? 'kein positiver Positionsumsatz.'
-      : 'keine PLU-Zuordnung für die Positionen.')
+      : 'keine vollständige Klassifikation als Sammel- oder Einzelposition.')
+
+  const classificationHint = unclassified
+    ? 'Für einen Teil des Positionsumsatzes fehlt die Klassifikation als Sammel- oder Einzelposition.'
+    : null
+  const incompleteShare = [cashCompleteness, classificationHint]
+    .filter(Boolean)
+    .join(' ')
+  const shareHint = [
+    incompleteShare,
+    pluNote,
+    'Erfasst sind zugeordnete und am Namen erkennbare Sammeltasten.',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return {
-    anteil: share === null ? missing(reason) : measured(share, true, null),
-    hinweis:
+    anteil:
       share === null
-        ? positionsReason
-        : [
-            pluNote,
-            'Erfasst sind zugeordnete und am Namen erkennbare Sammeltasten.',
-          ]
-            .filter(Boolean)
-            .join(' '),
+        ? missing(reason)
+        : measured(share, !incompleteShare, incompleteShare),
+    hinweis: share === null ? positionsReason : shareHint,
     gruppen_ohne_produktrangliste: groupsWithCollective,
     top: positions.slice(0, 5),
     flop: positions.slice(-5).reverse(),
@@ -463,9 +506,22 @@ function hourDrivers(cash) {
 function dataStand(current, input, abgleich, positions) {
   const latest = (days) => days.at(-1)?.date ?? null
   const lastCash = input.lastReportDate ?? null
-  const released = current.open.filter((d) =>
-    abgleich?.days?.some((a) => a.date === d.date && a.basis === 'freigegeben')
-  )
+  const abgleichDays = new Map((abgleich?.days ?? []).map((d) => [d.date, d]))
+  const freigaben = current.open.map(({ date }) => {
+    const day = abgleichDays.get(date)
+    const status =
+      day?.basis ??
+      (date > input.today
+        ? 'zukuenftig'
+        : day?.status === 'no_backzettel' &&
+          abgleich.configStatus !== 'no-config'
+        ? 'fehlt'
+        : 'unbekannt')
+    return { datum: date, status }
+  })
+  const released = freigaben
+    .filter((d) => d.status === 'freigegeben')
+    .map(({ datum }) => ({ date: datum }))
   const countText = (days, action, noDataReason) =>
     current.open.length
       ? `${days.length} von ${
@@ -514,22 +570,32 @@ function dataStand(current, input, abgleich, positions) {
       'vollständig gezählt',
       'keine vollständige Zählung an einem Öffnungstag.'
     ),
-    covering(
-      'backzettel',
-      'Backzettel',
-      released,
-      'freigegeben',
-      'kein freigegebener Backzettel an einem Öffnungstag.'
-    ),
+    {
+      ...covering(
+        'backzettel',
+        'Backzettel',
+        released,
+        'freigegeben',
+        'kein freigegebener Backzettel an einem Öffnungstag.'
+      ),
+      freigaben,
+    },
     {
       key: 'dienstplan',
       titel: 'Dienstplan (geplant)',
       bis: latest(current.staff),
-      status: current.staff.length ? 'ok' : 'no-data',
-      text: reportText(
-        latest(current.staff),
-        'kein Dienstplan mit Arbeitsstunden in der Woche.'
-      ),
+      status: !current.staff.length
+        ? 'no-data'
+        : current.staffComplete
+        ? 'ok'
+        : 'unvollstaendig',
+      text: current.staff.length
+        ? `${current.staffedOpenDays} von ${
+            current.open.length
+          } Öffnungstagen mit Planstunden. ${reportText(latest(current.staff))}`
+        : reportText(null, 'kein Dienstplan mit Arbeitsstunden in der Woche.'),
+      anzahl: current.staffedOpenDays,
+      oeffnungstage: current.open.length,
     },
     {
       key: 'sammeltasten',
@@ -568,18 +634,12 @@ function dataStand(current, input, abgleich, positions) {
   ]
 }
 
-function recommend(title, why, design, metric, guardrails, stop, duration = 8) {
+function recommend(title, why, testplan) {
   return {
     titel: title,
     warum: why,
     evidenz: 'Hinweis, kein Beweis',
-    testplan: {
-      design,
-      dauer_wochen: duration,
-      messgroesse: metric,
-      leitplanken: guardrails,
-      abbruch: stop,
-    },
+    testplan: { dauer_wochen: 8, ...testplan },
   }
 }
 
@@ -600,11 +660,18 @@ function recommendations(current, previous, weekdays, reference, today) {
       recommend(
         'Eine feste Zählroutine bei Ladenschluss erproben.',
         `Rest-Zählung im Datenstand: ${current.counted.length} von ${open} Öffnungstagen vollständig gezählt.`,
-        'Zwei Wochen Ausgangslage erfassen, dann vier Wochen mit fester Zählroutine vergleichen.',
-        'Anteil vollständig gezählter Öffnungstage',
-        'Umsatz und Bons wie bisher erfassen.',
-        'Test unterbrechen, wenn der reguläre Ladenschluss wiederholt verzögert wird.',
-        6
+        {
+          design:
+            'Zwei Wochen Ausgangslage erfassen, dann vier Wochen mit fester Zählroutine vergleichen.',
+          dauer_wochen: 6,
+          messgroesse: 'Anteil vollständig gezählter Öffnungstage',
+          erfolgsschwelle: `In der Testphase sind mindestens ${percent(
+            RULES.restCoverage * 100
+          )} der Öffnungstage vollständig gezählt und der Anteil liegt über der Ausgangslage.`,
+          leitplanken: 'Umsatz und Bons wie bisher erfassen.',
+          abbruch:
+            'Test unterbrechen, wenn der reguläre Ladenschluss wiederholt verzögert wird.',
+        }
       )
     )
   }
@@ -658,10 +725,16 @@ function recommendations(current, previous, weekdays, reference, today) {
         )} Prozentpunkte über der jeweiligen Wochenquote (${deDate(
           excess.von
         )} bis ${deDate(excess.bis)}).`,
-        'Acht Wochen abwechselnd mit der üblichen und einer leicht verringerten Menge an diesem Wochentag backen.',
-        'Restquote in Stück am Testtag',
-        'Umsatz, Bons und vorzeitigen Ausverkauf je Testtag erfassen.',
-        'Zur Ausgangsmenge zurückkehren, wenn ein Testartikel wiederholt vorzeitig ausverkauft ist.'
+        {
+          design:
+            'Acht Wochen abwechselnd mit der üblichen und einer leicht verringerten Menge an diesem Wochentag backen.',
+          messgroesse: 'Restquote in Stück am Testtag',
+          erfolgsschwelle: `Die Stück-Restquote der Testtage liegt mindestens ${RULES.restTestReductionPoints} Prozentpunkte unter der Quote der Vergleichstage.`,
+          leitplanken:
+            'Umsatz, Bons und vorzeitigen Ausverkauf je Testtag erfassen.',
+          abbruch:
+            'Zur Ausgangsmenge zurückkehren, wenn ein Testartikel wiederholt vorzeitig ausverkauft ist.',
+        }
       )
     )
   }
@@ -690,10 +763,18 @@ function recommendations(current, previous, weekdays, reference, today) {
           )} in der gewählten Woche. Vier Rückgänge in Folge bei ${Math.min(
             ...counts
           )} bis ${Math.max(...counts)} Bons je Woche.`,
-          'Acht Wochen dieselbe Produktempfehlung wochenweise ein- und ausblenden.',
-          'Bon-Durchschnitt',
-          'Umsatz und Bons beobachten. Preise und Öffnungszeiten gleich lassen.',
-          'Test abbrechen, wenn Umsatz oder Bons in zwei Testwochen unter der jeweiligen Vergleichswoche liegen.'
+          {
+            design:
+              'Acht Wochen dieselbe Produktempfehlung wochenweise ein- und ausblenden.',
+            messgroesse: 'Bon-Durchschnitt',
+            erfolgsschwelle: `Der Bon-Durchschnitt in den Testwochen liegt mindestens ${percent(
+              RULES.basketTestIncreasePercent
+            )} über dem Bon-Durchschnitt der Vergleichswochen.`,
+            leitplanken:
+              'Umsatz und Bons beobachten. Preise und Öffnungszeiten gleich lassen.',
+            abbruch:
+              'Test abbrechen, wenn Umsatz oder Bons in zwei Testwochen unter der jeweiligen Vergleichswoche liegen.',
+          }
         )
       )
     }
@@ -718,10 +799,18 @@ function recommendations(current, previous, weekdays, reference, today) {
         } gegenüber Ø ${decimal.format(
           lowerTraffic.bons_mittel
         )} in den vier Vorwochen.`,
-        'Acht Wochen am selben Wochentag den Hinweis abwechselnd aufstellen und weglassen.',
-        'Bons am Testtag',
-        'Bruttoumsatz und Bon-Durchschnitt je Testtag beobachten.',
-        'Test beenden, wenn in zwei Testwochen gleichzeitig Umsatz und Bon-Durchschnitt sinken.'
+        {
+          design:
+            'Acht Wochen am selben Wochentag den Hinweis abwechselnd aufstellen und weglassen.',
+          messgroesse: 'Bons am Testtag',
+          erfolgsschwelle: `Die mittlere Bonzahl der Testtage liegt mindestens ${percent(
+            RULES.weekdayTestIncreasePercent
+          )} über der mittleren Bonzahl der Vergleichstage.`,
+          leitplanken:
+            'Bruttoumsatz und Bon-Durchschnitt je Testtag beobachten.',
+          abbruch:
+            'Test beenden, wenn in zwei Testwochen gleichzeitig Umsatz und Bon-Durchschnitt sinken.',
+        }
       )
     )
   }
@@ -742,7 +831,11 @@ function buildWeek(windows, input) {
   const current = summarizeWeek(windows.current, input)
   const previous = windows.previous.map((week) => summarizeWeek(week, input))
   const lastYear = windows.lastYear && summarizeWeek(windows.lastYear, input)
-  const position = positionDrivers(current.cash, input.plu)
+  const position = positionDrivers(
+    current.cash,
+    input.plu,
+    current.cashCompleteness
+  )
   const wochentage = weekdayDrivers(current, previous)
   const stand = dataStand(current, input, input.abgleich, position)
   const advice = recommendations(
@@ -774,7 +867,14 @@ function buildWeek(windows, input) {
         ...currentValue,
         zeitraum: { von: current.from, bis: current.to },
         zielband,
-        zielstatus: evaluateTarget(currentValue.wert, zielband),
+        zielstatus:
+          zielband && currentValue.status !== 'ok'
+            ? null
+            : evaluateTarget(
+                currentValue.wert,
+                zielband,
+                key === 'restquote' ? roundRestPercent : undefined
+              ),
         vorwoche: trend(currentValue, previous[0], key),
         vorjahreswoche: trend(currentValue, lastYear, key),
       }

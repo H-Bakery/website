@@ -54,15 +54,23 @@ export function createKennzahlenWocheService(
       path.join(source.paths.hqDir, 'config', 'plu-produkte.yaml')
     )
     const cash = new Map()
+    const reportOptions = {
+      includeProductGroups: true,
+      includeClosingCoverage: true,
+    }
+    const usableReport = (report: {
+      status: string
+      closingsComplete: boolean
+    }) => report.status === 'ok' && report.closingsComplete
     for (const range of ranges) {
       for (const report of files.readDailyReportsInRange(
         rest.reportsDir,
         range.from,
         range.to,
         options.log,
-        { includeProductGroups: true }
+        reportOptions
       )) {
-        if (report.status === 'ok') cash.set(report.date, report)
+        if (usableReport(report)) cash.set(report.date, report)
       }
     }
 
@@ -75,8 +83,16 @@ export function createKennzahlenWocheService(
       if (date > today) continue
       if (
         cash.has(date) ||
-        files.readDailyReport(rest.reportsDir, date, options.log).status ===
-          'ok'
+        (!ranges.some(({ from, to }) => date >= from && date <= to) &&
+          files
+            .readDailyReportsInRange(
+              rest.reportsDir,
+              date,
+              date,
+              options.log,
+              reportOptions
+            )
+            .some(usableReport))
       ) {
         lastReportDate = date
         break

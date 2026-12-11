@@ -39,6 +39,14 @@ const CARD_GRID = {
   gap: 2,
 }
 
+const FREIGABESTATUS = {
+  freigegeben: 'Freigegeben',
+  geplant: 'Geplant, Freigabe offen',
+  fehlt: 'Kein Backzettel',
+  zukuenftig: 'Tag steht bevor',
+  unbekannt: 'Freigabe nicht prüfbar',
+}
+
 export function Datenstand({
   sources,
 }: {
@@ -67,6 +75,17 @@ export function Datenstand({
                   {source.hinweis}
                 </Box>
               )}
+              {!!source.freigaben?.length && (
+                <Box component="ul" sx={{ mt: 1, mb: 0, pl: 2 }}>
+                  {source.freigaben.map(({ datum, status }) => (
+                    <li key={datum}>
+                      <time dateTime={datum}>{formatReportDate(datum)}</time>
+                      {' · '}
+                      {FREIGABESTATUS[status]}
+                    </li>
+                  ))}
+                </Box>
+              )}
             </Typography>
           </Box>
         ))}
@@ -83,7 +102,11 @@ const ZIELSTATUS = {
 }
 
 function formatValue(value: number, unit: WochenKachel['einheit']): string {
-  if (unit === '%') return formatPercent(value)
+  if (unit === '%')
+    return `${value.toLocaleString('de-DE', {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 2,
+    })} %`
   if (unit === 'EUR/h') return `${formatEuro(value)}/h`
   if (unit === 'EUR') return formatEuro(value)
   return `${formatQuantity(value)} Bons`
@@ -182,7 +205,7 @@ export function KennzahlenKacheln({
                   alignItems="center"
                 >
                   <Typography variant="body2">{bandText(tile)}</Typography>
-                  {tile.zielband && tile.status === 'ok' && (
+                  {tile.zielband && tile.status === 'ok' && tile.zielstatus && (
                     <Chip
                       size="small"
                       variant="outlined"
@@ -420,6 +443,9 @@ export function Empfehlungen({ data }: { data: KennzahlenWoche }) {
                 <Typography variant="body2">{testplan.design}</Typography>
                 <Typography variant="body2">
                   <strong>Messgröße</strong> · {testplan.messgroesse}
+                </Typography>
+                <Typography variant="body2">
+                  <strong>Erfolgsschwelle</strong> · {testplan.erfolgsschwelle}
                 </Typography>
                 <Typography variant="body2">
                   <strong>Leitplanken</strong> · {testplan.leitplanken}

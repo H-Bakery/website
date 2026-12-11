@@ -21,7 +21,17 @@ gibt es `wert`, `einheit`, `status` (`ok | no-data | unvollstaendig`), `fehlt`,
 `hinweis`, `quellen`, `zeitraum`, `vorwoche`, `vorjahreswoche`, `zielband` und
 `zielstatus`. Trends geben Vergleichswoche, Vergleichswert, Differenz in Prozent und bei
 fehlender Differenz den Grund aus. Bei fehlender Grundlage sind Wert bzw. Differenz `null`.
-Bei Zielbändern ohne Kennzahlenwert unterbleibt die Bewertung in der Oberfläche.
+Bei gesetztem Zielband und fehlendem oder unvollständigem Kennzahlenwert ist `zielstatus` null.
+Die Wochenwahl akzeptiert nur Wochen, für die auch die vier Vorwochen im Kalenderbereich
+des Rest-Dienstes liegen. Das früheste unterstützte Kalenderjahr ist 0100. Eine Woche außerhalb
+des Bereichs liefert 400 `invalid_week`.
+
+Der Eintrag `backzettel` im Datenstand führt unter `freigaben` je Öffnungstag `datum` und
+`status` auf. Die Statuswerte sind `freigegeben`, `geplant` (Freigabe offen), `fehlt`,
+`zukuenftig` und `unbekannt` (Freigabe nicht prüfbar).
+Die Empfehlungen enthalten die vorgeschlagene `erfolgsschwelle` unter `testplan`.
+Sie ist keine Pflichtangabe im Experiment-Log.
+
 [Formeln und Datenquellen](../domains/kennzahlen.md)
 
 Die Zielschlüssel sind `umsatz`, `bons`, `bon_durchschnitt`, `umsatz_oeffnungsstunde`,
@@ -45,6 +55,7 @@ Minimalformat als Map (synthetische Einträge):
 '501':
   produkt: Musterbrot
   gruppe: Brot
+  sammel: false
 '599':
   gruppe: Brot
   sammel: true
