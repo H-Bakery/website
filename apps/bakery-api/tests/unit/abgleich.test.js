@@ -1246,6 +1246,55 @@ describe('Euro-Abgleich', () => {
     total: 6,
   }
 
+  it('überspringt saldierte Korrekturpositionen im Stück- und Euro-Abgleich je Backtag', () => {
+    const result = reconcile({
+      catalog: [...euroCatalog, { id: 'test-brot', numeric_id: 611, price: 3 }],
+      days: Object.fromEntries(
+        [
+          [
+            SAT,
+            {
+              total: 9,
+              items: [
+                breadSale,
+                { ...breadSale, quantity: 1, total: 3, netted: 'korrektur' },
+              ],
+            },
+          ],
+          [
+            SUN,
+            {
+              type: 'storno',
+              total: -3,
+              items: [
+                { ...breadSale, quantity: -1, total: -3, netted: 'fehler' },
+              ],
+            },
+          ],
+        ].map(([date, transaction]) => [
+          date,
+          {
+            backzettel: bzDay(
+              'confirmed',
+              [{ itemId: 'test-brot', total: 2 }],
+              euroConfig
+            ),
+            report: aggregateDay(date, [{ transactions: [transaction] }], {
+              includeProductGroups: true,
+            }),
+          },
+        ])
+      ),
+    })
+    expect(posten(result, 'test-brot').dayRows.map((day) => day.sold)).toEqual([
+      1, 0,
+    ])
+    expect(result.euro.days.map((day) => day.kasseEur)).toEqual([9, -3])
+    expect(result.euro.days.map((day) => section(day, 'brot').istEur)).toEqual([
+      6, 0,
+    ])
+  })
+
   it('zählt eine eindeutig gruppierte Kassenposition ohne Posten zum Abschnitts-Ist', () => {
     const day = breadDay(
       [

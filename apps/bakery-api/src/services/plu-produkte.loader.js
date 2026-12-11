@@ -22,8 +22,11 @@ function loadPluProdukte(file) {
   if (!parsed.ok) return invalid
 
   const data = parsed.data
-  const rows = Array.isArray(data)
-    ? data.map((value) => [value?.plu, value])
+  const isPlus = isRecord(data) && Object.hasOwn(data, 'plus')
+  if (isPlus && !Array.isArray(data.plus)) return invalid
+  const list = isPlus ? data.plus : data
+  const rows = Array.isArray(list)
+    ? list.map((value) => [value?.plu, value])
     : isRecord(data)
     ? Object.entries(data)
     : null
@@ -35,21 +38,34 @@ function loadPluProdukte(file) {
     const plu = String(rawPlu).trim()
     if (!/^\d+$/.test(plu) || !isRecord(value) || entries.has(plu))
       return invalid
-    const { produkt, gruppe, sammel } = value
+    const produkt = isPlus ? value.kassenname : value.produkt
+    const gruppe = isPlus ? value.warengruppe : value.gruppe
+    const sammel = isPlus ? value.sammeltaste : value.sammel
+    const unsicher = isPlus ? value.unsicher : undefined
     if (
-      [produkt, gruppe].some(
-        (entry) => entry !== undefined && typeof entry !== 'string'
-      ) ||
-      (sammel !== undefined && typeof sammel !== 'boolean')
+      (produkt !== undefined && typeof produkt !== 'string') ||
+      (gruppe !== undefined &&
+        !(isPlus && gruppe === null) &&
+        typeof gruppe !== 'string') ||
+      (sammel !== undefined && typeof sammel !== 'boolean') ||
+      (unsicher !== undefined && typeof unsicher !== 'boolean')
     )
       return invalid
     entries.set(plu, {
       produkt: produkt?.trim() || null,
       gruppe: gruppe?.trim() || null,
       sammel,
+      ...(isPlus
+        ? {
+            unsicher: unsicher === true,
+            hatProduktzuordnung:
+              Array.isArray(value.produkte) &&
+              value.produkte.some((id) => typeof id === 'string' && id.trim()),
+          }
+        : {}),
     })
   }
-  return { status: 'ok', entries }
+  return { status: 'ok', entries, ...(isPlus ? { format: 'plus' } : {}) }
 }
 
 module.exports = { loadPluProdukte }

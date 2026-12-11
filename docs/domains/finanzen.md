@@ -186,11 +186,13 @@ eingeschlossen), darüber drei Kacheln für die letzten drei **vollständigen** 
 `GET /api/finance/kennzahlen`, Rechte wie `/api/finance/summary`. Gerechnet wird nur in
 `kennzahlen.core.js`; die Seite zeigt an, auch Hinweise und Fußnote kommen vom Server.
 
-- **Netto-Umsatz = Kasse netto + Rechnungsumsatz netto.** Kasse netto ist Bruttoumsatz minus der
-  USt aus dem Kassenabschluss (`daily_summary.vat_totals`, seit hq #51 mit 7 % und 0 % getrennt;
-  gelesen über `aggregateDay(…, { includeVat: true })`). Fehlt einem Tag die Aufteilung, wird er
-  mit 7 % herausgerechnet und als „USt an N Kassentagen geschätzt“ gekennzeichnet. Rechnungsumsatz
-  ist die Bank-Unterkategorie `umsatz/rechnung` ÷ 1,07.
+- **Netto-Umsatz = Kasse netto + Rechnungsumsatz netto.** Kasse netto kommt aus
+  `net_revenue` oder der Summe der Nettoanteile in `vat_breakdown`. Als Fallback gilt
+  Bruttoumsatz abzüglich `vat_totals`. Fehlt auch die USt-Aufteilung, wird mit dem
+  konfigurierten Satz (Vorgabe 7 %) herausgerechnet. Die Kennzeichnung lautet
+  „USt an N Kassentagen geschätzt“. Bei Tagen mit ausschließlich alten Abschlüssen wird
+  wie bisher der gesamte Tag geschätzt, sobald einem Abschluss die USt-Aufteilung fehlt.
+  Rechnungsumsatz ist die Bank-Unterkategorie `umsatz/rechnung` ÷ 1,07.
 - **Kosten aus der Bank, saldiert:** Personal = alle Unterkategorien von `personal` +
   `steuern/lohnsteuer` (Erstattungen wie SV-Erstattungen mindern die Kosten, keine USt);
   Wareneinsatz = `wareneinsatz/*` ÷ 1,07; Verpackung = `verpackung/*` ÷ 1,19, eigene Spalte, nicht

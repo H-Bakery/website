@@ -19,25 +19,34 @@ wie bei der Kasse. Die [API](../api/kennzahlen.md) rechnet, die Oberfläche zeig
 - Der **Dienstplan** zeigt den letzten Tag mit geplanten Arbeitsstunden in der gewählten Woche.
   Die Abdeckung zählt Öffnungstage mit positiven Planstunden. Bei fehlender Abdeckung
   bleibt ein vorhandener Wert als Teilwert sichtbar. Trend und Zielbewertung entfallen.
-- Der Anteil der **Sammeltasten** teilt den Umsatz der Sammelpositionen durch den positiven
-  Positionsumsatz der Woche. Die optionale PLU-Datei und die bekannten Kassenbezeichnungen wie
-  „Brot, sonstige“ bestimmen die Zuordnung. Ein Gruppenname allein belegt weder eine Sammel-
-  noch eine Einzelposition. Null Prozent erfordern eine belegte Klassifikation aller Positionen
-  mit Umsatz. Ein berechenbarer Anteil bleibt bei lückenhafter Kassenabdeckung oder unbekannter
-  Klassifikation als Teilwert gekennzeichnet. Bei Lücken in den Positionsdaten bleibt der Anteil
-  offen. Das [PLU-Format](../api/kennzahlen.md#optionale-plu-datei) kann ergänzt werden.
+- Der Anteil der **Sammeltasten** teilt den Umsatz der mit `sammeltaste: true` zugeordneten
+  Positionen durch den Positionsumsatz der Woche. Beide Summen schließen `netted`-Positionen
+  aus. Bei einem positiven Positionsumsatz gilt dieselbe Rechnung je Warengruppe.
+  Ohne die neue PLU-Liste bleiben die bisherigen Zuordnungen und bekannte Kassenbezeichnungen
+  wie „Brot, sonstige“ nutzbar. Null Prozent erfordern eine belegte Klassifikation aller
+  Positionen mit Umsatz. Bei lückenhafter Kassenabdeckung oder unbekannter Klassifikation ist
+  ein berechenbarer Anteil als Teilwert gekennzeichnet. Bei Lücken in den Positionsdaten bleibt
+  der Anteil offen. Der Datenstand nennt die Anzahl verschiedener PLUs der Woche ohne Eintrag
+  und die Anzahl der Einzel-PLUs der Woche, deren Eintrag in der neuen Liste keine Produkt-ID
+  enthält. Für diese zweite Zahl zählen als Einzelartikel markierte PLUs (`sammeltaste: false`).
+  Die Anzahl unsicherer Einträge bezieht sich auf die gesamte Datei.
+  Siehe [PLU-Format](../api/kennzahlen.md#optionale-plu-datei).
 - **BWA und Einkaufspreise** fehlen für die Wochenanalyse in der App.
 
 ## Kacheln und Treiber
 
 | Kachel                   | Rechnung und Quelle                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Umsatz pro Woche         | Bruttosumme der vorhandenen Kassenabschlüsse, Stornos saldiert, abgebrochene Bons ausgeschlossen. Netto wird nach der USt-Korrektur im Kassenkonverter belastbar.                                                                                                                                                                                                                                                                                 |
+| Umsatz pro Woche         | Bruttosumme der vorhandenen Kassenabschlüsse, Stornos saldiert, abgebrochene Bons ausgeschlossen. Zusätzlich steht Netto aus `net_revenue` oder der Summe `vat_breakdown[*].net` für dieselben Abschlüsse. Fehlt bei mindestens einem Abschluss des Tages beides, nennt die Kachel die betroffenen Kassentage und zeigt nur brutto.                                                                                                               |
 | Bons pro Woche           | `receiptCount` aus den Tagesabschlüssen ohne Storno-Gegenbuchungen und abgebrochene Bons.                                                                                                                                                                                                                                                                                                                                                         |
 | Bon-Durchschnitt         | Centgerundeter Bon-Durchschnitt aus dem Kassenaggregat bei positiver Bonzahl.                                                                                                                                                                                                                                                                                                                                                                     |
 | Umsatz je Öffnungsstunde | Bruttoumsatz geteilt durch die Öffnungsstunden derselben Kalendertage. In beide Summen gehen nur Öffnungstage mit auswertbarem Kassenbericht ein.                                                                                                                                                                                                                                                                                                 |
 | Restquote (Stück)        | Summe gezählter Stückreste geteilt durch Stückmengen für den Laden (gebacken abzüglich CAP), nach `RATE_BASIS` aus Rest am Abend. Freigegebene Backzettel und vollständige Zählzeilen sind die Grundlage. Bei teilweiser Zählung ist die Quote als unvollständig markiert. Geprüft werden müssen Tage mit mehr Rest als Backmenge für den Laden. Solche Tage entfallen aus der Rechnung. Andere Mengeneinheiten stehen getrennt in Rest am Abend. |
 | Umsatz je Personalstunde | Bruttoumsatz geteilt durch geplante Arbeitsstunden aller Bereiche. Pausen werden abgezogen. Nachtschichten zählen minutengenau am jeweiligen Kalendertag.                                                                                                                                                                                                                                                                                         |
+
+Die Wochenkachel verlangt die neuen Nettofelder, weil `vat_totals` vor der Konverterkorrektur
+7 % und 0 % vermischen konnte. Die Finanzkennzahlen verwenden den Fallback in ihrer als
+„Zahlungssicht“ gekennzeichneten Auswertung.
 
 Ist eine Woche noch offen oder fehlen Abschlüsse an Öffnungstagen, sind Kassenwerte mit vorhandenen
 Teilwerten als unvollständig markiert. Ein Bericht an einem kalendarischen Schließtag wird beim
@@ -51,9 +60,10 @@ Treiber sind Umsatz und Bons je Wochentag mit dem Mittel der vergleichbaren Tage
 Vorwochen, der Bruttoumsatz je Kassenstunde und je fünf umsatzstarke und umsatzschwache Warengruppen
 bzw. Kassenpositionen. Für den Wochentagsvergleich zählen normale Öffnungstage mit denselben
 Öffnungszeiten und Kassenbericht. Das Stundenprofil zeigt die Stunden mit erfassten Zeitstempeln.
-Warengruppen kommen aus der PLU-Zuordnung oder `group_name`. Für nicht gruppierte Positionen
-steht die Kassenbezeichnung. Bei einem bekannten Sammelanteil über 10 % erscheint der Hinweis
-zur Warengruppe, deren Umsatz als Gruppensumme sichtbar bleibt.
+Warengruppen kommen aus `warengruppe` in der PLU-Zuordnung oder aus `group_name` im Bericht.
+Für nicht gruppierte Positionen steht die Kassenbezeichnung. Die Positionsranglisten
+schließen markierte Korrekturpaare aus. Bei einem bekannten Sammelanteil über 10 % erscheint
+der Hinweis zur Warengruppe, deren Umsatz als Gruppensumme sichtbar bleibt.
 
 Zielbänder beginnen leer. Der Inhaber setzt oder löscht je Kachel eine Untergrenze, eine
 Obergrenze oder beide. Die Grenzen zählen zum Zielband. Restquoten-Ziele werden in Prozent

@@ -444,6 +444,37 @@ it('unterscheidet Kassenabdeckung von belegter Sammel- und Einzelklassifikation'
   })
 })
 
+it('zählt jede PLU der Woche einmal und unterscheidet fehlende Einträge von fehlenden Produktzuordnungen', () => {
+  const input = sources({
+    plu: {
+      status: 'ok',
+      format: 'plus',
+      entries: new Map([
+        ['501', { sammel: false, hatProduktzuordnung: false }],
+        ['502', { sammel: false, hatProduktzuordnung: true }],
+        ['503', { sammel: true, hatProduktzuordnung: false }],
+        ['504', { sammel: false, hatProduktzuordnung: false }],
+        ['505', { sammel: false, hatProduktzuordnung: false }],
+        ['506', { hatProduktzuordnung: false }],
+      ]),
+    },
+  })
+  fullCash([windows.current], input, (date) =>
+    report(date, {
+      products: [501, 502, 503, 505, 506, 507, 508].map((id) => ({
+        product_id: id,
+        product: `Testartikel ${id}`,
+        total: 3,
+        quantity: 1,
+      })),
+    })
+  )
+
+  const { hinweis } = stand(buildWeek(windows, input), 'sammeltasten')
+  expect(hinweis).toContain('2 PLUs der Woche ohne Eintrag.')
+  expect(hinweis).toContain('2 Einzel-PLUs der Woche ohne Produktzuordnung.')
+})
+
 it('liefert für die Öffnungstage auch die Lücke zwischen freigegebenen Backzetteln', () => {
   const input = sources({
     closedWeekdays: [1, 6, 7],

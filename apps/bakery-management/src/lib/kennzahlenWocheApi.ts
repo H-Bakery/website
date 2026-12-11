@@ -22,6 +22,8 @@ export interface WochenKachel {
   status: DataStatus
   fehlt: string | null
   hinweis: string | null
+  netto?: number | null
+  netto_hinweis?: string | null
   zielband: Zielband | null
   zielstatus: 'im_band' | 'darunter' | 'darueber' | 'kein_ziel' | null
   vorwoche: WochenTrend
@@ -63,6 +65,7 @@ export interface KennzahlenWoche {
     status: DataStatus
     text: string
     hinweis?: string | null
+    gruppenanteile?: { gruppe: string; wert: number; teilwert: boolean }[]
     freigaben?: {
       datum: string
       status: 'freigegeben' | 'geplant' | 'fehlt' | 'zukuenftig' | 'unbekannt'

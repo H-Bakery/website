@@ -191,6 +191,48 @@ describe('aggregateDay', () => {
     expect(report.products[0].quantity).toBe(-1)
   })
 
+  it('überspringt beide Paarpositionen über die Tagesgrenze und behält einzelne Korrekturen', () => {
+    const sale = tx({
+      id: 'fehler',
+      corrected_by: 'korrektur',
+      items: [{ ...BROT, netted: 'korrektur', vat_rate: 7 }, HOERNCHEN],
+    })
+    const correction = tx({
+      id: 'korrektur',
+      correction_of: 'fehler',
+      type: 'storno',
+      items: [{ ...BROT, quantity: -1, total: -4, netted: 'fehler' }],
+    })
+    const unpaired = tx({
+      type: 'storno',
+      items: [
+        { ...HOERNCHEN, quantity: -1, total: -1.5, unpaired_correction: true },
+      ],
+    })
+    const first = core.aggregateDay('2026-03-10', [{ transactions: [sale] }])
+    const second = core.aggregateDay(
+      '2026-03-11',
+      [{ transactions: [correction, unpaired] }],
+      { includeProductGroups: true }
+    )
+    expect(first).toMatchObject({
+      revenue: 7,
+      receiptCount: 1,
+      products: [{ productId: '102', quantity: 2, revenue: 3 }],
+    })
+    expect(second).toMatchObject({
+      revenue: -5.5,
+      receiptCount: 0,
+      products: [{ productId: '102', quantity: -1, revenue: -1.5 }],
+    })
+    expect(second).not.toHaveProperty('positionsMissing')
+    const range = core.aggregateRange(first.date, second.date, [first, second])
+    expect(range).toMatchObject({ revenue: 1.5, receiptCount: 1 })
+    expect(core.bottomProducts(range.products)).toEqual([
+      expect.objectContaining({ productId: '102', quantity: 1, revenue: 1.5 }),
+    ])
+  })
+
   it('addiert einen zweiten Abschluss am selben Tag statt ihn zu ersetzen', () => {
     const report = core.aggregateDay('2026-03-10', [
       {

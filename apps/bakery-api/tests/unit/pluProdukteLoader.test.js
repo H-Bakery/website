@@ -32,10 +32,67 @@ it('meldet fehlende und unbekannte Dateien ohne Fehlerwurf', () => {
     'liste: [falsches-format]',
     '- plu: 51\n  gruppe: [Plunder]',
     '51: [',
+    'plus: {plu: "051"}',
+    'plus: [{plu: "051", warengruppe: [Brot]}]',
+    'plus: [{plu: "051", unsicher: "ja"}]',
+    'plus: [{plu: "051"}, {plu: "051"}]',
   ]) {
     fs.writeFileSync(file, yaml)
     expect(loadPluProdukte(file)).toEqual({ status: 'invalid', entries: null })
   }
+})
+
+it('liest das hq-Format plus und übernimmt nur die Felder für die Auswertung', () => {
+  fs.writeFileSync(
+    file,
+    `stand: 2027-01-31
+zeitraum: [2027-01-01, 2027-01-31]
+plus:
+  - plu: "051"
+    kassenname: Musterbrot
+    warengruppe: Brot
+    sammeltaste: false
+    umsatzanteil: 3.2
+    umsatzanteil_3m: 2.6
+    preis: [4.5]
+    zuletzt: 2027-01-30
+    produkte: [musterbrot]
+  - plu: "052"
+    kassenname: Probeposition
+    warengruppe: null
+    sammeltaste: true
+    zuletzt: null
+    produkte: []
+    unsicher: true
+    hinweis: Test
+`
+  )
+  expect(loadPluProdukte(file)).toEqual({
+    status: 'ok',
+    format: 'plus',
+    entries: new Map([
+      [
+        '051',
+        {
+          produkt: 'Musterbrot',
+          gruppe: 'Brot',
+          sammel: false,
+          unsicher: false,
+          hatProduktzuordnung: true,
+        },
+      ],
+      [
+        '052',
+        {
+          produkt: 'Probeposition',
+          gruppe: null,
+          sammel: true,
+          unsicher: true,
+          hatProduktzuordnung: false,
+        },
+      ],
+    ]),
+  })
 })
 
 it('unterscheidet ein fehlendes Sammelmerkmal von einem geprüften Einzelartikel', () => {

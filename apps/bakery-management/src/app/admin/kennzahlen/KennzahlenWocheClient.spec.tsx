@@ -133,6 +133,41 @@ it('zeigt Datenstand, Trends, Treiber und Lücken, wenn die Empfehlungsliste lee
   expect(screen.getByText('Musterbrot')).toBeInTheDocument()
 })
 
+it.each([
+  [0, null, /0,00\s€ netto/],
+  [null, 'Netto fehlt für 13.01.2027.', /Netto fehlt für 13\.01\.2027\./],
+])(
+  'zeigt Wochenbrutto und den Netto-Stand %p',
+  async (netto, netto_hinweis, expected) => {
+    const data = fixture()
+    data.kacheln[0] = { ...tile, netto, netto_hinweis }
+    data.datenstand.push({
+      key: 'sammeltasten',
+      titel: 'Sammeltasten-Anteil',
+      status: 'unvollstaendig',
+      text: '25 % des Positionsumsatzes.',
+      hinweis:
+        '2 PLUs der Woche ohne Eintrag. 1 Einzel-PLU der Woche ohne Produktzuordnung. 1 Zuordnung unsicher.',
+      gruppenanteile: [{ gruppe: 'Brot', wert: 25, teilwert: true }],
+    })
+    jest.mocked(apiClient.get).mockImplementation(async (endpoint) => ({
+      success: true,
+      data: endpoint === '/api/kennzahlen/woche' ? data : [],
+    }))
+    renderWithTheme(<KennzahlenWocheClient />)
+
+    const revenue = await screen.findByTestId('wochen-kachel-umsatz')
+    expect(revenue).toHaveTextContent(/125,00\s€ brutto/)
+    expect(revenue).toHaveTextContent(expected)
+    expect(screen.getByText('Brot · 25,0 % (Teilwert)')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        '2 PLUs der Woche ohne Eintrag. 1 Einzel-PLU der Woche ohne Produktzuordnung. 1 Zuordnung unsicher.'
+      )
+    ).toBeInTheDocument()
+  }
+)
+
 it('lädt die Vorwoche anhand der Serverantwort', async () => {
   const user = userEvent.setup()
   renderWithTheme(<KennzahlenWocheClient />)

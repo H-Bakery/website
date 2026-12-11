@@ -22,6 +22,10 @@ gibt es `wert`, `einheit`, `status` (`ok | no-data | unvollstaendig`), `fehlt`,
 `zielstatus`. Trends geben Vergleichswoche, Vergleichswert, Differenz in Prozent und bei
 fehlender Differenz den Grund aus. Bei fehlender Grundlage sind Wert bzw. Differenz `null`.
 Bei gesetztem Zielband und fehlendem oder unvollständigem Kennzahlenwert ist `zielstatus` null.
+Die Umsatzkachel ergänzt `netto` in Euro, wenn alle einbezogenen Abschlüsse
+`net_revenue` oder berechenbare Nettoanteile aus `vat_breakdown` liefern.
+Sonst ist `netto` null und `netto_hinweis` nennt die Kassentage ohne vollständige Nettofelder.
+`wert`, Trends und Zielband der Umsatzkachel beziehen sich auf den Bruttoumsatz.
 Die Wochenwahl akzeptiert nur Wochen, für die auch die vier Vorwochen im Kalenderbereich
 des Rest-Dienstes liegen. Das früheste unterstützte Kalenderjahr ist 0100. Eine Woche außerhalb
 des Bereichs liefert 400 `invalid_week`.
@@ -29,6 +33,10 @@ des Bereichs liefert 400 `invalid_week`.
 Der Eintrag `backzettel` im Datenstand führt unter `freigaben` je Öffnungstag `datum` und
 `status` auf. Die Statuswerte sind `freigegeben`, `geplant` (Freigabe offen), `fehlt`,
 `zukuenftig` und `unbekannt` (Freigabe nicht prüfbar).
+Der Eintrag `sammeltasten` kann `gruppenanteile` mit `gruppe`, `wert` in Prozent
+und `teilwert` enthalten. Sein `hinweis` nennt verschiedene PLUs der Woche ohne Eintrag,
+Einzel-PLUs der Woche mit einem Eintrag ohne Produkt-ID und unsichere Einträge in der Datei,
+sofern vorhanden.
 Die Empfehlungen enthalten die vorgeschlagene `erfolgsschwelle` unter `testplan`.
 Sie ist keine Pflichtangabe im Experiment-Log.
 
@@ -49,29 +57,37 @@ schreiben in derselben DB-Transaktion. Antworten enthalten keine Mitarbeiter- od
 ## Optionale PLU-Datei
 
 Die API sucht `config/plu-produkte.yaml` relativ zum hq-Stamm der Backzettel-Quelle.
-Minimalformat als Map (synthetische Einträge):
+Format aus hq mit synthetischen Einträgen:
 
 ```yaml
-'501':
-  produkt: Musterbrot
-  gruppe: Brot
-  sammel: false
-'599':
-  gruppe: Brot
-  sammel: true
+stand: 2027-01-31
+zeitraum: [2027-01-01, 2027-01-31]
+plus:
+  - plu: '501'
+    kassenname: Musterbrot
+    warengruppe: Brot
+    sammeltaste: false
+    umsatzanteil: 3.2
+    umsatzanteil_3m: 2.6
+    preis: [4.5]
+    zuletzt: 2027-01-30
+    produkte: [musterbrot]
+  - plu: '599'
+    kassenname: Brot, sonstige
+    warengruppe: null
+    sammeltaste: true
+    zuletzt: null
+    produkte: []
+    unsicher: true
+    hinweis: Zuordnung prüfen
 ```
 
-Alternativ ist eine Liste mit `plu` pro Eintrag möglich:
-
-```yaml
-- plu: '599'
-  gruppe: Brot
-  sammel: true
-```
-
-Die PLU besteht aus Ziffern. Für eine PLU mit führenden Nullen empfiehlt sich ein
-YAML-String in Anführungszeichen. `produkt`, `gruppe` und `sammel` sind optional.
-`sammel: false` kennzeichnet einen ausdrücklich geprüften Einzelartikel. Die unvollständige
-oder fehlende Zuordnung ist im Datenstand erkennbar. Unbekanntes Format wird als
-„PLU-Zuordnung nicht lesbar“ gemeldet. `group_name` und deterministisch erkennbare
-Sammelbezeichnungen aus den vorhandenen Kassenberichten bleiben nutzbar.
+Die PLU ist ein Text aus Ziffern. Anführungszeichen erhalten führende Nullen.
+`produkte` enthält IDs aus `products/`. Der Hinweis zu fehlenden Produktzuordnungen
+berücksichtigt Einträge mit `sammeltaste: false` in der neuen Liste. Bei `warengruppe: null` kann `group_name`
+aus der Kasse die Warengruppe liefern. `sammeltaste: false` kennzeichnet einen
+Einzelartikel. Die Anwendung berechnet die Anteile aus den Kassenpositionen.
+`umsatzanteil` und `umsatzanteil_3m` sind Angaben für die Pflege der Datei.
+Ältere PLU-Maps und Listen mit `produkt`, `gruppe` und `sammel` werden weiterhin gelesen.
+Bei fehlender oder nicht lesbarer Datei nennt der Datenstand den Grund. Dann bleiben
+`group_name` und erkennbare Sammelbezeichnungen aus den Kassenberichten nutzbar.
