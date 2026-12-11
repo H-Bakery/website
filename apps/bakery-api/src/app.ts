@@ -65,6 +65,10 @@ import {
   RestOptions,
 } from './services/rest-am-abend.service'
 import { VoiceOptions } from './services/sprache.service'
+import { createAbgleichService } from './services/abgleich.service'
+import { createKennzahlenRouter } from './routes/kennzahlen.routes'
+import { createKennzahlenWocheService } from './services/kennzahlen-woche.service'
+import { DienstplanService } from './services/dienstplan.service'
 import {
   createAbgleichRouter,
   AbgleichRouterOptions,
@@ -337,14 +341,33 @@ export function createApp(options: CreateAppOptions = {}): Application {
   )
   // „Abgleich Produktion ↔ Kasse“ (inhaber): gebacken − CAP − verkauft −
   // Rest per bake day and item - the same sources as Rest am Abend.
-  app.use(
-    '/api/abgleich',
-    createAbgleichRouter(backzettel.source, backzettel.service, {
+  const abgleich = createAbgleichService(
+    backzettel.source,
+    backzettel.service,
+    {
       reportsDir: options.hq?.reportsDir,
       today: options.hq?.today,
       log: options.hq?.log?.warn,
       ...options.abgleich,
-    })
+    }
+  )
+  app.use('/api/abgleich', createAbgleichRouter(abgleich))
+  const dienstplanConfig = {
+    financeDir: options.hq?.financeDir,
+    log: options.hq?.log?.warn,
+    ...options.dienstplan,
+  }
+  app.use(
+    '/api/kennzahlen',
+    createKennzahlenRouter(
+      createKennzahlenWocheService(
+        backzettel.source,
+        rest,
+        abgleich,
+        new DienstplanService(dienstplanConfig),
+        { today: options.hq?.today, log: options.hq?.log?.warn }
+      )
+    )
   )
   // Z14: closed days of the calendar (kalender.yaml) block the pickup date.
   preorders.service.useCalendar(() => {
@@ -367,15 +390,13 @@ export function createApp(options: CreateAppOptions = {}): Application {
   app.use(
     '/api/dienstplan',
     createDienstplanRouter({
-      financeDir: options.hq?.financeDir,
-      log: options.hq?.log?.warn,
       // Z14: same calendar (kalender.yaml) as Backzettel and Rest am Abend
       calendar: () => {
         const loaded = backzettel.source.load()
         return loaded.ok ? loaded.config.calendar : null
       },
       zeiterfassung: options.zeiterfassung,
-      ...options.dienstplan,
+      ...dienstplanConfig,
     })
   )
   // Rezepte: reads inhaber/backstubenleiter/backstube, writes

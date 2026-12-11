@@ -18,7 +18,7 @@ sprint: ''
 depends_on: []
 due_date: ''
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-11
 ---
 
 # Agentische Bäckerei-Beratung - ein Agenten-Team analysiert die echten Daten und berät den Inhaber
@@ -82,11 +82,14 @@ nicht hier. Ergebnisse ohne echte Zahlen:
 4. Den Steuerberater nach monatlicher BWA/SuSa und einem namenlosen Lohnjournal je Bereich fragen.
 5. Backzettel-Freigabe und Rest-Zählung zur täglichen Routine machen.
 6. Danach eine Seite **„Kennzahlen & Handlungsempfehlungen“** in der Verwaltung:
+
    - ganz oben der Datenstand;
    - 6 Kacheln mit Trend und Zielband;
    - die Treiber;
    - höchstens 3 Empfehlungen mit Evidenzlabel und Testplan;
    - ein Experiment-Log.
+
+   Umgesetzt mit PR #248 (Seite `/admin/kennzahlen`), ohne Agent; Phasen 0–4 offen.
 
 **Startbedingung für das Agenten-Team** (Vorschlag, kein Literaturwert):
 

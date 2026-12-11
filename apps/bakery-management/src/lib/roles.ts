@@ -177,6 +177,7 @@ const BACKSTUBE_ROUTES: readonly RouteRule[] = [
  *   `/admin/preorders/neu`; die API lässt Fahrer nur übergeben).
  */
 export const ROLE_ACCESS: Record<PilotRole, RoleAccess> = {
+  // Auswertung einschließlich /admin/kennzahlen ist Inhaber-Sache.
   inhaber: { routes: 'all', start: ['/admin'] },
   verkauf: {
     routes: [

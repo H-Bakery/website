@@ -43,6 +43,7 @@ export const PILOT_ALLOWED_ROUTES: readonly string[] = [
   '/admin/partners', // Backschrank CAP-Markt
   '/admin/reports',
   '/admin/analytics',
+  '/admin/kennzahlen',
   '/admin/finance', // inkl. /admin/finance/tagesziel
   '/admin/social-media', // nur Inhaber
   '/admin/settings', // Design / Dunkelmodus

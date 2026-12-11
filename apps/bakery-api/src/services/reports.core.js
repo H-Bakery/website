@@ -194,12 +194,14 @@ function monthBounds(month) {
  * gehört zum Jahr ihres Donnerstags).
  */
 function isoWeek(date) {
-  const d = new Date(`${date}T12:00:00Z`)
+  const d = new Date(`${date}T00:00:00Z`)
   const day = d.getUTCDay() || 7
   d.setUTCDate(d.getUTCDate() + 4 - day)
-  const yearStart = Date.UTC(d.getUTCFullYear(), 0, 1)
-  const week = Math.ceil(((d.getTime() - yearStart) / 86400000 + 1) / 7)
-  return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`
+  const yearStart = new Date(d.getTime())
+  yearStart.setUTCMonth(0, 1)
+  const week = Math.ceil(((d - yearStart) / 86400000 + 1) / 7)
+  const year = String(d.getUTCFullYear()).padStart(4, '0')
+  return `${year}-W${String(week).padStart(2, '0')}`
 }
 
 /** Montag der ISO-Woche, in der `date` liegt. */

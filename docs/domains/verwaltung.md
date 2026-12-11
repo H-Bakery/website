@@ -83,7 +83,7 @@ die Navigation ausgeblendet.
 | Ganz oben               | Heute                                                   |
 | Backen                  | Backzettel, Backstube-Tablet, Rezepte                   |
 | Laden                   | Vorbestellungen, Abholliste, Backschrank, Rest am Abend |
-| Auswertung              | Kasse, Rest & Abgleich                                  |
+| Auswertung              | Kasse, Rest & Abgleich, Kennzahlen                      |
 | Büro                    | Finanzen, Rechnungen, Dienstplan                        |
 | Sortiment               | Produkte, Social Media                                  |
 | Abgesetzter Block unten | Benutzer & Stationen, Einstellungen, Hilfe, Onlineladen |
@@ -99,6 +99,7 @@ Der Eintrag und die Reiter erscheinen nur mit persönlicher Inhaber-Anmeldung.
 
 Unter **Auswertung › Kasse** stehen die Reiter **Tage**, **Übersicht**, **Umsatz** und
 **Produkte**. Unter **Auswertung › Rest & Abgleich** folgen **Abgleich** und **Rest-Auswertung**.
+Unter **Auswertung › Kennzahlen** sieht der Inhaber die [Wochenanalyse](kennzahlen.md).
 Beide Bereiche sind dem Inhaber zugänglich, auch an der PIN-Station. Die Seitenleiste markiert
 auf jedem Reiter den zugehörigen Menüeintrag. Die Zählung **Laden › Rest am Abend** hat ihren
 eigenen Eintrag.

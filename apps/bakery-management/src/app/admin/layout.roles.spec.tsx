@@ -290,7 +290,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
       role: 'inhaber',
       sessionKind: 'personal',
       headings: ['Backen', 'Laden', 'Auswertung', 'Büro', 'Sortiment'],
-      maxEntries: 18,
+      maxEntries: 19,
       hrefs: [
         '/admin',
         '/admin/backzettel',
@@ -302,6 +302,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
         '/admin/rest',
         '/admin/reports',
         '/admin/abgleich',
+        '/admin/kennzahlen',
         '/admin/finance',
         '/admin/rechnungen',
         '/admin/dienstplan',
@@ -316,7 +317,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
       role: 'inhaber',
       sessionKind: 'station',
       headings: ['Backen', 'Laden', 'Auswertung', 'Sortiment'],
-      maxEntries: 14,
+      maxEntries: 15,
       hrefs: [
         '/admin',
         '/admin/backzettel',
@@ -328,6 +329,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
         '/admin/rest',
         '/admin/reports',
         '/admin/abgleich',
+        '/admin/kennzahlen',
         '/admin/products',
         '/admin/social-media',
         '/admin/settings',

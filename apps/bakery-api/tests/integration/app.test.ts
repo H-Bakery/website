@@ -76,6 +76,7 @@ describe('createTestApp', () => {
       '20270801000000-overtime-choices.js',
       '20270803000000-lohn-abgleich.js',
       '20270805000000-ze-month-snapshots.js',
+      '20270810000000-kennzahlen-experimente.js',
     ])
   })
 })

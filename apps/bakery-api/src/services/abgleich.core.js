@@ -675,6 +675,10 @@ const TRADE_TERMS =
 const COLLECTIVE_TERMS =
   /\b(?:sonstig\w*|divers\w*|sammel[ -]?(?:artikel|nummern?))\b/
 
+function isCollectivePosition(name) {
+  return COLLECTIVE_TERMS.test(fold(name))
+}
+
 function pluHundred(plu) {
   return /^\d{3,}$/.test(plu) ? Math.floor(Number(plu) / 100) : null
 }
@@ -763,7 +767,7 @@ function euroSales(report, register, sections) {
     const targets = register.targets.get(plu) || []
     const name = fold(p.productName)
     const group = fold(p.groupName)
-    const collective = COLLECTIVE_TERMS.test(name)
+    const collective = isCollectivePosition(p.productName)
     // Die Berichtsaggregation setzt widersprüchliche Gruppen auf null.
     const conflictingGroups = collective && p.groupName === null
     const groupSections = sectionsFromText(group)
@@ -1655,6 +1659,7 @@ module.exports = {
   parseRange,
   parseNextDaySections,
   classify,
+  isCollectivePosition,
   pieceTolerance,
   comparison,
   reconcile,

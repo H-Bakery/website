@@ -480,6 +480,7 @@ describe('Kalender', () => {
   it('rechnet ISO-Wochen', () => {
     expect(core.isoWeek('2026-01-01')).toBe('2026-W01')
     expect(core.isoWeek('2027-01-01')).toBe('2026-W53')
+    expect(core.isoWeek('2027-01-04')).toBe('2027-W01')
     expect(core.isoWeekStart('2026-01-04')).toBe('2025-12-29')
   })
 })
@@ -565,6 +566,34 @@ describe('reports-files.core', () => {
     )
     expect(log).toHaveBeenCalled()
     expect(log.mock.calls[0][0]).toContain('2026-03-13_4711.json')
+  })
+
+  it('ergänzt auf Anfrage die Bonlisten-Abdeckung, auch bei mehreren Abschlüssen', () => {
+    writeDay('2026-03-10_4711.json', {})
+    writeDay('2026-03-11_4711.json', { transactions: [] })
+    writeDay('2026-03-12_4711.json', day('2026-03-12', [tx({ items: [BROT] })]))
+    writeDay('2026-03-12_4711_2.json', { transactions: {} })
+    writeDay('2026-03-13_4711.json', { transactions: [null] })
+    fs.writeFileSync(path.join(root, 'converted', '2026-03-11_4712.json'), '{')
+    writeDay('2026-03-14_4711.json', { transactions: [] })
+
+    const range = [root, '2026-03-10', '2026-03-14', jest.fn()]
+    const legacy = files.readDailyReportsInRange(...range)
+    const checked = files.readDailyReportsInRange(...range, {
+      includeClosingCoverage: true,
+    })
+    expect(checked.map((report) => report.closingsComplete)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+    ])
+    expect(checked.map(({ closingsComplete, ...report }) => report)).toEqual(
+      legacy
+    )
+    expect(legacy[0]).toMatchObject({ status: 'ok', revenue: 0 })
+    expect(checked.at(-1)).toMatchObject({ revenue: 0, receiptCount: 0 })
   })
 })
 
