@@ -34,8 +34,9 @@ Der Eintrag `backzettel` im Datenstand führt unter `freigaben` je Öffnungstag 
 `status` auf. Die Statuswerte sind `freigegeben`, `geplant` (Freigabe offen), `fehlt`,
 `zukuenftig` und `unbekannt` (Freigabe nicht prüfbar).
 Der Eintrag `sammeltasten` kann `gruppenanteile` mit `gruppe`, `wert` in Prozent
-und `teilwert` enthalten. Sein `hinweis` nennt fehlende PLU-Zuordnungen und unsichere
-Einträge, sofern vorhanden.
+und `teilwert` enthalten. Sein `hinweis` nennt verschiedene PLUs der Woche ohne Eintrag,
+Einzel-PLUs der Woche mit einem Eintrag ohne Produkt-ID und unsichere Einträge in der Datei,
+sofern vorhanden.
 Die Empfehlungen enthalten die vorgeschlagene `erfolgsschwelle` unter `testplan`.
 Sie ist keine Pflichtangabe im Experiment-Log.
 
@@ -82,7 +83,8 @@ plus:
 ```
 
 Die PLU ist ein Text aus Ziffern. Anführungszeichen erhalten führende Nullen.
-`produkte` enthält IDs aus `products/`. Bei `warengruppe: null` kann `group_name`
+`produkte` enthält IDs aus `products/`. Der Hinweis zu fehlenden Produktzuordnungen
+berücksichtigt Einträge mit `sammeltaste: false` in der neuen Liste. Bei `warengruppe: null` kann `group_name`
 aus der Kasse die Warengruppe liefern. `sammeltaste: false` kennzeichnet einen
 Einzelartikel. Die Anwendung berechnet die Anteile aus den Kassenpositionen.
 `umsatzanteil` und `umsatzanteil_3m` sind Angaben für die Pflege der Datei.

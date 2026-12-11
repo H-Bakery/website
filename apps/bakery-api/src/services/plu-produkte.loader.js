@@ -55,7 +55,14 @@ function loadPluProdukte(file) {
       produkt: produkt?.trim() || null,
       gruppe: gruppe?.trim() || null,
       sammel,
-      ...(isPlus ? { unsicher: unsicher === true } : {}),
+      ...(isPlus
+        ? {
+            unsicher: unsicher === true,
+            hatProduktzuordnung:
+              Array.isArray(value.produkte) &&
+              value.produkte.some((id) => typeof id === 'string' && id.trim()),
+          }
+        : {}),
     })
   }
   return { status: 'ok', entries, ...(isPlus ? { format: 'plus' } : {}) }

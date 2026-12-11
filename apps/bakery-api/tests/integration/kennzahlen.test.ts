@@ -150,7 +150,7 @@ it('wertet Nettofelder, Korrekturpaare und die hq-PLU-Liste zusammen aus', async
       `stand: 2027-01-13
 zeitraum: [2027-01-01, 2027-01-13]
 plus:
-  - {plu: "501", kassenname: Musterbrot, warengruppe: Brot, sammeltaste: false, produkte: [musterbrot]}
+  - {plu: "501", kassenname: Musterbrot, warengruppe: Brot, sammeltaste: false, produkte: []}
   - {plu: "502", kassenname: Probeposition, warengruppe: Brot, sammeltaste: true, umsatzanteil: 92, produkte: [], unsicher: true}
   - {plu: "505", kassenname: Testartikel, warengruppe: null, sammeltaste: false, produkte: [], unsicher: true}
 `
@@ -225,7 +225,10 @@ plus:
         { gruppe: 'Brot', wert: expect.closeTo(26.67), teilwert: true },
       ],
     })
-    expect(share.hinweis).toContain('1 PLU ohne Zuordnung.')
+    expect(share.hinweis).toContain('1 PLU der Woche ohne Eintrag.')
+    expect(share.hinweis).toContain(
+      '1 Einzel-PLU der Woche ohne Produktzuordnung.'
+    )
     expect(share.hinweis).toContain('2 Zuordnungen unsicher.')
 
     fs.writeFileSync(

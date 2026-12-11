@@ -326,19 +326,34 @@ function positionDrivers(cash, plu, cashCompleteness) {
   const grouped = new Map()
   const fromPlus = plu.format === 'plus'
   const bookedPositions = cash.flatMap((day) => day.products)
-  const unmapped = new Set(
-    bookedPositions
-      .map((position) => position.productId?.trim())
-      .filter((id) => /^\d+$/.test(id) && !plu.entries?.has(id))
-  )
+  let withoutEntry = 0
+  let withoutProduct = 0
+  if (plu.entries) {
+    const bookedPluIds = new Set(
+      bookedPositions
+        .map((position) => position.productId?.trim())
+        .filter((id) => /^\d+$/.test(id))
+    )
+    for (const id of bookedPluIds) {
+      const entry = plu.entries.get(id)
+      if (!entry) withoutEntry += 1
+      else if (entry.sammel === false && entry.hatProduktzuordnung === false)
+        withoutProduct += 1
+    }
+  }
   const uncertain = fromPlus
     ? [...plu.entries.values()].filter((entry) => entry.unsicher).length
     : 0
   const mappingHints = [
-    plu.entries && unmapped.size
-      ? unmapped.size === 1
-        ? '1 PLU ohne Zuordnung.'
-        : `${unmapped.size} PLUs ohne Zuordnung.`
+    withoutEntry === 1
+      ? '1 PLU der Woche ohne Eintrag.'
+      : withoutEntry
+      ? `${withoutEntry} PLUs der Woche ohne Eintrag.`
+      : null,
+    withoutProduct === 1
+      ? '1 Einzel-PLU der Woche ohne Produktzuordnung.'
+      : withoutProduct
+      ? `${withoutProduct} Einzel-PLUs der Woche ohne Produktzuordnung.`
       : null,
     uncertain === 1
       ? '1 Zuordnung unsicher.'
@@ -891,6 +906,9 @@ function buildWeek(windows, input) {
   const lastYear = windows.lastYear && summarizeWeek(windows.lastYear, input)
   let netCents = 0
   const missingNet = []
+  // Alte vat_totals konnten 7 % und 0 % vermischen. Für Wochen-Netto
+  // zählen nur die neuen Nettofelder. Die Finanzkennzahlen nutzen den
+  // Fallback für ihre als Zahlungssicht gekennzeichnete Auswertung.
   for (const day of current.cash) {
     const net = reports.netRevenue(day, { closingOnly: true })
     if (net) netCents += net.amount

@@ -26,8 +26,10 @@ wie bei der Kasse. Die [API](../api/kennzahlen.md) rechnet, die Oberfläche zeig
   wie „Brot, sonstige“ nutzbar. Null Prozent erfordern eine belegte Klassifikation aller
   Positionen mit Umsatz. Bei lückenhafter Kassenabdeckung oder unbekannter Klassifikation ist
   ein berechenbarer Anteil als Teilwert gekennzeichnet. Bei Lücken in den Positionsdaten bleibt
-  der Anteil offen. Der Datenstand nennt die Anzahl verschiedener PLUs der Woche, die in der
-  vorhandenen Datei fehlen, und die Anzahl unsicherer Einträge in der Datei.
+  der Anteil offen. Der Datenstand nennt die Anzahl verschiedener PLUs der Woche ohne Eintrag
+  und die Anzahl der Einzel-PLUs der Woche, deren Eintrag in der neuen Liste keine Produkt-ID
+  enthält. Für diese zweite Zahl zählen als Einzelartikel markierte PLUs (`sammeltaste: false`).
+  Die Anzahl unsicherer Einträge bezieht sich auf die gesamte Datei.
   Siehe [PLU-Format](../api/kennzahlen.md#optionale-plu-datei).
 - **BWA und Einkaufspreise** fehlen für die Wochenanalyse in der App.
 
@@ -41,6 +43,10 @@ wie bei der Kasse. Die [API](../api/kennzahlen.md) rechnet, die Oberfläche zeig
 | Umsatz je Öffnungsstunde | Bruttoumsatz geteilt durch die Öffnungsstunden derselben Kalendertage. In beide Summen gehen nur Öffnungstage mit auswertbarem Kassenbericht ein.                                                                                                                                                                                                                                                                                                 |
 | Restquote (Stück)        | Summe gezählter Stückreste geteilt durch Stückmengen für den Laden (gebacken abzüglich CAP), nach `RATE_BASIS` aus Rest am Abend. Freigegebene Backzettel und vollständige Zählzeilen sind die Grundlage. Bei teilweiser Zählung ist die Quote als unvollständig markiert. Geprüft werden müssen Tage mit mehr Rest als Backmenge für den Laden. Solche Tage entfallen aus der Rechnung. Andere Mengeneinheiten stehen getrennt in Rest am Abend. |
 | Umsatz je Personalstunde | Bruttoumsatz geteilt durch geplante Arbeitsstunden aller Bereiche. Pausen werden abgezogen. Nachtschichten zählen minutengenau am jeweiligen Kalendertag.                                                                                                                                                                                                                                                                                         |
+
+Die Wochenkachel verlangt die neuen Nettofelder, weil `vat_totals` vor der Konverterkorrektur
+7 % und 0 % vermischen konnte. Die Finanzkennzahlen verwenden den Fallback in ihrer als
+„Zahlungssicht“ gekennzeichneten Auswertung.
 
 Ist eine Woche noch offen oder fehlen Abschlüsse an Öffnungstagen, sind Kassenwerte mit vorhandenen
 Teilwerten als unvollständig markiert. Ein Bericht an einem kalendarischen Schließtag wird beim

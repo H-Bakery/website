@@ -78,6 +78,7 @@ plus:
           gruppe: 'Brot',
           sammel: false,
           unsicher: false,
+          hatProduktzuordnung: true,
         },
       ],
       [
@@ -87,6 +88,7 @@ plus:
           gruppe: null,
           sammel: true,
           unsicher: true,
+          hatProduktzuordnung: false,
         },
       ],
     ]),

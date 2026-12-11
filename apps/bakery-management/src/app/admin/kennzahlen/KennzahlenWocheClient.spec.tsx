@@ -146,7 +146,8 @@ it.each([
       titel: 'Sammeltasten-Anteil',
       status: 'unvollstaendig',
       text: '25 % des Positionsumsatzes.',
-      hinweis: '2 PLUs ohne Zuordnung. 1 Zuordnung unsicher.',
+      hinweis:
+        '2 PLUs der Woche ohne Eintrag. 1 Einzel-PLU der Woche ohne Produktzuordnung. 1 Zuordnung unsicher.',
       gruppenanteile: [{ gruppe: 'Brot', wert: 25, teilwert: true }],
     })
     jest.mocked(apiClient.get).mockImplementation(async (endpoint) => ({
@@ -160,7 +161,9 @@ it.each([
     expect(revenue).toHaveTextContent(expected)
     expect(screen.getByText('Brot · 25,0 % (Teilwert)')).toBeInTheDocument()
     expect(
-      screen.getByText('2 PLUs ohne Zuordnung. 1 Zuordnung unsicher.')
+      screen.getByText(
+        '2 PLUs der Woche ohne Eintrag. 1 Einzel-PLU der Woche ohne Produktzuordnung. 1 Zuordnung unsicher.'
+      )
     ).toBeInTheDocument()
   }
 )
