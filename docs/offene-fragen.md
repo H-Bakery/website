@@ -1,6 +1,6 @@
 # Offene Fragen an den Inhaber
 
-Stand 03.12.2026. Eine Liste für alle Entscheidungen, die die Umsetzung braucht. Wo schon gebaut
+Stand 12.12.2026. Eine Liste für alle Entscheidungen, die die Umsetzung braucht. Wo schon gebaut
 wird, steht die **gewählte Vorgabe** dabei - die gilt, bis du etwas anderes sagst. Antworten
 einfach hier eintragen (oder per Nachricht), danach wird die Vorgabe angepasst und die Frage
 gestrichen.
@@ -174,7 +174,9 @@ Fragen zu den Aufgaben TASK-051 bis TASK-055. Bis zur Antwort gilt die Vorgabe.
    der Inhaber über den Deploy und damit über die Auslieferung bis oder nach dem 24.12.
    Vorgabe für den Dienstplan (nur Inhaber): Auslieferung im Freeze. Vorgabe für den Backzettel:
    Auslieferung nach Weihnachten, weil die Backstube täglich damit arbeitet.
-6. **TASK-046 Beratung:** weiter offen (Fragen 1-9 oben). Ohne Entscheidung wird nichts gebaut.
+6. **TASK-046 Beratung:** Die Seite „Kennzahlen & Handlungsempfehlungen“ ist seit 11.12.2026
+   deployt (`/admin/kennzahlen`, #248). Der Agenten-Teil bleibt offen (Fragen 1-9 oben); ohne
+   Entscheidung wird er nicht gebaut.
 
 ## Bankbuchungen in der App (`docs/finanzen-buchungen.md`)
 
@@ -202,7 +204,8 @@ behoben; 432 von 434 Tagen sind per `--vat-only` korrigiert.
 
 ## Personalsteuerung
 
-Konzept vom 03.12.2026, C1 und C2 gebaut.
+Konzept vom 03.12.2026. Stand 12.12.2026: alles außer TASK-063 (PAP 2027) und TASK-072
+(Lohnjournal-Import) gebaut und deployt.
 
 Konzept [`docs/domains/personalsteuerung.md`](domains/personalsteuerung.md), Aufgaben TASK-056 bis
 TASK-076. Schon entschieden (03.12.2026): nur Überprüfung und Steuerung, die offizielle Abrechnung

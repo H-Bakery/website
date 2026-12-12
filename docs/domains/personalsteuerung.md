@@ -1,6 +1,6 @@
 # Personalsteuerung - Lohn schätzen, prüfen und steuern
 
-**Stand 10.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), D1/D2/D3/D4 (TASK-066/067/068/069), E1/E2 (TASK-070/071) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Die übrigen Teile sind hier als Konzept beschrieben.
+**Stand 12.12.2026 – B1/B2/B3 (TASK-058/059/060), C1/C2/C4 (TASK-061/062/064), die Lohnschätzung (TASK-065), D1/D2/D3/D4 (TASK-066/067/068/069), E1/E2 (TASK-070/071), die Ist-Zeiten aus der Zeiterfassung (TASK-073/074) und die Minijob-Jahresprognose (TASK-079) umgesetzt.** Offen sind der Lohnsteuer-PAP 2027 (TASK-063, wartet auf die Veröffentlichung) und der Import des Lohnjournals (TASK-072, wartet auf P8). Die übrigen Teile sind hier als Konzept beschrieben.
 Die Aufgaben stehen unter `.mc/tasks/`. Offene Fragen: [offene-fragen.md › Personalsteuerung](../offene-fragen.md#personalsteuerung)
 (Antworten des Inhabers vom 03.12.2026 zu P1-P4, P6, P10, P15, P18, P19 sind unten eingearbeitet).
 Baut auf dem [Dienstplan](dienstplan.md) auf (Schichten, Plan/Soll, Stundenlohn, geschätzte
