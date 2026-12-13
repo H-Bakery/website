@@ -7,8 +7,15 @@ const ACCOUNT_LABELS = {
 }
 const ACCOUNT_KEY_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
+/** Kontonummern/IBANs sind nie ein Schlüssel - sie würden sonst in `key`/`label` erscheinen. */
+const MAX_KEY_DIGITS = 6
+
 function isValidAccountKey(key) {
-  return typeof key === 'string' && ACCOUNT_KEY_RE.test(key)
+  return (
+    typeof key === 'string' &&
+    ACCOUNT_KEY_RE.test(key) &&
+    (key.match(/[0-9]/g) ?? []).length <= MAX_KEY_DIGITS
+  )
 }
 
 function accountFromKey(key) {

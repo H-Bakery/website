@@ -334,13 +334,23 @@ function install(app, auth, options = {}) {
       log.warn(`[finance] ${balances.reason}`)
       return sendNoData(res, balances.reason)
     }
+    const rawTransactions = []
+    for (const month of transactionMonths()) {
+      const list = readMonth(month)
+      // Eine fehlende Monatsdatei würde Summen und Umbuchungen still verfälschen.
+      if (!Array.isArray(list)) {
+        return sendNoData(
+          res,
+          `Die Buchungen für ${month} sind nicht lesbar - Summen je Konto wären unvollständig.`
+        )
+      }
+      rawTransactions.push(...list)
+    }
     sendReport(
       res,
       accounts.buildAccountsResponse({
         accounts: balances.accounts,
-        rawTransactions: transactionMonths().flatMap(
-          (month) => readMonth(month) ?? []
-        ),
+        rawTransactions,
         year,
         today: date,
       })

@@ -109,4 +109,15 @@ describe('GET /api/finance/accounts', () => {
       message: 'Die Kontostanddaten sind ungültig.',
     })
   })
+
+  it('liefert no-data, wenn eine Monatsdatei nicht lesbar ist', async () => {
+    fs.writeFileSync(
+      path.join(dir, 'balances.json'),
+      JSON.stringify(syntheticBalances())
+    )
+    fs.writeFileSync(path.join(dir, 'transactions', '2026-01.json'), '{')
+    const res = await request(app).get(URL).set('Authorization', OWNER)
+    expect(res.body).toMatchObject({ status: 'no-data', data: null })
+    expect(res.body.message).toMatch(/2026-01/)
+  })
 })

@@ -158,4 +158,16 @@ describe('finance-accounts.core', () => {
       reason: expect.any(String),
     })
   })
+
+  it('verwirft Mismatch-Einträge ohne Datum', () => {
+    const source = syntheticBalances()
+    source.accounts.bank1saar.checks.mismatches = [null, {}, false]
+    expect(parseBalances(JSON.stringify(source)).status).toBe('no-data')
+  })
+
+  it('nimmt keine IBAN-artigen Schlüssel an', () => {
+    const source = syntheticBalances()
+    source.accounts.de00123456780000000000 = source.accounts.bank1saar
+    expect(parseBalances(JSON.stringify(source)).status).toBe('no-data')
+  })
 })

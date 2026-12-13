@@ -45,6 +45,7 @@ function parseBalances(text) {
       !isCount(entry.transactions) ||
       !isCount(entry.checks?.ok) ||
       !Array.isArray(entry.checks?.mismatches) ||
+      !entry.checks.mismatches.every((m) => isValidDate(m?.date)) ||
       !Array.isArray(entry.history)
     ) {
       return invalid
