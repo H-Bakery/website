@@ -30,7 +30,8 @@ Buchungen am selben Tag hätten dieselbe ID.
 ## Stufe 0 - Ansehen (gebaut, dieses PR)
 
 - `/admin/finance/buchungen`: Monat wählen, Tabelle (am Handy Karten), Suche (Name, Zweck,
-  Betrag), Filter Kategorie und Eingänge/Ausgänge, Summen gefiltert und je Monat.
+  Betrag), Filter Kategorie und Eingänge/Ausgänge, Summen gefiltert und je Monat. Neben dem Datum
+  ein Abzeichen für das eigene Konto (SPK = Sparkasse, B1S = Bank 1 Saar).
 - `/admin/finance/buchungen/[id]`: Detailseite (eigene Seite statt Modal: verlinkbar, Zurück-Taste
   funktioniert, am Handy besser lesbar) mit Zuordnung und weiteren Buchungen derselben Gegenseite.
 - Nur lesen. Inhaber mit Passwort-Sitzung, IBAN maskiert, Referenzen weg, `no-store`.

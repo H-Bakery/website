@@ -12,7 +12,9 @@
  * **Whitelist** `sanitizeTransaction`:
  *   - IBAN der Gegenseite nur maskiert (Land + letzte vier Stellen),
  *   - Mandatsreferenz, Gläubiger-ID, End-to-End-Referenz, BIC, eigenes Konto
- *     und Quelldatei fallen weg,
+ *     und Quelldatei fallen weg; vom Quellpfad bleibt nur der Ordner
+ *     (`ksk/…` → `account_key: 'ksk'`), damit die Liste zeigt, welches
+ *     eigene Konto gebucht hat,
  *   - ein neues Feld im Export bleibt unsichtbar, bis es hier freigegeben wird.
  *
  * Gerechnet wird hier genau einmal (Summen, Filter, Kategorien der Auswahl);
@@ -33,6 +35,28 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_QUERY_LENGTH = 100
 /** Höchstens so viele „weitere Buchungen derselben Gegenseite“. */
 const RELATED_LIMIT = 10
+
+/**
+ * Eigene Konten nach dem Ordner unter `hq/data/finance/bank/` (erster Teil von
+ * `source`). Nur Kurzname und Bezeichnung - Kontonummern stehen nie hier.
+ * Ein unbekannter Ordner erscheint mit seinem Namen.
+ */
+const ACCOUNT_LABELS = {
+  ksk: { label: 'Sparkasse', short: 'SPK' },
+  bank1saar: { label: 'Bank 1 Saar', short: 'B1S' },
+}
+const ACCOUNT_KEY_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/
+
+/** `{ key, label, short }` aus `source` (`ksk/fints/….xml`) oder `null`. */
+function accountFromSource(source) {
+  if (typeof source !== 'string') return null
+  const key = source.split('/', 1)[0].trim().toLowerCase()
+  if (!ACCOUNT_KEY_RE.test(key)) return null
+  const known = ACCOUNT_LABELS[key]
+  return known
+    ? { key, label: known.label, short: known.short }
+    : { key, label: key, short: key.slice(0, 4).toUpperCase() }
+}
 
 const KINDS = ['einnahme', 'ausgabe', 'neutral', 'offen']
 const DIRECTIONS = ['in', 'out']
@@ -149,6 +173,7 @@ function sanitizeTransaction(raw, labels = labelsFrom(null)) {
   const subcategory = str(cls.subcategory, 80)
   const kindRaw = labels.kind[category]
   const kind = KINDS.includes(kindRaw) ? kindRaw : 'offen'
+  const account = accountFromSource(raw.source)
   return {
     id: raw.id,
     booking_date: raw.booking_date,
@@ -179,6 +204,9 @@ function sanitizeTransaction(raw, labels = labelsFrom(null)) {
         : subcategory,
     flow: str(cls.flow, 40),
     note: str(cls.note, 300),
+    account_key: account ? account.key : null,
+    account_label: account ? account.label : null,
+    account_short: account ? account.short : null,
   }
 }
 
@@ -362,6 +390,7 @@ module.exports = {
   isValidId,
   monthsFromFileNames,
   maskIban,
+  accountFromSource,
   counterpartyKey,
   parseMonthFile,
   labelsFrom,

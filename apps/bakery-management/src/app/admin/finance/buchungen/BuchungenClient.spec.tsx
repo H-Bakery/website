@@ -63,6 +63,9 @@ function tx(over: Partial<FinanceTransaction>): FinanceTransaction {
     subcategory_label: null,
     flow: 'betrieblich',
     note: null,
+    account_key: 'ksk',
+    account_label: 'Sparkasse',
+    account_short: 'SPK',
     ...over,
   }
 }
@@ -92,6 +95,9 @@ function listFixture(
       category_label: 'Nicht zugeordnet',
       kind: 'offen',
       counterparty_iban: null,
+      account_key: 'bank1saar',
+      account_label: 'Bank 1 Saar',
+      account_short: 'B1S',
     }),
     tx({ id: 'bbbb000000000001' }),
   ]
@@ -163,6 +169,14 @@ describe('BuchungenClient', () => {
     expect(screen.getByText('3 Buchungen')).toBeInTheDocument()
     const row = screen.getByTestId('buchung-bbbb000000000003')
     expect(within(row).getByText('Nicht zugeordnet')).toBeInTheDocument()
+    expect(within(row).getByLabelText('Konto: Bank 1 Saar')).toHaveTextContent(
+      'B1S'
+    )
+    expect(
+      within(screen.getByTestId('buchung-bbbb000000000001')).getByLabelText(
+        'Konto: Sparkasse'
+      )
+    ).toHaveTextContent('SPK')
     expect(screen.getByTestId('buchung-link-bbbb000000000002')).toHaveAttribute(
       'href',
       '/admin/finance/buchungen/bbbb000000000002'
