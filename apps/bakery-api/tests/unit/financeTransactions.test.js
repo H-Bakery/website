@@ -25,7 +25,7 @@ const {
   buildSyntheticTransactionMonths,
 } = require('../fixtures/finance-transactions.synthetic')
 
-const silentLog = { log() {}, warn: jest.fn(), error() {} }
+const silentLog = { log: jest.fn(), warn: jest.fn(), error: jest.fn() }
 
 function rawOf(month) {
   return buildSyntheticTransactionMonths()[month].transactions
@@ -189,7 +189,36 @@ describe('finance-transactions.core', () => {
     ])
     expect(core.parseFilters({ kind: 'x' }).errors).toEqual(['kind'])
     expect(core.parseFilters({ category: 'A B' }).errors).toEqual(['category'])
+    expect(core.parseFilters({ account: '../ksk' }).errors).toEqual(['account'])
+    expect(core.parseFilters({ account: ['ksk'] }).errors).toEqual(['account'])
     expect(core.parseFilters({ q: 'x'.repeat(101) }).errors).toEqual(['q'])
+  })
+
+  it('filtert nach Konto und zählt die Auswahl vor dem Filtern', () => {
+    const rawTransactions = rawOf('2026-02')
+    rawTransactions[1].source = 'bank1saar/synthetisch.csv'
+    const input = {
+      month: '2026-02',
+      months: ['2026-02'],
+      rawTransactions,
+      labels,
+    }
+    const result = core.buildListResponse({
+      ...input,
+      filters: core.parseFilters({ account: 'bank1saar', direction: 'in' })
+        .filters,
+    })
+    expect(result.accounts).toEqual([
+      { key: 'beispiel', label: 'beispiel', short: 'BEIS', count: 2 },
+      { key: 'bank1saar', label: 'Bank 1 Saar', short: 'B1S', count: 1 },
+    ])
+    expect(result.transactions.map((tx) => tx.id)).toEqual(['bbbb000000000002'])
+    expect(
+      core.buildListResponse({
+        ...input,
+        filters: core.parseFilters({ account: 'neues-konto' }).filters,
+      }).transactions
+    ).toEqual([])
   })
 
   it('Detail: weitere Buchungen derselben Gegenseite über alle Monate', () => {
@@ -269,10 +298,14 @@ describe('GET /api/finance/transactions', () => {
   it('Monat und Filter aus der Anfrage', async () => {
     const res = await request(app)
       .get('/api/finance/transactions')
-      .query({ month: '2026-01', direction: 'in' })
+      .query({ month: '2026-01', direction: 'in', account: 'beispiel' })
       .set('Authorization', OWNER)
     expect(res.body.data.month).toBe('2026-01')
     expect(res.body.data.next_month).toBe('2026-02')
+    expect(res.body.data.filters.account).toBe('beispiel')
+    expect(res.body.data.accounts).toEqual([
+      { key: 'beispiel', label: 'beispiel', short: 'BEIS', count: 2 },
+    ])
     expect(res.body.data.transactions.map((t) => t.id)).toEqual([
       'aaaa000000000002',
     ])
@@ -287,7 +320,12 @@ describe('GET /api/finance/transactions', () => {
   })
 
   it('ungültige Eingaben 400', async () => {
-    for (const q of ['month=2026-13', 'direction=quer', 'kind=x']) {
+    for (const q of [
+      'month=2026-13',
+      'direction=quer',
+      'kind=x',
+      'account=../ksk',
+    ]) {
       const res = await request(app)
         .get(`/api/finance/transactions?${q}`)
         .set('Authorization', OWNER)

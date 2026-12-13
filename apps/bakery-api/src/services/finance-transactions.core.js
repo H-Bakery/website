@@ -23,6 +23,12 @@
 
 'use strict'
 
+const {
+  accountFromSource,
+  isValidAccountKey,
+} = require('./finance-account-labels.core')
+const { isValidDate } = require('./reports.core')
+
 const TRANSACTIONS_SCHEMA_VERSION = 1
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -35,28 +41,6 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MAX_QUERY_LENGTH = 100
 /** Höchstens so viele „weitere Buchungen derselben Gegenseite“. */
 const RELATED_LIMIT = 10
-
-/**
- * Eigene Konten nach dem Ordner unter `hq/data/finance/bank/` (erster Teil von
- * `source`). Nur Kurzname und Bezeichnung - Kontonummern stehen nie hier.
- * Ein unbekannter Ordner erscheint mit seinem Namen.
- */
-const ACCOUNT_LABELS = {
-  ksk: { label: 'Sparkasse', short: 'SPK' },
-  bank1saar: { label: 'Bank 1 Saar', short: 'B1S' },
-}
-const ACCOUNT_KEY_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/
-
-/** `{ key, label, short }` aus `source` (`ksk/fints/….xml`) oder `null`. */
-function accountFromSource(source) {
-  if (typeof source !== 'string') return null
-  const key = source.split('/', 1)[0].trim().toLowerCase()
-  if (!ACCOUNT_KEY_RE.test(key)) return null
-  const known = ACCOUNT_LABELS[key]
-  return known
-    ? { key, label: known.label, short: known.short }
-    : { key, label: key, short: key.slice(0, 4).toUpperCase() }
-}
 
 const KINDS = ['einnahme', 'ausgabe', 'neutral', 'offen']
 const DIRECTIONS = ['in', 'out']
@@ -159,15 +143,16 @@ function labelsFrom(summary) {
  */
 function sanitizeTransaction(raw, labels = labelsFrom(null)) {
   if (!isPlainObject(raw)) return null
-  const amount = Number(raw.amount)
+  const value = raw.amount
   if (
     !isValidId(raw.id) ||
-    typeof raw.booking_date !== 'string' ||
-    !DATE_RE.test(raw.booking_date) ||
-    !Number.isFinite(amount)
+    !isValidDate(raw.booking_date) ||
+    (typeof value !== 'number' && !(typeof value === 'string' && value.trim()))
   ) {
     return null
   }
+  const amount = Number(value)
+  if (!Number.isFinite(amount)) return null
   const cls = isPlainObject(raw.classification) ? raw.classification : {}
   const category = str(cls.category, 80) || 'unkategorisiert'
   const subcategory = str(cls.subcategory, 80)
@@ -223,11 +208,21 @@ function compareTransactions(a, b) {
 /** Prüft und normalisiert die Filter aus der Anfrage. */
 function parseFilters(query = {}) {
   const errors = []
-  const out = { category: null, kind: null, direction: null, q: null }
+  const out = {
+    category: null,
+    account: null,
+    kind: null,
+    direction: null,
+    q: null,
+  }
   if (query.category !== undefined && query.category !== '') {
     const c = String(query.category)
     if (!/^[a-z0-9_-]{1,80}$/.test(c)) errors.push('category')
     else out.category = c
+  }
+  if (query.account !== undefined && query.account !== '') {
+    if (!isValidAccountKey(query.account)) errors.push('account')
+    else out.account = query.account
   }
   if (query.kind !== undefined && query.kind !== '') {
     if (!KINDS.includes(String(query.kind))) errors.push('kind')
@@ -253,6 +248,7 @@ function amountTexts(amount) {
 
 function matches(tx, filters) {
   if (filters.category && tx.category !== filters.category) return false
+  if (filters.account && tx.account_key !== filters.account) return false
   if (filters.kind && tx.kind !== filters.kind) return false
   if (filters.direction === 'in' && !(tx.amount > 0)) return false
   if (filters.direction === 'out' && !(tx.amount < 0)) return false
@@ -307,6 +303,24 @@ function categoryOptions(list) {
   )
 }
 
+function accountOptions(list) {
+  const map = new Map()
+  for (const tx of list) {
+    if (!tx.account_key) continue
+    const entry = map.get(tx.account_key) || {
+      key: tx.account_key,
+      label: tx.account_label,
+      short: tx.account_short,
+      count: 0,
+    }
+    entry.count += 1
+    map.set(entry.key, entry)
+  }
+  return [...map.values()].sort(
+    (a, b) => b.count - a.count || a.label.localeCompare(b.label, 'de')
+  )
+}
+
 /**
  * Antwort der Liste für einen Monat. `rawTransactions` sind die Rohzeilen der
  * Monatsdatei (oder `null`, wenn es den Monat nicht gibt), `months` alle
@@ -337,6 +351,7 @@ function buildListResponse({
     month_totals: totalsOf(all),
     totals: totalsOf(shown),
     categories: categoryOptions(all),
+    accounts: accountOptions(all),
     skipped: dropped,
     transactions: shown,
   }

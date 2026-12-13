@@ -13,6 +13,7 @@
 import { apiClient, ApiError } from '@bakery/shared/data-access'
 import { backzettelErrorText } from './backstubeErrors'
 import type {
+  FinanceAccountsResponse,
   FinanceMonthReport,
   FinanceMonthsResponse,
   FinanceResult,
@@ -49,6 +50,16 @@ export async function fetchFinanceSummary(): Promise<
   const res = (await apiClient.get<FinanceSummaryResponse>(
     '/api/finance/summary'
   )) as FinanceEnvelope<FinanceSummaryResponse>
+  return toResult(res)
+}
+
+export async function fetchFinanceAccounts(
+  year?: string
+): Promise<FinanceResult<FinanceAccountsResponse>> {
+  const res = (await apiClient.get<FinanceAccountsResponse>(
+    '/api/finance/accounts',
+    year ? { year } : {}
+  )) as FinanceEnvelope<FinanceAccountsResponse>
   return toResult(res)
 }
 

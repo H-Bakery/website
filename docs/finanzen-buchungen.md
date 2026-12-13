@@ -30,11 +30,15 @@ Buchungen am selben Tag hätten dieselbe ID.
 ## Stufe 0 - Ansehen (gebaut, dieses PR)
 
 - `/admin/finance/buchungen`: Monat wählen, Tabelle (am Handy Karten), Suche (Name, Zweck,
-  Betrag), Filter Kategorie und Eingänge/Ausgänge, Summen gefiltert und je Monat. Neben dem Datum
+  Betrag), Filter für Kategorie, Konto (`konto=` in der URL) und Eingänge/Ausgänge, Summen gefiltert
+  und je Monat. Neben dem Datum
   ein Abzeichen für das eigene Konto (SPK = Sparkasse, B1S = Bank 1 Saar).
 - `/admin/finance/buchungen/[id]`: Detailseite (eigene Seite statt Modal: verlinkbar, Zurück-Taste
   funktioniert, am Handy besser lesbar) mit Zuordnung und weiteren Buchungen derselben Gegenseite.
 - Nur lesen. Inhaber mit Passwort-Sitzung, IBAN maskiert, Referenzen weg, `no-store`.
+- `/admin/finance/konten` (TASK-089): letzte gemeldete Kontostände, Verlauf und importierte Bewegungen
+  je Konto. „Buchungen ansehen“ öffnet die Liste mit dem passenden Kontofilter. Interne Umbuchungen
+  erscheinen in der Kontenübersicht als eigener Zu- oder Abfluss. [Fachregeln](domains/finanzen.md#konten-adminfinancekonten-task-089)
 
 ## Stufe 1 - Zuordnen in der App
 

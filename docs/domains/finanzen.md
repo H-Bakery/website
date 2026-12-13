@@ -4,12 +4,13 @@
 `schema_version` 1) als Monatsreihe und Kostenstruktur; `/admin/finance/jahr` und
 `/admin/finance/monat/[JJJJ-MM]` daraus den Jahresabschluss (vorläufig) und die Monatsanalyse;
 `/admin/finance/buchungen` die einzelnen Bankbuchungen (`hq/data/finance/transactions/JJJJ-MM.json`);
+`/admin/finance/konten` die Kontostände und die Bewegungen je Konto (`hq/data/finance/balances.json`);
 `/admin/finance/kennzahlen` Personalkosten- und Wareneinsatzquote je Monat;
 `/admin/finance/tagesziel` den Break-even als Tagesziel je Wochentag mit Ampel, rückblickend aus den
 Kassenberichten ([kassenberichte.md](kassenberichte.md)).
 
 Mit persönlicher Inhaber-Anmeldung führt **Menü › Finanzen** zu den Reitern **Übersicht**,
-**Buchungen**, **Belege**, **Monat**, **Jahr**, **Kennzahlen** und **Tagesziel**. Die Reiter stehen auch auf den
+**Buchungen**, **Konten**, **Belege**, **Monat**, **Jahr**, **Kennzahlen** und **Tagesziel**. Die Reiter stehen auch auf den
 Detailseiten für Buchungen, Belege und einzelne Monate. Die Tabulatortaste erreicht jeden Link.
 Am Handy lässt sich die Liste waagrecht scrollen. Beim Öffnen einer Seite rückt der aktive Reiter
 ins Sichtfeld und ist unterstrichen. Beim Drucken werden die Reiter ausgeblendet.
@@ -118,8 +119,8 @@ Aus derselben bereinigten `finance-summary.json` plus den Monatssummen der Kasse
 ## Buchungen (`/admin/finance/buchungen`, `/admin/finance/buchungen/[id]`)
 
 Liste der einzelnen Umsätze eines Monats (Tabelle, am Handy Karten) mit Monatswahl, Suche (Name,
-Verwendungszweck, Betrag - „12,50“ und „12.50“), Kategorie und Richtung (Eingänge/Ausgänge); die
-Filter stehen in der Adresse (`?monat=&kategorie=&richtung=ein|aus&suche=`). Die Detailseite zeigt
+Verwendungszweck, Betrag - „12,50“ und „12.50“), Kategorie, Konto und Richtung (Eingänge/Ausgänge).
+Die Filter stehen in der Adresse (`?monat=&kategorie=&konto=&richtung=ein|aus&suche=`). Die Detailseite zeigt
 eine Buchung mit Zuordnung und den neuesten zehn weiteren Buchungen derselben Gegenseite.
 Weiterer Ausbau (Rechnungen verknüpfen, Kategorien in der App setzen):
 [`docs/finanzen-buchungen.md`](../finanzen-buchungen.md).
@@ -150,6 +151,29 @@ Der [Lohnabgleich in Stunden & Lohn](personalsteuerung.md#8-abgleich-plan--abrec
 verwendet dieselben Monatsdateien und Kategorien für Löhne, Sozialversicherung, Lohnsteuer
 und Berufsgenossenschaft. Bestätigte Gegenseiten, Einzelzuordnungen und Barzahlungen werden
 in der Box-Datenbank gespeichert. Die Finanzdateien bleiben die Lesequelle.
+
+## Konten (`/admin/finance/konten`, TASK-089)
+
+Je Konto stehen der zuletzt gemeldete Kontostand mit Datum, die Buchungssummen, die
+Monatsübersicht und der Link zur gefilterten Buchungsliste. Das Verlaufsdiagramm zeigt eine Linie je
+Konto. Die Seite ist nur für Inhaber mit Passwort-Sitzung verfügbar.
+
+- Die Konten stammen aus dem Kontostandexport und den Einzelbuchungen. Negative Kontostände
+  erscheinen als „im Minus“. Ein Stand ist nach mehr als drei Kalendertagen veraltet. Fehlt sein
+  Datum, gilt er ebenfalls als veraltet. „Alle Konten“ summiert die letzten gemeldeten Kontostände
+  nur, wenn für jedes Konto ein Stand vorliegt. Die Bank kann die Werte an verschiedenen Tagen
+  gemeldet haben. Ohne gemeldeten Stand bleibt der Betrag offen.
+- Einnahmen und Ausgaben summieren die importierten Beträge nach Vorzeichen und führen
+  `umbuchung_intern` separat als Zu- und Abfluss. Der Saldo enthält beide Richtungen. In „Alle Konten“
+  heben sich Umbuchungen auf, wenn beide Seiten im gewählten Zeitraum liegen. Die Summen beruhen auf
+  den importierten Buchungen. Zeiträume ohne Buchungen für das Konto bleiben offen.
+- Die Jahreswahl betrifft Bewegungen und Historie. Die Karten behalten den letzten gemeldeten
+  Kontostand und zeigen den laufenden Monat nur beim laufenden Jahr. Die Historie zeigt je Tag und
+  Monatsende den letzten vorhandenen Historienwert bis dahin. Der laufende Monat reicht bis heute.
+  Vor dem ersten Historienpunkt bleibt der Wert offen.
+- Bei Abweichungen zwischen Buchungen und gemeldetem Stand nennt die Karte die Anzahl betroffener
+  Tage. Fehlt der Kontostandexport oder ist er ungültig, zeigt die Seite den Grund.
+  Berechnung und Whitelist liegen in `finance-accounts.core.js`.
 
 ## Belege (`/admin/finance/belege`)
 
@@ -267,6 +291,8 @@ bei persönlicher Inhaber-Anmeldung. Die Detailseite steht unter **Büro › Fin
   (`financeReportCore.test.js`, `financeReportRoutes.test.js`)
 - API, Buchungen: `npx jest -c apps/bakery-api/jest.config.js apps/bakery-api/tests/unit/financeTransactions`
   (Core + Routen, Fixture `tests/fixtures/finance-transactions.synthetic.js`)
+- API, Konten: `npx jest -c apps/bakery-api/jest.config.js apps/bakery-api/tests/unit/financeAccounts`
+  (Core + Routen, Fixture `tests/fixtures/finance-accounts.synthetic.js`)
 - API, Kennzahlen: `npx jest -c apps/bakery-api/jest.config.js apps/bakery-api/tests/unit/kennzahlen`
   (`kennzahlenCore.test.js`, `kennzahlenRoutes.test.js`, Fixture `tests/fixtures/kennzahlen.synthetic.js`)
 - API, Tagesziel: `npx jest -c apps/bakery-api/jest.config.js apps/bakery-api/tests/unit/targets`
@@ -277,6 +303,7 @@ bei persönlicher Inhaber-Anmeldung. Die Detailseite steht unter **Büro › Fin
   `admin/finance/tagesziel/TagesZielClient.spec.tsx`, `admin/finance/{jahr,monat}/**/*.spec.tsx`,
   `src/lib/financeCharts.spec.ts`, `components/finance/{FinanceCharts,FinancePrint}.spec.tsx`,
   `admin/finance/buchungen/BuchungenClient.spec.tsx` (Liste + Detail),
+  `admin/finance/konten/KontenClient.spec.tsx`,
   `admin/finance/kennzahlen/KennzahlenClient.spec.tsx` (Fixture `src/lib/kennzahlenFixtures.ts`)
 
 Fixtures sind erfunden: `apps/bakery-api/tests/fixtures/finance-summary.synthetic.js`,

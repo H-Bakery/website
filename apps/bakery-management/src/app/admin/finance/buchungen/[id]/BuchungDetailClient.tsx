@@ -23,7 +23,8 @@ import {
   FinanceAccessNotice,
   formatSignedEuro,
 } from '../../../../../components/finance/FinanceReportParts'
-import { buchungHref, buchungenHref, KIND_LABEL } from '../BuchungenClient'
+import { KIND_LABEL } from '../BuchungenClient'
+import { buchungHref, buchungenHref } from '../links'
 
 import { BookingReceipts } from '../../../../../components/receipts/BookingReceipts'
 

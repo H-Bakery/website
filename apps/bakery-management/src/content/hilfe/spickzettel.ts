@@ -402,7 +402,7 @@ export const SPICKZETTEL: Record<PilotRole, Spickzettel> = {
           'Auf **Heute** stehen der letzte Kassenabschluss und bei persönlicher Anmeldung die Tagesziel-Ampel.',
           'Mit **Beleg fotografieren** auf **Heute** öffnet sich die Erfassung in **Finanzen › Belege**. Dort die Kamera oder die Dateiauswahl öffnen.',
           'Menü › **Finanzen** mit Passwort-Anmeldung öffnen.',
-          'Reiter: Übersicht, Buchungen, **Belege** (erfassen und zuordnen), Monat, Jahr, Tagesziel.',
+          'Reiter: Übersicht, Buchungen, Konten, **Belege** (erfassen und zuordnen), Monat, Jahr, Kennzahlen, Tagesziel.',
         ],
       },
       {
