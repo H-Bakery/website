@@ -8,10 +8,11 @@
  *                                       das jüngste mit Bankdaten
  *   GET /api/finance/month[/:month]     Monatsanalyse, ohne Monat der jüngste
  *                                       vollständige
- *   GET /api/finance/transactions?month=&category=&kind=&direction=&q=
+ *   GET /api/finance/transactions?month=&category=&account=&kind=&direction=&q=
  *                                       Einzelbuchungen eines Monats (bereinigt,
  *                                       `finance-transactions.core.js`)
  *   GET /api/finance/transactions/:id   eine Buchung + weitere derselben Gegenseite
+ *   GET /api/finance/accounts?year=    Kontostände und Buchungssummen je Konto
  *   GET /api/finance/kennzahlen         Personal- und Wareneinsatzquote der
  *                                       letzten zwölf Monate
  *                                       (`kennzahlen.core.js`, TASK-086)
@@ -42,6 +43,7 @@ const fs = require('fs')
 const path = require('path')
 const finance = require('../services/finance.core')
 const transactions = require('../services/finance-transactions.core')
+const accounts = require('../services/finance-accounts.core')
 const report = require('../services/finance-report.core')
 const kennzahlen = require('../services/kennzahlen.core')
 const reportsCore = require('../services/reports.core')
@@ -300,10 +302,60 @@ function install(app, auth, options = {}) {
     log,
   })
 
-  /** Einzelbuchungen nie im Browser- oder Proxy-Cache ablegen. */
+  /** Bankdaten nie im Browser- oder Proxy-Cache ablegen. */
   function noStore(res) {
     res.set('Cache-Control', 'no-store')
   }
+
+  app.get('/api/finance/accounts', ownerOnly, (req, res) => {
+    noStore(res)
+    const date = today()
+    const year =
+      req.query.year === undefined ? date.slice(0, 4) : req.query.year
+    if (typeof year !== 'string' || !report.isValidYear(year)) {
+      return res.status(400).json({
+        success: false,
+        error: 'validation',
+        message: 'Jahr bitte vierstellig angeben (JJJJ).',
+      })
+    }
+
+    let text
+    try {
+      text = fs.readFileSync(path.join(financeDir, 'balances.json'), 'utf-8')
+    } catch (err) {
+      if (err.code === 'ENOENT')
+        return sendNoData(res, 'Keine Kontostanddaten gefunden.')
+      log.warn('[finance] Kontostanddaten nicht lesbar.')
+      return sendNoData(res, 'Die Kontostanddaten sind nicht lesbar.')
+    }
+    const balances = accounts.parseBalances(text)
+    if (balances.status !== 'ok') {
+      log.warn(`[finance] ${balances.reason}`)
+      return sendNoData(res, balances.reason)
+    }
+    const rawTransactions = []
+    for (const month of transactionMonths()) {
+      const list = readMonth(month)
+      // Eine fehlende Monatsdatei würde Summen und Umbuchungen still verfälschen.
+      if (!Array.isArray(list)) {
+        return sendNoData(
+          res,
+          `Die Buchungen für ${month} sind nicht lesbar - Summen je Konto wären unvollständig.`
+        )
+      }
+      rawTransactions.push(...list)
+    }
+    sendReport(
+      res,
+      accounts.buildAccountsResponse({
+        accounts: balances.accounts,
+        rawTransactions,
+        year,
+        today: date,
+      })
+    )
+  })
 
   app.get('/api/finance/transactions', ownerOnly, (req, res) => {
     noStore(res)

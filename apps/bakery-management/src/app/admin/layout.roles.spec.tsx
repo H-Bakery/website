@@ -418,6 +418,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
   it.each([
     ['/admin/finance', 'Übersicht', 'Finanzen'],
     ['/admin/finance/buchungen', 'Buchungen', 'Finanzen › Buchungen'],
+    ['/admin/finance/konten', 'Konten', 'Finanzen › Konten'],
     [
       '/admin/finance/buchungen/aaaa000000000007',
       'Buchungen',
@@ -453,6 +454,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
         [
           'Übersicht',
           'Buchungen',
+          'Konten',
           'Belege',
           'Monat',
           'Jahr',

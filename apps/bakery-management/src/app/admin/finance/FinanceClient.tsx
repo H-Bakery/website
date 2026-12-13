@@ -647,15 +647,21 @@ export default function FinanceClient() {
       title={TITLE}
       subtitle={SUBTITLE}
       status={<InvariantBadge invariant={summary.derived.invariant} />}
+      actions={
+        <Button component={Link} href="/admin/finance/konten">
+          Konten ansehen
+        </Button>
+      }
     >
       <PageSection
         detailsLabel="Was diese Zahlen sind"
         details={
           <Typography variant="body2" color="text.secondary">
             Zuordnung nach Zahlungs-, nicht nach Leistungsdatum; keine
-            Abschreibungen, Rückstellungen oder Umsatzsteuer-Abgrenzung; nur
-            dieses eine Konto. Neutrale Bewegungen (Geldtransit, Privat,
-            Finanzierung) zählen nur in der Kontoveränderung.
+            Abschreibungen, Rückstellungen oder Umsatzsteuer-Abgrenzung.
+            Grundlage sind die importierten Kontoumsätze. Neutrale Bewegungen
+            (Geldtransit, Privat, Finanzierung) zählen nur in der
+            Kontoveränderung.
           </Typography>
         }
       >

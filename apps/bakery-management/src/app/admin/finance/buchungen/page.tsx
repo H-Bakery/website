@@ -1,5 +1,6 @@
 import React from 'react'
-import BuchungenClient, { type BuchungenQuery } from './BuchungenClient'
+import BuchungenClient from './BuchungenClient'
+import type { BuchungenQuery } from './links'
 
 /**
  * Buchungsliste des Geschäftskontos (nur Inhaber mit Passwort-Sitzung).
@@ -7,6 +8,7 @@ import BuchungenClient, { type BuchungenQuery } from './BuchungenClient'
  * Query-Parameter:
  *   `?monat=JJJJ-MM`      - Monat (Vorgabe: jüngster mit Bankdaten)
  *   `?kategorie=<schlüssel>` - eine Kategorie aus hq `config/categories.json`
+ *   `?konto=<schlüssel>` - eigenes Konto
  *   `?richtung=ein|aus`   - nur Eingänge / nur Ausgänge
  *   `?suche=…`            - Name, Verwendungszweck oder Betrag
  */
@@ -25,6 +27,7 @@ export default async function BuchungenPage({
   const query: BuchungenQuery = {
     monat: one('monat'),
     kategorie: one('kategorie'),
+    konto: one('konto'),
     richtung: richtung === 'ein' || richtung === 'aus' ? richtung : undefined,
     suche: one('suche'),
   }

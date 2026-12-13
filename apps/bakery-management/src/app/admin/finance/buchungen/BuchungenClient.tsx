@@ -16,7 +16,6 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
-  Tooltip,
   Typography,
 } from '@mui/material'
 import {
@@ -50,45 +49,24 @@ import {
   type KeyFigure,
   type ResponsiveColumn,
 } from '../../../../components/layout'
+import { AccountBadge } from '../../../../components/finance/AccountBadge'
 import { FinancePageLayout } from '../FinancePageLayout'
+import { buchungHref, buchungenHref, type BuchungenQuery } from './links'
 import {
   FinanceAccessNotice,
   formatSignedEuro,
 } from '../../../../components/finance/FinanceReportParts'
 
 const TITLE = 'Buchungen'
-const SUBTITLE = 'Einzelne Umsätze des Geschäftskontos aus dem Kontoauszug'
+const SUBTITLE = 'Einzelne Umsätze aus den Geschäftskontoauszügen'
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const SEARCH_DELAY_MS = 300
-
-/** Filter, wie sie in der Adresse stehen (deutsche Namen). */
-export interface BuchungenQuery {
-  monat?: string
-  kategorie?: string
-  richtung?: 'ein' | 'aus'
-  suche?: string
-}
 
 export const KIND_LABEL: Record<FinanceKind, string> = {
   einnahme: 'Einnahme',
   ausgabe: 'Ausgabe',
   neutral: 'Neutral',
   offen: 'Nicht zugeordnet',
-}
-
-/** Adresse der Liste mit Filtern; leere Werte fallen weg. */
-export function buchungenHref(query: BuchungenQuery): string {
-  const params = new URLSearchParams()
-  if (query.monat) params.set('monat', query.monat)
-  if (query.kategorie) params.set('kategorie', query.kategorie)
-  if (query.richtung) params.set('richtung', query.richtung)
-  if (query.suche) params.set('suche', query.suche)
-  const text = params.toString()
-  return text ? `/admin/finance/buchungen?${text}` : '/admin/finance/buchungen'
-}
-
-export function buchungHref(id: string): string {
-  return `/admin/finance/buchungen/${id}`
 }
 
 type PageState =
@@ -111,42 +89,6 @@ function KindChip({ tx }: { tx: FinanceTransaction }) {
       label={tx.category_label}
       data-kind={tx.kind}
     />
-  )
-}
-
-/** Farbe je eigenem Konto; ein unbekanntes Konto bleibt grau. */
-const ACCOUNT_COLORS: Record<string, string> = {
-  ksk: '#d32f2f',
-  bank1saar: '#1565c0',
-}
-
-/** Kleines Abzeichen: auf welchem eigenen Konto gebucht wurde. */
-export function AccountBadge({ tx }: { tx: FinanceTransaction }) {
-  if (!tx.account_key) return null
-  const color = ACCOUNT_COLORS[tx.account_key] ?? '#757575'
-  return (
-    <Tooltip title={`Konto: ${tx.account_label ?? tx.account_key}`}>
-      <Box
-        component="span"
-        aria-label={`Konto: ${tx.account_label ?? tx.account_key}`}
-        data-testid={`konto-${tx.id}`}
-        data-account={tx.account_key}
-        sx={{
-          display: 'inline-block',
-          px: 0.75,
-          borderRadius: 1,
-          fontSize: '0.7rem',
-          fontWeight: 700,
-          lineHeight: '1.4rem',
-          letterSpacing: 0.3,
-          color: '#fff',
-          bgcolor: color,
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {tx.account_short ?? tx.account_key}
-      </Box>
-    </Tooltip>
   )
 }
 
@@ -239,7 +181,16 @@ const COLUMNS: ResponsiveColumn<FinanceTransaction>[] = [
         }}
       >
         {formatReportDate(tx.booking_date)}
-        <AccountBadge tx={tx} />
+        {tx.account_key && (
+          <AccountBadge
+            account={{
+              key: tx.account_key,
+              label: tx.account_label ?? tx.account_key,
+              short: tx.account_short ?? tx.account_key,
+            }}
+            testId={`konto-${tx.id}`}
+          />
+        )}
       </Box>
     ),
   },
@@ -332,6 +283,7 @@ export default function BuchungenClient({
       const result = await fetchFinanceTransactions({
         month: query.monat,
         category: query.kategorie,
+        account: query.konto,
         direction:
           query.richtung === 'ein'
             ? 'in'
@@ -354,7 +306,14 @@ export default function BuchungenClient({
       )
       setState({ phase: 'access', kind, message })
     }
-  }, [query.monat, query.kategorie, query.richtung, query.suche, valid])
+  }, [
+    query.monat,
+    query.kategorie,
+    query.konto,
+    query.richtung,
+    query.suche,
+    valid,
+  ])
 
   useEffect(() => {
     if (authLoading) return
@@ -428,8 +387,11 @@ export default function BuchungenClient({
   }
 
   const { list } = state
-  const filtered =
-    Boolean(query.kategorie) || Boolean(query.richtung) || Boolean(query.suche)
+  const filtered = Boolean(
+    query.kategorie || query.konto || query.richtung || query.suche
+  )
+  const accountMissing =
+    query.konto && !list.accounts.some((account) => account.key === query.konto)
   const sectionTitle = filtered
     ? `${plural(list.totals.count, 'Buchung', 'Buchungen')} (gefiltert)`
     : plural(list.totals.count, 'Buchung', 'Buchungen')
@@ -513,6 +475,33 @@ export default function BuchungenClient({
               {list.categories.map((c) => (
                 <MenuItem key={c.category} value={c.category}>
                   {c.label} ({c.count})
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+          <FormControl size="small" sx={{ minWidth: 168 }}>
+            <InputLabel id="buchungen-konto-label" shrink>
+              Konto
+            </InputLabel>
+            <Select
+              labelId="buchungen-konto-label"
+              label="Konto"
+              displayEmpty
+              value={query.konto ?? ''}
+              onChange={(event) =>
+                navigate({
+                  ...query,
+                  konto: String(event.target.value) || undefined,
+                })
+              }
+            >
+              <MenuItem value="">Alle Konten</MenuItem>
+              {accountMissing && (
+                <MenuItem value={query.konto}>{query.konto} (0)</MenuItem>
+              )}
+              {list.accounts.map((account) => (
+                <MenuItem key={account.key} value={account.key}>
+                  {account.label} ({account.count})
                 </MenuItem>
               ))}
             </Select>

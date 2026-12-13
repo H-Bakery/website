@@ -179,8 +179,8 @@ describe('Spickzettel (P6)', () => {
       'Menü › **Kasse**: Reiter **Tage**, **Übersicht**, **Umsatz** und **Produkte**',
       'Menü › **Rest & Abgleich**: Reiter **Abgleich** und **Rest-Auswertung**',
       'Menü › **Finanzen**',
-      'Reiter: Übersicht, Buchungen, **Belege**',
-      'Monat, Jahr, Tagesziel',
+      'Reiter: Übersicht, Buchungen, Konten, **Belege**',
+      'Monat, Jahr, Kennzahlen, Tagesziel',
       'Passwort-Anmeldung',
       '10 Minuten',
     ]) {

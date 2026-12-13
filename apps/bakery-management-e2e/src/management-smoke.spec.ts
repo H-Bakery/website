@@ -160,6 +160,7 @@ test.describe('mit Sitzung (Inhaber)', () => {
       const labels = [
         'Übersicht',
         'Buchungen',
+        'Konten',
         'Belege',
         'Monat',
         'Jahr',
@@ -218,6 +219,36 @@ test.describe('mit Sitzung (Inhaber)', () => {
     expect(
       await page.locator('html').evaluate((html) => html.scrollWidth)
     ).toBeLessThanOrEqual(390)
+  })
+
+  test('Konten zeigt am Handy den Verlauf und öffnet die gefilterten Buchungen', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await page.goto('/admin/finance/konten?jahr=2026')
+    await expect(
+      page.getByRole('heading', { name: 'Konten', level: 1 })
+    ).toBeVisible()
+    const sparkasse = page.getByRole('region', { name: /^Sparkasse/ })
+    await expect(sparkasse.getByText('im Minus')).toBeVisible()
+    await expect(sparkasse.getByText('Stand 09.02.2026')).toBeVisible()
+    await expect(
+      page
+        .getByRole('region', { name: 'Kontostand im Verlauf 2026' })
+        .locator('.recharts-line-curve')
+    ).toHaveCount(2)
+    expect(
+      await page.locator('html').evaluate((html) => html.scrollWidth)
+    ).toBeLessThanOrEqual(390)
+    await sparkasse.getByRole('link', { name: 'Buchungen ansehen' }).click()
+    await expect(page).toHaveURL(/\/admin\/finance\/buchungen\?konto=ksk$/)
+    await expect(page.getByText('2 Buchungen (gefiltert)')).toBeVisible()
+    await expect(page.getByRole('combobox', { name: /^Konto/ })).toHaveText(
+      'Sparkasse (2)'
+    )
+    await page.getByRole('button', { name: 'Filter zurücksetzen' }).click()
+    await expect(page).toHaveURL(/\/admin\/finance\/buchungen$/)
+    await expect(page.getByText('3 Buchungen', { exact: true })).toBeVisible()
   })
 
   test('Heute zeigt den letzten Kassentag, den API-Status und öffnet die Beleg-Erfassung', async ({
@@ -331,6 +362,7 @@ test.describe('mit Sitzung (Inhaber)', () => {
     ['/admin/finance', 'Finanzen'],
     ['/admin/finance/tagesziel', 'Tagesziel'],
     ['/admin/finance/kennzahlen', 'Kennzahlen'],
+    ['/admin/finance/konten', 'Konten'],
   ] as const) {
     test(`${what} laden für den Inhaber ohne Fehlerhinweis`, async ({
       page,

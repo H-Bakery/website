@@ -468,6 +468,7 @@ export interface FinanceTransactionTotals {
 
 export interface FinanceTransactionFilters {
   category: string | null
+  account: string | null
   kind: FinanceKind | null
   direction: 'in' | 'out' | null
   q: string | null
@@ -490,6 +491,7 @@ export interface FinanceTransactionsList {
     kind: FinanceKind
     count: number
   }>
+  accounts: Array<FinanceAccountIdentity & { count: number }>
   /** Zeilen, die der Server verworfen hat (ohne ID, Datum oder Betrag). */
   skipped: number
   transactions: FinanceTransaction[]
@@ -507,4 +509,59 @@ export interface FinanceTransactionDetail {
     purpose: string | null
     category_label: string
   }>
+}
+
+export interface FinanceAccountIdentity {
+  key: string
+  label: string
+  short: string
+}
+
+export interface FinanceAccountFlow {
+  income: number
+  /** Negativer Abfluss. */
+  expense: number
+  transfers_in: number
+  /** Negativer Abfluss. */
+  transfers_out: number
+  /** Summe aller Bewegungen einschließlich Umbuchungen. */
+  net: number
+}
+
+export interface FinanceAccountMonth {
+  month: string
+  income: number | null
+  expense: number | null
+  balance: number | null
+}
+
+interface FinanceAccountPeriods {
+  balance: number | null
+  year_flow: FinanceAccountFlow | null
+  month_flow: FinanceAccountFlow | null
+}
+
+export interface FinanceAccount
+  extends FinanceAccountIdentity,
+    FinanceAccountPeriods {
+  as_of: string | null
+  overdrawn: boolean
+  stale: boolean
+  first_booking: string | null
+  last_booking: string | null
+  transactions: number
+  checks: { ok: number; mismatch_count: number } | null
+  months: FinanceAccountMonth[]
+  daily: Array<{ date: string; balance: number | null }>
+}
+
+export interface FinanceAccountsResponse {
+  year: string
+  years: string[]
+  current_month: string | null
+  accounts: FinanceAccount[]
+  total: FinanceAccountPeriods & {
+    label: string
+    balance_reason: string | null
+  }
 }

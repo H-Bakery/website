@@ -1,7 +1,8 @@
 import React from 'react'
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { renderWithTheme } from '@bakery/shared/test-utils'
-import BuchungenClient, { buchungenHref } from './BuchungenClient'
+import BuchungenClient from './BuchungenClient'
+import { buchungenHref } from './links'
 import BuchungDetailClient from './[id]/BuchungDetailClient'
 import type {
   FinanceTransaction,
@@ -107,7 +108,13 @@ function listFixture(
     months: ['2026-02', '2026-01'],
     previous_month: '2026-01',
     next_month: null,
-    filters: { category: null, kind: null, direction: null, q: null },
+    filters: {
+      category: null,
+      account: null,
+      kind: null,
+      direction: null,
+      q: null,
+    },
     month_totals: { count: 3, income: 1250, expense: -112.49, net: 1137.51 },
     totals: { count: 3, income: 1250, expense: -112.49, net: 1137.51 },
     categories: [
@@ -129,6 +136,10 @@ function listFixture(
         kind: 'offen',
         count: 1,
       },
+    ],
+    accounts: [
+      { key: 'ksk', label: 'Sparkasse', short: 'SPK', count: 2 },
+      { key: 'bank1saar', label: 'Bank 1 Saar', short: 'B1S', count: 1 },
     ],
     skipped: 0,
     transactions,
@@ -194,6 +205,7 @@ describe('BuchungenClient', () => {
         query={{
           monat: '2026-02',
           kategorie: 'unkategorisiert',
+          konto: 'bank1saar',
           richtung: 'aus',
           suche: '77',
         }}
@@ -203,6 +215,7 @@ describe('BuchungenClient', () => {
     expect(apiClient.get).toHaveBeenCalledWith('/api/finance/transactions', {
       month: '2026-02',
       category: 'unkategorisiert',
+      account: 'bank1saar',
       direction: 'out',
       q: '77',
     })
@@ -211,6 +224,40 @@ describe('BuchungenClient', () => {
       '/admin/finance/buchungen?monat=2026-02',
       { scroll: false }
     )
+  })
+
+  it('schreibt das Konto in die Adresse und behält die übrigen Filter', async () => {
+    respond(listFixture())
+    renderWithTheme(
+      <BuchungenClient query={{ monat: '2026-02', richtung: 'aus' }} />
+    )
+    const select = await screen.findByRole('combobox', { name: /^Konto/ })
+    expect(select).toHaveTextContent('Alle Konten')
+    fireEvent.mouseDown(select)
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Bank 1 Saar (1)' })
+    )
+    expect(mockRouter.replace).toHaveBeenLastCalledWith(
+      '/admin/finance/buchungen?monat=2026-02&konto=bank1saar&richtung=aus',
+      { scroll: false }
+    )
+  })
+
+  it('behält ein verlinktes Konto auch in einem Monat ohne Buchungen für dieses Konto', async () => {
+    respond(
+      listFixture({
+        accounts: [],
+        transactions: [],
+        totals: { count: 0, income: 0, expense: 0, net: 0 },
+      })
+    )
+    renderWithTheme(<BuchungenClient query={{ konto: 'bank1saar' }} />)
+    expect(
+      await screen.findByRole('combobox', { name: /^Konto/ })
+    ).toHaveTextContent('bank1saar (0)')
+    expect(
+      screen.getByText('Keine Buchung passt zu den Filtern.')
+    ).toBeInTheDocument()
   })
 
   it('Richtung und Vormonat ändern die Adresse', async () => {

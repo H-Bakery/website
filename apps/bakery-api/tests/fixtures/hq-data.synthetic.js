@@ -18,6 +18,10 @@ const fs = require('fs')
 const path = require('path')
 
 const { buildSyntheticSummary } = require('./finance-summary.synthetic')
+const {
+  syntheticBalances,
+  syntheticBookings,
+} = require('./finance-accounts.synthetic')
 
 const FIRST_DAY = '2026-02-17'
 const LAST_DAY = '2026-03-31'
@@ -149,6 +153,17 @@ function writeSyntheticHq(root) {
     path.join(financeDir, 'config', 'targets.json'),
     syntheticTargetsConfig()
   )
+  writeJson(path.join(financeDir, 'balances.json'), syntheticBalances())
+  const bookings = syntheticBookings()
+  for (const month of new Set(
+    bookings.map((tx) => tx.booking_date.slice(0, 7))
+  )) {
+    writeJson(path.join(financeDir, 'transactions', `${month}.json`), {
+      schema_version: 1,
+      month,
+      transactions: bookings.filter((tx) => tx.booking_date.startsWith(month)),
+    })
+  }
   return {
     reportsDir,
     financeDir,
