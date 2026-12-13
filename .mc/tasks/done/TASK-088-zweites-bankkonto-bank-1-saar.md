@@ -2,7 +2,7 @@
 id: TASK-088
 title: Zweites Bankkonto (Bank 1 Saar) per FinTS einbinden
 slug: zweites-bankkonto-bank-1-saar
-status: todo
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -18,7 +18,7 @@ depends_on:
   - TASK-044
 due_date: ''
 created: 2026-12-10
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Zweites Bankkonto (Bank 1 Saar) per FinTS einbinden
@@ -90,6 +90,19 @@ Offen bis zum ersten Lauf:
 - ob die Spalten des Volksbank-CSV genau dem bekannten Format entsprechen
 - die genaue Nummer des TAN-Verfahrens
 
+## Stand 13.12.2026: in Betrieb
+
+- Eingerichtet (TAN-Verfahren SecureGo plus Direktfreigabe, volle Nummer 7946). Täglicher Abruf
+  beider Konten ab 14.12. um 07:00 (`FINTS_KONTEN="bank1saar"`).
+- Die Bank bietet Umsätze nur als camt (HKCAZ). AqBanking brauchte deshalb nach dem camt-Schalter
+  neu geholte Kontenparameter. Die Einrichtung macht das jetzt selbst, nachträglich:
+  `sudo bakery-bank konten <konto>`.
+- Überlappungstest bestanden (52 Buchungen, nichts doppelt), nach zwei Korrekturen im Import
+  (hq #62): Verwendungszweck mit hartem 140er-Schnitt; CSV-Eingänge ohne Gegen-IBAN.
+- CSV-Historie 2026 importiert, Umbuchungen beider Richtungen neutral, Regeln für das zweite
+  Konto (hq #61). Beim Abruf, Probelauf und Konten-Holen war keine Freigabe nötig
+  (Bank: „Starke Kundenauthentifizierung nicht notwendig“).
+
 ## Offen beim Inhaber
 
 - Genaue Bank und welches Konto (Geschäftskonto? Wofür wird es genutzt?).
@@ -99,7 +112,7 @@ Offen bis zum ersten Lauf:
 
 ## Akzeptanzkriterien
 
-- [ ] Täglicher Abruf beider Konten läuft, Freigabe-/Sperrlogik wie bei TASK-044 je Konto.
-- [ ] Umsätze des zweiten Kontos in hq (Auswertung vorbereitet: Konten-Abschnitt, Umbuchungen neutral), Auswertung zeigt beide Konten und Summe, ohne Doppelzählung
+- [x] Täglicher Abruf beider Konten läuft, Freigabe-/Sperrlogik wie bei TASK-044 je Konto.
+- [x] Umsätze des zweiten Kontos in hq (Auswertung vorbereitet: Konten-Abschnitt, Umbuchungen neutral), Auswertung zeigt beide Konten und Summe, ohne Doppelzählung
       interner Umbuchungen.
 - [x] Doku in hq `data/finance/docs/AUTOMATION.md` und `agent/CLAUDE.md` §10 ergänzt.
