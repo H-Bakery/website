@@ -128,7 +128,10 @@ Weiterer Ausbau (Rechnungen verknüpfen, Kategorien in der App setzen):
   Verwendungszwecke (auch Löhne). Sie gehen nur an den Inhaber mit Passwort-Sitzung (dieselbe Wache
   wie alle Finanz-Endpunkte) und nur durch die Whitelist `sanitizeTransaction` in
   `finance-transactions.core.js`: IBAN der Gegenseite **maskiert** (`DE•• •••• 1234`), BIC,
-  Mandatsreferenz, Gläubiger-ID, End-to-End-Referenz, eigenes Konto und Quelldatei fallen weg. Ein
+  Mandatsreferenz, Gläubiger-ID, End-to-End-Referenz, eigenes Konto und Quelldatei fallen weg. Vom
+  Quellpfad bleibt nur der Ordner unter `bank/` als `account_key` (`ksk` → „Sparkasse“/SPK,
+  `bank1saar` → „Bank 1 Saar“/B1S, unbekannte Ordner mit ihrem Namen); die Liste zeigt es als
+  Abzeichen neben dem Datum, die Detailseite als „Eigenes Konto“. Ein
   neues Feld im Export bleibt unsichtbar, bis es dort freigegeben wird. Antworten mit
   `Cache-Control: no-store`.
 - **Gerechnet wird nur im Core:** Summen (gefiltert und Monat), Kategorien der Auswahl, Sortierung

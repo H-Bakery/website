@@ -16,6 +16,7 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
+  Tooltip,
   Typography,
 } from '@mui/material'
 import {
@@ -113,6 +114,42 @@ function KindChip({ tx }: { tx: FinanceTransaction }) {
   )
 }
 
+/** Farbe je eigenem Konto; ein unbekanntes Konto bleibt grau. */
+const ACCOUNT_COLORS: Record<string, string> = {
+  ksk: '#d32f2f',
+  bank1saar: '#1565c0',
+}
+
+/** Kleines Abzeichen: auf welchem eigenen Konto gebucht wurde. */
+export function AccountBadge({ tx }: { tx: FinanceTransaction }) {
+  if (!tx.account_key) return null
+  const color = ACCOUNT_COLORS[tx.account_key] ?? '#757575'
+  return (
+    <Tooltip title={`Konto: ${tx.account_label ?? tx.account_key}`}>
+      <Box
+        component="span"
+        aria-label={`Konto: ${tx.account_label ?? tx.account_key}`}
+        data-testid={`konto-${tx.id}`}
+        data-account={tx.account_key}
+        sx={{
+          display: 'inline-block',
+          px: 0.75,
+          borderRadius: 1,
+          fontSize: '0.7rem',
+          fontWeight: 700,
+          lineHeight: '1.4rem',
+          letterSpacing: 0.3,
+          color: '#fff',
+          bgcolor: color,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {tx.account_short ?? tx.account_key}
+      </Box>
+    </Tooltip>
+  )
+}
+
 function MonthSwitcher({
   list,
   onMonth,
@@ -192,8 +229,17 @@ const COLUMNS: ResponsiveColumn<FinanceTransaction>[] = [
     key: 'date',
     header: 'Datum',
     cell: (tx) => (
-      <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
+      <Box
+        component="span"
+        sx={{
+          whiteSpace: 'nowrap',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 1,
+        }}
+      >
         {formatReportDate(tx.booking_date)}
+        <AccountBadge tx={tx} />
       </Box>
     ),
   },

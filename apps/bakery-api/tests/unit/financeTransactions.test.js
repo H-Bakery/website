@@ -65,6 +65,38 @@ describe('finance-transactions.core', () => {
     )
   })
 
+  it('eigenes Konto nur als Ordnername aus der Quelle, nie als Nummer', () => {
+    const raw = rawOf('2026-01')[0]
+    expect(core.sanitizeTransaction(raw, labels)).toMatchObject({
+      account_key: 'beispiel',
+      account_label: 'beispiel',
+      account_short: 'BEIS',
+    })
+    expect(
+      core.sanitizeTransaction(
+        { ...raw, source: 'ksk/fints/2026-01-05.gebucht.camt052.xml' },
+        labels
+      )
+    ).toMatchObject({
+      account_key: 'ksk',
+      account_label: 'Sparkasse',
+      account_short: 'SPK',
+    })
+    expect(core.accountFromSource('bank1saar/umsatz.csv')).toEqual({
+      key: 'bank1saar',
+      label: 'Bank 1 Saar',
+      short: 'B1S',
+    })
+    for (const bad of [null, '', '../x', 'DE00 1234/x', 42]) {
+      expect(core.accountFromSource(bad)).toBeNull()
+    }
+    const noSource = core.sanitizeTransaction(
+      { ...raw, source: undefined },
+      labels
+    )
+    expect(noSource.account_key).toBeNull()
+  })
+
   it('Zeilen ohne ID, Datum oder Betrag fallen weg, nie mit erfundenen Werten', () => {
     expect(
       core.sanitizeTransaction({ booking_date: '2026-01-01', amount: 1 })

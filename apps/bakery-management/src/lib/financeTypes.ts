@@ -450,6 +450,12 @@ export interface FinanceTransaction {
   subcategory_label: string | null
   flow: string | null
   note: string | null
+  /** Eigenes Konto als Ordnername in hq (`ksk`, `bank1saar`), `null` = unbekannt. */
+  account_key: string | null
+  /** „Sparkasse“, „Bank 1 Saar“ */
+  account_label: string | null
+  /** Kürzel fürs Abzeichen, z. B. „SPK“ */
+  account_short: string | null
 }
 
 export interface FinanceTransactionTotals {

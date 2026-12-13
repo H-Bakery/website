@@ -235,6 +235,7 @@ export default function BuchungDetailClient({ id }: { id: string }) {
           <Field label="Verwendungszweck" wide>
             {tx.purpose || '–'}
           </Field>
+          <Field label="Eigenes Konto">{tx.account_label || '–'}</Field>
           <Field label="Gegenseite">{tx.counterparty || '–'}</Field>
           <Field label="Konto der Gegenseite">
             {tx.counterparty_iban || '–'}
