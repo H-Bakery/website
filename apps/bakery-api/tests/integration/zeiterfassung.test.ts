@@ -626,7 +626,7 @@ describe('GET /api/dienstplan/zeiterfassung/anwesend', () => {
       staleAt: null,
       pollMs: POLL_MS,
       now: NOW.toISOString(),
-      thresholdMinutes: 720,
+      thresholdMinutes: 660,
       people: [],
       unreadable: 0,
     })

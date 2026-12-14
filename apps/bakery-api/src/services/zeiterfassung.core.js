@@ -89,11 +89,13 @@ const TOKEN_RE = /^ze_int_[A-Za-z0-9_-]{43}$/
 
 /**
  * TASK-090: an open session counts as „Gehen vergessen?“ after more than
- * this many minutes (owner question P34 in `docs/offene-fragen.md`; the
- * Zeiterfassung's own hint defaults to 14 h). The Zeiterfassung's warning
- * `GEHEN_VERGESSEN` flags it as well.
+ * this many minutes. 11 h by owner decision of 2026-12-14 (P34 in
+ * `docs/offene-fragen.md`): § 3 ArbZG allows at most 10 h of work a day, so a
+ * session still open after 11 h exceeds that even with 1 h of breaks - the
+ * stamp is almost certainly forgotten. The Zeiterfassung's own hint defaults
+ * to 14 h; its warning `GEHEN_VERGESSEN` flags a session as well.
  */
-const FORGOTTEN_THRESHOLD_MINUTES = 12 * 60
+const FORGOTTEN_THRESHOLD_MINUTES = 11 * 60
 /** The read copy counts as stale after this many missed poll intervals. */
 const STALE_POLL_FACTOR = 3
 const MINUTE_MS = 60 * 1000

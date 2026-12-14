@@ -979,8 +979,11 @@ offenen Sitzung „Gehen vergessen?“. Darüber steht „Stand: vor 1 min“.
 - **Eine Sitzung = Kommen bis Gehen.** Wer geht und innerhalb von zwei Stunden wieder kommt,
   hat in der Zeiterfassung eine neue Sitzung (die Lücke gilt dort als Pause des Arbeitstags).
   „da seit“ und „gearbeitet bisher“ zählen dann ab dem zweiten Kommen.
-- **„Gehen vergessen?“** nach mehr als 12 h offener Sitzung oder wenn die Zeiterfassung selbst
-  `GEHEN_VERGESSEN` meldet - nur ein Hinweis (Schwelle: offene Frage P34).
+- **„Gehen vergessen?“** nach mehr als 11 h offener Sitzung oder wenn die Zeiterfassung selbst
+  `GEHEN_VERGESSEN` meldet - nur ein Hinweis. Die Schwelle hat der Inhaber am 14.12.2026
+  festgelegt (P34): § 3 ArbZG erlaubt höchstens 10 Stunden Arbeit am Tag, wer nach 11 Stunden
+  noch eingestempelt ist, liegt auch mit 1 Stunde Pause darüber - das Gehen ist fast sicher
+  vergessen.
 - **Ohne Zuordnung:** Sitzungen ohne `externalRef` auf einen bekannten Mitarbeiter heißen
   „ohne Zuordnung“ mit den letzten vier Zeichen der ZE-Person, nie mit deren voller Kennung.
 - **Zugriff:** wie alle Personaldaten nur der Inhaber mit persönlicher Sitzung, nicht an der

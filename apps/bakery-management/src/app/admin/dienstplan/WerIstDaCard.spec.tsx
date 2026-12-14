@@ -52,7 +52,7 @@ function data(over: Partial<Anwesenheit> = {}): Anwesenheit {
     staleAt: '2026-12-05T09:02:00.000Z',
     pollMs: 60_000,
     now: NOW,
-    thresholdMinutes: 720,
+    thresholdMinutes: 660,
     people: [person()],
     unreadable: 0,
     ...over,
