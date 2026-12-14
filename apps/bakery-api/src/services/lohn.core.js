@@ -676,6 +676,168 @@ function termsAt(employee, date) {
   return employee.contracts ? contractAt(employee.contracts, date) : employee
 }
 
+// ============================================================================
+// INHABER (UNBEZAHLT) - TASK-091
+// ============================================================================
+
+/**
+ * Beschäftigungsarten ohne Lohn: `mitinhaber` = „Inhaber (unbezahlt)“, die
+ * Gesellschafter der GbR. Sie arbeiten mit (Schichten, Plan- und Ist-Stunden,
+ * Zeiterfassung), sind aber keine Beschäftigten: kein Lohn, kein Vertrag mit
+ * Lohnangaben, keine Steuer- und SV-Merkmale, kein Urlaubsanspruch. Der Wert
+ * heißt bewusst nicht `inhaber` - das ist die Rolle eines Benutzerkontos
+ * (`users.role`), mit der dieser Wert nichts zu tun hat.
+ */
+const UNPAID_EMPLOYMENT_TYPES = Object.freeze(['mitinhaber'])
+
+function isUnpaidEmploymentType(type) {
+  return UNPAID_EMPLOYMENT_TYPES.includes(type)
+}
+
+/**
+ * Gilt am Datum der Vertragsstand „Inhaber (unbezahlt)“? Vor dem ersten Stand
+ * gilt dessen Art: Ohne Eintrittsdatum beginnt der erste Stand am Tag der
+ * Anlage, die Person zählt aber schon davor als beschäftigt - ein
+ * Gesellschafter darf dort nicht als bezahlt gelten.
+ */
+function unpaidAt(employee, date) {
+  const terms = termsAt(employee, date) ?? firstContract(employee.contracts)
+  return isUnpaidEmploymentType(terms?.employmentType)
+}
+
+function firstContract(contracts) {
+  let first = null
+  for (const stand of contracts || []) {
+    if (!first || stand.validFrom < first.validFrom) first = stand
+  }
+  return first
+}
+
+/**
+ * Bezahlter Teil eines Zeitraums `{ from, to }`: die Beschäftigungstage, an
+ * denen kein Stand „Inhaber (unbezahlt)“ gilt. Ein Tag ohne Vertragsstand
+ * zählt als bezahlt (offen, wie bisher).
+ *   status  'none' (nicht beschäftigt) | 'paid' (alle Tage bezahlt) |
+ *           'partial' (Wechsel im Zeitraum) | 'unpaid' (kein bezahlter Tag)
+ *   from, to  erster und letzter bezahlter Tag oder `null`
+ */
+function paidWindow(employee, period) {
+  const employed = listDates(period.from, period.to).filter((date) =>
+    withinEmployment(date, employee.entryDate, employee.exitDate)
+  )
+  const paid = employed.filter((date) => !unpaidAt(employee, date))
+  return {
+    status: !employed.length
+      ? 'none'
+      : !paid.length
+      ? 'unpaid'
+      : paid.length === employed.length
+      ? 'paid'
+      : 'partial',
+    from: paid[0] ?? null,
+    to: paid.at(-1) ?? null,
+  }
+}
+
+/**
+ * Zusammenhängende bezahlte Abschnitte eines Zeitraums `[{ from, to }]`
+ * (Beschäftigungstage ohne Stand „Inhaber (unbezahlt)“), aufsteigend.
+ */
+function paidRanges(employee, period) {
+  const segments = []
+  let previous = null
+  for (const date of listDates(period.from, period.to)) {
+    const paid =
+      withinEmployment(date, employee.entryDate, employee.exitDate) &&
+      !unpaidAt(employee, date)
+    if (paid && previous && addDays(previous.to, 1) === date) previous.to = date
+    else if (paid) segments.push((previous = { from: date, to: date }))
+    else previous = null
+  }
+  return segments
+}
+
+/**
+ * Sicht der Lohnrechnung auf einen Zeitraum: Bei einem Wechsel zu oder von
+ * „Inhaber (unbezahlt)“ endet bzw. beginnt die Beschäftigung für die Lohnrechnung
+ * am bezahlten Teil (wie ein Austritt bzw. Eintritt); Schichten an unbezahlten
+ * Tagen fallen heraus. Wie beim Lohn zählt der Kalendertag der Minuten: Eine
+ * Nachtschicht über den Wechsel wird an Mitternacht geteilt, nur der bezahlte
+ * Teil bleibt. Wechselt die Art mehrmals im Zeitraum, zählen nur die
+ * Schichten der bezahlten Tage, das Soll aber vom ersten bis zum letzten
+ * bezahlten Tag (Näherung, Abschnitt 4.1 der Personalsteuerung).
+ * Ohne unbezahlte Tage bleibt alles unverändert. Ganz unbezahlt: keine
+ * Beschäftigungstage, keine Schichten.
+ *   `{ status, from, to, employee, shifts }` (wie `paidWindow`)
+ */
+function paidPeriodView({ employee, shifts = [], period }) {
+  const window = paidWindow(employee, period)
+  const { from, to } = window
+  if (window.status === 'paid' || window.status === 'none') {
+    return { status: window.status, from, to, employee, shifts }
+  }
+  const paidShifts = []
+  for (const shift of shifts) {
+    if (shift.employeeId !== employee.id) {
+      paidShifts.push(shift)
+      continue
+    }
+    // Eine Nachtschicht vom Vortag zählt mit ihrem bezahlten Teil.
+    if (from === null || shift.date < addDays(from, -1) || shift.date > to)
+      continue
+    const parts = vacationCore().shiftMinutesByDate(shift)
+    const paidParts = parts.filter(({ date }) => !unpaidAt(employee, date))
+    if (paidParts.length === parts.length) paidShifts.push(shift)
+    else if (paidParts.length === 1) {
+      paidShifts.push(splitAtMidnightPart(shift, paidParts[0]))
+    }
+  }
+  return {
+    status: window.status,
+    from,
+    to,
+    employee:
+      window.status === 'unpaid'
+        ? // Ein leeres Fenster: Eintritt nach dem Zeitraum, Austritt davor.
+          {
+            ...employee,
+            entryDate: addDays(period.to, 1),
+            exitDate: addDays(period.from, -1),
+          }
+        : {
+            ...employee,
+            entryDate:
+              window.from > period.from ? window.from : employee.entryDate,
+            exitDate: window.to < period.to ? window.to : employee.exitDate,
+          },
+    shifts: paidShifts,
+  }
+}
+
+function vacationCore() {
+  return require('./vacation.core')
+}
+
+/**
+ * Bezahlter Teil einer Nachtschicht über einen Wechsel: nur der Kalendertag
+ * `part` ({ date, minutes }), als Schicht bis bzw. ab Mitternacht. Die Pause
+ * wird so gesetzt, dass genau die Arbeitsminuten des Tages bleiben.
+ */
+function splitAtMidnightPart(shift, part) {
+  const { timeToMinutes } = vacationCore()
+  const startsThatDay = part.date === shift.date
+  const span = startsThatDay
+    ? 24 * 60 - timeToMinutes(shift.startTime)
+    : timeToMinutes(shift.endTime)
+  return {
+    ...shift,
+    date: part.date,
+    startTime: startsThatDay ? shift.startTime : '00:00',
+    endTime: startsThatDay ? '00:00' : shift.endTime,
+    breakMinutes: Math.max(0, span - part.minutes),
+  }
+}
+
 function baseRateAt(terms, date, wages) {
   if (terms?.wageMode === 'grundlohn') {
     return knownWage(contractAt(wages?.wageRates, date)?.hourlyCents)
@@ -736,6 +898,7 @@ function monthlyAllowanceCents(
       continue
     const terms = termsAt(employee, date)
     if (employmentType && terms?.employmentType !== employmentType) continue
+    if (isUnpaidEmploymentType(terms?.employmentType)) continue
     sum += responsibilityAt(terms, date, wages)?.centsPerMonth ?? 0
   }
   if (
@@ -1579,7 +1742,11 @@ function monthWindowMinutes({
       shift.date > month.to
     )
       continue
-    const worked = shiftSegments(shift, getDayInfo)
+    // Arbeit als Inhaber (unbezahlt) hat weder Zuschläge noch ArbZG-Hinweise;
+    // wie beim Lohn zählt der Kalendertag der Minuten.
+    const worked = shiftSegments(shift, getDayInfo).filter(
+      ({ date }) => !unpaidAt(employee, date)
+    )
     const nightMinutes = worked.reduce(
       (sum, part) => sum + (part.arbzgNight ? part.minutes : 0),
       0
@@ -1772,14 +1939,25 @@ function monthHoursReport({
       (date) => calendar.get(date) ?? vacation.dayInfo(date, closedWeekdays),
       nightAt
     )
+    // Arbeit als Inhaber (unbezahlt, TASK-091) gehört nicht in die Meldung;
+    // wie beim Lohn zählt der Kalendertag der Minuten.
     const inMonth = worked.filter(
-      ({ date }) => period.from <= date && date <= period.to
+      ({ date }) =>
+        period.from <= date &&
+        date <= period.to &&
+        !unpaidAt({ contracts }, date)
     )
     segments.push(...inMonth)
     if (inMonth.some((part) => part.arbzgNight) && isNightWork(worked))
       nightWorkShifts++
   }
   const workedDates = new Set(segments.map(({ date }) => date))
+  const notReported = new Set([
+    ...workedDates,
+    ...listDates(period.from, period.to).filter((date) =>
+      unpaidAt({ contracts }, date)
+    ),
+  ])
   const windows = new Map()
   for (const date of workedDates) {
     const rule = nightAt(date)
@@ -1824,7 +2002,7 @@ function monthHoursReport({
       absence,
       closedWeekdays,
       period,
-      workedDates
+      notReported
     )
     for (const date of workedDates) {
       if (vacation.absenceCovers(absence, date))
@@ -1886,6 +2064,9 @@ function minimumWageCheck(baseCents, date) {
 }
 
 function minimumWageAt(terms, date, wages) {
+  // Inhaber (unbezahlt): kein Lohn, also auch keine Mindestlohnprüfung.
+  if (isUnpaidEmploymentType(terms?.employmentType))
+    return { status: 'unpaid', limitCents: null, warning: null }
   return minimumWageCheck(baseRateAt(terms, date, wages), date)
 }
 
@@ -2217,6 +2398,12 @@ module.exports = {
   contractAt,
   taxProfileAt: contractAt,
   termsAt,
+  UNPAID_EMPLOYMENT_TYPES,
+  isUnpaidEmploymentType,
+  unpaidAt,
+  paidWindow,
+  paidRanges,
+  paidPeriodView,
   baseRateAt,
   hourlyRateAt,
   hasMonthlyAllowanceFrom,

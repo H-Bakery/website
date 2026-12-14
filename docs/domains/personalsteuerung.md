@@ -178,18 +178,18 @@ Prozentsätze als Zahl mit zwei Nachkommastellen, Datumsfelder `DATEONLY`.
 
 Ein Vertragsstand gilt ab seinem Datum bis zum Tag vor dem nächsten Stand derselben Person.
 
-| Feld                                                 | Inhalt                                                                                                                                                                                              |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `employee_id`, `valid_from`                          | Person, gültig ab (eindeutig je Person und Datum; liegt in der Beschäftigung)                                                                                                                       |
-| `employment_type`                                    | vollzeit, teilzeit, minijob, midijob (neu), aushilfe (= kurzfristige Beschäftigung); leer = offen; vom Steuerberater bestätigt (`employment_confirmed` ja/nein)                                     |
-| `weekly_hours`                                       | vereinbarte Wochenstunden (0-60) oder leer = offen                                                                                                                                                  |
-| `wage_mode`                                          | `grundlohn` (folgt der Grundlohn-Tabelle, 4.2) oder `individuell`                                                                                                                                   |
-| `hourly_wage_cents`                                  | nur bei `individuell`: eigener Stundenlohn                                                                                                                                                          |
-| `responsibility_level_id`                            | Verantwortungsstufe (4.2) oder leer                                                                                                                                                                 |
-| `surcharge_profile_id`                               | welche Zuschlagsregeln gelten (4.3), leer = keine                                                                                                                                                   |
-| `benefit_cents`, `benefit_kind`, `benefit_confirmed` | Sachbezug mit **50-€-Freigrenze** je Monat (z. B. 5000 = 50 € Tankgutschein), Art (`gutschein`, `sonstiges`), Bedingungen vom Steuerberater bestätigt ja/nein; leer = keiner (5.4 b)                |
-| `meal_breakfast`, `meal_lunch`, `meal_dinner`        | Sachbezug **Verpflegung mit amtlichem Wert**: Frühstück, Mittag-, Abendessen je ja/nein (z. B. tägliches Frühstück); Wert aus den Parametern des Jahres, nie im Vertragsstand; leer = keine (5.4 a) |
-| `fixed_monthly_cents`                                | optional: festes Monatsgehalt statt Stundenlohn × Stunden (für später; zunächst leer)                                                                                                               |
+| Feld                                                 | Inhalt                                                                                                                                                                                                      |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `employee_id`, `valid_from`                          | Person, gültig ab (eindeutig je Person und Datum; liegt in der Beschäftigung)                                                                                                                               |
+| `employment_type`                                    | vollzeit, teilzeit, minijob, midijob (neu), aushilfe (= kurzfristige Beschäftigung), mitinhaber (= „Inhaber (unbezahlt)“, 4.10); leer = offen; vom Steuerberater bestätigt (`employment_confirmed` ja/nein) |
+| `weekly_hours`                                       | vereinbarte Wochenstunden (0-60) oder leer = offen                                                                                                                                                          |
+| `wage_mode`                                          | `grundlohn` (folgt der Grundlohn-Tabelle, 4.2) oder `individuell`                                                                                                                                           |
+| `hourly_wage_cents`                                  | nur bei `individuell`: eigener Stundenlohn                                                                                                                                                                  |
+| `responsibility_level_id`                            | Verantwortungsstufe (4.2) oder leer                                                                                                                                                                         |
+| `surcharge_profile_id`                               | welche Zuschlagsregeln gelten (4.3), leer = keine                                                                                                                                                           |
+| `benefit_cents`, `benefit_kind`, `benefit_confirmed` | Sachbezug mit **50-€-Freigrenze** je Monat (z. B. 5000 = 50 € Tankgutschein), Art (`gutschein`, `sonstiges`), Bedingungen vom Steuerberater bestätigt ja/nein; leer = keiner (5.4 b)                        |
+| `meal_breakfast`, `meal_lunch`, `meal_dinner`        | Sachbezug **Verpflegung mit amtlichem Wert**: Frühstück, Mittag-, Abendessen je ja/nein (z. B. tägliches Frühstück); Wert aus den Parametern des Jahres, nie im Vertragsstand; leer = keine (5.4 a)         |
+| `fixed_monthly_cents`                                | optional: festes Monatsgehalt statt Stundenlohn × Stunden (für später; zunächst leer)                                                                                                                       |
 
 - **Regeln:** Soll, Lohn und Prüfungen eines Tages lesen den Stand, der an diesem Tag gilt. Ein
   Monat mit Wechsel wird tageweise geteilt (Soll je Tag nach dem dann gültigen Stand, Stunden nach
@@ -292,7 +292,8 @@ Regel änderbar - mit Inhaber/Steuerberater bestätigen. Zwei Fenster, zwei Zwec
 Zeile - Sonntag **50 %** wird gezahlt (steuer- und beitragsfrei nach § 3b EStG / § 1 SvEV).
 Sonntags backt zum Teil ein Gesellschafter der GbR - er ist kein Beschäftigter; Arbeit von
 Nicht-Beschäftigten (Gesellschafter, Partner) gehört nicht in die Lohnschätzung, die
-Stundenmeldung oder den Abgleich.
+Stundenmeldung oder den Abgleich - dafür gibt es die Beschäftigungsart „Inhaber (unbezahlt)“
+(4.10).
 **Feiertag** ist noch offen; Vorschlag beim Anlegen sind die steuerfreien Sätze nach § 3b (125 %,
 150 % am 25./26.12., 1.5. und 24.12. ab 14 Uhr). Für wen die Zuschläge gelten, ist offen - bis
 dahin bekommt niemand automatisch ein Profil.
@@ -421,6 +422,47 @@ ausgezahlt oder abgefeiert werden; meist werden sie ausgezahlt.
   Das Audit nennt den Monat und die Auswahl, ohne Stunden oder Beträge.
 - Noch offen: Mehrarbeitszuschlag und Übertrag von Plus-/Minusstunden in den nächsten Monat (bis
   dahin ohne Zuschlag, kein Übertrag).
+
+### 4.10 Beschäftigungsart „Inhaber (unbezahlt)“ (umgesetzt mit TASK-091)
+
+Gesellschafter der GbR arbeiten mit (Backstube, Verkauf, Sonntage), sind aber keine
+Beschäftigten: Ihre Stunden sollen im Dienstplan stehen, Lohn, Abrechnung und Urlaubsanspruch
+gibt es für sie nicht. Dafür gibt es die Beschäftigungsart **`mitinhaber`**, angezeigt als
+**„Inhaber (unbezahlt)“**. Sie ist **nicht** die Benutzerrolle `inhaber` (Zugriffsrecht in der
+App) - ein Gesellschafter kann einen Login mit jeder Rolle haben oder gar keinen.
+
+Die Art hängt wie jede andere am Vertragsstand („gültig ab“, 4.1). Ein Wechsel, etwa von
+Teilzeit zu „Inhaber (unbezahlt)“ ab dem 16.02., wirkt für die Lohnrechnung **wie ein Austritt am
+Vortag**: Bis zum 15.02. wird alles wie bisher gerechnet, ab dem 16.02. nichts mehr. Der
+Rückwechsel zu einer bezahlten Art wirkt wie ein Eintritt. Ein Tag ohne Vertragsstand gilt als
+bezahlt (offen, nicht unbezahlt) - außer vor dem ersten Stand: Dort gilt dessen Art, damit ein
+Gesellschafter ohne Eintrittsdatum (erster Stand am Tag der Anlage) nicht rückwirkend als
+bezahlt gilt. Wie beim Lohn zählt der Kalendertag der Minuten: Eine
+Nachtschicht über den Wechsel wird an Mitternacht geteilt, nur der bezahlte Teil kostet Lohn.
+Wochenstunden sind für Gesellschafter freiwillig; ein unbezahlter Tag ohne Wochenstunden hat
+kein Soll (nicht „offen“). Im Wechselmonat zeigt der Plan alle Stunden, Soll und Differenz
+gelten nur für den bezahlten Teil (Hinweis „bezahlt 01.02.–15.02.“) - die Differenz ist die
+Zahl, aus der Überstunden bezahlt werden. Sachbezüge rechnen ebenfalls nur den bezahlten Teil. Die Regel steht einmal im Kern
+(`lohn.core.js`: `unpaidAt`, `paidWindow`, `paidPeriodView`).
+
+| Bereich                               | Verhalten                                                                                                                                                                                                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vertragsstand                         | Die API leert beim Speichern Stundenlohn, Stufe, Zuschlagsprofil, Mahlzeiten, Sachbezug und die Bestätigung des Steuerberaters (`wageMode: individuell`). Die Wochenstunden bleiben (Soll, optional).                                                                                       |
+| Schichten, Plan/Ist, Zeiterfassung    | unverändert - die Stunden werden geplant, erfasst und angezeigt.                                                                                                                                                                                                                            |
+| Stunden & Lohn (Übersicht, Profil)    | Plan, Soll und Differenz wie bei allen; Überstunden-Bezahlung und Lohnkosten `unpaid` mit 0 € („unbezahlt (Inhaber)“), keine Hinweise „Soll offen“ oder „Stundenlohn offen“, keine Minijob-Prüfung, keine Wahl Auszahlung/Freizeitausgleich (HTTP 409). Summen: Plan zählt, Lohnkosten 0 €. |
+| Mindestlohn                           | keine Prüfung (`minimumWage.status: unpaid`), keine Warnung.                                                                                                                                                                                                                                |
+| Zuschläge, ArbZG-Hinweise             | an unbezahlten Tagen nicht ausgewertet.                                                                                                                                                                                                                                                     |
+| Lohnschätzung, Brutto↔Netto, Szenario | Liste ohne Gesellschafter; Detail liefert `unpaid: true` ohne Beträge; Szenario lehnt ab (HTTP 400), auch eine geplante Änderung zu „Inhaber (unbezahlt)“. Im Wechselmonat rechnet die Schätzung bis zum Vortag (Ist-Minuten der Zeiterfassung bleiben in diesem Monat außen vor).          |
+| Abrechnung des Steuerberaters (4.5)   | Liste ohne Gesellschafter (außer ein Monat hat schon eine erfasste Abrechnung); neu Erfassen ergibt HTTP 409 `unpaid_employee`, eine schon erfasste Abrechnung bleibt korrigierbar.                                                                                                         |
+| Abgleich Plan ↔ Abrechnung ↔ Bank (8) | Monate ganz als Gesellschafter erwarten keine Auszahlung.                                                                                                                                                                                                                                   |
+| Stundenmeldung (8.5)                  | Gesellschafter fehlen; im Wechselmonat nur die Tage davor (Schichten und Urlaub).                                                                                                                                                                                                           |
+| Urlaubskonto                          | Kein Anspruch (`status: unpaid`); eingetragener Urlaub wird gezählt, aber nicht gegen einen Anspruch. Bei einem Wechsel im Jahr gilt der Anspruch anteilig für die vollen Monate je bezahltem Abschnitt; nur Urlaub darin zählt.                                                            |
+| Steuer- und SV-Merkmale (4.4)         | nicht nötig; die Oberfläche sagt das. Die API nimmt sie weiter an.                                                                                                                                                                                                                          |
+| Kennzahlen                            | Personalkosten kommen aus den Bankbuchungen und bleiben unberührt; „Umsatz je Personalstunde“ zählt die Gesellschafterstunden mit (offene Frage).                                                                                                                                           |
+
+In der Verwaltung lässt „Neuer Mitarbeiter“ und „Neuer Stand“ bei dieser Art die Lohnfelder weg;
+„Eintritt fehlt“ entfällt in der Liste, die Fairness-Liste und der Brutto↔Netto-Rechner führen
+Gesellschafter nicht.
 
 ## 5. Lohnmodell
 
@@ -1120,7 +1162,8 @@ sind erfunden):
 
 Im Reiter **„Stunden & Lohn“** öffnet **„Stundenmeldung“** die Vorschau für den gewählten
 Monat über alle Bereiche. Die Meldung umfasst die Beschäftigten des Monats. Arbeit von
-Gesellschaftern und Partnern außerhalb eines Beschäftigungsverhältnisses bleibt außen vor.
+Gesellschaftern und Partnern außerhalb eines Beschäftigungsverhältnisses bleibt außen vor
+(Beschäftigungsart „Inhaber (unbezahlt)“, 4.10).
 Bei Personen ohne Schichten steht „keine Schichten geplant“. Damit die Backstube in der
 Meldung Stunden hat, müssen ihre Schichten im Dienstplan stehen. Bei deaktivierten Personen ohne
 Austrittsdatum begrenzt das Deaktivierungsdatum aus dem Audit den Zeitraum. Fehlt auch dieses

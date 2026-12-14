@@ -366,7 +366,8 @@ export function PhoneHours({
       data-testid={`phone-hours-${employeeId}`}
       sx={{ display: { xs: 'block', sm: 'none' }, lineHeight: 1.25 }}
     >
-      Plan {t.plan} · {t.diff ?? 'Soll offen'}
+      Plan {t.plan}
+      {t.diff ? ` · ${t.diff}` : hours.unpaid ? '' : ' · Soll offen'}
     </Typography>
   )
 }

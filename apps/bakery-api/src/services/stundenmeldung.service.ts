@@ -15,7 +15,7 @@ import {
 import { DienstplanError, loadDeactivationDates } from './dienstplan.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
-const { monthHoursReport } = require('./lohn.core')
+const { monthHoursReport, paidWindow } = require('./lohn.core')
 const {
   addDays,
   dayInfo,
@@ -180,11 +180,11 @@ async function loadReport(
             'id',
             'employeeId',
             'validFrom',
+            'employmentType',
             'surchargeProfileId',
             'mealBreakfast',
           ],
-          where: { validFrom: { [Op.lte]: period.to } },
-          required: false,
+          // Alle Stände: vor dem ersten gilt dessen Art (TASK-091).
         },
       ],
     }),
@@ -229,6 +229,7 @@ async function loadReport(
     employees.filter((e) => !e.active && !e.exitDate).map((e) => e.id),
     transaction
   )
+  const unpaidIds = new Set<number>()
   const rows = employees
     .sort(
       (a, b) => a.displayName.localeCompare(b.displayName, 'de') || a.id - b.id
@@ -246,6 +247,15 @@ async function loadReport(
         )
       )
         return []
+      // Inhaber (unbezahlt) sind keine Beschäftigten: nicht in der Meldung
+      // (TASK-091). Bei einem Wechsel im Monat zählt nur der bezahlte Teil.
+      if (
+        paidWindow({ entryDate, exitDate, contracts }, period).status ===
+        'unpaid'
+      ) {
+        unpaidIds.add(id)
+        return []
+      }
       const row: CalculatedRow = monthHoursReport({
         month: period,
         employee: { id, entryDate, exitDate, contracts },
@@ -272,7 +282,9 @@ async function loadReport(
         },
       ]
     })
-  return { rows, checksum: reportChecksum(month, rows, shifts), saved }
+  // Schichten der Inhaber (unbezahlt) ändern die Meldung nicht.
+  const reported = shifts.filter((shift) => !unpaidIds.has(shift.employeeId))
+  return { rows, checksum: reportChecksum(month, rows, reported), saved }
 }
 
 async function reportView(

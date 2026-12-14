@@ -11,8 +11,8 @@ const {
   addDays,
   addMonths,
   contractAt,
-  employedInMonth,
   isoWeekday,
+  paidInMonth,
   isValidDate,
   monthOf,
   taxProfileAt,
@@ -527,7 +527,8 @@ function reconcileMonth({
     const ids = new Set([
       ...plans.keys(),
       ...employees
-        .filter((person) => employedInMonth(person, key))
+        // Inhaber (unbezahlt) erwarten keine Auszahlung (TASK-091).
+        .filter((person) => paidInMonth(person, key))
         .map(({ id }) => id),
       ...reported.keys(),
       ...cash.keys(),

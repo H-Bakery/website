@@ -20,6 +20,7 @@ import {
   checkTaxProfile,
   EMPLOYMENT_TYPE_LABELS,
   fetchEmployees,
+  isUnpaidEmploymentType,
   formatCents,
   formatDateDe,
   formatWage,
@@ -554,11 +555,17 @@ export default function RechnerClient({
                     }}
                   >
                     <MenuItem value="">Person wählen</MenuItem>
-                    {employees.data?.map(({ id, displayName }) => (
-                      <MenuItem key={id} value={String(id)}>
-                        {displayName}
-                      </MenuItem>
-                    ))}
+                    {employees.data
+                      ?.filter(
+                        // Inhaber (unbezahlt) haben keinen Lohn (TASK-091).
+                        ({ employmentType }) =>
+                          !isUnpaidEmploymentType(employmentType)
+                      )
+                      .map(({ id, displayName }) => (
+                        <MenuItem key={id} value={String(id)}>
+                          {displayName}
+                        </MenuItem>
+                      ))}
                   </TextField>
                 </>
               )}

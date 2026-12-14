@@ -15,7 +15,11 @@ const {
   employedDates,
   ScenarioInputError,
 } = require('./lohn-szenario.core')
-const { contractAt, MAX_HOURLY_WAGE_CENTS } = require('./lohn.core')
+const {
+  contractAt,
+  isUnpaidEmploymentType,
+  MAX_HOURLY_WAGE_CENTS,
+} = require('./lohn.core')
 const { TAX_PROFILE_FIELDS } = require('./lohn-steuermerkmale.core')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
@@ -70,6 +74,11 @@ function readContract(
   current: Parameters<typeof contractInput>[2]
 ) {
   const contract = fields(value, contractFields, 'Die Vertragsänderung')
+  // Ein Szenario rechnet Lohn - „Inhaber (unbezahlt)“ hat keinen (TASK-091).
+  if (isUnpaidEmploymentType(contract.employmentType))
+    invalid(
+      'Für Inhaber (unbezahlt) gibt es keine Lohnschätzung und kein Szenario.'
+    )
   if (
     Object.hasOwn(contract, 'hourlyWageCents') &&
     contract.wageMode === 'grundlohn'
@@ -186,6 +195,11 @@ export async function calculateScenario(
       }
     }
     const { base, ...person } = people[0]
+    if (person.unpaid) {
+      invalid(
+        'Für Inhaber (unbezahlt) gibt es keine Lohnschätzung und kein Szenario.'
+      )
+    }
     const last = employedDates(base).at(-1)
     const contract =
       rawContract === undefined

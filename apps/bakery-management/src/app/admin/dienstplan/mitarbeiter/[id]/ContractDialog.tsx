@@ -23,6 +23,8 @@ import {
   MEAL_LABELS,
   EMPLOYMENT_TYPES,
   EMPLOYMENT_TYPE_LABELS,
+  isUnpaidEmploymentType,
+  UNPAID_EMPLOYMENT_TYPE,
   contractAt,
   createContract,
   updateContract,
@@ -174,6 +176,7 @@ export default function ContractDialog({
   // Beim Anlegen kommen unberührte Felder aus dem Stand am gewählten Datum.
   const source = contract ?? contractAt(contracts, validFrom)
   const employmentType = draftType ?? source?.employmentType ?? ''
+  const unpaid = isUnpaidEmploymentType(employmentType)
   const hours = draftHours ?? numberToInput(source?.weeklyHours)
   const wageMode = draftMode ?? source?.wageMode ?? 'individuell'
   const responsibilityLevelId =
@@ -219,41 +222,54 @@ export default function ContractDialog({
     !isIsoDate(validFrom) ||
     Boolean(occupiedDate) ||
     hoursInvalid ||
-    wageInvalid ||
-    benefitInvalid ||
-    benefitKindMissing
+    (!unpaid && (wageInvalid || benefitInvalid || benefitKindMissing))
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (busy || invalid) return
     setBusy(true)
     setError(null)
-    const input: Omit<ContractInput, 'validFrom'> = {
-      employmentType: employmentType || null,
-      weeklyHours,
-      hourlyWageCents,
-      wageMode,
-      responsibilityLevelId,
-      ...(draftProfile !== undefined ||
-      (!contract && surchargeProfileId !== null)
-        ? { surchargeProfileId }
-        : {}),
-      employmentConfirmed,
-      ...(Object.keys(draftMeals).length ||
-      (!contract && Object.values(meals).some(Boolean))
-        ? { meals }
-        : {}),
-      ...(draftBenefit !== undefined ||
-      draftBenefitKind !== undefined ||
-      draftBenefitConfirmed !== undefined ||
-      (!contract && benefitCents !== null)
-        ? {
-            benefitCents,
-            benefitKind: benefitCents === null ? null : benefitKind || null,
-            benefitConfirmed,
-          }
-        : {}),
-    }
+    const input: Omit<ContractInput, 'validFrom'> = unpaid
+      ? {
+          // Inhaber (unbezahlt): Lohnfelder leer, wie die API sie speichert.
+          employmentType: UNPAID_EMPLOYMENT_TYPE,
+          weeklyHours,
+          hourlyWageCents: null,
+          wageMode: 'individuell',
+          responsibilityLevelId: null,
+          surchargeProfileId: null,
+          employmentConfirmed: false,
+          meals: { breakfast: false, lunch: false, dinner: false },
+          benefitCents: null,
+          benefitKind: null,
+          benefitConfirmed: false,
+        }
+      : {
+          employmentType: employmentType || null,
+          weeklyHours,
+          hourlyWageCents,
+          wageMode,
+          responsibilityLevelId,
+          ...(draftProfile !== undefined ||
+          (!contract && surchargeProfileId !== null)
+            ? { surchargeProfileId }
+            : {}),
+          employmentConfirmed,
+          ...(Object.keys(draftMeals).length ||
+          (!contract && Object.values(meals).some(Boolean))
+            ? { meals }
+            : {}),
+          ...(draftBenefit !== undefined ||
+          draftBenefitKind !== undefined ||
+          draftBenefitConfirmed !== undefined ||
+          (!contract && benefitCents !== null)
+            ? {
+                benefitCents,
+                benefitKind: benefitCents === null ? null : benefitKind || null,
+                benefitConfirmed,
+              }
+            : {}),
+        }
     try {
       const result = contract
         ? await updateContract(
@@ -379,243 +395,278 @@ export default function ContractDialog({
                 hoursInvalid ? 'Eine Zahl von 0 bis 60.' : 'Leer = offen.'
               }
             />
-            <Stack direction="row" spacing={1} alignItems="center">
-              <TextField
-                select
-                fullWidth
-                label="Lohnmodell"
-                value={wageMode}
-                disabled={busy}
-                onChange={(event) =>
-                  setDraftMode(event.target.value as WageMode)
-                }
-              >
-                <MenuItem value="grundlohn">Grundlohn</MenuItem>
-                <MenuItem value="individuell">Eigener Lohn</MenuItem>
-              </TextField>
-              <InfoButton info="grundlohn" />
-            </Stack>
-            {wageMode === 'individuell' && (
-              <TextField
-                label="Stundenlohn brutto (€)"
-                disabled={busy}
-                value={wage}
-                onChange={(event) => setDraftWage(event.target.value)}
-                inputProps={{ inputMode: 'decimal' }}
-                error={wageInvalid}
-                helperText={
-                  wageInvalid
-                    ? 'Ein Betrag von 0,01 bis 999,99 €.'
-                    : 'Leer = offen.'
-                }
-              />
-            )}
-            <Stack direction="row" spacing={1} alignItems="center">
-              <TextField
-                select
-                fullWidth
-                label="Verantwortungsstufe"
-                value={responsibilityLevelId ?? ''}
-                disabled={busy || !levels}
-                onChange={(event) =>
-                  setDraftLevel(
-                    event.target.value === ''
-                      ? null
-                      : Number(event.target.value)
-                  )
-                }
-                helperText={
-                  !levels && !levelError ? 'Stufen werden geladen …' : undefined
-                }
-              >
-                <MenuItem value="">Keine Stufe</MenuItem>
-                {!levels && responsibilityLevelId != null && (
-                  <MenuItem value={responsibilityLevelId}>
-                    Zugeordnete Stufe
-                  </MenuItem>
-                )}
-                {levels?.map((level) => (
-                  <MenuItem key={level.id} value={level.id}>
-                    {level.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <InfoButton info="verantwortung" />
-            </Stack>
-            {levelError && (
-              <Alert
-                severity="warning"
-                action={
-                  <Button
-                    onClick={() => {
-                      setLevelError(false)
-                      setLevelRetry((value) => value + 1)
-                    }}
-                  >
-                    Erneut laden
-                  </Button>
-                }
-              >
-                Die Verantwortungsstufen konnten nicht geladen werden.
+            {unpaid ? (
+              <Alert severity="info" data-testid="contract-unpaid">
+                Inhaber (unbezahlt): kein Lohn, keine Zulage, keine Zuschläge
+                und kein Sachbezug. Schichten, Stunden und Zeiterfassung
+                bleiben; Lohnschätzung, Abrechnung und Urlaubsanspruch
+                entfallen.
               </Alert>
-            )}
-            <TextField
-              select
-              label="Zuschlagsprofil"
-              InputLabelProps={{ shrink: true }}
-              SelectProps={{ displayEmpty: true }}
-              value={surchargeProfileId ?? ''}
-              disabled={busy || !profiles}
-              onChange={(event) =>
-                setDraftProfile(
-                  event.target.value === '' ? null : Number(event.target.value)
-                )
-              }
-              helperText={
-                !profiles && !profileError
-                  ? 'Zuschlagsprofile werden geladen …'
-                  : undefined
-              }
-            >
-              <MenuItem value="">Kein Profil</MenuItem>
-              {!profiles && surchargeProfileId != null && (
-                <MenuItem value={surchargeProfileId}>
-                  Zugeordnetes Profil
-                </MenuItem>
-              )}
-              {profiles?.map((profile) => (
-                <MenuItem key={profile.id} value={profile.id}>
-                  {profile.name}
-                </MenuItem>
-              ))}
-            </TextField>
-            {profileError && (
-              <Alert
-                severity="warning"
-                action={
-                  <Button
-                    onClick={() => {
-                      setProfileError(false)
-                      setProfileRetry((value) => value + 1)
-                    }}
-                  >
-                    Erneut laden
-                  </Button>
-                }
-              >
-                Die Zuschlagsprofile konnten nicht geladen werden.
-              </Alert>
-            )}
-            <Box>
-              <FormControlLabel
-                disabled={busy || !employmentType}
-                control={
-                  <Switch
-                    checked={employmentConfirmed}
-                    onChange={(_, checked) =>
-                      setConfirmation({
-                        type: employmentType,
-                        confirmed: checked,
-                      })
+            ) : (
+              <>
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <TextField
+                    select
+                    fullWidth
+                    label="Lohnmodell"
+                    value={wageMode}
+                    disabled={busy}
+                    onChange={(event) =>
+                      setDraftMode(event.target.value as WageMode)
                     }
-                    inputProps={{ role: 'switch', 'aria-describedby': hintId }}
+                  >
+                    <MenuItem value="grundlohn">Grundlohn</MenuItem>
+                    <MenuItem value="individuell">Eigener Lohn</MenuItem>
+                  </TextField>
+                  <InfoButton info="grundlohn" />
+                </Stack>
+                {wageMode === 'individuell' && (
+                  <TextField
+                    label="Stundenlohn brutto (€)"
+                    disabled={busy}
+                    value={wage}
+                    onChange={(event) => setDraftWage(event.target.value)}
+                    inputProps={{ inputMode: 'decimal' }}
+                    error={wageInvalid}
+                    helperText={
+                      wageInvalid
+                        ? 'Ein Betrag von 0,01 bis 999,99 €.'
+                        : 'Leer = offen.'
+                    }
                   />
-                }
-                label="Art vom Steuerberater bestätigt"
-                sx={{ minHeight: 44, mr: 0 }}
-              />
-              <Typography id={hintId} variant="body2" color="text.secondary">
-                Wenn du die Beschäftigungsart änderst, wird die Bestätigung
-                zurückgesetzt.
-              </Typography>
-            </Box>
-            <Box
-              component="fieldset"
-              sx={{ m: 0, border: 1, borderColor: 'divider', borderRadius: 1 }}
-            >
-              <Typography component="legend" variant="subtitle2">
-                Sachbezug <InfoButton info="sachbezug" />
-              </Typography>
-              <Stack spacing={2}>
-                <FormGroup row aria-label="Verpflegung">
-                  {(Object.keys(MEAL_LABELS) as (keyof Meals)[]).map((meal) => (
-                    <FormControlLabel
-                      key={meal}
-                      label={MEAL_LABELS[meal]}
-                      control={
-                        <Checkbox
-                          checked={meals[meal]}
-                          onChange={(_, checked) =>
-                            setDraftMeals((current) => ({
-                              ...current,
-                              [meal]: checked,
-                            }))
-                          }
-                        />
-                      }
-                      disabled={busy}
-                      sx={{ minHeight: 44 }}
-                    />
-                  ))}
-                </FormGroup>
+                )}
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <TextField
+                    select
+                    fullWidth
+                    label="Verantwortungsstufe"
+                    value={responsibilityLevelId ?? ''}
+                    disabled={busy || !levels}
+                    onChange={(event) =>
+                      setDraftLevel(
+                        event.target.value === ''
+                          ? null
+                          : Number(event.target.value)
+                      )
+                    }
+                    helperText={
+                      !levels && !levelError
+                        ? 'Stufen werden geladen …'
+                        : undefined
+                    }
+                  >
+                    <MenuItem value="">Keine Stufe</MenuItem>
+                    {!levels && responsibilityLevelId != null && (
+                      <MenuItem value={responsibilityLevelId}>
+                        Zugeordnete Stufe
+                      </MenuItem>
+                    )}
+                    {levels?.map((level) => (
+                      <MenuItem key={level.id} value={level.id}>
+                        {level.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <InfoButton info="verantwortung" />
+                </Stack>
+                {levelError && (
+                  <Alert
+                    severity="warning"
+                    action={
+                      <Button
+                        onClick={() => {
+                          setLevelError(false)
+                          setLevelRetry((value) => value + 1)
+                        }}
+                      >
+                        Erneut laden
+                      </Button>
+                    }
+                  >
+                    Die Verantwortungsstufen konnten nicht geladen werden.
+                  </Alert>
+                )}
                 <TextField
-                  label="Gutschein oder sonstiger Sachbezug pro Monat (€)"
-                  value={benefitInput}
-                  disabled={busy}
-                  inputProps={{ inputMode: 'decimal' }}
-                  error={benefitInvalid}
-                  helperText={
-                    benefitInvalid
-                      ? 'Bitte einen Betrag ab 0 € mit höchstens zwei Nachkommastellen eingeben.'
-                      : 'Leer lassen, wenn es keinen Sachbezug gibt.'
-                  }
-                  onChange={(event) => {
-                    setDraftBenefit(event.target.value)
-                    setDraftBenefitConfirmed(false)
-                  }}
-                />
-                <TextField
-                  label="Sachbezugsart"
                   select
-                  value={benefitKind}
-                  disabled={busy || benefitCents === null}
-                  error={benefitKindMissing}
-                  helperText={
-                    benefitKindMissing ? 'Bitte die Art auswählen.' : undefined
+                  label="Zuschlagsprofil"
+                  InputLabelProps={{ shrink: true }}
+                  SelectProps={{ displayEmpty: true }}
+                  value={surchargeProfileId ?? ''}
+                  disabled={busy || !profiles}
+                  onChange={(event) =>
+                    setDraftProfile(
+                      event.target.value === ''
+                        ? null
+                        : Number(event.target.value)
+                    )
                   }
-                  onChange={(event) => {
-                    setDraftBenefitKind(event.target.value as BenefitKind | '')
-                    setDraftBenefitConfirmed(false)
-                  }}
+                  helperText={
+                    !profiles && !profileError
+                      ? 'Zuschlagsprofile werden geladen …'
+                      : undefined
+                  }
                 >
-                  <MenuItem value="">Bitte auswählen</MenuItem>
-                  {Object.entries(BENEFIT_KIND_LABELS).map(([kind, label]) => (
-                    <MenuItem key={kind} value={kind}>
-                      {label}
+                  <MenuItem value="">Kein Profil</MenuItem>
+                  {!profiles && surchargeProfileId != null && (
+                    <MenuItem value={surchargeProfileId}>
+                      Zugeordnetes Profil
+                    </MenuItem>
+                  )}
+                  {profiles?.map((profile) => (
+                    <MenuItem key={profile.id} value={profile.id}>
+                      {profile.name}
                     </MenuItem>
                   ))}
                 </TextField>
-                <FormControlLabel
-                  disabled={
-                    busy ||
-                    benefitCents === null ||
-                    benefitInvalid ||
-                    !benefitKind
-                  }
-                  label="Bedingungen vom Steuerberater bestätigt"
-                  sx={{ minHeight: 44, mr: 0 }}
-                  control={
-                    <Switch
-                      checked={benefitConfirmed}
-                      onChange={(_, checked) =>
-                        setDraftBenefitConfirmed(checked)
+                {profileError && (
+                  <Alert
+                    severity="warning"
+                    action={
+                      <Button
+                        onClick={() => {
+                          setProfileError(false)
+                          setProfileRetry((value) => value + 1)
+                        }}
+                      >
+                        Erneut laden
+                      </Button>
+                    }
+                  >
+                    Die Zuschlagsprofile konnten nicht geladen werden.
+                  </Alert>
+                )}
+                <Box>
+                  <FormControlLabel
+                    disabled={busy || !employmentType}
+                    control={
+                      <Switch
+                        checked={employmentConfirmed}
+                        onChange={(_, checked) =>
+                          setConfirmation({
+                            type: employmentType,
+                            confirmed: checked,
+                          })
+                        }
+                        inputProps={{
+                          role: 'switch',
+                          'aria-describedby': hintId,
+                        }}
+                      />
+                    }
+                    label="Art vom Steuerberater bestätigt"
+                    sx={{ minHeight: 44, mr: 0 }}
+                  />
+                  <Typography
+                    id={hintId}
+                    variant="body2"
+                    color="text.secondary"
+                  >
+                    Wenn du die Beschäftigungsart änderst, wird die Bestätigung
+                    zurückgesetzt.
+                  </Typography>
+                </Box>
+                <Box
+                  component="fieldset"
+                  sx={{
+                    m: 0,
+                    border: 1,
+                    borderColor: 'divider',
+                    borderRadius: 1,
+                  }}
+                >
+                  <Typography component="legend" variant="subtitle2">
+                    Sachbezug <InfoButton info="sachbezug" />
+                  </Typography>
+                  <Stack spacing={2}>
+                    <FormGroup row aria-label="Verpflegung">
+                      {(Object.keys(MEAL_LABELS) as (keyof Meals)[]).map(
+                        (meal) => (
+                          <FormControlLabel
+                            key={meal}
+                            label={MEAL_LABELS[meal]}
+                            control={
+                              <Checkbox
+                                checked={meals[meal]}
+                                onChange={(_, checked) =>
+                                  setDraftMeals((current) => ({
+                                    ...current,
+                                    [meal]: checked,
+                                  }))
+                                }
+                              />
+                            }
+                            disabled={busy}
+                            sx={{ minHeight: 44 }}
+                          />
+                        )
+                      )}
+                    </FormGroup>
+                    <TextField
+                      label="Gutschein oder sonstiger Sachbezug pro Monat (€)"
+                      value={benefitInput}
+                      disabled={busy}
+                      inputProps={{ inputMode: 'decimal' }}
+                      error={benefitInvalid}
+                      helperText={
+                        benefitInvalid
+                          ? 'Bitte einen Betrag ab 0 € mit höchstens zwei Nachkommastellen eingeben.'
+                          : 'Leer lassen, wenn es keinen Sachbezug gibt.'
                       }
-                      inputProps={{ role: 'switch' }}
+                      onChange={(event) => {
+                        setDraftBenefit(event.target.value)
+                        setDraftBenefitConfirmed(false)
+                      }}
                     />
-                  }
-                />
-              </Stack>
-            </Box>
+                    <TextField
+                      label="Sachbezugsart"
+                      select
+                      value={benefitKind}
+                      disabled={busy || benefitCents === null}
+                      error={benefitKindMissing}
+                      helperText={
+                        benefitKindMissing
+                          ? 'Bitte die Art auswählen.'
+                          : undefined
+                      }
+                      onChange={(event) => {
+                        setDraftBenefitKind(
+                          event.target.value as BenefitKind | ''
+                        )
+                        setDraftBenefitConfirmed(false)
+                      }}
+                    >
+                      <MenuItem value="">Bitte auswählen</MenuItem>
+                      {Object.entries(BENEFIT_KIND_LABELS).map(
+                        ([kind, label]) => (
+                          <MenuItem key={kind} value={kind}>
+                            {label}
+                          </MenuItem>
+                        )
+                      )}
+                    </TextField>
+                    <FormControlLabel
+                      disabled={
+                        busy ||
+                        benefitCents === null ||
+                        benefitInvalid ||
+                        !benefitKind
+                      }
+                      label="Bedingungen vom Steuerberater bestätigt"
+                      sx={{ minHeight: 44, mr: 0 }}
+                      control={
+                        <Switch
+                          checked={benefitConfirmed}
+                          onChange={(_, checked) =>
+                            setDraftBenefitConfirmed(checked)
+                          }
+                          inputProps={{ role: 'switch' }}
+                        />
+                      }
+                    />
+                  </Stack>
+                </Box>
+              </>
+            )}
           </Stack>
         </DialogContent>
         {error && !error.date && (

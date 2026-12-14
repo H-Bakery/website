@@ -43,6 +43,11 @@ const {
   contractAt,
   taxProfileAt,
   termsAt,
+  isUnpaidEmploymentType,
+  unpaidAt,
+  paidWindow,
+  paidRanges,
+  paidPeriodView,
   MAX_HOURLY_WAGE_CENTS,
   isWageCents,
   knownWage,
@@ -74,13 +79,39 @@ const AREA_LABELS = {
   buero: 'Büro',
 }
 
+/**
+ * Beschäftigungsarten eines Vertragsstands. `mitinhaber` = „Inhaber
+ * (unbezahlt)“ (TASK-091): Gesellschafter, die mitarbeiten, aber keinen Lohn
+ * bekommen - nicht die Benutzerrolle `inhaber` (`lohn.core.js`
+ * `UNPAID_EMPLOYMENT_TYPES`).
+ */
 const EMPLOYMENT_TYPES = [
   'vollzeit',
   'teilzeit',
   'midijob',
   'minijob',
   'aushilfe',
+  'mitinhaber',
 ]
+
+/**
+ * Vertragswerte eines Stands „Inhaber (unbezahlt)“: kein Lohn, keine Zulage,
+ * keine Zuschläge, kein Sachbezug und keine Bestätigung durch den
+ * Steuerberater. Die Wochenstunden bleiben (optionales Soll).
+ */
+const UNPAID_CONTRACT_VALUES = Object.freeze({
+  hourlyWageCents: null,
+  wageMode: 'individuell',
+  responsibilityLevelId: null,
+  surchargeProfileId: null,
+  employmentConfirmed: false,
+  mealBreakfast: false,
+  mealLunch: false,
+  mealDinner: false,
+  benefitCents: null,
+  benefitKind: null,
+  benefitConfirmed: false,
+})
 
 const ABSENCE_TYPES = ['urlaub', 'frei', 'abwesend']
 
@@ -345,6 +376,15 @@ function employedInMonth(employee, month) {
   )
 }
 
+/**
+ * Gehört die Person in die Lohnrechnung des Monats (`JJJJ-MM`)? Beschäftigt
+ * und an mindestens einem Tag nicht „Inhaber (unbezahlt)“ (TASK-091).
+ */
+function paidInMonth(employee, month) {
+  if (!employedInMonth(employee, month)) return false
+  return paidWindow(employee, monthOf(`${month}-01`)).status !== 'unpaid'
+}
+
 // ============================================================================
 // ANSPRUCH UND JAHRESKONTO
 // ============================================================================
@@ -396,12 +436,17 @@ function proRataEntitlement(entitlementDays, year, entryDate, exitDate) {
   if (span.fullYear) {
     return { entitlement: entitlementDays, months: 12, fullYear: true }
   }
-  const raw = (entitlementDays * span.months) / 12
+  return proRataByMonths(entitlementDays, span.months)
+}
+
+/** 1/12 je vollem Monat mit der Rundung von `proRataEntitlement`. */
+function proRataByMonths(entitlementDays, months) {
+  const raw = (entitlementDays * months) / 12
   const whole = Math.floor(raw + 1e-9)
   const fraction = raw - whole
   const entitlement =
     fraction >= 0.5 - 1e-9 ? whole + 1 : round2(Math.max(raw, 0))
-  return { entitlement, months: span.months, fullYear: false }
+  return { entitlement, months, fullYear: false }
 }
 
 function isDays(value) {
@@ -415,13 +460,21 @@ function isDays(value) {
  *     year, today,
  *     entitlement: { entitlementDays, carryoverDays } | null,  // Zeile des Jahres
  *     entryDate, exitDate,                                     // Profil
+ *     contracts?,                                              // Vertragsstände
  *     absences: [{ type, status, startDate, endDate, halfDay }],
  *     closedWeekdays,
  *   }
  *
+ * Inhaber (unbezahlt, TASK-091) haben keinen gesetzlichen Urlaubsanspruch:
+ * Gilt im ganzen Jahr nur dieser Stand, ist der Status 'unpaid' (genommen und
+ * geplant stehen trotzdem da). Bei einem Wechsel im Jahr zählen Anspruch und
+ * Urlaub nur für die bezahlten Abschnitte, wie bei Ein- oder Austritt; bei
+ * mehreren Abschnitten zählen die vollen Monate je Abschnitt zusammen.
+ *
  * Ergebnis (Tage, auf 2 Stellen):
  *   status            'ok' | 'no-config' (kein Anspruch erfasst) |
- *                     'not-employed' (Beschäftigung berührt das Jahr nicht)
+ *                     'not-employed' (Beschäftigung berührt das Jahr nicht) |
+ *                     'unpaid' (das ganze Jahr Inhaber, unbezahlt)
  *   entitlementDays   Jahresanspruch laut Eintrag (null = fehlt)
  *   entitlement       wirksamer Anspruch nach Anteil (null bei no-config)
  *   months, fullYear  Beschäftigungsmonate im Jahr
@@ -440,19 +493,47 @@ function isDays(value) {
 function vacationBalance(input) {
   const year = input.year
   const closedWeekdays = input.closedWeekdays
-  const yearWindow = { from: `${year}-01-01`, to: `${year}-12-31` }
+  const calendarYear = { from: `${year}-01-01`, to: `${year}-12-31` }
+  const paid = input.contracts
+    ? paidWindow(
+        {
+          entryDate: input.entryDate,
+          exitDate: input.exitDate,
+          contracts: input.contracts,
+        },
+        calendarYear
+      )
+    : null
+  const partial = paid?.status === 'partial'
+  const entryDate = partial ? paid.from : input.entryDate
+  const exitDate = partial ? paid.to : input.exitDate
+  // Bezahlte Abschnitte des Jahres (ohne Wechsel: das ganze Kalenderjahr).
+  const windows = partial
+    ? paidRanges(
+        {
+          entryDate: input.entryDate,
+          exitDate: input.exitDate,
+          contracts: input.contracts,
+        },
+        calendarYear
+      )
+    : [calendarYear]
   const deadline = `${year}-${CARRYOVER_DEADLINE}`
-  const deadlineWindow = { from: yearWindow.from, to: deadline }
+  const deadlineWindows = windows
+    .filter((w) => w.from <= deadline)
+    .map((w) => ({ from: w.from, to: minDate(w.to, deadline) }))
+  const daysIn = (a, list) =>
+    list.reduce((sum, w) => sum + absenceDays(a, closedWeekdays, w), 0)
 
   let approvedDays = 0
   let plannedDays = 0
   let approvedUntilDeadline = 0
   for (const a of Array.isArray(input.absences) ? input.absences : []) {
     if (!a || a.type !== 'urlaub') continue
-    const days = absenceDays(a, closedWeekdays, yearWindow)
+    const days = daysIn(a, windows)
     if (a.status === 'genehmigt') {
       approvedDays += days
-      approvedUntilDeadline += absenceDays(a, closedWeekdays, deadlineWindow)
+      approvedUntilDeadline += daysIn(a, deadlineWindows)
     } else if (a.status === 'geplant') {
       plannedDays += days
     }
@@ -486,8 +567,9 @@ function vacationBalance(input) {
     remainingAfterPlannedDays: null,
   }
 
-  const span = employmentMonthsInYear(year, input.entryDate, input.exitDate)
+  const span = employmentMonthsInYear(year, entryDate, exitDate)
   if (!span) return { status: 'not-employed', ...base, ...empty }
+  if (paid?.status === 'unpaid') return { status: 'unpaid', ...base, ...empty }
   if (entitlementDays === null) {
     return {
       status: 'no-config',
@@ -498,12 +580,16 @@ function vacationBalance(input) {
     }
   }
 
-  const pro = proRataEntitlement(
-    entitlementDays,
-    year,
-    input.entryDate,
-    input.exitDate
-  )
+  const pro =
+    windows.length > 1
+      ? proRataByMonths(
+          entitlementDays,
+          windows.reduce(
+            (sum, w) => sum + employmentMonthsInYear(year, w.from, w.to).months,
+            0
+          )
+        )
+      : proRataEntitlement(entitlementDays, year, entryDate, exitDate)
   // Ohne erfassten Übertrag rechnet der Rest mit 0, die Übertragsfelder
   // bleiben aber null ("nicht erfasst", nicht "0 verfallen").
   const carry = carryoverDays ?? 0
@@ -1420,6 +1506,22 @@ function checkContractFields(input) {
   return { fields }
 }
 
+/**
+ * Schreibt bei einem Stand „Inhaber (unbezahlt)“ die Lohnfelder fest auf
+ * leer (`UNPAID_CONTRACT_VALUES`). `fields` sind die geprüften Felder eines
+ * Schreibzugriffs, `base` der bisherige Stand (ohne Art in `fields` gilt
+ * dessen Art).
+ */
+function withUnpaidContractValues(fields, base) {
+  const type =
+    fields.employmentType !== undefined
+      ? fields.employmentType
+      : base?.employmentType ?? null
+  return isUnpaidEmploymentType(type)
+    ? { ...fields, ...UNPAID_CONTRACT_VALUES }
+    : fields
+}
+
 /** Vergleicht angegebene Felder mit einem Stand, auch bei DECIMAL als Text. */
 function changedContractFields(current, fields) {
   return Object.fromEntries(
@@ -1531,6 +1633,8 @@ function plannedHours(input) {
 
   let openDays = 0
   let creditedDays = 0
+  let employedDays = 0
+  let unpaidDays = 0
   const daysByTarget = new Map()
   let exactTarget = { numerator: 0, denominator: 1 }
   let modeledMinutes = 0
@@ -1576,10 +1680,15 @@ function plannedHours(input) {
         }
       }
     }
+    // Inhaber (unbezahlt, TASK-091): Wochenstunden sind freiwillig. Fehlen
+    // sie an einem unbezahlten Tag, hat der Tag kein Soll - nicht „offen“.
+    const unpaidDay = Boolean(employee.contracts) && unpaidAt(employee, date)
+    employedDays += 1
+    if (unpaidDay) unpaidDays += 1
     if (w === 0) continue
     openDays += w
     creditedDays += credit
-    if (employee.contracts && w > credit) {
+    if (employee.contracts && w > credit && !(unpaidDay && perDay === null)) {
       daysByTarget.set(perDay, (daysByTarget.get(perDay) || 0) + w - credit)
     }
     if (input.modelWork && perDay !== null && w > credit) {
@@ -1612,6 +1721,9 @@ function plannedHours(input) {
     // unveränderten Stand exakt der bisherigen Rechnung entspricht.
     unroundedTargetMinutes =
       daysByTarget.has(null) ||
+      (daysByTarget.size === 0 &&
+        employedDays > 0 &&
+        unpaidDays === employedDays) ||
       shiftDays.some((day) => !termsAt(employee, day.date))
         ? null
         : [...daysByTarget].reduce(
@@ -1649,6 +1761,8 @@ function plannedHours(input) {
     targetDays,
     creditedDays,
     status: targetMinutes === null ? 'no-target' : 'ok',
+    // Ganz als Inhaber (unbezahlt): kein Lohn, ein fehlendes Soll ist nicht offen.
+    ...(employedDays > 0 && unpaidDays === employedDays && { unpaid: true }),
   }
 }
 
@@ -1831,6 +1945,8 @@ function wageCost(plannedMinutes, hourlyWageCents, input) {
     const days =
       input.shiftDays ?? shiftDaysInPeriod(employee.id, shifts, from, to)
     for (const day of days) {
+      // Arbeit als Inhaber (unbezahlt) kostet keinen Lohn (TASK-091).
+      if (unpaidAt(employee, day.date)) continue
       const dayWage = hourlyWageAt(employee, day.date, wages)
       if (dayWage === null) {
         missingWage = true
@@ -2146,6 +2262,61 @@ function minijobYearForecast({
   }
 }
 
+/** Überstunden eines Zeitraums ganz als Inhaber (unbezahlt): kein Betrag. */
+const UNPAID_PAY = Object.freeze({
+  status: 'unpaid',
+  overtimeMinutes: null,
+  hourlyWageCents: null,
+  amountCents: 0,
+})
+
+/** Lohnkosten eines Zeitraums ganz als Inhaber (unbezahlt): 0 €, kein „offen“. */
+function unpaidWageCost(plannedMinutes) {
+  return {
+    status: 'unpaid',
+    plannedMinutes,
+    hourlyWageCents: null,
+    amountCents: 0,
+  }
+}
+
+/**
+ * Bei einem Wechsel im Zeitraum (TASK-091): Plan bleibt alle Stunden, Soll
+ * und Differenz gelten nur für den bezahlten Teil - die Differenz ist die
+ * Zahl, aus der Überstunden bezahlt werden. `paidPeriod` nennt den Teil.
+ */
+function withPaidDiff(hours, paid, input) {
+  if (paid.status !== 'partial') return hours
+  const p = paidHours(hours, paid, input)
+  return {
+    ...hours,
+    targetMinutes: p.targetMinutes,
+    diffMinutes: p.diffMinutes,
+    status: p.status,
+    paidPeriod: {
+      from: paid.from,
+      to: paid.to,
+      plannedMinutes: p.plannedMinutes,
+    },
+  }
+}
+
+/**
+ * Plan und Soll des bezahlten Teils (`paidPeriodView`) für Überstunden und
+ * Lohnkosten; ohne Wechsel zu „Inhaber (unbezahlt)“ die Stunden selbst.
+ */
+function paidHours(hours, paid, input) {
+  if (paid.status !== 'partial') return hours
+  return plannedHours({
+    from: hours.from,
+    to: hours.to,
+    employee: paid.employee,
+    shifts: paid.shifts,
+    absences: input.absences,
+    closedWeekdays: input.closedWeekdays,
+  })
+}
+
 /**
  * Stunden einer Person in einem Kalendermonat, so wie sie bezahlt werden
  * (vorläufige Entscheidung 11/2026):
@@ -2189,30 +2360,43 @@ function monthHours(input) {
     phase === 'current'
       ? plannedHours({ from: month.from, to: today, ...common })
       : full
-  const wage = hourlyWageAt(employee, month.to, wages)
-  const pay =
-    phase === 'future'
-      ? {
-          status: 'future',
-          overtimeMinutes: null,
-          hourlyWageCents: wage,
-          amountCents: null,
-        }
-      : overtimePay(counted, wage, employee, month, wages)
+  // Inhaber (unbezahlt, TASK-091): Stunden zählen, Lohn und Überstunden nur
+  // für den bezahlten Teil des Monats.
+  const paid = paidPeriodView({
+    employee,
+    shifts: input.shifts ?? [],
+    period: month,
+  })
+  const unpaid = paid.status === 'unpaid'
+  const payMonth = paid.status === 'partial' ? { ...month, to: paid.to } : month
+  const payHours = (hours) => paidHours(hours, paid, input)
+  const wage = unpaid ? null : hourlyWageAt(employee, payMonth.to, wages)
+  const pay = unpaid
+    ? UNPAID_PAY
+    : phase === 'future'
+    ? {
+        status: 'future',
+        overtimeMinutes: null,
+        hourlyWageCents: wage,
+        amountCents: null,
+      }
+    : overtimePay(payHours(counted), wage, paid.employee, payMonth, wages)
   const cost = (hours) =>
-    wageCost(hours.plannedMinutes, wage, {
-      employee,
-      shifts: input.shifts,
-      from: hours.from,
-      to: hours.to,
-      wages,
-      monthlyAllowanceCents: monthlyAllowanceCents(
-        employee,
-        month,
-        wages,
-        hours.to
-      ),
-    })
+    unpaid
+      ? unpaidWageCost(hours.plannedMinutes)
+      : wageCost(payHours(hours).plannedMinutes, wage, {
+          employee: paid.employee,
+          shifts: paid.shifts,
+          from: hours.from,
+          to: hours.to,
+          wages,
+          monthlyAllowanceCents: monthlyAllowanceCents(
+            paid.employee,
+            month,
+            wages,
+            hours.to
+          ),
+        })
   const fullCost = cost(full)
   const { minijobSvLiableCents, ...surcharges } = monthWindowMinutes({
     employee,
@@ -2221,17 +2405,19 @@ function monthHours(input) {
     profiles: input.surchargeProfiles,
     wages,
   })
+  // Sachbezug wie in der Lohnschätzung: nur der bezahlte Teil des Monats.
   const benefits = monthBenefits(
     month,
-    employee,
+    paid.employee,
     wages,
-    employee.benefitOverride
+    unpaid ? undefined : employee.benefitOverride
   )
   return {
-    ...counted,
+    ...withPaidDiff(counted, paid, input),
+    ...(unpaid && { unpaid: true }),
     phase,
     asOf: phase === 'current' ? today : null,
-    full,
+    full: unpaid ? { ...full, unpaid: true } : withPaidDiff(full, paid, input),
     pay,
     contractChange: contractChangeInMonth(employee.contracts, month),
     minimumWageWarnings: minimumWageWarnings(employee, month, wages),
@@ -2260,6 +2446,7 @@ function sumWageCosts(costs) {
   let amountCents = null
   let missingWageCount = 0
   for (const c of costs) {
+    // Inhaber (unbezahlt) zählen mit 0 € - bekannt, nicht offen.
     if (c.status === 'no-wage') missingWageCount += 1
     else amountCents = (amountCents || 0) + c.amountCents
   }
@@ -2279,6 +2466,14 @@ function periodTotals(hours, withOvertime) {
   }
   for (const h of hours) {
     t.plannedMinutes += h.plannedMinutes
+    if (h.unpaid) {
+      // Inhaber (unbezahlt): Stunden und ein freiwilliges Soll zählen mit,
+      // fehlendes Soll, Überstunden und Lohn nicht (TASK-091).
+      if (h.targetMinutes !== null) {
+        t.targetMinutes = (t.targetMinutes || 0) + h.targetMinutes
+      }
+      continue
+    }
     if (h.targetMinutes === null) {
       t.noTargetCount += 1
       continue
@@ -2364,9 +2559,28 @@ function hoursOverview(input) {
         employee,
         ...common,
       })
+      const paid = paidPeriodView({
+        employee,
+        shifts: input.shifts ?? [],
+        period: periods.week,
+      })
+      const unpaid = paid.status === 'unpaid'
       row.week = {
-        ...hours,
-        pay: overtimePay(hours, wage, employee, undefined, input.wages),
+        ...withPaidDiff(hours, paid, input),
+        ...(unpaid && { unpaid: true }),
+        pay: unpaid
+          ? UNPAID_PAY
+          : overtimePay(
+              paidHours(hours, paid, input),
+              paid.status === 'partial'
+                ? hourlyWageAt(employee, paid.to, input.wages)
+                : wage,
+              paid.employee,
+              paid.status === 'partial'
+                ? { ...periods.week, to: paid.to }
+                : undefined,
+              input.wages
+            ),
         minimumWageWarnings: minimumWageWarnings(
           employee,
           periods.week,
@@ -2384,6 +2598,9 @@ function hoursOverview(input) {
         ...common,
       })
     }
+    // Inhaber (unbezahlt) im angezeigten Zeitraum - für die Beschriftung
+    // (TASK-091); der Monat geht vor, sonst die Woche.
+    if ((row.month ?? row.week)?.unpaid) row.unpaid = true
     return row
   })
   const totals = {}
@@ -2440,6 +2657,11 @@ module.exports = {
   AREAS,
   AREA_LABELS,
   EMPLOYMENT_TYPES,
+  UNPAID_CONTRACT_VALUES,
+  withUnpaidContractValues,
+  isUnpaidEmploymentType,
+  unpaidAt,
+  paidInMonth,
   ABSENCE_TYPES,
   ABSENCE_TYPE_LABELS,
   ABSENCE_STATUSES,

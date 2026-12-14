@@ -637,6 +637,80 @@ describe('Dienstplan - Mitarbeiterliste', () => {
     ).toBeVisible()
   })
 
+  it('legt eine Gesellschafterin als „Inhaber (unbezahlt)“ ohne Lohnfeld an (TASK-091)', async () => {
+    api.createEmployee.mockResolvedValue({
+      data: employee({
+        id: 9,
+        displayName: 'Ines Teilhaberin',
+        employmentType: 'mitinhaber',
+        weeklyHours: null,
+      }),
+      warnings: [],
+    })
+    renderList()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Neuer Mitarbeiter' })
+    )
+    const d = dialog()
+    fireEvent.change(d.getByLabelText(/^Name/), {
+      target: { value: 'Ines Teilhaberin' },
+    })
+    fireEvent.change(d.getByLabelText(/Stundenlohn/), {
+      target: { value: '15,00' },
+    })
+    fireEvent.mouseDown(d.getByRole('combobox', { name: 'Beschäftigung' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Inhaber (unbezahlt)' }))
+    expect(d.queryByLabelText(/Stundenlohn/)).not.toBeInTheDocument()
+    expect(d.getByText(/kein Lohn, keine Lohnabrechnung/)).toBeVisible()
+    expect(d.getByLabelText(/Wochenstunden \(Soll, optional\)/)).toBeVisible()
+    await waitFor(() => expect(auth.fetchUsers).toHaveBeenCalled())
+    fireEvent.click(d.getByRole('button', { name: 'Anlegen' }))
+    await waitFor(() =>
+      expect(api.createEmployee).toHaveBeenCalledWith(
+        expect.objectContaining({
+          displayName: 'Ines Teilhaberin',
+          employmentType: 'mitinhaber',
+          hourlyWageCents: null,
+        })
+      )
+    )
+  })
+
+  it('beschriftet Gesellschafter in der Liste, ohne Eintritt- oder Lohn-Hinweis (TASK-091)', async () => {
+    api.fetchEmployees.mockResolvedValue([
+      ...EMPLOYEES,
+      employee({
+        id: 5,
+        displayName: 'Ines Teilhaberin',
+        area: 'backstube',
+        employmentType: 'mitinhaber',
+        weeklyHours: null,
+        entryDate: null,
+        wageComparison: {
+          hourlyRateCents: null,
+          differenceCents: null,
+          wageMode: 'individuell',
+          responsibilityLevelId: null,
+          minimumWage: { status: 'unpaid', limitCents: null, warning: null },
+        },
+      }),
+    ])
+    renderList()
+    const row = await screen.findByTestId('employee-5')
+    expect(within(row).getByText('Inhaber (unbezahlt)')).toBeVisible()
+    expect(within(row).queryByText('Eintritt fehlt')).not.toBeInTheDocument()
+    // Max Muster ohne Eintritt behält den Hinweis.
+    expect(
+      within(screen.getByTestId('employee-2')).getByText('Eintritt fehlt')
+    ).toBeVisible()
+    const fairness = await screen.findByRole('table', {
+      name: 'Fairness-Liste',
+    })
+    expect(
+      within(fairness).queryByText('Ines Teilhaberin')
+    ).not.toBeInTheDocument()
+  })
+
   it('zeigt einen Fehler der API im Dialog', async () => {
     api.createEmployee.mockRejectedValue(
       new Error('Das Austrittsdatum liegt vor dem Eintrittsdatum.')

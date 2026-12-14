@@ -29,6 +29,7 @@ const {
   OVERTIME_MODES,
 } = require('./lohn-monat.core')
 const { monthPhase } = require('./vacation.core')
+const { paidWindow } = require('./lohn.core')
 const {
   dayComparison,
   payrollPerson,
@@ -169,6 +170,10 @@ export async function loadPayrollInputs(
     employeeId: id,
     displayName,
     area,
+    // Den ganzen Monat Inhaber (unbezahlt): keine Lohnschätzung (TASK-091).
+    ...(paidWindow(inputs.employees[index], month).status === 'unpaid' && {
+      unpaid: true as const,
+    }),
     base: {
       month,
       today: inputs.today,
@@ -199,7 +204,13 @@ export async function loadPayrollInputs(
     }),
   }
   const phase = monthPhase(month, inputs.today)
-  return { ...common, area, phase, rows }
+  // Die Liste zeigt nur Personen mit Lohn; die Detailseite sagt „unbezahlt“.
+  return {
+    ...common,
+    area,
+    phase,
+    rows: employeeId === undefined ? rows.filter((row) => !row.unpaid) : rows,
+  }
 }
 
 /**
@@ -242,7 +253,8 @@ export async function estimatePayrollForMonth(
 
 export async function putOvertimeChoice(req: Request) {
   const employeeId = pathId(req.params.employeeId, employeeNotFound)
-  const month = requireMonth(req.params.month).from.slice(0, 7)
+  const period = requireMonth(req.params.month)
+  const month = period.from.slice(0, 7)
   const { mode } = bodyOf(req)
   if (mode !== payoutMode && mode !== creditMode) {
     throw new DienstplanError(
@@ -253,10 +265,24 @@ export async function putOvertimeChoice(req: Request) {
   }
   return getSequelize().transaction(async (transaction) => {
     const options = { transaction, logging: false }
-    if (
-      !(await Employee.findByPk(employeeId, { ...options, attributes: ['id'] }))
-    ) {
-      employeeNotFound()
+    const employee = await Employee.findByPk(employeeId, {
+      ...options,
+      attributes: ['id', 'entryDate', 'exitDate'],
+      include: [
+        {
+          association: 'contracts',
+          attributes: ['validFrom', 'employmentType'],
+        },
+      ],
+    })
+    if (!employee) employeeNotFound()
+    // Inhaber (unbezahlt, TASK-091): keine Überstunden, nichts zu wählen.
+    if (paidWindow(employee, period).status === 'unpaid') {
+      throw new DienstplanError(
+        409,
+        'unpaid_employee',
+        'Für Inhaber (unbezahlt) werden keine Überstunden bezahlt oder abgefeiert.'
+      )
     }
     const where = { employeeId, month }
     const existing = await OvertimeChoice.findOne({ where, ...options })

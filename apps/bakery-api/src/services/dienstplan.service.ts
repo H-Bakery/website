@@ -1969,11 +1969,16 @@ export class DienstplanService {
     req: Request,
     employeeId: number,
     validFrom: string,
-    fields: ContractInput,
+    input: ContractInput,
     transaction: Transaction,
     existing?: EmployeeContract
   ): Promise<EmployeeContract> {
     const options = { transaction, logging: false }
+    // Inhaber (unbezahlt): Lohnfelder fest leer (TASK-091).
+    const fields: ContractInput = core.withUnpaidContractValues(
+      input,
+      existing ?? null
+    )
     if (
       existing &&
       validFrom === existing.validFrom &&
@@ -3450,6 +3455,9 @@ export class DienstplanService {
         endDate: { [Op.gte]: `${year}-01-01` },
       },
     })
+    // Inhaber (unbezahlt) haben keinen Urlaubsanspruch (TASK-091).
+    const contracts =
+      employee.contracts ?? (await this.contractRows(employee.id))
     return {
       employeeId: employee.id,
       ...core.vacationBalance({
@@ -3458,6 +3466,7 @@ export class DienstplanService {
         entitlement: entitlement ? plainEntitlement(entitlement) : null,
         entryDate: employee.entryDate,
         exitDate: employee.exitDate,
+        contracts,
         absences: absences.map(absenceShape),
         closedWeekdays,
       }),
@@ -3472,7 +3481,9 @@ export class DienstplanService {
       const employee = await this.loadEmployee(employeeId)
       return { data: await this.balanceFor(employee, year, closed) }
     }
-    const employees = (await Employee.findAll()).sort(byAreaAndName)
+    const employees = (await Employee.findAll({ include: ['contracts'] })).sort(
+      byAreaAndName
+    )
     const out: Plain[] = []
     for (const e of employees) {
       const b = await this.balanceFor(e, year, closed)

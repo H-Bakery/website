@@ -75,6 +75,9 @@ function usePayrollDetail(id: number, month: string | undefined) {
   }
 }
 
+const UNPAID_PAYROLL_TEXT =
+  'In diesem Monat Inhaber (unbezahlt): Stunden werden erfasst, aber es gibt keinen Lohn, keine Lohnschätzung und keine Abrechnung.'
+
 export default function PayrollDetailClient({
   id,
   month,
@@ -97,7 +100,8 @@ export default function PayrollDetailClient({
           back={{ href: back, label: 'Zur Lohnübersicht' }}
           tabSearch={{ '/admin/dienstplan/stunden': back.split('?')[1] }}
           actions={
-            detail && (
+            detail &&
+            !detail.unpaid && (
               <Button
                 variant="contained"
                 sx={{ minHeight: 44 }}
@@ -138,7 +142,12 @@ export default function PayrollDetailClient({
               {result.message}
             </Alert>
           )}
-          {detail && (
+          {detail?.unpaid && (
+            <Alert severity="info" data-testid="payroll-unpaid">
+              {UNPAID_PAYROLL_TEXT}
+            </Alert>
+          )}
+          {detail && !detail.unpaid && (
             <Stack
               spacing={2}
               sx={{
@@ -193,7 +202,7 @@ export default function PayrollDetailClient({
           )}
         </DienstplanPageLayout>
       </Box>
-      {detail && <PayrollPreview detail={detail} />}
+      {detail && !detail.unpaid && <PayrollPreview detail={detail} />}
     </>
   )
 }

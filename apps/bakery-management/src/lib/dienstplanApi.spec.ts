@@ -4,6 +4,8 @@ import {
   AREAS,
   AREA_LABELS,
   EMPLOYMENT_TYPES,
+  EMPLOYMENT_TYPE_LABELS,
+  UNPAID_EMPLOYMENT_TYPE,
   createAbsence,
   createContract,
   createEmployee,
@@ -221,6 +223,29 @@ describe('dienstplanApi - gleiche Listen wie vacation.core.js', () => {
     expect([...EMPLOYMENT_TYPES]).toEqual(core.EMPLOYMENT_TYPES)
     expect([...ABSENCE_TYPES]).toEqual(core.ABSENCE_TYPES)
     expect(ABSENCE_TYPE_LABELS).toEqual(core.ABSENCE_TYPE_LABELS)
+  })
+
+  it('„Inhaber (unbezahlt)“ wie im Lohnkern, nie 0 € als „offen“ (TASK-091)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const lohn = require('../../../bakery-api/src/services/lohn.core')
+    expect([UNPAID_EMPLOYMENT_TYPE]).toEqual(lohn.UNPAID_EMPLOYMENT_TYPES)
+    expect(EMPLOYMENT_TYPE_LABELS.mitinhaber).toBe('Inhaber (unbezahlt)')
+    expect(
+      payText({
+        status: 'unpaid',
+        overtimeMinutes: null,
+        hourlyWageCents: null,
+        amountCents: 0,
+      })
+    ).toBe('unbezahlt (Inhaber)')
+    expect(
+      wageCostText({
+        status: 'unpaid',
+        plannedMinutes: 480,
+        hourlyWageCents: null,
+        amountCents: 0,
+      })
+    ).toBe('unbezahlt (Inhaber)')
   })
 })
 

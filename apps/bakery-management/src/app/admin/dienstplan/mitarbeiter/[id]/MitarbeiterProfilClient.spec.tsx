@@ -1536,6 +1536,137 @@ describe('Dienstplan - Mitarbeiterprofil', () => {
     ).toHaveTextContent('Kalenderjahr')
   })
 
+  it('Inhaber (unbezahlt): Stunden ja, aber kein Lohn, kein Urlaubsanspruch und nichts „offen“ (TASK-091)', async () => {
+    const unpaidPay = {
+      status: 'unpaid' as const,
+      overtimeMinutes: null,
+      hourlyWageCents: null,
+      amountCents: 0,
+    }
+    const unpaidCost = (plannedMinutes: number) => ({
+      status: 'unpaid' as const,
+      plannedMinutes,
+      hourlyWageCents: null,
+      amountCents: 0,
+    })
+    const open = hours({
+      weeklyHours: null,
+      targetMinutes: null,
+      diffMinutes: null,
+      status: 'no-target',
+      unpaid: true,
+      pay: unpaidPay,
+    })
+    api.fetchEmployeeProfile.mockResolvedValue(
+      profile({
+        employee: {
+          ...EMPLOYEE,
+          employmentType: 'mitinhaber',
+          weeklyHours: null,
+          wageComparison: {
+            hourlyRateCents: null,
+            differenceCents: null,
+            wageMode: 'individuell',
+            responsibilityLevelId: null,
+            minimumWage: { status: 'unpaid', limitCents: null, warning: null },
+          },
+        },
+        balance: {
+          ...BALANCE_OK,
+          status: 'unpaid',
+          entitlement: null,
+          months: null,
+          fullYear: null,
+          carryoverUsed: null,
+          carryoverExpired: null,
+          carryoverOpen: null,
+          remainingDays: null,
+          remainingAfterPlannedDays: null,
+        },
+        hours: {
+          week: open,
+          month: monthHours(
+            { ...open, from: '2026-11-01' },
+            {
+              full: {
+                ...open,
+                from: '2026-11-01',
+                to: '2026-11-30',
+                plannedMinutes: 6000,
+              },
+              wageCost: {
+                toDate: unpaidCost(open.plannedMinutes),
+                full: unpaidCost(6000),
+              },
+            }
+          ),
+        },
+      })
+    )
+    renderProfile()
+    await screen.findByRole('heading', { name: 'Erika Beispiel' })
+    expect(screen.getByTestId('master-employment')).toHaveTextContent(
+      'Inhaber (unbezahlt)'
+    )
+    expect(screen.getByTestId('master-wage')).toHaveTextContent(
+      'unbezahlt (Inhaber)'
+    )
+    expect(screen.getByTestId('balance-unpaid')).toHaveTextContent(
+      'keinen Urlaubsanspruch'
+    )
+    expect(
+      screen.queryByRole('button', { name: /Anspruch und Übertrag/ })
+    ).not.toBeInTheDocument()
+    expect(screen.getByTestId('hours-week')).toHaveTextContent('Plan 22:30 h')
+    expect(screen.getByTestId('hours-week')).not.toHaveTextContent('Soll offen')
+    expect(screen.getByTestId('cost-month')).toHaveTextContent(
+      'unbezahlt (Inhaber)'
+    )
+    expect(screen.queryByTestId('pay-month')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Stundenlohn offen/)).not.toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'Inhaber (unbezahlt) brauchen keine Steuer- und SV-Merkmale.'
+      )
+    ).toBeVisible()
+  })
+
+  it('neuer Stand „Inhaber (unbezahlt)“ blendet Lohnfelder aus und schickt sie leer (TASK-091)', async () => {
+    api.createContract.mockResolvedValue({ data: CURRENT, warnings: [] })
+    renderProfile()
+    const open = await screen.findByRole('button', { name: 'Neuer Stand' })
+    await waitFor(() => expect(open).toBeEnabled())
+    fireEvent.click(open)
+    const d = dialog()
+    expect(d.getByLabelText(/Stundenlohn/)).toBeVisible()
+    fireEvent.mouseDown(d.getByRole('combobox', { name: 'Beschäftigungsart' }))
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Inhaber (unbezahlt)' })
+    )
+    expect(d.getByTestId('contract-unpaid')).toHaveTextContent(
+      'kein Lohn, keine Zulage, keine Zuschläge'
+    )
+    expect(d.queryByLabelText(/Stundenlohn/)).not.toBeInTheDocument()
+    expect(
+      d.queryByRole('switch', { name: 'Art vom Steuerberater bestätigt' })
+    ).not.toBeInTheDocument()
+    fireEvent.click(d.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() =>
+      expect(api.createContract).toHaveBeenCalledWith(
+        3,
+        expect.objectContaining({
+          employmentType: 'mitinhaber',
+          hourlyWageCents: null,
+          wageMode: 'individuell',
+          responsibilityLevelId: null,
+          surchargeProfileId: null,
+          employmentConfirmed: false,
+          benefitCents: null,
+        })
+      )
+    )
+  })
+
   it('Beschäftigung nicht erfasst: „offen“', async () => {
     api.fetchEmployeeProfile.mockResolvedValue(
       profile({ employee: { ...EMPLOYEE, employmentType: null } })
