@@ -60,6 +60,7 @@ import {
 import {
   MONTH_NAMES,
   formatMonthTitle,
+  diffOrOpen,
   hoursTexts,
   isoWeekNumber,
 } from '../../../lib/dienstplanCalendar'
@@ -163,8 +164,11 @@ function targetHint(
   targetMinutes: number | null,
   noTargetCount: number
 ): string {
+  // Nur Inhaber (unbezahlt) ohne Wochenstunden: kein Soll, nicht „offen“.
   return targetMinutes === null
-    ? 'Soll offen'
+    ? noTargetCount > 0
+      ? 'Soll offen'
+      : 'Soll –'
     : `Soll ${formatMinutes(targetMinutes)}${
         noTargetCount > 0 ? ` (ohne ${noTargetCount} offen)` : ''
       }`
@@ -367,7 +371,7 @@ function WeekHoursSummary({ overview }: { overview: HoursOverview }) {
                   >
                     <span>Plan {values.plan}</span>
                     <span>Soll {values.target}</span>
-                    <span>Differenz {values.diff ?? 'offen'}</span>
+                    <span>Differenz {diffOrOpen(hours)}</span>
                     <span>Überstunden (geschätzt) {payText(hours.pay)}</span>
                   </Box>
                 ) : (
@@ -1363,7 +1367,7 @@ export function MonthDetails({
             />
             <DrawerRow
               label="Differenz (Plan − Soll)"
-              value={hoursTexts(month.full).diff ?? 'offen'}
+              value={diffOrOpen(month.full)}
             />
           </DrawerList>
         </>
@@ -1444,7 +1448,7 @@ function PeriodDetails({ hours }: { hours: PeriodHours }) {
         }
         value={t.target}
       />
-      <DrawerRow label="Differenz (Plan − Soll)" value={t.diff ?? 'offen'} />
+      <DrawerRow label="Differenz (Plan − Soll)" value={diffOrOpen(hours)} />
       <DrawerRow
         label={
           <>

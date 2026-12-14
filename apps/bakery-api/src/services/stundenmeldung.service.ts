@@ -184,8 +184,7 @@ async function loadReport(
             'surchargeProfileId',
             'mealBreakfast',
           ],
-          where: { validFrom: { [Op.lte]: period.to } },
-          required: false,
+          // Alle Stände: vor dem ersten gilt dessen Art (TASK-091).
         },
       ],
     }),

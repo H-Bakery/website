@@ -1721,7 +1721,9 @@ function plannedHours(input) {
     // unveränderten Stand exakt der bisherigen Rechnung entspricht.
     unroundedTargetMinutes =
       daysByTarget.has(null) ||
-      (daysByTarget.size === 0 && unpaidDays > 0) ||
+      (daysByTarget.size === 0 &&
+        employedDays > 0 &&
+        unpaidDays === employedDays) ||
       shiftDays.some((day) => !termsAt(employee, day.date))
         ? null
         : [...daysByTarget].reduce(
@@ -2279,6 +2281,27 @@ function unpaidWageCost(plannedMinutes) {
 }
 
 /**
+ * Bei einem Wechsel im Zeitraum (TASK-091): Plan bleibt alle Stunden, Soll
+ * und Differenz gelten nur für den bezahlten Teil - die Differenz ist die
+ * Zahl, aus der Überstunden bezahlt werden. `paidPeriod` nennt den Teil.
+ */
+function withPaidDiff(hours, paid, input) {
+  if (paid.status !== 'partial') return hours
+  const p = paidHours(hours, paid, input)
+  return {
+    ...hours,
+    targetMinutes: p.targetMinutes,
+    diffMinutes: p.diffMinutes,
+    status: p.status,
+    paidPeriod: {
+      from: paid.from,
+      to: paid.to,
+      plannedMinutes: p.plannedMinutes,
+    },
+  }
+}
+
+/**
  * Plan und Soll des bezahlten Teils (`paidPeriodView`) für Überstunden und
  * Lohnkosten; ohne Wechsel zu „Inhaber (unbezahlt)“ die Stunden selbst.
  */
@@ -2382,18 +2405,19 @@ function monthHours(input) {
     profiles: input.surchargeProfiles,
     wages,
   })
+  // Sachbezug wie in der Lohnschätzung: nur der bezahlte Teil des Monats.
   const benefits = monthBenefits(
     month,
-    employee,
+    paid.employee,
     wages,
     unpaid ? undefined : employee.benefitOverride
   )
   return {
-    ...counted,
+    ...withPaidDiff(counted, paid, input),
     ...(unpaid && { unpaid: true }),
     phase,
     asOf: phase === 'current' ? today : null,
-    full: unpaid ? { ...full, unpaid: true } : full,
+    full: unpaid ? { ...full, unpaid: true } : withPaidDiff(full, paid, input),
     pay,
     contractChange: contractChangeInMonth(employee.contracts, month),
     minimumWageWarnings: minimumWageWarnings(employee, month, wages),
@@ -2542,7 +2566,7 @@ function hoursOverview(input) {
       })
       const unpaid = paid.status === 'unpaid'
       row.week = {
-        ...hours,
+        ...withPaidDiff(hours, paid, input),
         ...(unpaid && { unpaid: true }),
         pay: unpaid
           ? UNPAID_PAY

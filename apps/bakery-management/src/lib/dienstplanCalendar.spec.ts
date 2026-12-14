@@ -26,6 +26,7 @@ import {
   besetzungLines,
   gapText,
   hasVerkaufShifts,
+  diffOrOpen,
   hoursTexts,
   openingHoursText,
   shortNames,
@@ -409,6 +410,27 @@ describe('Öffnungszeit, Besetzung und Stunden (nur Anzeige)', () => {
         unpaid: true,
       })
     ).toEqual({ plan: '32:30 h', target: '–', diff: null, sign: null })
+    expect(
+      diffOrOpen({
+        ...base,
+        weeklyHours: null,
+        targetMinutes: null,
+        diffMinutes: null,
+        status: 'no-target',
+        unpaid: true,
+      })
+    ).toBe('–')
+    // Wechsel im Zeitraum: Differenz nur für den bezahlten Teil, mit Hinweis.
+    expect(
+      hoursTexts({
+        ...base,
+        paidPeriod: {
+          from: '2026-02-01',
+          to: '2026-02-15',
+          plannedMinutes: 600,
+        },
+      }).diff
+    ).toBe('+2:30 h (bezahlt 01.02.–15.02.)')
   })
 })
 

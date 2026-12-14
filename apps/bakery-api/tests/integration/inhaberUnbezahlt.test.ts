@@ -359,3 +359,34 @@ it('rechnet nach dem Rückwechsel wieder Lohn und zeigt einen fehlenden Lohn als
     statements.body.data.employees.map((item: { id: number }) => item.id)
   ).toContain(ines.id)
 })
+
+it('führt eine Gesellschafterin ohne Eintritt in keinem Vormonat und lehnt die Überstunden-Wahl ab', async () => {
+  const created = await request(server)
+    .post(`${base}/employees`)
+    .set(owner)
+    .send({
+      displayName: 'Lea Gesellschafterin',
+      area: 'verkauf',
+      employmentType: 'mitinhaber',
+    })
+    .expect(201)
+  const id = created.body.data.id as number
+  for (const month of ['2026-01', '2026-02', '2026-03']) {
+    const statements = await request(server)
+      .get(`${base}/abrechnung?monat=${month}`)
+      .set(owner)
+      .expect(200)
+    expect(
+      statements.body.data.employees.map((row: { id: number }) => row.id)
+    ).not.toContain(id)
+  }
+  const choice = await request(server)
+    .put(`${base}/lohn/${id}/2026-02/ueberstunden`)
+    .set(owner)
+    .send({ mode: 'freizeit' })
+    .expect(409)
+  expect(choice.body).toMatchObject({
+    error: 'unpaid_employee',
+    message: expect.stringMatching(/Inhaber \(unbezahlt\)/),
+  })
+})

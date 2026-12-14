@@ -13,6 +13,7 @@
 import { addDays, isIsoDate, isoWeekday, todayIso } from './backzettelFormat'
 import {
   AREAS,
+  formatDateDe,
   formatMinutes,
   formatSignedMinutes,
   formatTargetMinutes,
@@ -523,6 +524,18 @@ export function staffingText(
  * Stunden einer Person als Text: Plan, Soll („offen“ ohne Wochenstunden)
  * und die Differenz Plan − Soll mit Vorzeichen (`null` ohne Soll).
  */
+/** Hinweis bei einem Wechsel im Zeitraum: „ (bezahlt 01.02.–15.02.)“. */
+function paidPeriodNote(paid: PlannedHours['paidPeriod']): string {
+  if (!paid) return ''
+  const short = (iso: string) => formatDateDe(iso).slice(0, 6)
+  return ` (bezahlt ${short(paid.from)}–${short(paid.to)})`
+}
+
+/** Differenz oder, wenn sie fehlt, „offen“ - bei Inhabern (unbezahlt) „–“. */
+export function diffOrOpen(hours: PlannedHours): string {
+  return hoursTexts(hours).diff ?? (hours.unpaid ? '–' : 'offen')
+}
+
 export function hoursTexts(hours: PlannedHours): {
   plan: string
   target: string
@@ -537,7 +550,10 @@ export function hoursTexts(hours: PlannedHours): {
       hours.unpaid && hours.targetMinutes === null
         ? '–'
         : formatTargetMinutes(hours.targetMinutes),
-    diff: d === null ? null : formatSignedMinutes(d),
+    diff:
+      d === null
+        ? null
+        : `${formatSignedMinutes(d)}${paidPeriodNote(hours.paidPeriod)}`,
     sign: d === null ? null : d > 0 ? 'plus' : d < 0 ? 'minus' : 'zero',
   }
 }

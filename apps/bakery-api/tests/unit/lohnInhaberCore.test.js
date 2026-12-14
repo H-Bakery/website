@@ -647,3 +647,111 @@ describe('Prüfrunde 1: Rückwechsel, Wechselmonat, Nachtschicht, mehrere Wechse
     })
   })
 })
+
+describe('Prüfrunde 2: ohne Eintritt, Sachbezug, Differenz im Wechselmonat', () => {
+  const overview = (employees, shifts, absences = []) =>
+    hoursOverview({
+      periods: { month: february },
+      today: '2026-03-10',
+      employees,
+      shifts,
+      absences,
+      closedWeekdays: [1],
+      wages,
+    })
+
+  it('wertet einen Gesellschafter ohne Eintritt auch vor dem ersten Stand als unbezahlt', () => {
+    // Ohne Eintritt beginnt der erste Stand am Tag der Anlage.
+    const noEntry = {
+      id: 8,
+      active: true,
+      entryDate: null,
+      contracts: [inhaber('2026-12-14')],
+    }
+    expect(paidInMonth(noEntry, '2026-11')).toBe(false)
+    expect(paidInMonth(noEntry, '2026-12')).toBe(false)
+    const payroll = monthPayroll({
+      month: monthOf('2026-12-01'),
+      today: '2026-12-14',
+      taxProfiles: [],
+      absences: [],
+      surchargeProfiles: [],
+      employee: { id: 8, active: true, entryDate: null },
+      contracts: noEntry.contracts,
+      shifts: [shift(8, '2026-12-02')],
+    })
+    expect(payroll.unpaid).toBe(true)
+    expect(payroll.full.status).toBe('no-employment')
+    // Eine bezahlte Person ohne Eintritt bleibt vor ihrem ersten Stand bezahlt.
+    expect(
+      paidInMonth(
+        {
+          entryDate: null,
+          contracts: [{ ...teilzeit, validFrom: '2026-12-14' }],
+        },
+        '2026-11'
+      )
+    ).toBe(true)
+  })
+
+  it('rechnet den Sachbezug im Wechselmonat wie die Lohnschätzung', () => {
+    const withVoucher = {
+      ...vera,
+      contracts: [
+        {
+          ...teilzeit,
+          benefitCents: 5000,
+          benefitKind: 'gutschein',
+          benefitConfirmed: true,
+        },
+        inhaber('2026-02-16'),
+      ],
+    }
+    const shifts = [shift(1, '2026-02-10')]
+    const { month } = overview([withVoucher], shifts).rows[0]
+    const payroll = monthPayroll({
+      month: february,
+      today: '2026-03-01',
+      taxProfiles: [],
+      absences: [],
+      surchargeProfiles: [],
+      employee: { id: 1, active: true, entryDate: '2026-01-01' },
+      contracts: withVoucher.contracts,
+      shifts,
+    })
+    expect(month.benefits.benefit.amountCents).toBe(5000)
+    expect(payroll.full.components.benefit).toBe(5000)
+  })
+
+  it('zeigt Soll 0 statt „offen“, wenn der bezahlte Teil ganz Urlaub ist', () => {
+    const { rows, totals } = overview(
+      [vera],
+      [shift(1, '2026-02-20')],
+      [
+        {
+          employeeId: 1,
+          type: 'urlaub',
+          status: 'genehmigt',
+          startDate: '2026-02-01',
+          endDate: '2026-02-15',
+        },
+      ]
+    )
+    expect(rows[0].month).toMatchObject({ status: 'ok', targetMinutes: 0 })
+    expect(totals.month.noTargetCount).toBe(0)
+  })
+
+  it('bezieht Soll und Differenz im Wechselmonat auf den bezahlten Teil', () => {
+    const days = ['02', '03', '04', '05', '10', '11', '17', '18', '19', '20']
+    const shifts = days.map((day) => shift(1, `2026-02-${day}`))
+    const { month } = overview([vera], shifts).rows[0]
+    expect(month.plannedMinutes).toBe(10 * 8 * 60)
+    expect(month.paidPeriod).toEqual({
+      from: '2026-02-01',
+      to: '2026-02-15',
+      plannedMinutes: 6 * 8 * 60,
+    })
+    expect(month.diffMinutes).toBe(6 * 8 * 60 - month.targetMinutes)
+    expect(month.pay.overtimeMinutes).toBe(Math.max(0, month.diffMinutes))
+  })
+})

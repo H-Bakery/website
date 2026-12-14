@@ -253,7 +253,8 @@ export async function estimatePayrollForMonth(
 
 export async function putOvertimeChoice(req: Request) {
   const employeeId = pathId(req.params.employeeId, employeeNotFound)
-  const month = requireMonth(req.params.month).from.slice(0, 7)
+  const period = requireMonth(req.params.month)
+  const month = period.from.slice(0, 7)
   const { mode } = bodyOf(req)
   if (mode !== payoutMode && mode !== creditMode) {
     throw new DienstplanError(
@@ -264,10 +265,24 @@ export async function putOvertimeChoice(req: Request) {
   }
   return getSequelize().transaction(async (transaction) => {
     const options = { transaction, logging: false }
-    if (
-      !(await Employee.findByPk(employeeId, { ...options, attributes: ['id'] }))
-    ) {
-      employeeNotFound()
+    const employee = await Employee.findByPk(employeeId, {
+      ...options,
+      attributes: ['id', 'entryDate', 'exitDate'],
+      include: [
+        {
+          association: 'contracts',
+          attributes: ['validFrom', 'employmentType'],
+        },
+      ],
+    })
+    if (!employee) employeeNotFound()
+    // Inhaber (unbezahlt, TASK-091): keine Überstunden, nichts zu wählen.
+    if (paidWindow(employee, period).status === 'unpaid') {
+      throw new DienstplanError(
+        409,
+        'unpaid_employee',
+        'Für Inhaber (unbezahlt) werden keine Überstunden bezahlt oder abgefeiert.'
+      )
     }
     const where = { employeeId, month }
     const existing = await OvertimeChoice.findOne({ where, ...options })

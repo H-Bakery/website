@@ -170,9 +170,8 @@ export async function listPayrollStatements(rawMonth: unknown) {
           include: [
             {
               association: 'contracts',
+              // Alle Stände: vor dem ersten gilt dessen Art (TASK-091).
               attributes: ['id', 'validFrom', 'employmentType'],
-              where: { validFrom: { [Op.lte]: `${month}-31` } },
-              required: false,
             },
           ],
         }),

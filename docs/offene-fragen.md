@@ -459,3 +459,7 @@ Ladenabnahme in der [Checkliste für den Realbetrieb](abnahmen.md).
 7. **Stundenmeldung im Wechselmonat:** Die Meldung enthält nur die bezahlten Tage und sagt nichts
    zum Wechsel. Für den Steuerberater ist das faktisch eine Ab- bzw. Anmeldung - soll die Zeile
    einen Hinweis tragen (z. B. „ab 16.02. Inhaber (unbezahlt)“)?
+8. **Mehrere Wechsel in einem Monat** (z. B. bezahlt → Inhaber → bezahlt): Das Soll für die
+   Überstunden reicht dann vom ersten bis zum letzten bezahlten Tag (Näherung). Kommt das vor?
+9. **Rechner und Szenario** bieten Personen nach ihrer heutigen Beschäftigungsart an. Wer heute
+   Gesellschafter ist, lässt sich dort nicht für einen früheren bezahlten Monat wählen. Reicht das?

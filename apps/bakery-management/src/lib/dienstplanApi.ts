@@ -622,6 +622,11 @@ export interface PlannedHours {
   status: 'ok' | 'no-target'
   /** Der ganze Zeitraum als Inhaber (unbezahlt). */
   unpaid?: boolean
+  /**
+   * Wechsel zu oder von „Inhaber (unbezahlt)“ im Zeitraum: Soll und
+   * Differenz gelten nur für diesen bezahlten Teil, Plan für alle Stunden.
+   */
+  paidPeriod?: { from: string; to: string; plannedMinutes: number }
 }
 
 /**

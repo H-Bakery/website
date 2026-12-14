@@ -694,9 +694,23 @@ function isUnpaidEmploymentType(type) {
   return UNPAID_EMPLOYMENT_TYPES.includes(type)
 }
 
-/** Gilt am Datum der Vertragsstand „Inhaber (unbezahlt)“? */
+/**
+ * Gilt am Datum der Vertragsstand „Inhaber (unbezahlt)“? Vor dem ersten Stand
+ * gilt dessen Art: Ohne Eintrittsdatum beginnt der erste Stand am Tag der
+ * Anlage, die Person zählt aber schon davor als beschäftigt - ein
+ * Gesellschafter darf dort nicht als bezahlt gelten.
+ */
 function unpaidAt(employee, date) {
-  return isUnpaidEmploymentType(termsAt(employee, date)?.employmentType)
+  const terms = termsAt(employee, date) ?? firstContract(employee.contracts)
+  return isUnpaidEmploymentType(terms?.employmentType)
+}
+
+function firstContract(contracts) {
+  let first = null
+  for (const stand of contracts || []) {
+    if (!first || stand.validFrom < first.validFrom) first = stand
+  }
+  return first
 }
 
 /**
