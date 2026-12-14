@@ -388,6 +388,11 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     standardmäßig am ersten Tag eines künftigen Monats? Vorerst wird der erste
     Beschäftigungstag im berechneten Monat vorgeschlagen. Das Datum bleibt im Dialog
     änderbar und der Stand wird erst nach Bestätigung gespeichert.
+31. **P34 Ab wann „Gehen vergessen?“ in „Wer ist da“ (TASK-090)?** Die Verwaltung markiert eine
+    Sitzung, die länger als **12 Stunden** offen ist (Vorgabe), und jede, bei der die
+    Zeiterfassung selbst `GEHEN_VERGESSEN` meldet. Die Zeiterfassung warnt in ihrer
+    Grundeinstellung erst nach 14 Stunden. Sollen beide dieselbe Schwelle nutzen - 12 h, 14 h
+    oder ein anderer Wert? Nur ein Hinweis, er sperrt nichts.
 
 ## TASK-081 - Produktinfo für den Verkauf
 

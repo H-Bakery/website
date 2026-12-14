@@ -458,3 +458,346 @@ it('jeder gespeicherte Code hat einen deutschen Text', () => {
     expect(core.ERROR_MESSAGES[code]).toEqual(expect.any(String))
   }
 })
+
+// ------------------------------------------------ TASK-090: „Wer ist da“
+
+describe('normalizeBreaks', () => {
+  const b = (startAt, endAt) => ({ startAt, endAt })
+
+  it('übernimmt Pausen sortiert nach Beginn, offene Pause mit endAt null', () => {
+    expect(
+      core.normalizeBreaks([
+        b('2026-12-05T09:30:00+01:00', null),
+        b('2026-12-05T06:00:00+01:00', '2026-12-05T06:15:00+01:00'),
+      ])
+    ).toEqual([
+      b('2026-12-05T06:00:00+01:00', '2026-12-05T06:15:00+01:00'),
+      b('2026-12-05T09:30:00+01:00', null),
+    ])
+    expect(core.normalizeBreaks([])).toEqual([])
+  })
+
+  it('fehlend oder kaputt → null (unbekannt), nie geraten', () => {
+    expect(core.normalizeBreaks(undefined)).toBeNull()
+    expect(core.normalizeBreaks(null)).toBeNull()
+    expect(core.normalizeBreaks('[]')).toBeNull()
+    expect(core.normalizeBreaks([b('gestern', null)])).toBeNull()
+    expect(core.normalizeBreaks([{ endAt: null }])).toBeNull()
+    // offene Pause muss die letzte sein
+    expect(
+      core.normalizeBreaks([
+        b('2026-12-05T06:00:00+01:00', null),
+        b('2026-12-05T07:00:00+01:00', '2026-12-05T07:10:00+01:00'),
+      ])
+    ).toBeNull()
+    expect(
+      core.normalizeBreaks([
+        b('2026-12-05T06:00:00+01:00', '2026-12-05T07:10:00+01:00'),
+        b('2026-12-05T07:00:00+01:00', null),
+      ])
+    ).toBeNull()
+    // ohne Offset wäre die Zeitzone der Box gemeint - abgelehnt
+    expect(core.normalizeBreaks([b('2026-12-05T09:30:00', null)])).toBeNull()
+    expect(core.normalizeBreaks([b('2026-12-05T08:30:00.000Z', null)])).toEqual(
+      [b('2026-12-05T08:30:00.000Z', null)]
+    )
+    expect(
+      core.normalizeBreaks([
+        b('2026-12-05T09:30:00+01:00', '2026-12-05T09:00:00+01:00'),
+      ])
+    ).toBeNull()
+    expect(
+      core.normalizeBreaks([
+        b('2026-12-05T08:00:00+01:00', null),
+        b('2026-12-05T09:00:00+01:00', null),
+      ])
+    ).toBeNull()
+  })
+
+  it('normalizeSession trägt die Pausen mit; ohne Feld → null, Sitzung bleibt gültig', () => {
+    expect(normalized(session()).breaks).toEqual([
+      b('2026-12-03T07:00:00+01:00', '2026-12-03T07:30:00+01:00'),
+    ])
+    const { breaks, ...withoutBreaks } = session()
+    expect(breaks).toBeDefined()
+    expect(normalized(withoutBreaks)).toMatchObject({ breaks: null })
+    expect(normalized(session({ breaks: 'kaputt' }))).toMatchObject({
+      breaks: null,
+      breakMinutes: 30,
+    })
+  })
+})
+
+describe('mergeSessions: Pausen nachfüllen (TASK-090)', () => {
+  const stored = { ...normalized(session()), breaks: null }
+
+  it('dieselbe Revision mit Pausen ersetzt eine Zeile ohne Pausen', () => {
+    const incoming = normalized(session())
+    const merged = core.mergeSessions([stored], [incoming])
+    expect(merged.changed).toEqual(['ws_syn_1'])
+    expect(merged.sessions[0].breaks).toHaveLength(1)
+  })
+
+  it('dieselbe Revision ohne Pausen oder bei bekannten Pausen ändert nichts', () => {
+    expect(
+      core.mergeSessions([stored], [{ ...normalized(session()), breaks: null }])
+        .changed
+    ).toEqual([])
+    const known = normalized(session())
+    expect(
+      core.mergeSessions([known], [normalized(session())]).changed
+    ).toEqual([])
+  })
+
+  it('ein Grabstein bleibt Grabstein, eine ältere Revision gewinnt nie', () => {
+    const tomb = { id: 'ws_syn_1', revision: 1, deleted: true }
+    expect(core.mergeSessions([tomb], [normalized(session())]).changed).toEqual(
+      []
+    )
+    const rev2 = { ...normalized(SYNTHETIC.revision2), breaks: null }
+    expect(core.mergeSessions([rev2], [normalized(session())]).changed).toEqual(
+      []
+    )
+  })
+})
+
+describe('presence', () => {
+  // 10:00 Berliner Zeit
+  const NOW = new Date('2026-12-05T09:00:00Z')
+  const employees = [
+    { id: 7, displayName: 'Vera Beispiel' },
+    { id: 8, displayName: 'Udo Muster' },
+  ]
+  const running = (overrides = {}) =>
+    normalized(
+      session({
+        id: 'ws_run',
+        workDate: '2026-12-05',
+        startAt: '2026-12-05T05:02:00+01:00',
+        endAt: null,
+        status: 'laufend',
+        breaks: [],
+        breakMinutes: 0,
+        netMinutes: null,
+        ...overrides,
+      })
+    )
+  const one = (s, options = {}) =>
+    core.presence({ sessions: [s], employees, now: NOW, ...options }).people[0]
+
+  it('anwesend: seit Beginn, gearbeitet = jetzt − Beginn', () => {
+    expect(one(running())).toEqual({
+      sessionId: 'ws_run',
+      employeeId: 7,
+      name: 'Vera Beispiel',
+      personKurz: null,
+      state: 'anwesend',
+      since: '2026-12-05T05:02:00+01:00',
+      startAt: '2026-12-05T05:02:00+01:00',
+      breakSince: null,
+      workedMinutes: 298,
+      breakMinutes: 0,
+      openMinutes: 298,
+      breaksUnknown: false,
+      forgotten: false,
+    })
+  })
+
+  it('beendete Pausen werden abgezogen', () => {
+    const p = one(
+      running({
+        breaks: [
+          {
+            startAt: '2026-12-05T07:00:00+01:00',
+            endAt: '2026-12-05T07:20:00+01:00',
+          },
+          {
+            startAt: '2026-12-05T08:00:00+01:00',
+            endAt: '2026-12-05T08:10:00+01:00',
+          },
+        ],
+        breakMinutes: 30,
+      })
+    )
+    expect(p).toMatchObject({
+      state: 'anwesend',
+      workedMinutes: 268,
+      breakMinutes: 30,
+    })
+  })
+
+  it('in Pause: seit Pausenbeginn, laufende Pause zählt nicht als Arbeit', () => {
+    const p = one(
+      running({
+        breaks: [
+          {
+            startAt: '2026-12-05T07:00:00+01:00',
+            endAt: '2026-12-05T07:15:00+01:00',
+          },
+          { startAt: '2026-12-05T09:30:00+01:00', endAt: null },
+        ],
+        breakMinutes: 15,
+      })
+    )
+    expect(p).toMatchObject({
+      state: 'in_pause',
+      since: '2026-12-05T09:30:00+01:00',
+      breakSince: '2026-12-05T09:30:00+01:00',
+      workedMinutes: 298 - 15 - 30,
+      breakMinutes: 45,
+    })
+  })
+
+  it('überlappende Pausen zählen nur einmal', () => {
+    const p = one(
+      running({
+        breaks: [
+          {
+            startAt: '2026-12-05T07:00:00+01:00',
+            endAt: '2026-12-05T07:30:00+01:00',
+          },
+          {
+            startAt: '2026-12-05T07:15:00+01:00',
+            endAt: '2026-12-05T07:45:00+01:00',
+          },
+          { startAt: '2026-12-05T09:50:00+01:00', endAt: null },
+          {
+            startAt: '2026-12-05T09:40:00+01:00',
+            endAt: '2026-12-05T09:50:00+01:00',
+          },
+        ],
+      })
+    )
+    expect(p).toMatchObject({
+      state: 'in_pause',
+      since: '2026-12-05T09:50:00+01:00',
+      breakMinutes: 45 + 20,
+      workedMinutes: 298 - 65,
+    })
+  })
+
+  it('unbekannte Pausen: breakMinutes der Zeile, Zustand anwesend, markiert', () => {
+    const p = one({ ...running({ breakMinutes: 20 }), breaks: null })
+    expect(p).toMatchObject({
+      state: 'anwesend',
+      breaksUnknown: true,
+      workedMinutes: 278,
+      breakMinutes: 20,
+    })
+  })
+
+  it('unlesbarer Beginn: nicht gelistet, nicht geraten, aber gezählt', () => {
+    const result = core.presence({
+      sessions: [
+        { ...running(), startAt: '2026-12-05T05:02:00' },
+        running({ id: 'ws_ok' }),
+      ],
+      employees,
+      now: NOW,
+    })
+    expect(result.people.map((p) => p.sessionId)).toEqual(['ws_ok'])
+    expect(result.unreadable).toBe(1)
+  })
+
+  it('nie negativ: Beginn in der Zukunft (Uhrabweichung)', () => {
+    expect(
+      one(running({ startAt: '2026-12-05T10:05:00+01:00' }))
+    ).toMatchObject({ workedMinutes: 0, breakMinutes: 0, openMinutes: 0 })
+  })
+
+  it('Gehen vergessen? erst nach mehr als 12 h, oder wenn die Zeiterfassung es meldet', () => {
+    expect(core.FORGOTTEN_THRESHOLD_MINUTES).toBe(720)
+    // genau 12 h offen: noch nicht
+    const twelve = running({ startAt: '2026-12-04T22:00:00+01:00' })
+    expect(one(twelve)).toMatchObject({ openMinutes: 720, forgotten: false })
+    const more = running({ startAt: '2026-12-04T21:59:00+01:00' })
+    expect(one(more)).toMatchObject({ openMinutes: 721, forgotten: true })
+    expect(one(more, { thresholdMinutes: 840 }).forgotten).toBe(false)
+    expect(one(running({ warnings: ['GEHEN_VERGESSEN'] })).forgotten).toBe(true)
+  })
+
+  it('ohne Zuordnung: kein Name, nur die letzten 4 Zeichen der ZE-Person', () => {
+    const unknown = one(
+      running({
+        personId: 'p_syn_fremd_x9z2',
+        personRef: 'bakery-employee:999',
+      })
+    )
+    expect(unknown).toMatchObject({
+      employeeId: null,
+      name: 'ohne Zuordnung',
+      personKurz: '…x9z2',
+    })
+    expect(
+      one(running({ personId: 'p_syn_max', personRef: null }))
+    ).toMatchObject({ employeeId: null, personKurz: '…_max' })
+    // kurze Kennung: kein Hinweis, sonst stünde sie ganz da
+    expect(one(running({ personId: 'p_kurz', personRef: null }))).toMatchObject(
+      { name: 'ohne Zuordnung', personKurz: null }
+    )
+  })
+
+  it('nur laufende, nicht gelöschte Sitzungen; sortiert nach Beginn', () => {
+    const { people, unreadable } = core.presence({
+      sessions: [
+        running({ id: 'ws_b', personRef: 'bakery-employee:8' }),
+        running({ id: 'ws_a', startAt: '2026-12-05T03:00:00+01:00' }),
+        normalized(session({ id: 'ws_done' })),
+        { id: 'ws_tomb', revision: 2, deleted: true },
+      ],
+      employees,
+      now: NOW,
+    })
+    expect(people.map((p) => p.sessionId)).toEqual(['ws_a', 'ws_b'])
+    expect(unreadable).toBe(0)
+    expect(people[1].name).toBe('Udo Muster')
+  })
+})
+
+describe('freshness', () => {
+  const NOW = new Date('2026-12-05T09:00:00Z')
+  const pollMs = 60_000
+
+  it('stale erst nach mehr als 3 Abrufintervallen', () => {
+    expect(
+      core.freshness({
+        configured: true,
+        lastSuccessAt: '2026-12-05T08:57:00.000Z',
+        now: NOW,
+        pollMs,
+      })
+    ).toEqual({
+      stand: '2026-12-05T08:57:00.000Z',
+      ageMinutes: 3,
+      stale: false,
+      staleAt: '2026-12-05T09:00:00.000Z',
+    })
+    expect(
+      core.freshness({
+        configured: true,
+        lastSuccessAt: '2026-12-05T08:56:59.000Z',
+        now: NOW,
+        pollMs,
+      }).stale
+    ).toBe(true)
+  })
+
+  it('ohne Konfiguration oder vor dem ersten Abruf nicht stale', () => {
+    expect(
+      core.freshness({
+        configured: false,
+        lastSuccessAt: '2026-12-01T08:00:00.000Z',
+        now: NOW,
+        pollMs,
+      })
+    ).toEqual({ stand: null, ageMinutes: null, stale: false, staleAt: null })
+    expect(
+      core.freshness({
+        configured: true,
+        lastSuccessAt: null,
+        now: NOW,
+        pollMs,
+      }).stale
+    ).toBe(false)
+  })
+})

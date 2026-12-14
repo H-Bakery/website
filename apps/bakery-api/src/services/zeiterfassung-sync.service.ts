@@ -13,6 +13,10 @@
  *   - errors by the code of the error envelope: `invalid_cursor` drops the
  *     cursor and reads from the start once; everything else keeps cursor and
  *     data and sets status `error` until the next round.
+ *   - TASK-090: each session's `breaks` are kept (JSON, NULL = unknown); the
+ *     migration that added them drops the cursor once, the next round reads
+ *     from the start and fills them in for the same revision
+ *     (`core.mergeSessions`).
  *   - a schema with another major version (`…/v2`) is refused, nothing is
  *     taken over.
  *   - without `ZEITERFASSUNG_URL`/`_TOKEN`: status `no-config`, no network
@@ -70,12 +74,53 @@ export interface ZeNormalizedSession {
   startAt?: string
   endAt?: string | null
   status?: string
+  /** TASK-090: `null` = not known (stored before breaks were kept). */
+  breaks?: ZeBreak[] | null
   breakMinutes?: number | null
   netMinutes?: number | null
   corrected?: boolean
   warnings?: string[]
   monthClosed?: boolean
   updatedAt?: string | null
+}
+
+export interface ZeBreak {
+  startAt: string
+  endAt: string | null
+}
+
+export interface ZePresencePerson {
+  sessionId: string
+  employeeId: number | null
+  name: string
+  personKurz: string | null
+  state: 'anwesend' | 'in_pause'
+  since: string
+  startAt: string
+  breakSince: string | null
+  workedMinutes: number
+  breakMinutes: number
+  openMinutes: number
+  breaksUnknown: boolean
+  forgotten: boolean
+}
+
+/** `GET /api/dienstplan/zeiterfassung/anwesend` (TASK-090). */
+export interface ZePresenceView {
+  status: ZeStatus
+  error: string | null
+  message: string | null
+  stand: string | null
+  ageMinutes: number | null
+  stale: boolean
+  /** From when the copy counts as stale (`null` without a read). */
+  staleAt: string | null
+  pollMs: number
+  now: string
+  thresholdMinutes: number
+  people: ZePresencePerson[]
+  /** Open sessions with an unreadable start time (not listed, not guessed). */
+  unreadable: number
 }
 
 export interface ZeSyncState {
@@ -139,12 +184,23 @@ interface SessionRow {
   start_at: string | null
   end_at: string | null
   status: string | null
+  breaks?: string | null
   break_minutes: number | null
   net_minutes: number | null
   corrected: number | null
   warning_codes: string | null
   month_closed: number | null
   updated_at: string | null
+}
+
+/** Stored JSON → breaks; NULL, an old row or anything unreadable → `null`. */
+function breaksFromRow(value: string | null | undefined): ZeBreak[] | null {
+  if (value === null || value === undefined) return null
+  try {
+    return core.normalizeBreaks(JSON.parse(value))
+  } catch {
+    return null
+  }
 }
 
 function fromRow(row: SessionRow): ZeNormalizedSession {
@@ -165,6 +221,7 @@ function fromRow(row: SessionRow): ZeNormalizedSession {
     startAt: row.start_at ?? undefined,
     endAt: row.end_at,
     status: row.status ?? undefined,
+    breaks: breaksFromRow(row.breaks),
     breakMinutes: row.break_minutes,
     netMinutes: row.net_minutes,
     corrected: Boolean(row.corrected),
@@ -319,20 +376,26 @@ export class ZeiterfassungSync {
     return rows.map((r) => Number(r.id))
   }
 
+  /** Status and error code of the read copy (shared by the views). */
+  private syncStatus(state: ZeSyncState): {
+    status: ZeStatus
+    error: string | null
+  } {
+    if (this.configState === 'no-config') {
+      return { status: 'no-config', error: null }
+    }
+    if (this.configState === 'bad_config') {
+      return { status: 'error', error: 'bad_config' }
+    }
+    if (state.lastError) return { status: 'error', error: state.lastError }
+    if (state.lastSuccessAt) return { status: 'ok', error: null }
+    return { status: 'pending', error: null }
+  }
+
   /** `GET /api/dienstplan/zeiterfassung/status`. */
   async status(): Promise<ZeStatusView> {
     const state = await this.readState()
-    let status: ZeStatus
-    let error: string | null = null
-    if (this.configState === 'no-config') status = 'no-config'
-    else if (this.configState === 'bad_config') {
-      status = 'error'
-      error = 'bad_config'
-    } else if (state.lastError) {
-      status = 'error'
-      error = state.lastError
-    } else if (state.lastSuccessAt) status = 'ok'
-    else status = 'pending'
+    const { status, error } = this.syncStatus(state)
 
     const sessions = (
       await this.db().query<SessionRow>(
@@ -352,6 +415,64 @@ export class ZeiterfassungSync {
         sessions,
         await this.employeeIds()
       ),
+    }
+  }
+
+  /**
+   * `GET /api/dienstplan/zeiterfassung/anwesend` (TASK-090): who is clocked
+   * in right now, from the read copy (as fresh as the last round). Without
+   * configuration nothing is read - `people: []`, status `no-config`. With a
+   * broken configuration (`bad_config`) the copy is still shown like after
+   * any other error, with its `stand` and `stale`.
+   */
+  async presence(
+    thresholdMinutes: number = core.FORGOTTEN_THRESHOLD_MINUTES
+  ): Promise<ZePresenceView> {
+    const state = await this.readState()
+    const { status, error } = this.syncStatus(state)
+    const now = this.now()
+    const hasCopy = this.configState !== 'no-config'
+    let people: ZePresencePerson[] = []
+    let unreadable = 0
+    if (hasCopy) {
+      const sessions = (
+        await this.db().query<SessionRow>(
+          "SELECT * FROM ze_work_sessions WHERE deleted = 0 AND status = 'laufend'",
+          { type: QueryTypes.SELECT }
+        )
+      ).map(fromRow)
+      const employees = (
+        await this.db().query<{ id: number; display_name: string }>(
+          'SELECT id, display_name FROM employees',
+          { type: QueryTypes.SELECT }
+        )
+      ).map((e) => ({ id: Number(e.id), displayName: e.display_name }))
+      ;({ people, unreadable } = core.presence({
+        sessions,
+        employees,
+        now,
+        thresholdMinutes,
+      }))
+    }
+    const fresh = core.freshness({
+      configured: hasCopy,
+      lastSuccessAt: state.lastSuccessAt,
+      now,
+      pollMs: this.pollMs,
+    })
+    return {
+      status,
+      error,
+      message: error ? core.ERROR_MESSAGES[error] ?? null : null,
+      stand: fresh.stand,
+      ageMinutes: fresh.ageMinutes,
+      stale: fresh.stale,
+      staleAt: fresh.staleAt,
+      pollMs: this.pollMs,
+      now: now.toISOString(),
+      thresholdMinutes,
+      people,
+      unreadable,
     }
   }
 
@@ -633,17 +754,18 @@ export class ZeiterfassungSync {
           }
           await sequelize.query(
             `INSERT INTO ze_work_sessions (id, revision, deleted, employee_id,
-               ze_person_id, work_date, start_at, end_at, status, break_minutes,
-               net_minutes, corrected, warning_codes, month_closed, updated_at,
-               synced_at)
+               ze_person_id, work_date, start_at, end_at, status, breaks,
+               break_minutes, net_minutes, corrected, warning_codes,
+               month_closed, updated_at, synced_at)
              VALUES (:id, :revision, 0, :employeeId, :personId, :workDate,
-               :startAt, :endAt, :status, :breakMinutes, :netMinutes,
+               :startAt, :endAt, :status, :breaks, :breakMinutes, :netMinutes,
                :corrected, :warnings, :monthClosed, :updatedAt, :syncedAt)
              ON CONFLICT(id) DO UPDATE SET revision = excluded.revision,
                deleted = 0, employee_id = excluded.employee_id,
                ze_person_id = excluded.ze_person_id,
                work_date = excluded.work_date, start_at = excluded.start_at,
                end_at = excluded.end_at, status = excluded.status,
+               breaks = excluded.breaks,
                break_minutes = excluded.break_minutes,
                net_minutes = excluded.net_minutes,
                corrected = excluded.corrected,
@@ -661,6 +783,9 @@ export class ZeiterfassungSync {
                 startAt: s.startAt ?? null,
                 endAt: s.endAt ?? null,
                 status: s.status ?? null,
+                breaks: Array.isArray(s.breaks)
+                  ? JSON.stringify(s.breaks)
+                  : null,
                 breakMinutes: s.breakMinutes ?? null,
                 netMinutes: s.netMinutes ?? null,
                 corrected: s.corrected ? 1 : 0,

@@ -33,6 +33,8 @@ jest.mock('next/navigation', () => ({
     refresh: jest.fn(),
   }),
 }))
+// „Wer ist da“ hat eigene Tests (WerIstDaCard.spec.tsx).
+jest.mock('./WerIstDaCard', () => ({ WerIstDaCard: () => null }))
 jest.mock('../../../lib/dienstplanApi', () => ({
   ...jest.requireActual('../../../lib/dienstplanApi'),
   fetchCalendar: jest.fn(),

@@ -111,6 +111,7 @@ import { InfoButton } from './HoursInfo'
 import { useHoursOverview } from './useHoursOverview'
 import { AreaFilterButtons } from './AreaFilterButtons'
 import { DienstplanPageLayout } from './DienstplanPageLayout'
+import { WerIstDaCard } from './WerIstDaCard'
 import {
   ABSENCE_COLORS,
   AreaGroupRow,
@@ -684,6 +685,7 @@ export default function DienstplanClient({
       subtitle="Schichten, Urlaub und Abwesenheiten"
       tabSearch={{ '/admin/dienstplan/stunden': hoursHref.split('?')[1] }}
     >
+      <WerIstDaCard />
       <Box
         sx={{
           display: 'flex',

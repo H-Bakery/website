@@ -176,4 +176,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270810000000-kennzahlen-experimente.js',
     module: require('../../migrations/20270810000000-kennzahlen-experimente.js'),
   },
+  {
+    // TASK-090: breaks of each Zeiterfassung session, additive; drops the
+    // read cursor once so the next round refills existing rows
+    name: '20270815000000-ze-session-breaks.js',
+    module: require('../../migrations/20270815000000-ze-session-breaks.js'),
+  },
 ]

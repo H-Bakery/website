@@ -958,6 +958,34 @@ Unterstützung für CSS-Seitenrandfelder. Auf der Box entsteht keine Datei.
   zur Korrektur des vorhandenen Stands wechseln. Erst „Speichern“ im Dialog übernimmt die
   Änderungen. Steuer- und SV-Merkmale werden weiterhin im eigenen Profilabschnitt gepflegt.
 
+### 7.5 „Wer ist da“ (umgesetzt mit TASK-090)
+
+Der Inhaber sieht im Dienstplan (Karte oben auf `/admin/dienstplan`, auch am Handy), wer gerade
+eingestempelt ist: „da seit 05:02 · 3:41 h“, „Pause seit 09:30“ und bei einer ungewöhnlich lange
+offenen Sitzung „Gehen vergessen?“. Darüber steht „Stand: vor 1 min“.
+
+- **Quelle:** nur die Lesekopie der Zeiterfassung (Abschnitt 4.7), über
+  `GET /api/dienstplan/zeiterfassung/anwesend` (`docs/api/dienstplan.md`). Die Verwaltung stempelt
+  nicht und schreibt nichts zurück. Gezeigt werden Sitzungen mit Status `laufend`.
+- **Aktualität:** Die Box ruft die Zeiterfassung jede Minute ab (`ZEITERFASSUNG_POLL_MS=60000`),
+  die Karte lädt alle 30 s nach, solange die Seite sichtbar ist, und sofort beim Zurückkommen.
+  Ein Stempel erscheint also nach etwa einer Minute. Ist der letzte erfolgreiche Abruf älter als
+  drei Abrufintervalle, sagt die Karte „Die Daten sind veraltet“; ist die Zeiterfassung nicht
+  erreichbar oder nicht eingerichtet, steht das in klaren Worten da - nie eine leere Liste, die
+  wie „niemand da“ aussieht. Leer heißt: „Gerade ist niemand eingestempelt.“
+- **Gearbeitet bisher** = jetzt − Beginn − beendete Pausen − laufende Pause, in ganzen Minuten.
+  Dafür speichert die Lesekopie seit TASK-090 die einzelnen Pausen jeder Sitzung; vorhandene
+  Sitzungen werden beim ersten Abruf nach dem Update einmal von vorn gelesen und so nachgefüllt.
+- **Eine Sitzung = Kommen bis Gehen.** Wer geht und innerhalb von zwei Stunden wieder kommt,
+  hat in der Zeiterfassung eine neue Sitzung (die Lücke gilt dort als Pause des Arbeitstags).
+  „da seit“ und „gearbeitet bisher“ zählen dann ab dem zweiten Kommen.
+- **„Gehen vergessen?“** nach mehr als 12 h offener Sitzung oder wenn die Zeiterfassung selbst
+  `GEHEN_VERGESSEN` meldet - nur ein Hinweis (Schwelle: offene Frage P34).
+- **Ohne Zuordnung:** Sitzungen ohne `externalRef` auf einen bekannten Mitarbeiter heißen
+  „ohne Zuordnung“ mit den letzten vier Zeichen der ZE-Person, nie mit deren voller Kennung.
+- **Zugriff:** wie alle Personaldaten nur der Inhaber mit persönlicher Sitzung, nicht an der
+  PIN-Station.
+
 ## 8. Abgleich Plan ↔ Abrechnung ↔ Bank (umgesetzt mit TASK-071)
 
 ### 8.1 Drei Quellen
@@ -1269,6 +1297,7 @@ Jede Aufgabe ist klein (S = bis ein Tag, M = zwei bis drei Tage), einzeln testba
 | **F Ist-Stunden** | TASK-073 Zeiterfassung anbinden (umgesetzt)                 | M     | ZE v1        |
 |                   | TASK-074 Ist aus der Zeiterfassung statt Plan, Plan ↔ Ist   | M     | 073, 065     |
 |                   | TASK-076 Monatliche Stundenmeldung an den Steuerberater     | M     | 059          |
+|                   | TASK-090 „Wer ist da“ aus der Zeiterfassung (umgesetzt)     | S     | 073          |
 | **Mitternacht**   | TASK-075 Schichten über Mitternacht (Schichtteil umgesetzt) | M     | P4           |
 
 **Reihenfolge (entschieden 03.12.2026, P19):** A → C (061, 062 parallel zu A möglich) → TASK-070 früh (die echten

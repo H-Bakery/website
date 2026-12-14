@@ -2,7 +2,8 @@
  * TASK-073: reading the Zeiterfassung (contract v1, 1.0.0) against a mocked
  * Zeiterfassung (stubbed `fetch`, no real Pi): paging with cursor, abort and
  * resume, the error codes, version checks, `no-config`, the routes
- * `/api/dienstplan/zeiterfassung/status` and `/api/dienstplan/ist`, and that
+ * `/api/dienstplan/zeiterfassung/status`, `/api/dienstplan/ist` and (TASK-090)
+ * `/api/dienstplan/zeiterfassung/anwesend` incl. the refill of breaks, and that
  * the token never shows up in a log line, an answer or the audit log.
  * Fixtures: the copied contract vectors + synthetic additions; invented
  * people only.
@@ -63,6 +64,7 @@ const logLines: string[] = []
 const delegate = {
   status: () => current.status(),
   istMonth: (month: string) => current.istMonth(month),
+  presence: () => current.presence(),
 } as unknown as ZeiterfassungSync
 
 const log = {
@@ -508,6 +510,231 @@ describe('Abruf', () => {
   })
 })
 
+describe('Pausen (TASK-090)', () => {
+  it('speichert die Pausen je Sitzung als JSON', async () => {
+    serve({ '': ok(PAGE_2) })
+    await current.syncOnce()
+    const stored = await rows()
+    expect(stored.find((r) => r['id'] === 'ws_syn_1')?.['breaks']).toBe(
+      JSON.stringify([
+        {
+          startAt: '2026-12-03T07:00:00+01:00',
+          endAt: '2026-12-03T07:30:00+01:00',
+        },
+      ])
+    )
+    expect(stored.find((r) => r['id'] === 'ws_syn_3')?.['breaks']).toBe('[]')
+  })
+
+  it('Nachfüllen: Lesestand zurückgesetzt, dieselbe Revision füllt fehlende Pausen, Grabsteine bleiben', async () => {
+    serve({
+      '': ok(page([session(), SYNTHETIC.deleted], { nextCursor: 'c_1' })),
+    })
+    await current.syncOnce()
+    // Stand vor TASK-090: keine Pausen gespeichert; die Migration setzt den
+    // Lesestand zurück.
+    await api.sequelize.query('UPDATE ze_work_sessions SET breaks = NULL')
+    await api.sequelize.query('UPDATE ze_sync_state SET cursor = NULL')
+    calls = []
+    serve({
+      '': ok(page([session(), SYNTHETIC.deletedRev1], { nextCursor: 'c_1' })),
+    })
+    expect(await current.syncOnce()).toMatchObject({ ok: true })
+    expect(timeEntryCalls()[0].query.has('since')).toBe(false)
+    const stored = await rows()
+    expect(
+      stored.map((r) => [r['id'], r['revision'], r['deleted'], r['breaks']])
+    ).toEqual([
+      [
+        'ws_syn_1',
+        1,
+        0,
+        JSON.stringify([
+          {
+            startAt: '2026-12-03T07:00:00+01:00',
+            endAt: '2026-12-03T07:30:00+01:00',
+          },
+        ]),
+      ],
+      ['ws_syn_2', 2, 1, null],
+    ])
+    expect(await state()).toMatchObject({ cursor: 'c_1' })
+  })
+})
+
+describe('GET /api/dienstplan/zeiterfassung/anwesend', () => {
+  // 10:00 Berliner Zeit; Abruf jede Minute wie auf der Box
+  let clock = NOW
+  const POLL_MS = 60_000
+  const anwesend = () =>
+    request(server).get('/api/dienstplan/zeiterfassung/anwesend').set(owner)
+
+  const LIVE = page(
+    [
+      SYNTHETIC.running,
+      session({
+        id: 'ws_syn_pause',
+        personId: 'p_syn_lena',
+        personRef: 'bakery-employee:7',
+        workDate: '2026-12-05',
+        startAt: '2026-12-05T05:02:00+01:00',
+        endAt: null,
+        status: 'laufend',
+        breaks: [
+          {
+            startAt: '2026-12-05T07:00:00+01:00',
+            endAt: '2026-12-05T07:15:00+01:00',
+          },
+          { startAt: '2026-12-05T09:30:00+01:00', endAt: null },
+        ],
+        breakMinutes: 15,
+        netMinutes: null,
+      }),
+      session({
+        id: 'ws_syn_lang',
+        personId: 'p_syn_nachtx7k2',
+        personRef: null,
+        workDate: '2026-12-04',
+        startAt: '2026-12-04T19:30:00+01:00',
+        endAt: null,
+        status: 'laufend',
+        breaks: [],
+        breakMinutes: 0,
+        netMinutes: null,
+      }),
+      session(),
+    ],
+    { nextCursor: 'c_live' }
+  )
+
+  beforeEach(() => {
+    clock = NOW
+    sync({ now: () => clock, pollMs: POLL_MS })
+  })
+
+  it('ohne Konfiguration: no-config, niemand, nichts gelesen', async () => {
+    sync({ url: null, token: null, now: () => clock, pollMs: POLL_MS })
+    const res = await anwesend()
+    expect(res.status).toBe(200)
+    expect(res.body.data).toEqual({
+      status: 'no-config',
+      error: null,
+      message: null,
+      stand: null,
+      ageMinutes: null,
+      stale: false,
+      staleAt: null,
+      pollMs: POLL_MS,
+      now: NOW.toISOString(),
+      thresholdMinutes: 720,
+      people: [],
+      unreadable: 0,
+    })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('kaputte Konfiguration: error bad_config, die Lesekopie bleibt mit Stand sichtbar', async () => {
+    serve({ '': ok(LIVE) })
+    await current.syncOnce()
+    clock = new Date(NOW.getTime() + 10 * POLL_MS)
+    sync({ url: URL_BASE, token: 'kaputt', now: () => clock, pollMs: POLL_MS })
+    const res = await anwesend()
+    expect(res.body.data).toMatchObject({
+      status: 'error',
+      error: 'bad_config',
+      stand: NOW.toISOString(),
+      ageMinutes: 10,
+      stale: true,
+    })
+    expect(res.body.data.people).toHaveLength(3)
+  })
+
+  it('vor dem ersten Abruf: pending, niemand', async () => {
+    const res = await anwesend()
+    expect(res.body.data).toMatchObject({
+      status: 'pending',
+      stand: null,
+      stale: false,
+      people: [],
+    })
+  })
+
+  it('offene Sitzungen: anwesend, in Pause, Gehen vergessen?, ohne Zuordnung gekürzt', async () => {
+    serve({ '': ok(LIVE) })
+    await current.syncOnce()
+    const res = await anwesend()
+    expect(res.status).toBe(200)
+    expect(res.headers['cache-control']).toBe('no-store')
+    expect(res.body.data).toMatchObject({
+      status: 'ok',
+      stand: NOW.toISOString(),
+      ageMinutes: 0,
+      stale: false,
+      staleAt: new Date(NOW.getTime() + 3 * POLL_MS).toISOString(),
+    })
+    expect(res.body.data.people).toEqual([
+      {
+        sessionId: 'ws_syn_lang',
+        employeeId: null,
+        name: 'ohne Zuordnung',
+        personKurz: '…x7k2',
+        state: 'anwesend',
+        since: '2026-12-04T19:30:00+01:00',
+        startAt: '2026-12-04T19:30:00+01:00',
+        breakSince: null,
+        workedMinutes: 870,
+        breakMinutes: 0,
+        openMinutes: 870,
+        breaksUnknown: false,
+        forgotten: true,
+      },
+      expect.objectContaining({
+        sessionId: 'ws_syn_4',
+        name: 'Vera Beispiel',
+        state: 'anwesend',
+        since: '2026-12-05T03:00:00+01:00',
+        workedMinutes: 420,
+        forgotten: false,
+      }),
+      expect.objectContaining({
+        sessionId: 'ws_syn_pause',
+        employeeId: 7,
+        state: 'in_pause',
+        since: '2026-12-05T09:30:00+01:00',
+        breakSince: '2026-12-05T09:30:00+01:00',
+        workedMinutes: 298 - 15 - 30,
+        breakMinutes: 45,
+      }),
+    ])
+    expect(JSON.stringify(res.body)).not.toContain('p_syn_nachtx7k2')
+  })
+
+  it('stale nach mehr als 3 Abrufintervallen; Fehler zeigt den deutschen Text und den letzten Stand', async () => {
+    serve({ '': ok(LIVE) })
+    await current.syncOnce()
+    clock = new Date(NOW.getTime() + 3 * POLL_MS)
+    expect((await anwesend()).body.data).toMatchObject({
+      stale: false,
+      ageMinutes: 3,
+    })
+    clock = new Date(NOW.getTime() + 4 * POLL_MS)
+    handler = () => ({ throw: 'network' })
+    await current.syncOnce()
+    const res = await anwesend()
+    expect(res.body.data).toMatchObject({
+      status: 'error',
+      error: 'network',
+      message: 'Die Zeiterfassung ist nicht erreichbar.',
+      stand: NOW.toISOString(),
+      ageMinutes: 4,
+      stale: true,
+      now: clock.toISOString(),
+    })
+    // Die Lesekopie bleibt sichtbar - mit dem Hinweis „veraltet“.
+    expect(res.body.data.people).toHaveLength(3)
+  })
+})
+
 describe('GET /api/dienstplan/ist', () => {
   it('Monat außerhalb von coverage → no-data, nie 0', async () => {
     serve({ '': ok(PAGE_2) })
@@ -630,6 +857,7 @@ describe('GET /api/dienstplan/ist', () => {
 describe('Zugriff: nur Inhaber mit persönlicher Sitzung', () => {
   const PATHS = [
     '/api/dienstplan/zeiterfassung/status',
+    '/api/dienstplan/zeiterfassung/anwesend',
     '/api/dienstplan/ist?monat=2026-12',
   ]
   it.each(PATHS)('%s ohne Anmeldung: 401', async (p) => {
