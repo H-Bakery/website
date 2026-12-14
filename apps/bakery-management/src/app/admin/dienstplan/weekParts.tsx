@@ -1,6 +1,10 @@
 'use client'
 import React from 'react'
-import { Box, ButtonBase } from '@mui/material'
+import { Box, ButtonBase, Typography } from '@mui/material'
+import {
+  Check as CoveredIcon,
+  WarningAmber as GapIcon,
+} from '@mui/icons-material'
 import {
   ABSENCE_STATUS_LABELS,
   ABSENCE_TYPE_LABELS,
@@ -21,7 +25,11 @@ import {
   type CellEntries,
 } from '../../../lib/dienstplanCalendar'
 import { TOUCH_MEDIA } from '../../../lib/muiTheme'
-import { ABSENCE_COLORS, BreakWarningLabel } from './calendarParts'
+import {
+  ABSENCE_COLORS,
+  BreakWarningLabel,
+  visuallyHidden,
+} from './calendarParts'
 
 /**
  * Bausteine der Woche, die das Raster (`WeekView`) und die Tagesansicht am
@@ -109,18 +117,7 @@ export function hasEntries(
   })
 }
 
-/** Nur für Screenreader (wie `visuallyHidden` aus MUI). */
-export const visuallyHidden = {
-  border: 0,
-  clip: 'rect(0 0 0 0)',
-  height: '1px',
-  margin: '-1px',
-  overflow: 'hidden',
-  padding: 0,
-  position: 'absolute',
-  whiteSpace: 'nowrap',
-  width: '1px',
-} as const
+export { visuallyHidden }
 
 /** Im Druck wieder sichtbar (der volle Text ersetzt dort den kurzen Status). */
 export const visuallyHiddenOnScreen = {
@@ -382,4 +379,78 @@ export function besetzungOfDay(
     warnings: [...gaps, ...openPauses],
     details: [...outside, ...segments, ...covered],
   }
+}
+
+/** Kurzer Status mit Symbol: grün „besetzt“, rot „Lücke“, sonst grau. */
+export function StatusLabel({ status }: { status: BesetzungStatus }) {
+  return (
+    <Box
+      component="span"
+      data-tone={status.tone}
+      sx={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 0.25,
+        typography: 'caption',
+        lineHeight: 1.3,
+        fontWeight: status.tone === 'error' ? 700 : 400,
+        color: status.tone === 'error' ? 'error.main' : 'text.secondary',
+      }}
+    >
+      {status.tone === 'error' ? (
+        <GapIcon aria-hidden sx={{ fontSize: 14, flexShrink: 0 }} />
+      ) : status.tone === 'ok' ? (
+        <CoveredIcon
+          aria-hidden
+          sx={{ fontSize: 14, flexShrink: 0, color: 'success.main' }}
+        />
+      ) : null}
+      {status.label}
+    </Box>
+  )
+}
+
+/** Volle Zeilen der Besetzung (Hinweis, Druck, Tagesansicht). */
+export function NoteLines({
+  notes,
+  compact = false,
+}: {
+  notes: readonly BesetzungNote[]
+  compact?: boolean
+}) {
+  return (
+    <>
+      {notes.map((note) => {
+        const warning = note.kind === 'gap' || note.kind === 'pause'
+        return (
+          <Typography
+            key={note.key}
+            variant="caption"
+            data-kind={
+              note.kind === 'gap'
+                ? 'gap'
+                : note.kind === 'segment'
+                ? 'segment'
+                : undefined
+            }
+            color={warning ? 'error.main' : 'text.secondary'}
+            sx={{
+              display: 'block',
+              lineHeight: 1.3,
+              mt: compact ? 0 : 0.5,
+              fontWeight: warning ? 700 : undefined,
+            }}
+          >
+            {warning && (
+              <GapIcon
+                aria-hidden
+                sx={{ fontSize: 12, mr: 0.25, verticalAlign: '-2px' }}
+              />
+            )}
+            {note.text}
+          </Typography>
+        )
+      })}
+    </>
+  )
 }

@@ -567,6 +567,7 @@ export default function DienstplanClient({
           area={area}
           titleId={titleId}
           showHint={gridShown}
+          agenda={phone}
           onPeriod={(date) => navigate({ start: periodStart(view, date) })}
           onView={(value) => navigate({ view: value })}
           onArea={(value) => navigate({ area: value })}

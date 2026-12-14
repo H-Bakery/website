@@ -218,7 +218,9 @@ test('Nachtschicht über Mitternacht eintragen (TASK-075)', async ({
   page,
   isMobile,
 }, testInfo) => {
-  const name = `Test Nacht ${testInfo.project.name}`
+  // Eindeutig je Projekt und Versuch: Am Handy stehen alle Personen des Tags
+  // in einer Liste, auch die eines anderen Projekts oder früheren Versuchs.
+  const name = `Test Nacht ${testInfo.project.name} ${testInfo.retry}`
   const { data: employee } = await apiSend<{ data: { id: number } }>(
     'POST',
     '/api/dienstplan/employees',
@@ -229,6 +231,10 @@ test('Nachtschicht über Mitternacht eintragen (TASK-075)', async ({
   const friday = isMobile
     ? page.getByTestId('agenda-2027-01-08')
     : page.getByTestId(`cell-${employee.id}-2027-01-08`)
+  // Die eigene Zeile (am Handy erst nach dem Anlegen eine eigene Zeile).
+  const fridayRow = isMobile
+    ? friday.getByTestId(`agenda-row-${employee.id}`)
+    : friday
   // Ohne Eintrag in der Woche: am Schreibtisch erst die Zeile einblenden,
   // am Handy den Freitag wählen (TASK-092).
   if (isMobile) {
@@ -257,7 +263,7 @@ test('Nachtschicht über Mitternacht eintragen (TASK-075)', async ({
   await dialog.getByRole('button', { name: 'Anlegen' }).click()
   await expect(page.getByText('Schicht angelegt.')).toBeVisible()
   // Angezeigt am Starttag mit „(+1)“, am Samstag kein zweiter Eintrag.
-  await expect(friday.getByText('23:45–05:00 (+1)')).toBeVisible()
+  await expect(fridayRow.getByText('23:45–05:00 (+1)')).toBeVisible()
   // 15 min Freitag + 300 min Samstag = 5:15 h in der Woche.
   await expect(
     page.getByTestId(
@@ -267,7 +273,9 @@ test('Nachtschicht über Mitternacht eintragen (TASK-075)', async ({
   if (isMobile) {
     await page.getByTestId('agenda-day-2027-01-09').click()
     await expect(
-      page.getByTestId('agenda-2027-01-09').getByText('23:45')
+      page
+        .getByTestId('agenda-2027-01-09')
+        .getByTestId(`agenda-row-${employee.id}`)
     ).toHaveCount(0)
   } else {
     await expect(

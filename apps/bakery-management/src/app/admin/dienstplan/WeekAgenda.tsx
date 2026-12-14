@@ -42,9 +42,10 @@ import {
   addActions,
   addLabel,
   besetzungOfDay,
+  NoteLines,
+  StatusLabel,
   type OnAdd,
 } from './weekParts'
-import { NoteLines, StatusLabel } from './WeekView'
 
 const WEEKDAY_LETTERS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 
@@ -164,9 +165,11 @@ export function WeekAgenda({
       >
         {dates.map((date, index) => {
           const d = days.get(date)
-          const problems = showBesetzung
-            ? besetzungOfDay(d, anyVerkaufShifts, names)?.warnings.length ?? 0
-            : 0
+          const warnings = showBesetzung
+            ? besetzungOfDay(d, anyVerkaufShifts, names)?.warnings ?? []
+            : []
+          const problems = warnings.length
+          const hasGap = warnings.some((note) => note.kind === 'gap')
           const isToday = date === calendar.today
           return (
             <ToggleButton
@@ -175,7 +178,11 @@ export function WeekAgenda({
               aria-label={`${formatDateWithWeekday(date)}${
                 isToday ? ', heute' : ''
               }${d?.closed ? `, ${closedDayLabel(d)}` : ''}${
-                problems > 0 ? ', Besetzung mit Lücke' : ''
+                hasGap
+                  ? ', Besetzung mit Lücke'
+                  : problems > 0
+                  ? ', Pause offen'
+                  : ''
               }`}
               data-testid={`agenda-day-${date}`}
               sx={{
@@ -187,7 +194,7 @@ export function WeekAgenda({
                 minHeight: 52,
                 textTransform: 'none',
                 lineHeight: 1.2,
-                color: d?.closed ? 'text.disabled' : 'text.primary',
+                color: d?.closed ? 'text.secondary' : 'text.primary',
                 bgcolor: d?.closed ? 'action.hover' : undefined,
                 '&.Mui-selected, &.Mui-selected:hover': {
                   bgcolor: 'primary.main',
@@ -219,6 +226,11 @@ export function WeekAgenda({
                   mt: 0.25,
                   borderRadius: '50%',
                   bgcolor: problems > 0 ? 'error.main' : 'transparent',
+                  // auf dem gewählten (farbigen) Tag mit hellem Rand sichtbar
+                  '.Mui-selected > &': {
+                    outline: problems > 0 ? '2px solid' : 'none',
+                    outlineColor: 'primary.contrastText',
+                  },
                 }}
               />
             </ToggleButton>

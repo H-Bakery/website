@@ -550,7 +550,7 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
   Beim Ansichtswechsel bleibt man im Zeitraum (mit heute, sonst nach dem Donnerstag der Woche wie
   bei der Kalenderwoche). Über dem Kalender steht **eine Leiste** (TASK-092): Pfeile mit dem
   Zeitraum als Titel dazwischen („KW 51“, darunter „14.12. – 20.12.2026“; „Dezember 2026“;
-  „2026“), in der Woche ein Kalender-Symbol zum Wählen eines Tages (springt in dessen Woche),
+  „2026“), in der Woche ein Kalender-Symbol mit Datumsfeld („Anzeigen“ springt in die Woche des Tags),
   „Heute“, die Ansicht (Woche · Monat · Jahr) und der Bereich. Selten Gebrauchtes steht hinter
   **„Mehr“**: Schichtvorlagen, Schichten wiederholen, Letzte Wiederholungen. Der Bedienhinweis
   („Leere Zelle antippen …“) steht hinter dem (i) daneben, nicht dauerhaft. Zu „Stunden & Lohn“
@@ -578,8 +578,8 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
     „2 Lücken“ und „Pause offen“, sonst „nichts geplant“. Der volle Text („unbesetzt
     05:30–06:00“, bis Ladenschluss „ab 12:00 unbesetzt“, „Pause von Vera nicht abgedeckt“, bei
     einem leeren Fenster „Pause von Vera: mehr als 12 h Arbeit, so nicht planbar“) steht beim
-    Zeigen als Hinweis, für Screenreader und im Druck. Antippen eines Tags oder „Details“ blendet
-    für alle Tage die Namen und ihre Zeiten ein (Kurzname, bei gleichem Vornamen der volle Name),
+    Zeigen als Hinweis, für Screenreader und im Druck. Antippen eines Tags oder „Details“ (per
+    Tastatur nur „Details“) blendet für alle Tage den vollen Text, die Namen und ihre Zeiten ein (Kurzname, bei gleichem Vornamen der volle Name),
     dazu „Pause außerhalb der Öffnungszeit möglich“, wenn eine Schließzeit für die Pause reicht,
     und mögliche Vertretungen („Pause von Vera: Bernd 10:00-12:00“).
     Das (i) neben der Zeilenüberschrift erklärt die Prüfung des Pausenfensters.
@@ -592,7 +592,7 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
     die Woche mit der Stundenspalte nicht in die Breite (Tablet hochkant), stehen die Stunden
     unter dem Namen. Ein Ruhetag ohne Einträge bekommt nur eine schmale Spalte. Personen ohne
     Schicht und ohne Abwesenheit in der Woche stehen je Bereich in einer Zeile („6 Personen ohne
-    Eintrag diese Woche: …“); „Einblenden“ zeigt ihre Zeilen. Leere Zelle
+    Eintrag diese Woche: …“, auch im Druck); „Einblenden“ zeigt ihre Zeilen. Leere Zelle
     antippen → Schicht oder Abwesenheit
     anlegen (alle Bereiche); Eintrag antippen → bearbeiten oder löschen. Das „+“ in einer Zelle mit
     Einträgen bietet dasselbe an wie der Monat (an einem Abwesenheitstag keine zweite Abwesenheit;

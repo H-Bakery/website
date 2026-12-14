@@ -8,6 +8,8 @@ import {
   ListItemText,
   Menu,
   MenuItem,
+  Popover,
+  TextField,
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
@@ -79,6 +81,10 @@ export const SECTION_HINT: Record<CalendarView, string> = {
   jahr: 'Monat im Kopf antippen: Monatsansicht. Abwesenheit antippen: bearbeiten, leeren Monat: Abwesenheit eintragen. Rechts das Urlaubskonto des Jahres.',
 }
 
+/** Woche am Handy: Tag für Tag statt Raster (`WeekAgenda`). */
+export const AGENDA_HINT =
+  'Oben einen Tag wählen. Name ohne Eintrag antippen: Schicht oder Abwesenheit anlegen. Eintrag antippen: bearbeiten, „+“ neben der Person: weiteren Eintrag anlegen.'
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** Ohne Großbuchstaben: die Knöpfe der Leiste sind Wörter, keine Schilder. */
@@ -99,6 +105,7 @@ export function CalendarToolbar({
   area,
   titleId,
   showHint,
+  agenda = false,
   onPeriod,
   onView,
   onArea,
@@ -113,6 +120,8 @@ export function CalendarToolbar({
   area: AreaFilter
   titleId: string
   showHint: boolean
+  /** Woche am Handy als Tagesansicht - eigener Hinweis. */
+  agenda?: boolean
   onPeriod: (start: string) => void
   onView: (view: CalendarView) => void
   onArea: (area: AreaFilter) => void
@@ -245,30 +254,6 @@ export function CalendarToolbar({
         </Button>
       </Box>
 
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 0.5,
-          ml: 'auto',
-          order: 3,
-          '@media print': { display: 'none' },
-        }}
-      >
-        {showHint && (
-          <InfoPopoverButton
-            text={{ title: 'So geht’s', paragraphs: [SECTION_HINT[view]] }}
-            label="Hinweis zur Bedienung"
-          />
-        )}
-        <MoreMenu
-          onTemplates={onTemplates}
-          onRepeat={onRepeat}
-          onBatches={onBatches}
-          batchesDisabled={batchesDisabled}
-        />
-      </Box>
-
       <ToggleButtonGroup
         exclusive
         size="small"
@@ -289,21 +274,51 @@ export function CalendarToolbar({
       </ToggleButtonGroup>
       <Box
         sx={{
-          order: { xs: 4, lg: 2 },
-          flex: { xs: '1 1 100%', lg: '0 1 auto' },
+          order: { xs: 4, sm: 3 },
+          flex: { xs: '1 1 100%', sm: '0 1 auto' },
           '@media print': { display: 'none' },
         }}
       >
         <AreaFilterButtons area={area} onChange={onArea} />
+      </Box>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 0.5,
+          ml: 'auto',
+          // Handy: neben der Ansicht (Zeile 2), sonst nach dem Bereich wie im DOM.
+          order: { xs: 3, sm: 4 },
+          '@media print': { display: 'none' },
+        }}
+      >
+        {showHint && (
+          <InfoPopoverButton
+            text={{
+              title: 'So geht’s',
+              paragraphs: [
+                agenda && view === 'woche' ? AGENDA_HINT : SECTION_HINT[view],
+              ],
+            }}
+            label="Hinweis zur Bedienung"
+          />
+        )}
+        <MoreMenu
+          onTemplates={onTemplates}
+          onRepeat={onRepeat}
+          onBatches={onBatches}
+          batchesDisabled={batchesDisabled}
+        />
       </Box>
     </Box>
   )
 }
 
 /**
- * Woche wählen: ein Kalender-Symbol über einem unsichtbaren Datumsfeld -
- * Antippen öffnet die Datumsauswahl des Geräts, ein Tag springt in seine
- * Woche (Montag rechnet die Seite).
+ * Woche wählen: das Kalender-Symbol öffnet ein sichtbares Datumsfeld,
+ * „Anzeigen“ (oder Enter) springt in die Woche des Tags (Montag rechnet die
+ * Seite). Erst beim Bestätigen - beim Tippen wäre jedes halbe Jahr („0002“)
+ * schon ein gültiges Datum und ein Sprung.
  */
 function WeekPicker({
   value,
@@ -312,58 +327,69 @@ function WeekPicker({
   value: string
   onChange: (date: string) => void
 }) {
+  const [anchor, setAnchor] = React.useState<HTMLElement | null>(null)
+  const [draft, setDraft] = React.useState(value)
+  const fieldId = React.useId()
+  const valid = ISO_DATE.test(draft)
   return (
-    <Tooltip title="Woche wählen">
-      <Box
-        sx={{
-          position: 'relative',
-          width: 40,
-          height: 40,
-          flexShrink: 0,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderRadius: '50%',
-          color: 'action.active',
-          [TOUCH_MEDIA]: { width: 44, height: 44 },
-          '&:hover': { bgcolor: 'action.hover' },
-          '&:focus-within': {
-            outline: '2px solid',
-            outlineColor: 'primary.main',
-          },
-          '@media print': { display: 'none' },
-        }}
-      >
-        <PickIcon aria-hidden fontSize="small" />
-        <Box
-          component="input"
-          type="date"
-          aria-label="Woche"
-          value={value}
-          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-            if (ISO_DATE.test(event.target.value)) onChange(event.target.value)
-          }}
-          onClick={(event: React.MouseEvent<HTMLInputElement>) => {
-            try {
-              event.currentTarget.showPicker?.()
-            } catch {
-              // ohne showPicker (ältere Browser) öffnet das Feld selbst
-            }
+    <>
+      <Tooltip title="Woche wählen">
+        <IconButton
+          aria-label="Woche wählen"
+          aria-haspopup="dialog"
+          aria-expanded={anchor !== null}
+          onClick={(event) => {
+            setDraft(value)
+            setAnchor(event.currentTarget)
           }}
           sx={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            opacity: 0,
-            cursor: 'pointer',
-            border: 0,
-            p: 0,
-            m: 0,
+            [TOUCH_MEDIA]: { width: 44, height: 44 },
+            '@media print': { display: 'none' },
           }}
-        />
-      </Box>
-    </Tooltip>
+        >
+          <PickIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
+      <Popover
+        open={anchor !== null}
+        anchorEl={anchor}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        slotProps={{
+          paper: { role: 'dialog', 'aria-label': 'Woche wählen' },
+        }}
+      >
+        <Box
+          component="form"
+          onSubmit={(event: React.FormEvent) => {
+            event.preventDefault()
+            if (!valid) return
+            setAnchor(null)
+            onChange(draft)
+          }}
+          sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1.5 }}
+        >
+          <TextField
+            id={fieldId}
+            type="date"
+            size="small"
+            label="Tag in der Woche"
+            autoFocus
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            InputLabelProps={{ shrink: true }}
+          />
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={!valid}
+            sx={PLAIN}
+          >
+            Anzeigen
+          </Button>
+        </Box>
+      </Popover>
+    </>
   )
 }
 
@@ -381,6 +407,7 @@ function MoreMenu({
 }) {
   const [anchor, setAnchor] = React.useState<HTMLElement | null>(null)
   const menuId = React.useId()
+  const buttonId = React.useId()
   const pick = (action: () => void) => () => {
     setAnchor(null)
     action()
@@ -388,6 +415,7 @@ function MoreMenu({
   return (
     <>
       <Button
+        id={buttonId}
         aria-haspopup="menu"
         aria-expanded={anchor !== null}
         aria-controls={anchor ? menuId : undefined}
@@ -403,6 +431,7 @@ function MoreMenu({
         anchorEl={anchor}
         open={anchor !== null}
         onClose={() => setAnchor(null)}
+        MenuListProps={{ 'aria-labelledby': buttonId }}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       >

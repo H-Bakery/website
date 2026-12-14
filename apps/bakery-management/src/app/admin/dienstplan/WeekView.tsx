@@ -17,9 +17,7 @@ import {
 } from '@mui/material'
 import {
   Add as AddIcon,
-  Check as CoveredIcon,
   ExpandMore as ExpandMoreIcon,
-  WarningAmber as GapIcon,
 } from '@mui/icons-material'
 import {
   groupByArea,
@@ -63,8 +61,8 @@ import {
   hasEntries,
   visuallyHidden,
   visuallyHiddenOnScreen,
-  type BesetzungNote,
-  type BesetzungStatus,
+  NoteLines,
+  StatusLabel,
   type OnAdd,
 } from './weekParts'
 
@@ -412,10 +410,8 @@ function IdleRow({
   onToggle: () => void
 }) {
   return (
-    <TableRow
-      data-testid={`idle-${area}`}
-      sx={{ '@media print': { display: 'none' } }}
-    >
+    // Im Druck bleibt die Zeile stehen (ohne Knopf): wer fehlt, steht dort mit Namen.
+    <TableRow data-testid={`idle-${area}`}>
       <TableCell colSpan={colSpan} sx={{ py: 0.5 }}>
         <Box
           sx={{
@@ -441,7 +437,7 @@ function IdleRow({
             size="small"
             onClick={onToggle}
             aria-expanded={open}
-            sx={{ textTransform: 'none' }}
+            sx={{ textTransform: 'none', '@media print': { display: 'none' } }}
           >
             {open ? 'Ausblenden' : 'Einblenden'}
           </Button>
@@ -540,85 +536,6 @@ function DayHeader({
   )
 }
 
-/** Kurzer Status mit Symbol: grün „besetzt“, rot „Lücke“, sonst grau. */
-export function StatusLabel({ status }: { status: BesetzungStatus }) {
-  return (
-    <Box
-      component="span"
-      data-tone={status.tone}
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 0.25,
-        typography: 'caption',
-        lineHeight: 1.3,
-        fontWeight: status.tone === 'error' ? 700 : 400,
-        color:
-          status.tone === 'error'
-            ? 'error.main'
-            : status.tone === 'ok'
-            ? 'text.secondary'
-            : 'text.secondary',
-      }}
-    >
-      {status.tone === 'error' ? (
-        <GapIcon aria-hidden sx={{ fontSize: 14, flexShrink: 0 }} />
-      ) : status.tone === 'ok' ? (
-        <CoveredIcon
-          aria-hidden
-          sx={{ fontSize: 14, flexShrink: 0, color: 'success.main' }}
-        />
-      ) : null}
-      {status.label}
-    </Box>
-  )
-}
-
-/** Volle Zeilen der Besetzung (Hinweis, Druck, Tagesansicht). */
-export function NoteLines({
-  notes,
-  compact = false,
-}: {
-  notes: readonly BesetzungNote[]
-  compact?: boolean
-}) {
-  return (
-    <>
-      {notes.map((note) => {
-        const warning = note.kind === 'gap' || note.kind === 'pause'
-        return (
-          <Typography
-            key={note.key}
-            variant="caption"
-            data-kind={
-              note.kind === 'gap'
-                ? 'gap'
-                : note.kind === 'segment'
-                ? 'segment'
-                : undefined
-            }
-            color={warning ? 'error.main' : 'text.secondary'}
-            sx={{
-              display: 'block',
-              lineHeight: 1.3,
-              mt: compact ? 0 : 0.5,
-              fontWeight: warning ? 700 : undefined,
-            }}
-          >
-            {warning && (
-              <GapIcon
-                aria-hidden
-                sx={{ fontSize: 12, mr: 0.25, verticalAlign: '-2px' }}
-              />
-            )}
-            {note.text}
-          </Typography>
-        )
-      })}
-    </>
-  )
-}
-
 /**
  * Besetzung des Verkaufs an einem Tag (TASK-092): ein schmaler Zeitstrahl
  * über die Öffnungszeit (besetzt gefüllt, Lücken schraffiert) und darunter
@@ -645,6 +562,8 @@ function BesetzungCell({
   onToggle: () => void
 }) {
   const info = besetzungOfDay(day, anyVerkaufShifts, names)
+  const expandable =
+    !!info && (info.warnings.length > 0 || info.details.length > 0)
   const tooltip =
     info && (info.warnings.length > 0 || info.details.length > 0) ? (
       <Box>
@@ -683,9 +602,11 @@ function BesetzungCell({
         >
           <ButtonBase
             component="div"
-            onClick={onToggle}
-            aria-expanded={info.details.length > 0 ? expanded : undefined}
-            aria-controls={info.details.length > 0 ? detailsId : undefined}
+            // Tastatur: „Details“ im Zeilenkopf - nicht sieben weitere Tabstopps.
+            tabIndex={-1}
+            onClick={expandable ? onToggle : undefined}
+            aria-expanded={expandable ? expanded : undefined}
+            aria-controls={expandable ? detailsId : undefined}
             sx={{
               display: 'block',
               width: '100%',
@@ -693,7 +614,8 @@ function BesetzungCell({
               borderRadius: 1,
               p: 0.25,
               [TOUCH_MEDIA]: { minHeight: 44 },
-              '&:hover': { bgcolor: 'action.hover' },
+              cursor: expandable ? 'pointer' : 'default',
+              '&:hover': { bgcolor: expandable ? 'action.hover' : undefined },
             }}
           >
             {info.besetzung && <BesetzungBar besetzung={info.besetzung} />}
@@ -729,12 +651,21 @@ function BesetzungCell({
       )}
       <Box
         id={detailsId}
+        data-testid={`besetzung-details-${date}`}
         sx={{
           display: expanded ? 'block' : 'none',
           px: 0.25,
           '@media print': { display: 'block' },
         }}
       >
+        {/* Der volle Text der Warnungen auch beim Antippen (Tablet kennt
+            keinen Hinweis beim Zeigen); Screenreader und Druck haben ihn
+            schon oben. */}
+        {info && info.warnings.length > 0 && (
+          <Box aria-hidden sx={{ '@media print': { display: 'none' } }}>
+            <NoteLines notes={info.warnings} />
+          </Box>
+        )}
         {info && <NoteLines notes={info.details} />}
       </Box>
     </TableCell>

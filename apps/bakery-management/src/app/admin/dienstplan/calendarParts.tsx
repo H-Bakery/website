@@ -269,17 +269,11 @@ function LegendItem({
 export const HOURS_COLUMN_WIDTH = 100
 
 /** Kopf der Stundenspalte. */
-export function HoursHeaderCell({
-  periodLabel,
-  sx,
-}: {
-  periodLabel: string
-  sx?: object
-}) {
+export function HoursHeaderCell({ periodLabel }: { periodLabel: string }) {
   return (
     <TableCell
       data-testid="hours-header"
-      sx={{ verticalAlign: 'top', width: HOURS_COLUMN_WIDTH, px: 1, ...sx }}
+      sx={{ verticalAlign: 'top', width: HOURS_COLUMN_WIDTH, px: 1 }}
     >
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
         Stunden
@@ -373,7 +367,7 @@ export function HoursFigures({
 }
 
 /** Nur für Screenreader (wie `visuallyHidden` aus MUI). */
-const visuallyHidden = {
+export const visuallyHidden = {
   border: 0,
   clip: 'rect(0 0 0 0)',
   height: '1px',
@@ -394,26 +388,20 @@ export function HoursCell({
   hours,
   onOpen,
   openLabel,
-  sx,
 }: {
   employeeId: number
   hours: PlannedHours | undefined
   onOpen: () => void
   openLabel: string
-  sx?: object
 }) {
   const summaryId = React.useId()
   if (!hours) {
-    return (
-      <TableCell data-testid={`hours-${employeeId}`} sx={sx}>
-        –
-      </TableCell>
-    )
+    return <TableCell data-testid={`hours-${employeeId}`}>–</TableCell>
   }
   return (
     <TableCell
       data-testid={`hours-${employeeId}`}
-      sx={{ verticalAlign: 'top', p: 0.5, ...sx }}
+      sx={{ verticalAlign: 'top', p: 0.5 }}
     >
       <ButtonBase
         onClick={onOpen}
