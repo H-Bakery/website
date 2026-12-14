@@ -87,6 +87,14 @@
 		max_size 5MB
 	}
 
+	# Der Empfänger des WhatsApp-Eingangs (TASK-093) läuft auf der Box und ruft
+	# die API direkt auf 127.0.0.1:5000 auf - von außen gibt es den Pfad nicht
+	# (nur ein Token schützt ihn, und im LAN-HTTP-Betrieb läuft er im Klartext).
+	@eingang_ingest path /api/eingang/whatsapp /api/eingang/whatsapp/*
+	handle @eingang_ingest {
+		respond "Nicht gefunden." 404
+	}
+
 	handle /api/* {
 		reverse_proxy 127.0.0.1:5000
 	}

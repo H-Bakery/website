@@ -62,11 +62,26 @@ export function tokenMatches(given: string, expected: string): boolean {
   return timingSafeEqual(sha256(given), sha256(expected))
 }
 
+/** Kürzere Token gelten als nicht eingerichtet (zu leicht zu erraten). */
+export const MIN_TOKEN_LENGTH = 32
+let warnedShortToken = false
+
 function configuredToken(options: EingangRouterOptions): string | null {
   const raw =
     'token' in options ? options.token : process.env['WHATSAPP_EINGANG_TOKEN']
   const token = typeof raw === 'string' ? raw.trim() : ''
-  return token === '' ? null : token
+  if (token === '') return null
+  if (token.length < MIN_TOKEN_LENGTH) {
+    if (!warnedShortToken) {
+      warnedShortToken = true
+      // Nie das Token (auch nicht Teile davon) ins Journal.
+      console.warn(
+        `[WARN] [eingang] WHATSAPP_EINGANG_TOKEN ist kürzer als ${MIN_TOKEN_LENGTH} Zeichen und wird nicht verwendet - der WhatsApp-Eingang bleibt aus.`
+      )
+    }
+    return null
+  }
+  return token
 }
 
 export function createEingangRouters(
@@ -83,7 +98,7 @@ export function createEingangRouters(
           res,
           503,
           'not_configured',
-          'Der WhatsApp-Eingang ist nicht eingerichtet (WHATSAPP_EINGANG_TOKEN fehlt).'
+          'Der WhatsApp-Eingang ist nicht eingerichtet (WHATSAPP_EINGANG_TOKEN fehlt oder ist zu kurz).'
         )
         return
       }

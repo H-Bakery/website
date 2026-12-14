@@ -143,9 +143,19 @@ place, name, note, estimate }` oder einen Fehler mit Grund. Er muss tolerant sei
 - **Verwaltung:** Reiter „WhatsApp-Eingang“, Kachel auf „Heute“, Vorbelegung der Erfassungsmaske
   (`?eingang=<id>`), „Aus WhatsApp einfügen“.
 - **Toleranz gegenüber dem Empfänger** (Filter auf der Box leitet den Rohtext weiter): unsichtbare
-  Zeichen, WhatsApp-Markup, Zitat-Präfix, Kopfzeilen- und Bestell-Nr.-Varianten, CRLF/NBSP.
-  422 nur, wenn Kopfzeile **und** Bestell-Nr. fehlen; sonst wird gespeichert und als „bitte prüfen“
-  (`attention`) markiert.
+  Zeichen, WhatsApp-Markup, Zitat-Präfix, Kopfzeilen- und Bestell-Nr.-Varianten, CRLF/NBSP. Die
+  Kopfzeile darf in **jeder** Zeile stehen (Gruß oder Zitat davor; diese Zeilen landen in
+  `unparsed`, der Eintrag ist „bitte prüfen“). 422 nur, wenn **keine Bestell-Nr.** da ist (sie
+  benennt den Eintrag, Spalte `reference` ist Pflicht); fehlt nur die Kopfzeile, wird gespeichert
+  (Problem `header`). Parität zum Filter ist als Test festgehalten (`orderMessageParity.test.js`).
+- **Nachbesserungen aus dem Review:** Bestell-Nr. genau `W-` + 4 Zeichen aus dem Alphabet der
+  Landing-Page; Token unter 32 Zeichen gilt als nicht eingerichtet; Caddy beantwortet
+  `/api/eingang/whatsapp` mit 404 (beide Caddyfiles; Weg auf die Box: `install.sh` + Caddy neu
+  laden, `deploy.sh` warnt nur); verneinte Sorten („ohne Nuss“) bleiben offen; Datenbankfehler beim
+  Anlegen loggen nur Art/Code und antworten 500; kein „Zwilling“ ohne Absendernummer; die Maske fragt,
+  bevor ein Entwurf ersetzt wird (Eingang öffnen, Einfügen), löst erledigte Einträge (409 → „Ohne
+  Verknüpfung speichern“, wiederhergestellter Entwurf) und verknüpft eingefügte Bestellungen mit dem
+  offenen Eintrag derselben Bestell-Nr.
 - **Tests:** Leser 39, API-Integration 34, Migration, Landing-Round-Trip 5, Verwaltung (Prefill,
   Liste, Maske, Einfügen, Heute, Reiter), E2E `management-whatsapp-eingang.spec.ts` in `chromium`
   und `mobile`; gesamte E2E-Suite der Verwaltung lokal grün.
@@ -155,6 +165,5 @@ place, name, note, estimate }` oder einen Fehler mit Grund. Er muss tolerant sei
 - Der Empfänger auf der Box selbst (eigene Aufgabe); das Token muss in `bakery.env` stehen und beim
   Empfänger eingetragen werden - sonst ist der Eingang aus (503).
 - Kein Rate-Limit am Empfänger-Endpunkt (nur Token, 8-KB-Grenze).
-- Eine Vorbelegung aus dem Eingang ersetzt einen angefangenen Entwurf in der Maske.
 - Der Test `recipeFileCore` („echte Rezepte aus hq“) schlägt lokal ohne passenden hq-Stand fehl;
   unabhängig von dieser Aufgabe.

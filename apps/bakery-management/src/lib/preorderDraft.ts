@@ -55,6 +55,8 @@ export interface PreorderDraftFields {
    * Eintrag wieder „übernimmt“ (sonst bliebe er offen).
    */
   inboxId?: number | null
+  /** Bestell-Nr. `W-…` dieses Eintrags (zum Erkennen derselben Bestellung beim Einfügen). */
+  inboxReference?: string | null
 }
 
 export interface PreorderDraft extends PreorderDraftFields {

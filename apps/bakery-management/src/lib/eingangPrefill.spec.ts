@@ -126,6 +126,33 @@ describe('buildPrefill', () => {
     )
   })
 
+  it('stellt einen Hinweis zur Herkunft voran und nennt fehlende Kopfzeile', () => {
+    const text = MESSAGE.replace('Hallo, ich möchte vorbestellen:\n', '')
+    const order = readOrderMessage(text, CATALOGUE, VARIANTS)
+    if (!order) throw new Error('nicht gelesen')
+    const withNotice = buildPrefill(
+      {
+        order,
+        reference: order.reference ?? '',
+        phone: null,
+        rawText: text,
+        notice: 'Diese Bestellung liegt auch im WhatsApp-Eingang.',
+      },
+      CATALOGUE,
+      [POINT]
+    )
+    expect(withNotice.hints[0]).toBe(
+      'Diese Bestellung liegt auch im WhatsApp-Eingang.'
+    )
+    expect(withNotice.hints).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining(
+          'Die Kopfzeile „Hallo, ich möchte vorbestellen“ fehlt'
+        ),
+      ])
+    )
+  })
+
   it('kürzt eine zu lange Anmerkung auf das Limit der API', () => {
     const long = buildPrefill(
       source(MESSAGE.replace('bitte geschnitten', 'x'.repeat(700))),

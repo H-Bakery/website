@@ -25,6 +25,8 @@ export interface PrefillSource {
   phone: string | null
   /** Der Originaltext der Nachricht, für die Hinweise. */
   rawText: string
+  /** Ein Hinweis zur Herkunft (z. B. „liegt auch im Eingang“), steht vorn. */
+  notice?: string
 }
 
 export interface PrefillLine {
@@ -56,6 +58,8 @@ function describe(item: ReadOrder['items'][number]): string {
 }
 
 const PROBLEMS: Record<string, string> = {
+  header:
+    'Die Kopfzeile „Hallo, ich möchte vorbestellen“ fehlt - bitte prüfen, ob das eine Bestellung der Website ist.',
   no_items: 'Es wurden keine Positionen gelesen.',
   pickup_date: 'Der Abholtag war nicht lesbar - bitte wählen.',
   pickup_time: 'Die Uhrzeit war nicht lesbar.',
@@ -70,7 +74,7 @@ export function buildPrefill(
   points: PickupPoint[]
 ): Prefill {
   const { order } = source
-  const hints: string[] = []
+  const hints: string[] = source.notice ? [source.notice] : []
   const byId = new Map(catalogue.map((p) => [p.productId, p]))
   const lines: PrefillLine[] = []
   const notes: string[] = []

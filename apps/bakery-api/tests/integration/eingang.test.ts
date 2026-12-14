@@ -50,6 +50,10 @@ afterAll(async () => {
 })
 
 let counter = 0
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+/** Drei Zeichen aus dem Alphabet der Bestell-Nr. (ohne 0, 1, I, O). */
+const code = (n: number) =>
+  [n >> 10, n >> 5, n].map((v) => ALPHABET[v % 32]).join('')
 /** Eine Warenkorb-Nachricht im festen Format (erfundene Kundschaft). */
 function message(
   extra: {
@@ -60,7 +64,7 @@ function message(
   } = {}
 ) {
   counter += 1
-  const reference = extra.reference ?? `W-T${String(counter).padStart(3, '0')}`
+  const reference = extra.reference ?? `W-T${code(counter)}`
   return {
     reference,
     text: [
@@ -140,6 +144,29 @@ describe('POST /api/eingang/whatsapp - Token', () => {
   })
 })
 
+describe('POST /api/eingang/whatsapp - zu kurzes Token', () => {
+  it('Token unter 32 Zeichen gilt als nicht eingerichtet: 503, Warnung ohne das Token', async () => {
+    const short = 'zu-kurz-0123456789'
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const off = await createTestAppWithToken(short)
+      for (let i = 0; i < 2; i += 1) {
+        const res = await request(off.app)
+          .post('/api/eingang/whatsapp')
+          .set('Authorization', `Bearer ${short}`)
+          .send(body(message()))
+        expect(res.status).toBe(503)
+        expect(res.body).toMatchObject({ error: 'not_configured' })
+      }
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(short)
+      expect(JSON.stringify(warn.mock.calls)).toContain('32')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})
+
 describe('POST /api/eingang/whatsapp - annehmen', () => {
   it('legt einen Eintrag an: 201 { id, status: neu }', async () => {
     const res = await ingest(body(message({ reference: 'W-AAAA' })))
@@ -211,6 +238,90 @@ describe('POST /api/eingang/whatsapp - annehmen', () => {
     })
   })
 
+  it('Gruß oder Zitat vor der Kopfzeile: gespeichert, zur Prüfung markiert (kein 422)', async () => {
+    for (const prefix of ['Guten Tag!\n', '> Antwort auf eure Frage\n\n']) {
+      const msg = message()
+      const res = await ingest(
+        body({ text: prefix + msg.text }, { messageId: `GREET${counter}` })
+      )
+      expect(res.status).toBe(201)
+      const stored = await request(api.app)
+        .get(`/api/eingang/${res.body.data.id}`)
+        .set(tokens['verkauf'])
+      expect(stored.body.data).toMatchObject({
+        reference: msg.reference,
+        attention: true,
+        order: { items: expect.any(Array) },
+      })
+      expect(stored.body.data.order.items).toHaveLength(2)
+      expect(stored.body.data.order.unparsed.length).toBe(1)
+    }
+  })
+
+  it('ohne Absendernummer: gleiche Bestell-Nr. in einer neuen Nachricht ist kein „Zwilling“', async () => {
+    const msg = message()
+    const first = await ingest(body(msg, { from: null }))
+    const second = await ingest(body(msg, { from: null }))
+    expect(first.status).toBe(201)
+    expect(second.status).toBe(201)
+    expect(second.body.data.id).not.toBe(first.body.data.id)
+  })
+
+  it('Datenbankfehler beim Anlegen: 500 ohne Kundendaten im Log', async () => {
+    const msg = message({ name: 'Zora Geheimname' })
+    const payload = body(msg, { from: '+4915100000042', pushName: 'Zora G.' })
+    const secret = new Error('SQLITE_ERROR: boom') as Error & {
+      sql?: string
+      parameters?: unknown
+      original?: unknown
+    }
+    secret.name = 'SequelizeDatabaseError'
+    secret.sql = 'INSERT INTO eingang_entries (raw_text, phone) VALUES (?, ?)'
+    secret.parameters = [msg.text, '+4915100000042', 'Zora G.']
+    secret.original = { code: 'SQLITE_ERROR' }
+    const create = jest
+      .spyOn(InboxEntry, 'create')
+      .mockRejectedValueOnce(secret)
+    const error = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined)
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined)
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const before = await InboxEntry.count()
+      const res = await ingest(payload)
+      expect(res.status).toBe(500)
+      expect(res.body).toMatchObject({
+        success: false,
+        error: 'internal_error',
+      })
+      expect(await InboxEntry.count()).toBe(before)
+      const logged = JSON.stringify([
+        error.mock.calls,
+        log.mock.calls,
+        warn.mock.calls,
+      ])
+      expect(error).toHaveBeenCalled()
+      expect(logged).toContain('SequelizeDatabaseError')
+      for (const forbidden of [
+        'Zora',
+        '+4915100000042',
+        'Beispielfrau',
+        'Weck',
+        'INSERT',
+        msg.reference,
+      ]) {
+        expect(logged).not.toContain(forbidden)
+      }
+      expect(JSON.stringify(res.body)).not.toContain('Zora')
+    } finally {
+      create.mockRestore()
+      error.mockRestore()
+      log.mockRestore()
+      warn.mockRestore()
+    }
+  })
+
   it('kein Warenkorb-Format: 422 not_an_order und NICHTS gespeichert', async () => {
     const before = await InboxEntry.count()
     const auditBefore = await AuditLog.count({ where: { entity: 'eingang' } })
@@ -218,7 +329,6 @@ describe('POST /api/eingang/whatsapp - annehmen', () => {
       '2 Weck für Samstag, danke',
       'Hallo, ich möchte vorbestellen:\n2× Musterweck',
       message().text.replace(/Bestell-Nr\. .*/, ''),
-      'Guten Tag!\n' + message().text,
     ]) {
       const res = await ingest(body({ text }))
       expect(res.status).toBe(422)
@@ -486,7 +596,7 @@ describe('Eingang lesen, verwerfen, übernehmen', () => {
   })
 
   it('ein zweites Speichern desselben Eintrags (neue requestId) ist 409 und legt nichts an', async () => {
-    const created = await ingest(body(message({ reference: 'W-IIII' })))
+    const created = await ingest(body(message({ reference: 'W-YYYY' })))
     const id = created.body.data.id
     expect(
       (await save({ inboxId: id, requestId: 'req-eingang-0001' })).status
@@ -590,7 +700,7 @@ describe('Eingang lesen, verwerfen, übernehmen', () => {
     const sumsBefore = await request(api.app)
       .get(`/api/preorders/sums?date=${day}`)
       .set(tokens['verkauf'])
-    await ingest(body(message({ reference: 'W-OOOO', day: '28.11.2026' })))
+    await ingest(body(message({ reference: 'W-ZZZZ', day: '28.11.2026' })))
     const sumsAfter = await request(api.app)
       .get(`/api/preorders/sums?date=${day}`)
       .set(tokens['verkauf'])

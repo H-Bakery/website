@@ -56,11 +56,13 @@ Kundennachrichten; Freitext („2 Weck für Samstag“) wird nicht gedeutet und 
   verträgt, was WhatsApp-Clients mit dem Text machen (CRLF, geschützte Leerzeichen, `x` statt `×`,
   `-` statt `–`, `*fett*`/`_kursiv_`, Zitat-Präfix `> `, Kopfzeile mit/ohne `:`/`.`, `Bestellnr`,
   Text hinter der Bestell-Nr.). Er rät nie: Unlesbares bleibt leer (`problems`), Zeilen ohne Muster
-  stehen in `unparsed`. Kopfzeile + Bestell-Nr. genügen, um die Nachricht anzunehmen - der Eintrag
-  ist dann zur Prüfung markiert.
+  stehen in `unparsed`. Die Kopfzeile darf in jeder Zeile stehen (Gruß oder Zitat davor); die
+  Bestell-Nr. (`W-` + 4 Zeichen) genügt, um die Nachricht anzunehmen - fehlt die Kopfzeile oder steht
+  Text davor, ist der Eintrag zur Prüfung markiert.
 - **Abgleich mit dem Katalog** beim Lesen (API): der Positionsname muss genau **ein** hq-Produkt
   treffen (Groß-/Kleinschreibung egal); bei Produkten mit Sorten muss die Notiz genau eine Sorte
-  nennen. Alles andere bleibt Text und ist markiert („n nicht zugeordnet“).
+  nennen und darf nicht verneinen (`ohne Nuss`, `nicht Schoko`, `lieber …`, `statt …` bleiben offen).
+  Alles andere bleibt Text und ist markiert („n nicht zugeordnet“).
 - **Verwaltung:** Reiter „WhatsApp-Eingang“ unter Vorbestellungen (Name, Abholtag, Anzahl
   Positionen, Eingang vor x Min., Markierung) mit „Übernehmen“ und „Verwerfen“; auf „Heute“ die
   Kachel „n neu“ (Verkauf, Inhaber). „Übernehmen“ öffnet `/admin/preorders/neu?eingang=<id>`: die
@@ -70,7 +72,14 @@ Kundennachrichten; Freitext („2 Weck für Samstag“) wird nicht gedeutet und 
   Gespeichert wird nur über den normalen Weg; `POST /api/preorders` bekommt dabei `inboxId` und setzt
   den Eintrag in **derselben Transaktion** auf `uebernommen` (mit `preorderId`).
 - **„Aus WhatsApp einfügen“** in der Erfassungsmaske: eine kopierte Warenkorb-Nachricht einfügen,
-  gleicher Leser, gleiche Vorbelegung - ohne Eintrag, auch ohne Empfänger.
+  gleicher Leser, gleiche Vorbelegung, auch ohne Empfänger. Liegt dieselbe Bestell-Nr. offen im Eingang,
+  wird sie verknüpft (Hinweis „liegt auch im WhatsApp-Eingang“) und der Eintrag beim Speichern
+  übernommen - so entsteht sie nicht ein zweites Mal.
+- **Nichts wird still ersetzt:** Öffnet man einen Eintrag oder fügt Text ein, während ein Entwurf oder
+  eine angefangene Maske da ist, fragt die Maske („Der angefangene Entwurf wird ersetzt. Fortfahren?“).
+  Ist ein verknüpfter Eintrag inzwischen anderswo erledigt (409 `inbox_already_handled`), sagt die Maske
+  es und bietet „Ohne Verknüpfung speichern“ an; ein wiederhergestellter Entwurf mit erledigtem
+  Eintrag löst die Verknüpfung selbst.
 - **Bestätigung** an die Kundschaft schreibt das Team weiter von Hand im WhatsApp; das System
   schreibt nie zurück.
 - **Datenschutz:** Rohtext, Nummer, WhatsApp-Name und gelesene Bestellung werden 14 Tage nach

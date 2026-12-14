@@ -31,7 +31,12 @@ const MARKUP = /[*_~`]/g
 const SPACES = /[   -   　]/g
 
 const HEADER = /^hallo\b[^\n]{0,12}\bich\s+m(?:ö|oe|o)chte\s+vorbestellen\b/i
-const REFERENCE = /\bbestell-?\s*nr\.?\s*:?\s*(W-[A-Z0-9]{4,10})\b/i
+/** Bestell-Nr.: `W-` und genau vier Zeichen aus dem Alphabet der Landing-Page. */
+const REFERENCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const REFERENCE = new RegExp(
+  `\\bbestell-?\\s*nr\\.?\\s*:?\\s*(W-[${REFERENCE_ALPHABET}]{4})(?![A-Za-z0-9])`,
+  'i'
+)
 const LABEL = /^(abholung|abholort|name|anmerkung)\s*:\s*(.*)$/i
 const ITEM = /^(?:[-•*]\s*)?(\d{1,3})\s*(?:×|x|X|\*)\s*(\S.*)$/
 const DASH_SPLIT = /\s[–—-]\s/
@@ -150,16 +155,20 @@ function parseOrderMessage(text) {
     return { ok: false, reason: 'empty' }
   }
   const lines = toLines(text)
-  const first = lines.findIndex((line) => line !== '')
-  if (first < 0 || !HEADER.test(lines[first])) {
-    return { ok: false, reason: 'no_header' }
-  }
+  // Die Kopfzeile steht nicht zwingend vorn: Ein Gruß oder ein Zitat davor
+  // (und was WhatsApp sonst anhängt) verliert die Bestellung nicht.
+  const header = lines.findIndex((line) => HEADER.test(line))
   let reference = null
   for (const line of lines) {
     const match = REFERENCE.exec(line)
     if (match) reference = match[1].toUpperCase()
   }
-  if (!reference) return { ok: false, reason: 'no_reference' }
+  // Ohne Bestell-Nr. gibt es nichts, was den Eintrag benennt; Kopfzeile ohne
+  // Bestell-Nr. und umgekehrt „ohne Kopfzeile“ unterscheidet der Grund.
+  if (!reference) {
+    return { ok: false, reason: header < 0 ? 'no_header' : 'no_reference' }
+  }
+  const first = header < 0 ? -1 : header
 
   const order = {
     reference,
@@ -173,6 +182,11 @@ function parseOrderMessage(text) {
     unparsed: [],
     problems: [],
   }
+  // Text vor der Kopfzeile: nichts davon wird gedeutet, aber der Mensch sieht es.
+  for (const line of lines.slice(0, Math.max(first, 0))) {
+    if (line !== '' && !REFERENCE.test(line)) order.unparsed.push(line)
+  }
+  if (header < 0) order.problems.push('header')
   const seen = new Set()
   let sumSeen = false
   let sumReadable = true
@@ -255,6 +269,10 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** Wörter, die eine genannte Sorte verneinen oder ersetzen. */
+const NEGATION =
+  /(^|[^a-zäöüß0-9])(ohne|kein|keine|keinen|keinem|keiner|keines|nicht|lieber|statt|anstatt)($|[^a-zäöüß0-9])/
+
 /**
  * Welche Sorte nennt die Notiz? Genau eine, sonst `null` (nie raten).
  * @param {string[]} variants Slugs, z. B. `['nuss', 'schoko']`
@@ -262,6 +280,9 @@ function escapeRegExp(value) {
 function variantInNote(note, variants) {
   const text = norm(note)
   if (!text) return null
+  // „ohne Nuss“, „nicht Schoko“, „lieber Mohn“: die Notiz nennt die Sorte,
+  // meint aber etwas anderes oder etwas Mehrdeutiges - nie raten.
+  if (NEGATION.test(text)) return null
   const hits = variants.filter((slug) => {
     const forms = new Set([norm(slug), norm(slug).replace(/[-_]/g, ' ')])
     return [...forms].some((form) =>

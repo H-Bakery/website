@@ -119,12 +119,44 @@ describe('parseOrderMessage', () => {
     })
   })
 
-  it('erkennt die Nachricht auch mit Text davor nicht - nur die feste Form', () => {
+  it('deutet Freitext nicht', () => {
     expect(parseOrderMessage('2 Weck für Samstag')).toEqual({
       ok: false,
       reason: 'no_header',
     })
-    expect(parseOrderMessage('Guten Tag!\n' + MESSAGE).ok).toBe(false)
+  })
+
+  it('findet die Kopfzeile in jeder Zeile: Text davor wird nicht gedeutet, aber gezeigt', () => {
+    const greeting = parsed('Guten Tag!\n' + MESSAGE)
+    expect(greeting.reference).toBe('W-7K3F')
+    expect(greeting.items).toHaveLength(3)
+    expect(greeting.unparsed).toEqual(['Guten Tag!'])
+    expect(greeting.problems).toEqual([])
+    const quoted = parsed('> Antwort auf eure Frage\n\n' + MESSAGE)
+    expect(quoted.unparsed).toEqual(['Antwort auf eure Frage'])
+    expect(needsAttention(quoted, [])).toBe(true)
+  })
+
+  it('ohne Kopfzeile, aber mit Bestell-Nr.: wird gelesen und mit Problem „header“ markiert', () => {
+    const order = parsed(
+      MESSAGE.replace('Hallo, ich möchte vorbestellen:\n', '')
+    )
+    expect(order.reference).toBe('W-7K3F')
+    expect(order.items).toHaveLength(3)
+    expect(order.problems).toEqual(['header'])
+  })
+
+  it('Kopfzeile ohne Bestell-Nr. ist keine Bestellung (nichts benennt den Eintrag)', () => {
+    expect(
+      parseOrderMessage('Hallo, ich möchte vorbestellen:\n2× Beispielweck')
+    ).toEqual({ ok: false, reason: 'no_reference' })
+  })
+
+  it('die Bestell-Nr. hat genau vier Zeichen aus dem Alphabet der Landing-Page', () => {
+    for (const bad of ['W-7K3', 'W-7K3FX', 'W-7K30', 'W-7KIF', 'W-7K3F9']) {
+      expect(parseOrderMessage(MESSAGE.replace('W-7K3F', bad)).ok).toBe(false)
+    }
+    expect(parsed(MESSAGE.replace('W-7K3F', 'w-7k3f')).reference).toBe('W-7K3F')
   })
 
   it('verlangt die Bestellnummer', () => {
@@ -310,6 +342,26 @@ describe('matchOrderItems', () => {
     ).toMatchObject({ status: 'variant_open', variant: '' })
     expect(match(base.replace(' – Nuss', ''))[2]).toMatchObject({
       status: 'variant_open',
+    })
+  })
+
+  it.each([
+    'ohne Nuss',
+    'nicht Nuss',
+    'kein Nuss',
+    'keine Nuss bitte',
+    'lieber Nuss',
+    'statt Nuss',
+    'anstatt Nuss',
+    'Nuss, aber ohne Rosinen',
+  ])('verneinte Sorte „%s“ bleibt offen', (note) => {
+    const text = MESSAGE.replace(
+      '1× Beispieltorte (ganz) – Aufschrift „Alles Gute“',
+      `1× Beispielsemmel gefüllt – ${note}`
+    )
+    expect(match(text)[2]).toMatchObject({
+      status: 'variant_open',
+      variant: '',
     })
   })
 

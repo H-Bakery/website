@@ -231,6 +231,24 @@ export class EingangService {
    * `not_an_order` ohne etwas zu speichern - auch nicht den Text.
    */
   async ingest(body: unknown): Promise<Result<IngestResult>> {
+    try {
+      return await this.ingestChecked(body)
+    } catch (error) {
+      // Ein Datenbankfehler trägt `sql` und `parameters` - mit Text, Nummer und
+      // Namen der Kundschaft. Der globale Fehlerhandler würde das ins Journal
+      // schreiben. Darum: hier abfangen, nur Art und Code melden.
+      const original = (error as { original?: { code?: unknown } } | null)
+        ?.original
+      console.error(
+        '[ERROR] [eingang] Annahme fehlgeschlagen:',
+        error instanceof Error ? error.name : 'Error',
+        typeof original?.code === 'string' ? original.code : ''
+      )
+      return failure(500, 'internal_error', 'Interner Serverfehler.')
+    }
+  }
+
+  private async ingestChecked(body: unknown): Promise<Result<IngestResult>> {
     const checked = validateIngest(body)
     if (checked.ok === false) return checked
     const { messageId, from, pushName, text, receivedAt } = checked.data
@@ -259,16 +277,20 @@ export class EingangService {
       return await getSequelize().transaction(async (transaction) => {
         // Der Kunde schickt dieselbe Bestellung noch einmal (neue Nachricht,
         // gleiche Bestell-Nr., gleiche Nummer): nicht zweimal anzeigen.
-        const twin = await InboxEntry.findOne({
-          where: {
-            source: 'whatsapp',
-            reference: order.reference,
-            phone: from,
-            anonymizedAt: null,
-          },
-          order: [['id', 'ASC']],
-          transaction,
-        })
+        // Ohne Nummer gibt es keinen Absender zum Vergleichen: kein Zwilling.
+        const twin =
+          from === null
+            ? null
+            : await InboxEntry.findOne({
+                where: {
+                  source: 'whatsapp',
+                  reference: order.reference,
+                  phone: from,
+                  anonymizedAt: null,
+                },
+                order: [['id', 'ASC']],
+                transaction,
+              })
         if (twin) return known(twin)
         const entry = await InboxEntry.create(
           {
