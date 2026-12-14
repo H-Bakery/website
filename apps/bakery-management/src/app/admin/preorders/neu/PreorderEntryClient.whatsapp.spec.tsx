@@ -144,8 +144,10 @@ describe('aus dem WhatsApp-Eingang', () => {
     mockCreate.mockResolvedValue(preorder({ channel: 'whatsapp' }))
     renderWithTheme(<PreorderEntryClient inboxId={5} />)
 
-    expect(await screen.findByLabelText(/^Name/)).toHaveValue(
-      'Erika Beispielfrau'
+    await screen.findByLabelText(/^Name/)
+    // die Vorbelegung greift erst nach dem Laden von Katalog und Sammelstellen
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^Name/)).toHaveValue('Erika Beispielfrau')
     )
     expect(screen.getByLabelText(/^Telefon/)).toHaveValue('+4915100000000')
     expect(screen.getByLabelText('Abholtag')).toHaveValue('2026-11-14')
