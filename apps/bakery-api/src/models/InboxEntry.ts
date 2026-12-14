@@ -1,0 +1,88 @@
+/**
+ * Ein Eintrag im „WhatsApp-Eingang“ (TASK-093, Migration 20270901).
+ *
+ * Eine als Warenkorb-Bestellung erkannte Nachricht, **bevor** ein Mensch sie
+ * als Vorbestellung speichert. Bis dahin zählt sie nirgends. `rawText`,
+ * `phone`, `pushName` und `parsed` sind Personendaten: der nächtliche Lauf
+ * (`anonymize-preorders`) löscht sie 14 Tage nach „übernommen/verworfen“,
+ * offene Einträge nach 30 Tagen (`anonymizeInboxEntries`).
+ */
+import {
+  CreationOptional,
+  DataTypes,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  Sequelize,
+} from 'sequelize'
+
+export const INBOX_STATUSES = ['neu', 'uebernommen', 'verworfen'] as const
+export type InboxStatus = (typeof INBOX_STATUSES)[number]
+
+export class InboxEntry extends Model<
+  InferAttributes<InboxEntry>,
+  InferCreationAttributes<InboxEntry>
+> {
+  declare id: CreationOptional<number>
+  declare source: CreationOptional<string>
+  declare messageId: string
+  declare reference: string
+  declare phone: CreationOptional<string | null>
+  declare pushName: CreationOptional<string | null>
+  declare rawText: CreationOptional<string>
+  /** Die gelesene Bestellung (`parseOrderMessage().order`) als JSON. */
+  declare parsed: CreationOptional<string | null>
+  declare status: CreationOptional<InboxStatus>
+  declare preorderId: CreationOptional<number | null>
+  declare receivedAt: Date
+  declare handledAt: CreationOptional<Date | null>
+  declare handledBy: CreationOptional<number | null>
+  declare anonymizedAt: CreationOptional<Date | null>
+  declare createdAt: CreationOptional<Date>
+  declare updatedAt: CreationOptional<Date>
+
+  static initModel(sequelize: Sequelize): typeof InboxEntry {
+    InboxEntry.init(
+      {
+        id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
+        source: {
+          type: DataTypes.STRING(16),
+          allowNull: false,
+          defaultValue: 'whatsapp',
+        },
+        messageId: { type: DataTypes.STRING(255), allowNull: false },
+        reference: { type: DataTypes.STRING(16), allowNull: false },
+        phone: { type: DataTypes.STRING(32), allowNull: true },
+        pushName: { type: DataTypes.STRING(255), allowNull: true },
+        rawText: {
+          type: DataTypes.TEXT,
+          allowNull: false,
+          defaultValue: '',
+        },
+        parsed: { type: DataTypes.TEXT, allowNull: true },
+        status: {
+          type: DataTypes.STRING(16),
+          allowNull: false,
+          defaultValue: 'neu',
+        },
+        preorderId: { type: DataTypes.INTEGER, allowNull: true },
+        receivedAt: { type: DataTypes.DATE, allowNull: false },
+        handledAt: { type: DataTypes.DATE, allowNull: true },
+        handledBy: { type: DataTypes.INTEGER, allowNull: true },
+        anonymizedAt: { type: DataTypes.DATE, allowNull: true },
+        createdAt: DataTypes.DATE,
+        updatedAt: DataTypes.DATE,
+      },
+      {
+        sequelize,
+        modelName: 'InboxEntry',
+        tableName: 'eingang_entries',
+        underscored: true,
+        timestamps: true,
+      }
+    )
+    return InboxEntry
+  }
+}
+
+export default InboxEntry

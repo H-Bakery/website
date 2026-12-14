@@ -39,6 +39,11 @@ import { AuthRouterOptions } from './routes/auth.routes'
 import { createHqProductsRouters } from './routes/hq-products.routes'
 import { HqProductsOptions } from './services/hq-products.service'
 import { createPreorderRouters } from './routes/preorders.routes'
+import {
+  createEingangRouters,
+  EingangRouterOptions,
+} from './routes/eingang.routes'
+import { EingangService } from './services/eingang.service'
 import { createPriceListRouter } from './routes/price-list.routes'
 import { PreordersOptions } from './services/preorders.service'
 import { createDeliveryToursRouter } from './routes/delivery-tours.routes'
@@ -176,6 +181,11 @@ export interface CreateAppOptions {
    */
   invoices?: Omit<InvoicesRouterOptions, 'preorders'>
   receipts?: ReceiptsOptions
+  /**
+   * WhatsApp-Eingang (TASK-093): Token des Empfängers. Default
+   * `WHATSAPP_EINGANG_TOKEN`; ohne Token antwortet der Endpunkt 503.
+   */
+  eingang?: EingangRouterOptions
 }
 
 export function createApp(options: CreateAppOptions = {}): Application {
@@ -238,6 +248,26 @@ export function createApp(options: CreateAppOptions = {}): Application {
   // (PUBLIC_CATALOGUE). GET only - anything else falls through to the guard.
   if (options.publicCatalogue) app.use('/api/products', hqProducts.products)
 
+  // B7: preorders. Built here (mounted below the guard) because the WhatsApp
+  // inbox shares their catalogue and Sorten.
+  const preorders = createPreorderRouters({
+    productsDir: hqProducts.service.productsDir,
+    ...options.preorders,
+  })
+  // TASK-093: der Empfänger auf der Box legt WhatsApp-Bestellungen ab - mit
+  // eigenem Token statt Sitzung, nur dieser eine Pfad (POST). Der Rest von
+  // `/api/eingang` hängt unten hinter dem Guard. Bis zum „Übernehmen“
+  // (`POST /api/preorders` mit `inboxId`) zählt ein Eintrag nirgends.
+  const eingang = createEingangRouters(
+    new EingangService({
+      products: () => preorders.service.catalogueProducts(),
+      variants: () => preorders.service.variantsByProduct().products,
+      now: () => preorders.service.now(),
+    }),
+    options.eingang
+  )
+  app.use('/api/eingang/whatsapp', eingang.ingest)
+
   // --- Global guard: everything below needs a session (401) ---------------
   app.use('/api', requireAuth(auth))
 
@@ -272,13 +302,10 @@ export function createApp(options: CreateAppOptions = {}): Application {
   )
   // B7: /api/preorders (+ /api/deliveries alias, shop POST /api/orders);
   // roles per route in routes/preorders.routes.ts
-  const preorders = createPreorderRouters({
-    productsDir: hqProducts.service.productsDir,
-    ...options.preorders,
-  })
   app.use('/api/preorders', preorders.preorders)
   app.use('/api/deliveries', preorders.deliveries)
   app.use('/api/orders', preorders.orders)
+  app.use('/api/eingang', eingang.inbox)
   // B8: tours, stops, drivers, depot on the same prefix (no path overlap
   // with the alias: /pickup-points*, /preorders*). The Sammelstelle stop
   // reads its handover list from the preorders; an address change of a
