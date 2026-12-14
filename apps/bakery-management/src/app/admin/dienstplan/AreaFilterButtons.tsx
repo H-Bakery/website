@@ -36,7 +36,7 @@ export function AreaFilterButtons({
         <ToggleButton
           key={filter}
           value={filter}
-          sx={{ [TOUCH_MEDIA]: { minWidth: 44 } }}
+          sx={{ textTransform: 'none', [TOUCH_MEDIA]: { minWidth: 44 } }}
         >
           {filter === 'alle' ? 'Alle' : AREA_LABELS[filter]}
         </ToggleButton>

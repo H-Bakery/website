@@ -18,7 +18,7 @@ import {
   type Employee,
   type PlannedHours,
 } from '../../../lib/dienstplanApi'
-import { hoursTexts } from '../../../lib/dienstplanCalendar'
+import { hoursFigures } from '../../../lib/dienstplanCalendar'
 import { ColorDot } from './mitarbeiter/EmployeeDialog'
 import { profileHref } from './mitarbeiter/MitarbeiterClient'
 import { TOUCH_MEDIA } from '../../../lib/muiTheme'
@@ -263,27 +263,127 @@ function LegendItem({
 
 /**
  * Breite der Stundenspalte (px) in Woche und Monat - ganz rechts, damit das
- * Raster vorne bleibt; am Handy steht die Differenz zusätzlich unter dem
- * Namen (`PhoneHours`).
+ * Raster vorne bleibt; ist das Raster zu schmal dafür (Tablet, Handy), stehen
+ * die Stunden unter dem Namen (`PhoneHours`).
  */
-export const HOURS_COLUMN_WIDTH = 96
+export const HOURS_COLUMN_WIDTH = 100
 
 /** Kopf der Stundenspalte. */
-export function HoursHeaderCell({ periodLabel }: { periodLabel: string }) {
+export function HoursHeaderCell({
+  periodLabel,
+  sx,
+}: {
+  periodLabel: string
+  sx?: object
+}) {
   return (
     <TableCell
       data-testid="hours-header"
-      sx={{ verticalAlign: 'top', width: HOURS_COLUMN_WIDTH, px: 1 }}
+      sx={{ verticalAlign: 'top', width: HOURS_COLUMN_WIDTH, px: 1, ...sx }}
     >
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
         Stunden
       </Typography>
       <Typography variant="caption" color="text.secondary" display="block">
-        {periodLabel} · Plan / Soll
+        <Box component="span" sx={visuallyHidden}>
+          {periodLabel}:{' '}
+        </Box>
+        Plan / Soll
       </Typography>
     </TableCell>
   )
 }
+
+/** Farbe der Differenz Plan − Soll: zu wenig geplant, zu viel, genau. */
+const SIGN_COLOR = {
+  minus: 'warning.main',
+  plus: 'info.main',
+  zero: 'text.secondary',
+} as const
+
+/**
+ * Plan / Soll und darunter die Differenz als knappe Zahlen (TASK-092):
+ * „32:30 / 38:00“, „−5:30“ farbig. Sichtbar nur die Zahlen, für
+ * Screenreader der volle Satz („Plan 32:30 h · Soll 38:00 h · −5:30 h“).
+ * `inline`: alles in einer Zeile (unter dem Namen).
+ */
+export function HoursFigures({
+  hours,
+  inline = false,
+  id,
+}: {
+  hours: PlannedHours
+  inline?: boolean
+  id?: string
+}) {
+  const f = hoursFigures(hours)
+  return (
+    <Box
+      component="span"
+      sx={{
+        display: 'block',
+        typography: 'caption',
+        lineHeight: 1.35,
+        fontVariantNumeric: 'tabular-nums',
+        whiteSpace: inline ? 'normal' : 'nowrap',
+      }}
+    >
+      <Box component="span" id={id} sx={visuallyHidden}>
+        {f.spoken}
+      </Box>
+      <Box component="span" aria-hidden>
+        <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>
+          {f.plan}
+        </Box>
+        {f.target !== null && (
+          <Box component="span" sx={{ color: 'text.secondary' }}>
+            {' / '}
+            {f.target}
+          </Box>
+        )}
+        {f.diff && (
+          <Box
+            component="span"
+            data-sign={f.sign}
+            sx={{
+              display: inline ? 'inline' : 'block',
+              ml: inline ? 0.75 : 0,
+              fontWeight: 700,
+              color: f.sign ? SIGN_COLOR[f.sign] : 'text.secondary',
+            }}
+          >
+            {f.diff}
+          </Box>
+        )}
+        {f.note && (
+          <Box
+            component="span"
+            sx={{
+              display: 'block',
+              color: 'text.secondary',
+              whiteSpace: 'normal',
+            }}
+          >
+            {f.note}
+          </Box>
+        )}
+      </Box>
+    </Box>
+  )
+}
+
+/** Nur für Screenreader (wie `visuallyHidden` aus MUI). */
+const visuallyHidden = {
+  border: 0,
+  clip: 'rect(0 0 0 0)',
+  height: '1px',
+  margin: '-1px',
+  overflow: 'hidden',
+  padding: 0,
+  position: 'absolute',
+  whiteSpace: 'nowrap',
+  width: '1px',
+} as const
 
 /**
  * Plan, Soll und Differenz aus der Kalenderantwort. Die Details stehen in
@@ -294,21 +394,26 @@ export function HoursCell({
   hours,
   onOpen,
   openLabel,
+  sx,
 }: {
   employeeId: number
   hours: PlannedHours | undefined
   onOpen: () => void
   openLabel: string
+  sx?: object
 }) {
   const summaryId = React.useId()
   if (!hours) {
-    return <TableCell data-testid={`hours-${employeeId}`}>–</TableCell>
+    return (
+      <TableCell data-testid={`hours-${employeeId}`} sx={sx}>
+        –
+      </TableCell>
+    )
   }
-  const t = hoursTexts(hours)
   return (
     <TableCell
       data-testid={`hours-${employeeId}`}
-      sx={{ verticalAlign: 'top', p: 0.5, fontVariantNumeric: 'tabular-nums' }}
+      sx={{ verticalAlign: 'top', p: 0.5, ...sx }}
     >
       <ButtonBase
         onClick={onOpen}
@@ -325,49 +430,57 @@ export function HoursCell({
           '&:hover, &:focus-visible': { bgcolor: 'action.hover' },
         }}
       >
-        <Box component="span" id={summaryId}>
-          <Typography variant="caption" display="block">
-            Plan {t.plan}
-          </Typography>
-          <Typography variant="caption" display="block" color="text.secondary">
-            Soll {t.target}
-          </Typography>
-          {t.diff && (
-            <Typography
-              variant="caption"
-              display="block"
-              data-sign={t.sign}
-              aria-label={`Plan − Soll ${t.diff}`}
-              sx={{ fontWeight: 600 }}
-            >
-              {t.diff}
-            </Typography>
-          )}
-        </Box>
+        <HoursFigures hours={hours} id={summaryId} />
       </ButtonBase>
     </TableCell>
   )
 }
 
-/** Am Handy (unter `sm`) Plan und Differenz unter dem Namen. */
+/**
+ * Unter dem Namen, wenn die Stundenspalte keinen Platz hat: Plan / Soll und
+ * Differenz in einer Zeile. Mit `onOpen` als Knopf zur Schublade (Woche),
+ * sonst nur Text. `display` steuert, ab wann es verschwindet (Monat: am
+ * Handy, darüber steht die Spalte).
+ */
 export function PhoneHours({
   employeeId,
   hours,
+  onOpen,
+  openLabel,
+  display = { xs: 'block', sm: 'none' },
 }: {
   employeeId: number
   hours: PlannedHours | undefined
+  onOpen?: () => void
+  openLabel?: string
+  display?: object | string
 }) {
+  const summaryId = React.useId()
   if (!hours) return null
-  const t = hoursTexts(hours)
+  const figures = <HoursFigures hours={hours} inline id={summaryId} />
   return (
-    <Typography
-      variant="caption"
-      color="text.secondary"
-      data-testid={`phone-hours-${employeeId}`}
-      sx={{ display: { xs: 'block', sm: 'none' }, lineHeight: 1.25 }}
-    >
-      Plan {t.plan}
-      {t.diff ? ` · ${t.diff}` : hours.unpaid ? '' : ' · Soll offen'}
-    </Typography>
+    <Box data-testid={`phone-hours-${employeeId}`} sx={{ display, mt: 0.25 }}>
+      {onOpen ? (
+        <ButtonBase
+          onClick={onOpen}
+          aria-label={openLabel}
+          aria-describedby={summaryId}
+          sx={{
+            display: 'block',
+            textAlign: 'left',
+            borderRadius: 1,
+            px: 0.5,
+            mx: -0.5,
+            py: 0.25,
+            [TOUCH_MEDIA]: { minHeight: 44 },
+            '&:hover, &:focus-visible': { bgcolor: 'action.hover' },
+          }}
+        >
+          {figures}
+        </ButtonBase>
+      ) : (
+        figures
+      )}
+    </Box>
   )
 }

@@ -101,7 +101,13 @@ test('Dienstplan-Reiter, alte Adressen und Rasterbreite', async ({
     'Stunden & Lohn',
     'Mitarbeiter',
   ])
-  await expect(page.getByTestId(`row-${employee.id}`)).toBeVisible()
+  // Diese Woche hat die Person nichts: am Schreibtisch steht sie in der
+  // Zeile „ohne Eintrag“, am Handy ist die Woche Tag für Tag (TASK-092).
+  if (isMobile) {
+    await expect(page.getByTestId('week-agenda')).toBeVisible()
+  } else {
+    await expect(page.getByTestId('idle-verkauf')).toContainText(name)
+  }
   await checkActive('Plan')
 
   await tabs.getByRole('link', { name: 'Stunden & Lohn' }).click()
@@ -124,44 +130,41 @@ test('Dienstplan-Reiter, alte Adressen und Rasterbreite', async ({
   await checkActive('Plan')
 
   await page.goto(`${PLAN}?woche=2026-11-30&bereich=verkauf`)
+  if (isMobile) await page.getByTestId('agenda-day-2026-12-01').click()
   await expect(page.getByTestId(`shift-${shift.id}`)).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Verkauf', exact: true })
   ).toHaveAttribute('aria-pressed', 'true')
   await checkActive('Plan')
   await checkTabletWidths()
-  const december = page.getByRole('link', {
-    name: /Stunden & Lohn für Dezember 2026/,
-  })
+  // Eine Leiste: Seltenes hinter „Mehr“, kein zweiter Link zu Stunden & Lohn.
+  await expect(
+    page.getByRole('link', { name: /Stunden & Lohn für/ })
+  ).toHaveCount(0)
+  const more = page.getByRole('button', { name: 'Mehr', exact: true })
+  await more.click()
+  await expect(
+    page.getByRole('menuitem', { name: 'Schichtvorlagen' })
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
   if (isMobile) {
+    expect((await more.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+    // Am Handy steht die Besetzung des Tags gleich im vollen Text.
     await expect(
-      december.getByText('Stunden & Lohn →', { exact: true })
+      page.getByTestId('agenda-besetzung').getByText(/06:00–12:00 .*Test/)
     ).toBeVisible()
-    const templates = page.getByRole('button', { name: 'Schichtvorlagen' })
-    const hoursBox = await december.boundingBox()
-    const templatesBox = await templates.boundingBox()
-    expect(hoursBox?.y).toBe(templatesBox?.y)
-    expect(hoursBox?.height).toBeGreaterThanOrEqual(44)
-    expect(templatesBox?.height).toBeGreaterThanOrEqual(44)
-
-    const details = page.getByRole('button', { name: 'Besetzung im Detail' })
-    await expect(details).toHaveText('Details')
-    expect(
-      await details.evaluate((button) => {
-        const cell = button.closest('th')?.getBoundingClientRect()
-        const box = button.getBoundingClientRect()
-        return cell !== undefined && box.right <= cell.right && box.height >= 44
-      })
-    ).toBe(true)
+    const day = page.getByTestId('agenda-day-2026-12-01')
+    expect((await day.boundingBox())?.height).toBeGreaterThanOrEqual(44)
+  } else {
+    const coverage = page
+      .getByTestId('besetzung-2026-12-01')
+      .getByText(/06:00–12:00 .*Test/)
+      .first()
+    await expect(coverage).toBeHidden()
+    await page.emulateMedia({ media: 'print' })
+    await expect(coverage).toBeVisible()
+    await page.emulateMedia({ media: 'screen' })
   }
-  const coverage = page
-    .getByTestId('besetzung-2026-12-01')
-    .getByText(/06:00–12:00 .*Test/)
-    .first()
-  await expect(coverage).toBeHidden()
-  await page.emulateMedia({ media: 'print' })
-  await expect(coverage).toBeVisible()
-  await page.emulateMedia({ media: 'screen' })
 
   const weekHours = page.getByRole('button', {
     name: 'KW 49 in Zahlen (Richtwert)',
@@ -173,10 +176,9 @@ test('Dienstplan-Reiter, alte Adressen und Rasterbreite', async ({
   ).toBeVisible()
   await checkNoOverflow()
 
-  await expect(december).toHaveAttribute(
-    'href',
-    `${PLAN}/stunden?monat=2026-12&bereich=verkauf`
-  )
+  await expect(
+    tabs.getByRole('link', { name: 'Stunden & Lohn', exact: true })
+  ).toHaveAttribute('href', `${PLAN}/stunden?monat=2026-12&bereich=verkauf`)
   await tabs.getByRole('link', { name: 'Stunden & Lohn', exact: true }).click()
   await expect(page).toHaveURL(
     new RegExp(`${PLAN}/stunden\\?monat=2026-12&bereich=verkauf$`)
@@ -214,6 +216,7 @@ test('Dienstplan-Reiter, alte Adressen und Rasterbreite', async ({
 
 test('Nachtschicht über Mitternacht eintragen (TASK-075)', async ({
   page,
+  isMobile,
 }, testInfo) => {
   const name = `Test Nacht ${testInfo.project.name}`
   const { data: employee } = await apiSend<{ data: { id: number } }>(
@@ -223,7 +226,19 @@ test('Nachtschicht über Mitternacht eintragen (TASK-075)', async ({
   )
   await signIn(page)
   await page.goto(`${PLAN}?woche=2027-01-04`)
-  const friday = page.getByTestId(`cell-${employee.id}-2027-01-08`)
+  const friday = isMobile
+    ? page.getByTestId('agenda-2027-01-08')
+    : page.getByTestId(`cell-${employee.id}-2027-01-08`)
+  // Ohne Eintrag in der Woche: am Schreibtisch erst die Zeile einblenden,
+  // am Handy den Freitag wählen (TASK-092).
+  if (isMobile) {
+    await page.getByTestId('agenda-day-2027-01-08').click()
+  } else {
+    await page
+      .getByTestId('idle-backstube')
+      .getByRole('button', { name: 'Einblenden' })
+      .click()
+  }
   await friday
     .getByRole('button', {
       name: `Eintrag für ${name} am Fr, 08.01.2027 anlegen`,
@@ -243,11 +258,20 @@ test('Nachtschicht über Mitternacht eintragen (TASK-075)', async ({
   await expect(page.getByText('Schicht angelegt.')).toBeVisible()
   // Angezeigt am Starttag mit „(+1)“, am Samstag kein zweiter Eintrag.
   await expect(friday.getByText('23:45–05:00 (+1)')).toBeVisible()
-  await expect(
-    page.getByTestId(`cell-${employee.id}-2027-01-09`).getByText('23:45')
-  ).toHaveCount(0)
   // 15 min Freitag + 300 min Samstag = 5:15 h in der Woche.
-  await expect(page.getByTestId(`hours-${employee.id}`)).toContainText(
-    'Plan 5:15 h'
-  )
+  await expect(
+    page.getByTestId(
+      isMobile ? `phone-hours-${employee.id}` : `hours-${employee.id}`
+    )
+  ).toContainText('Plan 5:15 h')
+  if (isMobile) {
+    await page.getByTestId('agenda-day-2027-01-09').click()
+    await expect(
+      page.getByTestId('agenda-2027-01-09').getByText('23:45')
+    ).toHaveCount(0)
+  } else {
+    await expect(
+      page.getByTestId(`cell-${employee.id}-2027-01-09`).getByText('23:45')
+    ).toHaveCount(0)
+  }
 })

@@ -4,14 +4,15 @@ import React from 'react'
 import {
   Alert,
   Box,
-  Chip,
   IconButton,
   Paper,
-  Stack,
   Tooltip,
   Typography,
 } from '@mui/material'
-import { Refresh as RefreshIcon } from '@mui/icons-material'
+import {
+  Refresh as RefreshIcon,
+  WarningAmber as WarningIcon,
+} from '@mui/icons-material'
 import {
   fetchAnwesenheit,
   type Anwesenheit,
@@ -40,7 +41,10 @@ export function formatAlter(
   return `vor ${ageMinutes} min`
 }
 
-/** Die Chips einer Person, z. B. „da seit 05:02 · 3:41 h“. */
+/**
+ * Die Zeile einer Person, die da ist (TASK-092): „seit 05:02 · 3:41 h“,
+ * in der Pause „Pause seit 09:30“ und darunter „da seit 05:02 · 3:41 h“.
+ */
 export function personTexts(
   person: AnwesendPerson,
   now: Date
@@ -48,21 +52,64 @@ export function personTexts(
   const name = person.personKurz
     ? `${person.name} (${person.personKurz})`
     : person.name
-  const da = `da seit ${formatStand(person.startAt, now)} · ${formatDauer(
+  const seit = `seit ${formatStand(person.startAt, now)} · ${formatDauer(
     person.workedMinutes
   )}`
   if (person.state === 'in_pause') {
     return {
       name,
       main: `Pause seit ${formatStand(person.since, now)}`,
-      detail: da,
+      detail: `da ${seit}`,
     }
   }
   return {
     name,
-    main: da,
+    main: seit,
     detail: person.breaksUnknown ? 'Pausen unbekannt' : null,
   }
+}
+
+/** „Fr 11.12., 05:13“ (Berliner Zeit). */
+export function formatTagZeit(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('de-DE', {
+      timeZone: 'Europe/Berlin',
+      ...options,
+    }).format(date)
+  const weekday = part({ weekday: 'short' }).replace(/\.$/, '')
+  return `${weekday} ${part({ day: '2-digit', month: '2-digit' })}, ${part({
+    hour: '2-digit',
+    minute: '2-digit',
+  })}`
+}
+
+/**
+ * Sitzung ungewöhnlich lange offen („Gehen vergessen?“ der API): kein
+ * „da seit … · 88:04 h“, sondern wann eingestempelt wurde.
+ */
+export function vergessenText(person: AnwesendPerson): string {
+  return `eingestempelt seit ${formatTagZeit(person.startAt)}`
+}
+
+/** Wer da ist und wer nur noch eingestempelt ist, getrennt. */
+export function splitPeople(people: readonly AnwesendPerson[]): {
+  present: AnwesendPerson[]
+  forgotten: AnwesendPerson[]
+} {
+  return {
+    present: people.filter((person) => !person.forgotten),
+    forgotten: people.filter((person) => person.forgotten),
+  }
+}
+
+/** „2 da, davon 1 in Pause“ - `null`, wenn niemand da ist. */
+export function summaryText(people: readonly AnwesendPerson[]): string | null {
+  const { present } = splitPeople(people)
+  if (present.length === 0) return null
+  const pause = present.filter((person) => person.state === 'in_pause').length
+  return `${present.length} da${pause > 0 ? `, davon ${pause} in Pause` : ''}`
 }
 
 /**
@@ -100,15 +147,16 @@ export function leerText(
   now: Date,
   failed = false
 ): string | null {
-  if (data.people.length > 0 || data.unreadable > 0) return null
+  if (data.unreadable > 0) return null
+  if (splitPeople(data.people).present.length > 0) return null
   if (data.status === 'no-config' || data.status === 'pending') return null
+  // Nur offene Sitzungen (Ausstempeln fehlt): eingestempelt ja, da nein.
+  const wort = data.people.length > 0 ? 'da' : 'eingestempelt'
   if (data.status === 'ok' && !data.stale && !failed) {
-    return 'Gerade ist niemand eingestempelt.'
+    return `Gerade ist niemand ${wort}.`
   }
   const alter = formatAlter(data.stand, data.ageMinutes, now)
-  return alter
-    ? `Beim letzten Abruf (${alter}) war niemand eingestempelt.`
-    : null
+  return alter ? `Beim letzten Abruf (${alter}) war niemand ${wort}.` : null
 }
 
 /**
@@ -150,51 +198,119 @@ export function statusHinweis(
   return null
 }
 
-function PersonRow({ person, now }: { person: AnwesendPerson; now: Date }) {
+/** Eine Person, die da ist: Punkt (gefüllt = da, Ring = Pause), Name, seit wann. */
+function PersonItem({ person, now }: { person: AnwesendPerson; now: Date }) {
   const texts = personTexts(person, now)
+  const pause = person.state === 'in_pause'
   return (
     <Box
       component="li"
       data-testid={`anwesend-${person.sessionId}`}
+      data-state={person.state}
+      sx={{ display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }}
+    >
+      <Box
+        aria-hidden
+        sx={{
+          flexShrink: 0,
+          width: 10,
+          height: 10,
+          borderRadius: '50%',
+          border: 2,
+          borderColor: pause ? 'info.main' : 'success.main',
+          bgcolor: pause ? 'transparent' : 'success.main',
+          transform: 'translateY(1px)',
+        }}
+      />
+      <Box sx={{ minWidth: 0 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
+          {texts.name}
+        </Typography>
+        <Typography
+          variant="body2"
+          sx={{
+            lineHeight: 1.3,
+            fontVariantNumeric: 'tabular-nums',
+            color: pause ? 'info.main' : 'text.primary',
+          }}
+        >
+          {texts.main}
+        </Typography>
+        {texts.detail && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: 'block', fontVariantNumeric: 'tabular-nums' }}
+          >
+            {texts.detail}
+          </Typography>
+        )}
+      </Box>
+    </Box>
+  )
+}
+
+/**
+ * Sitzungen, die ungewöhnlich lange offen sind: eigene, gelbe Gruppe unter
+ * den Anwesenden - wer ausstempeln vergessen hat, ist nicht „da“.
+ */
+function ForgottenGroup({
+  people,
+  now,
+}: {
+  people: AnwesendPerson[]
+  now: Date
+}) {
+  return (
+    <Box
+      data-testid="wer-ist-da-vergessen"
       sx={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        columnGap: 1,
-        rowGap: 0.5,
-        py: 0.75,
-        borderTop: 1,
-        borderColor: 'divider',
-        '&:first-of-type': { borderTop: 0 },
+        mt: 1.5,
+        pl: 1.5,
+        py: 0.25,
+        borderLeft: 3,
+        borderColor: 'warning.main',
       }}
     >
       <Typography
         variant="body2"
-        sx={{ fontWeight: 600, flex: { xs: '1 1 100%', sm: '0 1 auto' } }}
+        component="h3"
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 0.5,
+          fontWeight: 600,
+          color: 'warning.main',
+        }}
       >
-        {texts.name}
+        <WarningIcon aria-hidden sx={{ fontSize: 18 }} />
+        Ausstempeln fehlt
       </Typography>
-      <Chip
-        size="small"
-        variant="outlined"
-        color={person.state === 'in_pause' ? 'info' : 'success'}
-        label={texts.main}
-      />
-      {person.forgotten && (
-        <Tooltip
-          title="Die Sitzung ist ungewöhnlich lange offen - in der Zeiterfassung prüfen."
-          enterTouchDelay={0}
-          leaveTouchDelay={4000}
-          describeChild
-        >
-          <Chip size="small" color="warning" label="Gehen vergessen?" />
-        </Tooltip>
-      )}
-      {texts.detail && (
-        <Typography variant="caption" color="text.secondary">
-          {texts.detail}
-        </Typography>
-      )}
+      <Typography variant="caption" color="text.secondary" display="block">
+        Sitzung ungewöhnlich lange offen - in der Zeiterfassung prüfen.
+      </Typography>
+      <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, mt: 0.5 }}>
+        {people.map((person) => {
+          const texts = personTexts(person, now)
+          return (
+            <Box
+              component="li"
+              key={person.sessionId}
+              data-testid={`anwesend-${person.sessionId}`}
+              data-state="vergessen"
+              sx={{ typography: 'body2', py: 0.25 }}
+            >
+              <Box component="span" sx={{ fontWeight: 600 }}>
+                {texts.name}
+              </Box>
+              {' - '}
+              <Box component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                {vergessenText(person)}
+              </Box>
+            </Box>
+          )
+        })}
+      </Box>
     </Box>
   )
 }
@@ -259,6 +375,8 @@ export function WerIstDaCard() {
   const hinweis = data ? statusHinweis(data, now) : null
   const alter = data ? formatAlter(data.stand, data.ageMinutes, now) : null
   const people = data?.people ?? []
+  const { present, forgotten } = splitPeople(people)
+  const summary = summaryText(people)
   const leer = data ? leerText(data, now, failed) : null
 
   return (
@@ -267,33 +385,74 @@ export function WerIstDaCard() {
       component="section"
       aria-labelledby="wer-ist-da-titel"
       data-testid="wer-ist-da"
-      sx={{ p: { xs: 1.5, sm: 2 }, '@media print': { display: 'none' } }}
+      sx={{
+        px: { xs: 1.5, sm: 2 },
+        py: { xs: 1, sm: 1.25 },
+        '@media print': { display: 'none' },
+      }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography id="wer-ist-da-titel" variant="subtitle1" component="h2">
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          columnGap: 1.5,
+          rowGap: 0.25,
+        }}
+      >
+        <Typography
+          id="wer-ist-da-titel"
+          variant="subtitle1"
+          component="h2"
+          sx={{ fontWeight: 600 }}
+        >
           Wer ist da
         </Typography>
-        {data && data.status !== 'no-config' && (
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            data-testid="wer-ist-da-stand"
-          >
-            {alter ? `Stand: ${alter}` : 'Stand: noch kein Abruf'}
+        {summary && (
+          <Typography variant="body2" data-testid="wer-ist-da-summary">
+            {summary}
           </Typography>
         )}
-        <Tooltip title="Jetzt aktualisieren">
-          <span style={{ marginLeft: 'auto' }}>
-            <IconButton
-              size="small"
-              aria-label="Wer ist da aktualisieren"
-              onClick={() => void load()}
-              disabled={loading}
+        {leer && (
+          <Typography variant="body2" color="text.secondary">
+            {leer}
+          </Typography>
+        )}
+        {!data && !failed && (
+          <Typography variant="body2" color="text.secondary">
+            Lädt …
+          </Typography>
+        )}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.5,
+            ml: 'auto',
+          }}
+        >
+          {data && data.status !== 'no-config' && (
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              data-testid="wer-ist-da-stand"
             >
-              <RefreshIcon fontSize="small" />
-            </IconButton>
-          </span>
-        </Tooltip>
+              {alter ? `Stand: ${alter}` : 'Stand: noch kein Abruf'}
+            </Typography>
+          )}
+          <Tooltip title="Jetzt aktualisieren">
+            <span>
+              <IconButton
+                size="small"
+                aria-label="Wer ist da aktualisieren"
+                onClick={() => void load()}
+                disabled={loading}
+              >
+                <RefreshIcon fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
+        </Box>
       </Box>
 
       {failed && (
@@ -308,11 +467,6 @@ export function WerIstDaCard() {
           {hinweis.text}
         </Alert>
       )}
-      {!data && !failed && (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Lädt …
-        </Typography>
-      )}
       {data && data.unreadable > 0 && (
         <Alert severity="warning" sx={{ mt: 1 }}>
           {data.unreadable === 1
@@ -320,18 +474,27 @@ export function WerIstDaCard() {
             : `${data.unreadable} laufende Sitzungen haben eine unlesbare Startzeit und fehlen hier - bitte in der Zeiterfassung prüfen.`}
         </Alert>
       )}
-      {leer && (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          {leer}
-        </Typography>
-      )}
-      {people.length > 0 && (
-        <Stack component="ul" sx={{ listStyle: 'none', p: 0, m: 0, mt: 1 }}>
-          {people.map((person) => (
-            <PersonRow key={person.sessionId} person={person} now={now} />
+      {present.length > 0 && (
+        <Box
+          component="ul"
+          aria-label="Da"
+          sx={{
+            listStyle: 'none',
+            p: 0,
+            m: 0,
+            mt: 1,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+            columnGap: 3,
+            rowGap: 1,
+          }}
+        >
+          {present.map((person) => (
+            <PersonItem key={person.sessionId} person={person} now={now} />
           ))}
-        </Stack>
+        </Box>
       )}
+      {forgotten.length > 0 && <ForgottenGroup people={forgotten} now={now} />}
     </Paper>
   )
 }

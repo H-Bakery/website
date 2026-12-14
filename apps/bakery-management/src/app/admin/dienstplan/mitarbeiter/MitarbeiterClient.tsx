@@ -170,8 +170,10 @@ export default function MitarbeiterClient() {
             </Button>
           }
         >
-          {created.data.displayName} angelegt. Im Profil den Urlaubsanspruch
-          eintragen.
+          {created.data.displayName} angelegt.
+          {/* Inhaber (unbezahlt) haben keinen Urlaubsanspruch (TASK-091). */}
+          {created.data.employmentType !== 'mitinhaber' &&
+            ' Im Profil den Urlaubsanspruch eintragen.'}
           {created.warnings.map((warning) => (
             <Box key={warning.code}>Hinweis: {warning.message}</Box>
           ))}
