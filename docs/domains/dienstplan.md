@@ -548,10 +548,20 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
 - **Plan** (`/admin/dienstplan`): Ansicht, Zeitraum und Bereich stehen in der URL
   (`?woche=JJJJ-MM-TT`, `?ansicht=monat&monat=JJJJ-MM`, `?ansicht=jahr&jahr=JJJJ`, `&bereich=`).
   Beim Ansichtswechsel bleibt man im Zeitraum (mit heute, sonst nach dem Donnerstag der Woche wie
-  bei der Kalenderwoche). Die Woche wechselt per Pfeil oder Datumsfeld, Monat und Jahr per Pfeil
-  und „Heute“ (zwischen den Pfeilen steht der Zeitraum, kein Datum). Unter den Reitern folgen
-  Zeitraum, Schichtvorlagen sowie die Auswahl von Ansicht und Bereich. Am Handy stehen
-  „Stunden & Lohn →“ und „Schichtvorlagen“ nebeneinander.
+  bei der Kalenderwoche). Über dem Kalender steht **eine Leiste** (TASK-092): Pfeile mit dem
+  Zeitraum als Titel dazwischen („KW 51“, darunter „14.12. – 20.12.2026“; „Dezember 2026“;
+  „2026“), in der Woche ein Kalender-Symbol mit Datumsfeld („Anzeigen“ springt in die Woche des Tags),
+  „Heute“, die Ansicht (Woche · Monat · Jahr) und der Bereich. Selten Gebrauchtes steht hinter
+  **„Mehr“**: Schichtvorlagen, Schichten wiederholen, Letzte Wiederholungen. Der Bedienhinweis
+  („Leere Zelle antippen …“) steht hinter dem (i) daneben, nicht dauerhaft. Zu „Stunden & Lohn“
+  führt nur der Reiter (mit Monat und Bereich). Breit steht die Leiste in einer Zeile, schmal
+  bricht der Bereich in eine zweite.
+- **Wer ist da** (TASK-090, Darstellung TASK-092): eine Kopfzeile mit Zusammenfassung („2 da,
+  davon 1 in Pause“), Stand und Aktualisieren; darunter wer da ist (Punkt gefüllt = da, Ring =
+  Pause; „seit 05:02 · 3:41 h“ bzw. „Pause seit 09:30“). Sitzungen, die ungewöhnlich lange offen
+  sind („Gehen vergessen?“ der API), stehen getrennt in einer gelben Gruppe **„Ausstempeln
+  fehlt“** mit „eingestempelt seit Fr 11.12., 05:13“ statt einer langen Dauer - sie zählen nicht
+  als „da“. Ohne Anwesende bleibt die Karte eine Zeile.
   - **Pausenhinweise:** Gibt es im angezeigten Zeitraum und Bereich Schichten mit zu kurzer
     Pause, steht über Woche und Monat ihre Zahl („2 Schichten mit zu kurzer Pause“), daneben
     erklärt (i) die Regel. Die Meldung lautet z. B. „Mehr als 6 h Arbeit: mindestens 30 min
@@ -564,19 +574,25 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
     Sonderöffnung steht mit Namen im Kopf; offene Tage zeigen im Kopf ihre
     **Öffnungszeit** („05:30–13:30“). Darunter steht die Zeile **„Besetzung Verkauf“** (nur bei
     „Alle“ oder „Verkauf“): je Tag ein schmaler Zeitstrahl (besetzt gefüllt, Lücke schraffiert),
-    dazu „durchgehend besetzt“ mit Häkchen oder die Zeiten ohne Besetzung fett mit Warnzeichen
-    („unbesetzt 05:30–06:00“, bis Ladenschluss „ab 12:00 unbesetzt“). „Details“
-    blendet die Namen und ihre Zeiten ein (Kurzname, bei gleichem Vornamen der volle Name).
-    Eine offene Pausenabdeckung steht mit Warnzeichen in der Zeile
-    („Pause von Vera nicht abgedeckt“). Bei einem leeren Fenster steht „Pause von Vera:
-    mehr als 12 h Arbeit, so nicht planbar“. Dort steht auch „Pause außerhalb der Öffnungszeit
-    möglich“, wenn eine Schließzeit für die Pause reicht. Die Details zeigen mögliche
-    Vertretungen („Pause von Vera: Bernd 10:00-12:00“).
+    darunter ein kurzer Status (TASK-092): „besetzt“ mit Häkchen, rot mit Warnzeichen „Lücke“ /
+    „2 Lücken“ und „Pause offen“, sonst „nichts geplant“. Der volle Text („unbesetzt
+    05:30–06:00“, bis Ladenschluss „ab 12:00 unbesetzt“, „Pause von Vera nicht abgedeckt“, bei
+    einem leeren Fenster „Pause von Vera: mehr als 12 h Arbeit, so nicht planbar“) steht beim
+    Zeigen als Hinweis, für Screenreader und im Druck. Antippen eines Tags oder „Details“ (per
+    Tastatur nur „Details“) blendet für alle Tage den vollen Text, die Namen und ihre Zeiten ein (Kurzname, bei gleichem Vornamen der volle Name),
+    dazu „Pause außerhalb der Öffnungszeit möglich“, wenn eine Schließzeit für die Pause reicht,
+    und mögliche Vertretungen („Pause von Vera: Bernd 10:00-12:00“).
     Das (i) neben der Zeilenüberschrift erklärt die Prüfung des Pausenfensters.
     Im Druck stehen die Details auch bei eingeklappter Anzeige. Eine Woche ganz ohne Schichten
     im Verkauf zeigt „nichts geplant“.
-    Ganz rechts stehen **Plan, Soll** („offen“ ohne Wochenstunden) und die **Differenz mit
-    Vorzeichen**. Am Handy stehen Plan und Differenz auch unter dem Namen. Leere Zelle
+    Ganz rechts stehen die **Stunden** knapp als Zahlen (TASK-092): „32:30 / 38:00“ (Plan / Soll)
+    und darunter die **Differenz mit Vorzeichen** farbig („−5:30“ zu wenig geplant, „+4:30“ zu
+    viel). Ohne Wochenstunden steht „–“ als Soll, bei „Inhaber (unbezahlt)“ ohne Wochenstunden nur
+    der Plan; Screenreader hören den vollen Satz („Plan 32:30 h · Soll 38:00 h · −5:30 h“). Passt
+    die Woche mit der Stundenspalte nicht in die Breite (Tablet hochkant), stehen die Stunden
+    unter dem Namen. Ein Ruhetag ohne Einträge bekommt nur eine schmale Spalte. Personen ohne
+    Schicht und ohne Abwesenheit in der Woche stehen je Bereich in einer Zeile („6 Personen ohne
+    Eintrag diese Woche: …“, auch im Druck); „Einblenden“ zeigt ihre Zeilen. Leere Zelle
     antippen → Schicht oder Abwesenheit
     anlegen (alle Bereiche); Eintrag antippen → bearbeiten oder löschen. Das „+“ in einer Zelle mit
     Einträgen bietet dasselbe an wie der Monat (an einem Abwesenheitstag keine zweite Abwesenheit;
@@ -605,8 +621,13 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
     Aufklappen Plan, Soll, Differenz und geschätzte Überstundenbezahlung für die Woche. Die
     Kennzahlen und die Liste folgen dem Bereichsfilter der API. Die Liste enthält auch Personen,
     die nur wegen Einträgen in einer anderen Woche desselben Monats in der Antwort stehen.
-  - **Stundendetails:** Der Reiter „Stunden & Lohn“ und der Link „Stunden & Lohn für …“ übernehmen
-    den Monat und den ausgewählten Bereich. Für die Woche zählt der Monat ihres Donnerstags.
+  - **Woche am Handy** (unter 600 px, TASK-092): statt der Tabelle Tag für Tag. Oben die sieben
+    Tage zum Antippen (rot markiert, wo der Verkauf eine Lücke hat; vorgewählt heute, an einem
+    geschlossenen Tag der nächste offene), darunter Öffnungszeit, die Besetzung im vollen Text und
+    je Bereich, wer an dem Tag eingeteilt oder abwesend ist (mit den Stunden der Woche und „+“).
+    Wer an dem Tag nichts hat, steht als Name zum Antippen darunter - ein Tipp legt Schicht oder
+    Abwesenheit an; an einem geschlossenen Tag ohne Einträge erst nach „Trotzdem eintragen“.
+  - **Stundendetails:** Der Reiter „Stunden & Lohn“ übernimmt den Monat und den ausgewählten Bereich. Für die Woche zählt der Monat ihres Donnerstags.
     Ein Tipp auf die Stundenzelle lädt die Details der Person in einer Schublade. Sie zeigt den
     Monat mit Abzügen vom Soll, Lohnkosten und Minijob-Grenze, in der Woche zusätzlich den
     Wochenrichtwert für die Person und die Summe im Bereich. Der Kalender bleibt bei einem
@@ -649,7 +670,8 @@ Unter **Büro › Dienstplan** stehen die Reiter **Plan · Stunden & Lohn · Mit
   Beschäftigung und eigenen Lohn änderst du unter „Bearbeiten“. Im Vertragsstand stehen
   zusätzlich das Lohnmodell und die Stufe zur Wahl. Der Reiter
   „Mitarbeiter“ bleibt markiert. „Alle Mitarbeiter“ führt zurück zur Liste.
-- **Handy und Tablet:** die Raster scrollen waagrecht, die Namensspalte bleibt stehen.
+- **Handy und Tablet:** Monat und Jahr (und die Woche ab 600 px, wenn sie nicht hineinpasst)
+  scrollen waagrecht, die Namensspalte bleibt stehen.
   Namen dürfen in Woche und Monat umbrechen. Alle eigenen klickbaren Flächen (Name als Link aufs
   Profil, Einträge und Stunden im Raster, Tageszellen im Monat, Monatsköpfe und Monate im Jahr, Farbfelder, Vorlagen-Chips im Schichtdialog) sind auf
   Touch-Geräten mindestens 44 px groß (`TOUCH_MEDIA`).

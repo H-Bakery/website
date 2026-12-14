@@ -1003,8 +1003,9 @@ Unterstützung für CSS-Seitenrandfelder. Auf der Box entsteht keine Datei.
 ### 7.5 „Wer ist da“ (umgesetzt mit TASK-090)
 
 Der Inhaber sieht im Dienstplan (Karte oben auf `/admin/dienstplan`, auch am Handy), wer gerade
-eingestempelt ist: „da seit 05:02 · 3:41 h“, „Pause seit 09:30“ und bei einer ungewöhnlich lange
-offenen Sitzung „Gehen vergessen?“. Darüber steht „Stand: vor 1 min“.
+eingestempelt ist: „2 da, davon 1 in Pause“, je Person „seit 05:02 · 3:41 h“ oder „Pause seit
+09:30“. Eine ungewöhnlich lange offene Sitzung steht getrennt unter „Ausstempeln fehlt“ mit
+„eingestempelt seit Fr 11.12., 05:13“ (Darstellung seit TASK-092). Rechts steht „Stand: vor 1 min“.
 
 - **Quelle:** nur die Lesekopie der Zeiterfassung (Abschnitt 4.7), über
   `GET /api/dienstplan/zeiterfassung/anwesend` (`docs/api/dienstplan.md`). Die Verwaltung stempelt

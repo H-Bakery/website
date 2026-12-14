@@ -7,9 +7,13 @@ import {
   formatAlter,
   leerText,
   formatDauer,
+  formatTagZeit,
   personTexts,
   REFRESH_MS,
+  splitPeople,
   statusHinweis,
+  summaryText,
+  vergessenText,
   WerIstDaCard,
 } from './WerIstDaCard'
 
@@ -85,7 +89,7 @@ describe('Texte', () => {
   it('anwesend, in Pause, Vortag, ohne Zuordnung', () => {
     expect(personTexts(person(), now)).toEqual({
       name: 'Vera Beispiel',
-      main: 'da seit 05:02 · 3:41 h',
+      main: 'seit 05:02 · 3:41 h',
       detail: null,
     })
     expect(
@@ -116,9 +120,35 @@ describe('Texte', () => {
       )
     ).toEqual({
       name: 'ohne Zuordnung (…x7k2)',
-      main: 'da seit 04.12. 19:30 · 3:41 h',
+      main: 'seit 04.12. 19:30 · 3:41 h',
       detail: 'Pausen unbekannt',
     })
+  })
+
+  it('vergessene Sitzung: wann eingestempelt, nicht wie lange (TASK-092)', () => {
+    const lang = person({
+      startAt: '2026-12-04T05:13:00+01:00',
+      since: '2026-12-04T05:13:00+01:00',
+      workedMinutes: 1680,
+      forgotten: true,
+    })
+    expect(formatTagZeit('2026-12-04T05:13:00+01:00')).toBe('Fr 04.12., 05:13')
+    expect(vergessenText(lang)).toBe('eingestempelt seit Fr 04.12., 05:13')
+    expect(splitPeople([person(), lang])).toEqual({
+      present: [person()],
+      forgotten: [lang],
+    })
+  })
+
+  it('Zusammenfassung: wie viele da, davon in Pause - Vergessene zählen nicht', () => {
+    const pause = person({ sessionId: 'ws_b', state: 'in_pause' })
+    const lang = person({ sessionId: 'ws_c', forgotten: true })
+    expect(summaryText([person(), pause, lang])).toBe('2 da, davon 1 in Pause')
+    expect(summaryText([person()])).toBe('1 da')
+    expect(summaryText([lang])).toBeNull()
+    expect(leerText(data({ people: [lang] }), now)).toBe(
+      'Gerade ist niemand da.'
+    )
   })
 
   it('Hinweise: nicht eingerichtet, verbindet, nicht erreichbar, veraltet', () => {
@@ -233,7 +263,7 @@ describe('WerIstDaCard', () => {
     jest.useRealTimers()
   })
 
-  it('zeigt Personen mit Chips und den Stand', async () => {
+  it('zeigt Anwesende, Pause und vergessene Sitzungen getrennt, dazu den Stand', async () => {
     api.fetchAnwesenheit.mockResolvedValue(
       data({
         people: [
@@ -261,12 +291,24 @@ describe('WerIstDaCard', () => {
     render(<WerIstDaCard />)
     const row = await screen.findByTestId('anwesend-ws_a')
     expect(within(row).getByText('Vera Beispiel')).toBeInTheDocument()
-    expect(within(row).getByText('da seit 05:02 · 3:41 h')).toBeInTheDocument()
+    expect(within(row).getByText('seit 05:02 · 3:41 h')).toBeInTheDocument()
     const pause = screen.getByTestId('anwesend-ws_b')
     expect(within(pause).getByText('Pause seit 09:30')).toBeInTheDocument()
-    const lang = screen.getByTestId('anwesend-ws_c')
-    expect(within(lang).getByText('Gehen vergessen?')).toBeInTheDocument()
+    expect(
+      within(pause).getByText('da seit 05:02 · 3:41 h')
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('wer-ist-da-summary')).toHaveTextContent(
+      '2 da, davon 1 in Pause'
+    )
+    // Vergessen: eigene Gruppe, nicht unter „da“, ohne die lange Dauer.
+    const da = screen.getByRole('list', { name: 'Da' })
+    expect(within(da).queryByTestId('anwesend-ws_c')).not.toBeInTheDocument()
+    const vergessen = screen.getByTestId('wer-ist-da-vergessen')
+    expect(vergessen).toHaveTextContent('Ausstempeln fehlt')
+    const lang = within(vergessen).getByTestId('anwesend-ws_c')
     expect(within(lang).getByText('ohne Zuordnung (…x7k2)')).toBeInTheDocument()
+    expect(lang).toHaveTextContent('eingestempelt seit Fr 04.12., 19:30')
+    expect(lang).not.toHaveTextContent('3:41 h')
     expect(screen.getByTestId('wer-ist-da-stand')).toHaveTextContent(
       'Stand: vor 1 min'
     )

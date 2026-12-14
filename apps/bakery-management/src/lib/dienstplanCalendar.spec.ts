@@ -27,6 +27,7 @@ import {
   gapText,
   hasVerkaufShifts,
   diffOrOpen,
+  hoursFigures,
   hoursTexts,
   openingHoursText,
   shortNames,
@@ -360,6 +361,58 @@ describe('Öffnungszeit, Besetzung und Stunden (nur Anzeige)', () => {
         days: [day({ verkaufBesetzt: 0 })],
       })
     ).toBe(false)
+  })
+
+  it('Stundenspalte knapp: Zahlen ohne „h“, ohne Soll „–“, Inhaber nur Plan (TASK-092)', () => {
+    const base: PlannedHours = {
+      employeeId: 1,
+      from: '2026-11-09',
+      to: '2026-11-15',
+      weeklyHours: 38,
+      plannedMinutes: 1950,
+      shiftCount: 5,
+      targetMinutes: 2280,
+      diffMinutes: -330,
+      targetDays: 6,
+      creditedDays: 0,
+      status: 'ok',
+    }
+    expect(hoursFigures(base)).toEqual({
+      plan: '32:30',
+      target: '38:00',
+      diff: '−5:30',
+      sign: 'minus',
+      note: null,
+      spoken: 'Plan 32:30 h · Soll 38:00 h · −5:30 h',
+    })
+    const noTarget = {
+      ...base,
+      weeklyHours: null,
+      targetMinutes: null,
+      diffMinutes: null,
+      status: 'no-target' as const,
+    }
+    expect(hoursFigures(noTarget)).toMatchObject({
+      target: '–',
+      diff: null,
+      spoken: 'Plan 32:30 h · Soll offen',
+    })
+    expect(hoursFigures({ ...noTarget, unpaid: true })).toMatchObject({
+      plan: '32:30',
+      target: null,
+      diff: null,
+      spoken: 'Plan 32:30 h · ohne Soll (Inhaber)',
+    })
+    expect(
+      hoursFigures({
+        ...base,
+        paidPeriod: {
+          from: '2026-02-01',
+          to: '2026-02-15',
+          plannedMinutes: 600,
+        },
+      })
+    ).toMatchObject({ diff: '−5:30', note: '(bezahlt 01.02.–15.02.)' })
   })
 
   it('Stunden: Plan, Soll, Differenz mit Vorzeichen; ohne Soll „offen“', () => {

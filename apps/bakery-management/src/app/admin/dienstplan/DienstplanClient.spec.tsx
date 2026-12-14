@@ -1,6 +1,7 @@
 import React from 'react'
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -252,7 +253,15 @@ function dialog() {
 }
 
 async function ready() {
-  await screen.findByTestId('row-3')
+  // Erika (3) hat nicht in jeder Woche einen Eintrag - dann steht ihr
+  // Bereich als Zeile „ohne Eintrag“ da (TASK-092).
+  await screen.findAllByTestId(/^(row-3|idle-[a-z]+)$/)
+}
+
+/** Seltenes steht hinter „Mehr“ (TASK-092). */
+function moreMenu() {
+  fireEvent.click(screen.getByRole('button', { name: 'Mehr' }))
+  return within(screen.getByRole('menu'))
 }
 
 describe('Dienstplan - Kalender (Woche)', () => {
@@ -328,7 +337,10 @@ describe('Dienstplan - Kalender (Woche)', () => {
     renderCalendar()
     await ready()
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Wiederholen' }))
+    await user.click(screen.getByRole('button', { name: 'Mehr' }))
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Schichten wiederholen' })
+    )
     const dialog = within(
       screen.getByRole('dialog', { name: 'Schichten wiederholen' })
     )
@@ -366,9 +378,11 @@ describe('Dienstplan - Kalender (Woche)', () => {
     const undo = screen.getByRole('button', { name: 'Rückgängig' })
     await user.click(undo)
     expect(undo).toBeDisabled()
+    const menu = moreMenu()
     expect(
-      screen.getByRole('button', { name: 'Letzte Wiederholungen' })
-    ).toBeDisabled()
+      menu.getByRole('menuitem', { name: 'Letzte Wiederholungen' })
+    ).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     fireEvent.click(undo)
     expect(api.undoShiftBatch).toHaveBeenCalledTimes(1)
     await act(async () =>
@@ -421,8 +435,9 @@ describe('Dienstplan - Kalender (Woche)', () => {
     renderCalendar()
     await ready()
     const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Mehr' }))
     await user.click(
-      screen.getByRole('button', { name: 'Letzte Wiederholungen' })
+      screen.getByRole('menuitem', { name: 'Letzte Wiederholungen' })
     )
     const dialog = within(
       screen.getByRole('dialog', { name: 'Letzte Wiederholungen' })
@@ -477,7 +492,10 @@ describe('Dienstplan - Kalender (Woche)', () => {
     renderCalendar()
     await ready()
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Wiederholen' }))
+    await user.click(screen.getByRole('button', { name: 'Mehr' }))
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Schichten wiederholen' })
+    )
     const dialog = within(
       screen.getByRole('dialog', { name: 'Schichten wiederholen' })
     )
@@ -548,7 +566,10 @@ describe('Dienstplan - Kalender (Woche)', () => {
     renderCalendar()
     await ready()
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Wiederholen' }))
+    await user.click(screen.getByRole('button', { name: 'Mehr' }))
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Schichten wiederholen' })
+    )
     const dialog = within(
       screen.getByRole('dialog', { name: 'Schichten wiederholen' })
     )
@@ -737,26 +758,41 @@ describe('Dienstplan - Kalender (Woche)', () => {
     // Erika 06:00-12:00 bei 05:30-13:30: Lücke am Anfang und ab 12:00.
     const tue = screen.getByTestId('besetzung-2026-11-10')
     expect(tue).toHaveAttribute('data-covered', 'false')
-    const details = within(tue).getByText('06:00–12:00 Erika')
-    const gaps = ['unbesetzt 05:30–06:00', 'ab 12:00 unbesetzt'].map((gap) =>
-      within(tue).getByText(gap)
-    )
+    const panel = within(tue).getByTestId('besetzung-details-2026-11-10')
+    const details = within(panel).getByText('06:00–12:00 Erika')
+    // Der volle Text steht für Screenreader und Druck immer im Tag ...
+    const spoken = within(tue).getByRole('button', {
+      name: /unbesetzt 05:30–06:00.*ab 12:00 unbesetzt/,
+    })
+    expect(spoken).toBeInTheDocument()
     const toggle = within(row).getByRole('button', {
       name: 'Besetzung im Detail',
     })
     expect(toggle).toHaveTextContent(/^Details$/)
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(details).not.toBeVisible()
-    gaps.forEach((gap) => expect(gap).toBeVisible())
+    // Kurz in der schmalen Spalte, der volle Text für Hinweis und Druck.
+    expect(screen.getByTestId('staffing-2026-11-10')).toHaveTextContent(
+      /^2 Lücken$/
+    )
+    // Antippen des Tags klappt die Details aller Tage auf und wieder zu.
+    // ... und sichtbar nach dem Antippen, mit den Namen (Tablet: kein Hover).
+    expect(spoken).toHaveAttribute('tabindex', '-1')
+    expect(panel).not.toBeVisible()
+    fireEvent.click(spoken)
+    expect(panel).toBeVisible()
+    expect(details).toBeVisible()
+    for (const gap of ['unbesetzt 05:30–06:00', 'ab 12:00 unbesetzt']) {
+      expect(within(panel).getByText(gap)).toBeVisible()
+    }
+    fireEvent.click(spoken)
+    expect(panel).not.toBeVisible()
     act(() => toggle.focus())
     await user.keyboard('{Enter}')
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(details).toBeVisible()
-    gaps.forEach((gap) => expect(gap).toBeVisible())
     await user.keyboard(' ')
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(details).not.toBeVisible()
-    gaps.forEach((gap) => expect(gap).toBeVisible())
     // Tag ohne Schicht im Verkauf: von der Öffnung an unbesetzt.
     expect(screen.getByTestId('besetzung-2026-11-15')).toHaveTextContent(
       'ab 08:00 unbesetzt'
@@ -784,6 +820,9 @@ describe('Dienstplan - Kalender (Woche)', () => {
     renderCalendar()
     await ready()
     expect(screen.getByTestId('staffing-2026-11-10')).toHaveTextContent(
+      /^besetzt$/
+    )
+    expect(screen.getByTestId('besetzung-2026-11-10')).toHaveTextContent(
       'durchgehend besetzt'
     )
     expect(screen.getByTestId('besetzung-2026-11-10')).not.toHaveTextContent(
@@ -844,23 +883,48 @@ describe('Dienstplan - Kalender (Woche)', () => {
     await ready()
 
     const tue = within(screen.getByTestId('besetzung-2026-11-10'))
-    expect(tue.getByText('Pause von Erika nicht abgedeckt')).toBeVisible()
-    expect(tue.getByTestId('WarningAmberIcon')).toBeVisible()
+    // Voller Text: gesprochen im Tag, sichtbar im aufgeklappten Detail.
+    expect(
+      tue.getByRole('button', { name: /Pause von Erika nicht abgedeckt/ })
+    ).toBeInTheDocument()
+    expect(
+      within(tue.getByTestId('besetzung-details-2026-11-10')).getByText(
+        'Pause von Erika nicht abgedeckt'
+      )
+    ).not.toBeVisible()
+    expect(tue.getByTestId('staffing-2026-11-10')).toHaveTextContent(
+      /^Pause offen$/
+    )
+    expect(
+      within(tue.getByTestId('staffing-2026-11-10')).getByTestId(
+        'WarningAmberIcon'
+      )
+    ).toBeVisible()
     expect(tue.queryByText('durchgehend besetzt')).not.toBeInTheDocument()
     expect(tue.queryByText(/unbesetzt/)).not.toBeInTheDocument()
 
     const fri = within(screen.getByTestId('besetzung-2026-11-13'))
     expect(
-      fri.getByText('Pause von Erika: mehr als 12 h Arbeit, so nicht planbar')
-    ).toBeVisible()
-    expect(fri.getByTestId('WarningAmberIcon')).toBeVisible()
+      fri.getByRole('button', {
+        name: /Pause von Erika: mehr als 12 h Arbeit, so nicht planbar/,
+      })
+    ).toBeInTheDocument()
+    expect(fri.getByTestId('staffing-2026-11-13')).toHaveTextContent(
+      /^Pause offen$/
+    )
     expect(fri.queryByText('durchgehend besetzt')).not.toBeInTheDocument()
 
     expect(screen.queryByTestId(`row-${bernd.id}`)).not.toBeInTheDocument()
     const substitute = screen.getByText('Pause von Erika: Bernd 10:00-12:00')
-    const closed = screen.getByText('Pause außerhalb der Öffnungszeit möglich')
+    // Pause außerhalb der Öffnungszeit ist kein Problem: nur im Detail.
+    const closed = screen.getByText(
+      'Pause von Erika: Pause außerhalb der Öffnungszeit möglich'
+    )
     expect(substitute).not.toBeVisible()
-    expect(closed).toBeVisible()
+    expect(closed).not.toBeVisible()
+    expect(screen.getByTestId('staffing-2026-11-12')).toHaveTextContent(
+      /^besetzt$/
+    )
     // jsdom wertet Druckregeln nicht aus. Prüfe die Regel für den Detailblock.
     const printRules = Array.from(document.styleSheets)
       .flatMap((sheet) => Array.from(sheet.cssRules))
@@ -879,6 +943,12 @@ describe('Dienstplan - Kalender (Woche)', () => {
     ).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Besetzung im Detail' }))
     expect(substitute).toBeVisible()
+    expect(closed).toBeVisible()
+    expect(
+      within(tue.getByTestId('besetzung-details-2026-11-10')).getByText(
+        'Pause von Erika nicht abgedeckt'
+      )
+    ).toBeVisible()
 
     fireEvent.click(
       screen.getByRole('button', {
@@ -932,11 +1002,18 @@ describe('Dienstplan - Kalender (Woche)', () => {
     })
     expect(screen.queryByTestId('hours-overview')).not.toBeInTheDocument()
     expect(api.fetchHoursOverview).not.toHaveBeenCalled()
-    // am Handy unter dem Namen
-    expect(screen.getByTestId('phone-hours-3')).toHaveTextContent(
-      'Plan 6:00 h · −24:00 h'
+    // sichtbar nur knappe Zahlen: Plan / Soll, Differenz farbig, ohne Soll „–“
+    const shown = (cell: HTMLElement) =>
+      Array.from(cell.querySelectorAll('[aria-hidden="true"]'))
+        .map((el) => el.textContent)
+        .join('')
+    expect(shown(erika)).toBe('6:00 / 30:00−24:00')
+    expect(erika.querySelector('[data-sign="minus"]')).toHaveTextContent(
+      '−24:00'
     )
-    expect(screen.getByTestId('phone-hours-5')).toHaveTextContent('Soll offen')
+    expect(shown(lena)).toBe('0:00 / –')
+    // Die Spalte passt: keine Stunden zusätzlich unter dem Namen.
+    expect(screen.queryByTestId('phone-hours-3')).not.toBeInTheDocument()
   })
 
   it('eine Woche ohne Schichten heißt „nichts geplant“, nicht 0', async () => {
@@ -1025,10 +1102,16 @@ describe('Dienstplan - Kalender (Woche)', () => {
       screen.getByRole('heading', { level: 1, name: 'Dienstplan' })
     ).toBeInTheDocument()
     const nav = screen.getByRole('group', { name: 'Woche wechseln' })
-    const field = within(nav).getByLabelText('Woche')
+    fireEvent.click(within(nav).getByRole('button', { name: 'Woche wählen' }))
+    const picker = within(screen.getByRole('dialog', { name: 'Woche wählen' }))
+    const field = picker.getByLabelText('Tag in der Woche')
     expect(field).toHaveValue('2026-11-09')
-    // Ein Donnerstag → Montag seiner Woche.
+    // Beim Tippen noch kein Sprung (ein halbes Jahr wäre schon ein Datum).
+    fireEvent.change(field, { target: { value: '0002-12-03' } })
     fireEvent.change(field, { target: { value: '2026-12-03' } })
+    expect(mockReplace).not.toHaveBeenCalled()
+    // Ein Donnerstag → Montag seiner Woche.
+    fireEvent.click(picker.getByRole('button', { name: 'Anzeigen' }))
     expect(mockReplace).toHaveBeenLastCalledWith(
       '/admin/dienstplan?woche=2026-11-30',
       { scroll: false }
@@ -1102,7 +1185,8 @@ describe('Dienstplan - Kalender (Woche)', () => {
       })
     )
     await ready()
-    expect(screen.getByTestId('row-4')).toBeInTheDocument()
+    // Max (4) hat in dieser Woche nichts: er steht in der Zeile „ohne Eintrag“.
+    expect(screen.getByTestId('idle-backstube')).toHaveTextContent('Max Muster')
     expect(screen.getByTestId('week-title')).toHaveTextContent('23.11.')
 
     // Alter Link mit Woche und Ansicht Monat: der Monat dieser Woche.
@@ -1229,7 +1313,9 @@ describe('Dienstplan - Kalender (Woche)', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Schichtvorlagen' }))
+    fireEvent.click(
+      moreMenu().getByRole('menuitem', { name: 'Schichtvorlagen' })
+    )
     const d = dialog()
     expect(
       await d.findByText('Noch keine Schichtvorlagen.')
@@ -1803,6 +1889,157 @@ function balance(
   }
 }
 
+describe('Dienstplan - Übersicht (TASK-092)', () => {
+  beforeEach(() => {
+    jest.restoreAllMocks()
+    mockReplace.mockReset()
+    api.fetchCalendar.mockReset().mockResolvedValue(calendar())
+    api.fetchHoursOverview
+      .mockReset()
+      .mockImplementation(async (period) => overview(period))
+    api.fetchShiftTemplates.mockReset().mockResolvedValue(TEMPLATES)
+    api.fetchEmployees.mockReset().mockResolvedValue([ERIKA, LENA, MAX])
+  })
+
+  it('eine Leiste: Titel zwischen den Pfeilen, Seltenes hinter „Mehr“, Hinweis hinter dem Info-Knopf', async () => {
+    renderCalendar()
+    await ready()
+    const nav = screen.getByRole('group', { name: 'Woche wechseln' })
+    expect(
+      within(nav).getByRole('heading', { level: 2, name: /KW 46/ })
+    ).toBeInTheDocument()
+    // Kein Dauertext und keine Knöpfe für Seltenes mehr in der Leiste.
+    expect(screen.queryByText(/Leere Zelle antippen/)).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Schichtvorlagen' })
+    ).not.toBeInTheDocument()
+    const menu = moreMenu()
+    expect(
+      menu.getAllByRole('menuitem').map((item) => item.textContent)
+    ).toEqual([
+      'Schichtvorlagen',
+      'Schichten wiederholen',
+      'Letzte Wiederholungen',
+    ])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Hinweis zur Bedienung' })
+    )
+    expect(screen.getByRole('dialog', { name: 'So geht’s' })).toHaveTextContent(
+      'Leere Zelle antippen: Schicht oder Abwesenheit anlegen.'
+    )
+  })
+
+  it('fasst Personen ohne Eintrag in der Woche je Bereich zu einer Zeile zusammen', async () => {
+    // Nur Erika hat eine Schicht; Lena und Max haben nichts in der Woche.
+    api.fetchCalendar.mockResolvedValue(calendar({ absences: [] }))
+    renderCalendar()
+    await ready()
+    expect(screen.getByTestId('row-3')).toBeInTheDocument()
+    expect(screen.queryByTestId('row-5')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('row-4')).not.toBeInTheDocument()
+    const verkauf = screen.getByTestId('idle-verkauf')
+    expect(verkauf).toHaveTextContent(
+      `1 Person ohne Eintrag diese Woche: ${LENA.displayName}`
+    )
+    expect(screen.getByTestId('idle-backstube')).toHaveTextContent(
+      MAX.displayName
+    )
+    // Einblenden: die Zeile steht wieder da, Anlegen wie in jeder Zeile.
+    const toggle = within(verkauf).getByRole('button', { name: 'Einblenden' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    expect(screen.getByTestId('row-5')).toBeInTheDocument()
+    expect(screen.queryByTestId('row-4')).not.toBeInTheDocument()
+    fireEvent.click(
+      within(screen.getByTestId('cell-5-2026-11-11')).getByRole('button', {
+        name: `Eintrag für ${LENA.displayName} am Mi, 11.11.2026 anlegen`,
+      })
+    )
+    expect(
+      screen.getByRole('menuitem', { name: 'Schicht anlegen' })
+    ).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(
+      within(verkauf).getByRole('button', { name: 'Ausblenden' })
+    ).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('Ruhetag ohne Einträge bekommt eine schmale Spalte, mit Eintrag eine normale', async () => {
+    renderCalendar()
+    await ready()
+    expect(screen.getByTestId('day-2026-11-09')).toHaveAttribute(
+      'data-narrow',
+      'true'
+    )
+    expect(screen.getByTestId('day-2026-11-10')).not.toHaveAttribute(
+      'data-narrow'
+    )
+    expect(screen.getByTestId('day-2026-11-09')).toHaveTextContent('Ruhetag')
+    cleanup()
+    api.fetchCalendar.mockResolvedValue(
+      calendar({ shifts: [SHIFT, { ...SHIFT, id: 22, date: '2026-11-09' }] })
+    )
+    renderCalendar()
+    await ready()
+    expect(screen.getByTestId('day-2026-11-09')).not.toHaveAttribute(
+      'data-narrow'
+    )
+  })
+
+  it('am Handy Tag für Tag statt Tabelle; Name antippen legt an', async () => {
+    // matchMedia ist in test-setup ein jest.fn - nicht ausspionieren (das
+    // änderte dieselbe Funktion für alle folgenden Tests), sondern tauschen.
+    const original = window.matchMedia
+    window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+      matches: query.includes('max-width:599.95px'),
+      media: query,
+      onchange: null,
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+      dispatchEvent: jest.fn(),
+    }))
+    try {
+      api.fetchCalendar.mockResolvedValue(calendar({ absences: [] }))
+      renderCalendar()
+      const agenda = await screen.findByTestId('week-agenda')
+      expect(
+        screen.queryByRole('table', { name: /^Dienstplan KW/ })
+      ).not.toBeInTheDocument()
+      const days = within(within(agenda).getByRole('group', { name: 'Tag' }))
+      // heute (laut API Di 10.11.) ist gewählt; der Tag hat eine Lücke.
+      const tue = days.getByRole('button', {
+        name: 'Di, 10.11.2026, heute, Besetzung mit Lücke',
+      })
+      expect(tue).toHaveAttribute('aria-pressed', 'true')
+      expect(within(agenda).getByTestId('agenda-besetzung')).toHaveTextContent(
+        'ab 12:00 unbesetzt'
+      )
+      expect(within(agenda).getByTestId('shift-21')).toBeInTheDocument()
+      // Lena hat an dem Tag nichts: ihr Name legt an.
+      fireEvent.click(
+        within(agenda).getByRole('button', {
+          name: `Eintrag für ${LENA.displayName} am Di, 10.11.2026 anlegen`,
+        })
+      )
+      expect(
+        screen.getByRole('menuitem', { name: 'Schicht anlegen' })
+      ).toBeInTheDocument()
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+      // Anderer Tag: Mittwoch ohne Schicht.
+      fireEvent.click(days.getByRole('button', { name: /^Mi, 11\.11\.2026/ }))
+      expect(within(agenda).queryByTestId('shift-21')).not.toBeInTheDocument()
+      expect(
+        within(agenda).getByTestId('agenda-free-verkauf')
+      ).toHaveTextContent('Niemand eingeteilt')
+    } finally {
+      window.matchMedia = original
+    }
+  })
+})
+
 describe('Dienstplan - Stundendetails aus dem Plan', () => {
   beforeEach(() => {
     mockReplace.mockReset()
@@ -1879,6 +2116,8 @@ describe('Dienstplan - Stundendetails aus dem Plan', () => {
       ),
     })
     renderCalendar({ ...bounds, area: 'backstube' })
+    // Max hat in der Woche nichts geplant: erst einblenden (TASK-092).
+    fireEvent.click(await screen.findByRole('button', { name: 'Einblenden' }))
     fireEvent.click(
       await screen.findByRole('button', {
         name: 'Stunden von Max Muster: Details',
@@ -1953,12 +2192,10 @@ describe('Dienstplan - Stundendetails aus dem Plan', () => {
     })
     renderCalendar({ week: '2026-12-02', area: 'verkauf' })
     await ready()
+    // Kein zweiter Link neben dem Reiter mehr (TASK-092) - der Reiter trägt den Monat.
     expect(
-      screen.getByRole('link', { name: 'Stunden & Lohn für Dezember 2026 →' })
-    ).toHaveAttribute(
-      'href',
-      '/admin/dienstplan/stunden?monat=2026-12&bereich=verkauf'
-    )
+      screen.queryByRole('link', { name: /Stunden & Lohn für/ })
+    ).not.toBeInTheDocument()
     const tabs = within(
       screen.getByRole('navigation', { name: 'Dienstplan-Reiter' })
     )
@@ -1966,6 +2203,7 @@ describe('Dienstplan - Stundendetails aus dem Plan', () => {
       'href',
       '/admin/dienstplan/stunden?monat=2026-12&bereich=verkauf'
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Einblenden' }))
     fireEvent.click(
       screen.getByRole('button', {
         name: 'Stunden von Erika Beispiel: Details',
@@ -2103,17 +2341,16 @@ describe('Dienstplan - Kalender (Monat und Jahr)', () => {
         screen.getByRole('table', { name: 'Dienstplan November 2026' })
       )
     ).toMatchObject({
-      'min-width': `${190 + 30 * (44 + 2 * 2 + 1) + 96}px`,
+      'min-width': `${190 + 30 * (44 + 2 * 2 + 1) + 100}px`,
     })
     // Stunden des Monats ganz rechts, Differenz mit Vorzeichen.
     expect(screen.getByTestId('hours-header')).toHaveTextContent('Monat')
     expect(screen.getByTestId('hours-3')).toHaveTextContent('Soll 120:00 h')
     expect(screen.getByTestId('hours-3')).toHaveTextContent('−114:00 h')
     expect(screen.getByTestId('hours-4')).toHaveTextContent('+5:00 h')
+    // Gesprochen „Soll offen“, sichtbar knapp „–“.
     expect(screen.getByTestId('hours-5')).toHaveTextContent('Soll offen')
-    expect(
-      screen.getByRole('link', { name: 'Stunden & Lohn für November 2026 →' })
-    ).toHaveAttribute('href', '/admin/dienstplan/stunden?monat=2026-11')
+    expect(screen.getByTestId('hours-5')).toHaveTextContent('/ –')
     expect(screen.queryByTestId('week-hours')).not.toBeInTheDocument()
     expect(
       within(

@@ -557,3 +557,43 @@ export function hoursTexts(hours: PlannedHours): {
     sign: d === null ? null : d > 0 ? 'plus' : d < 0 ? 'minus' : 'zero',
   }
 }
+
+/**
+ * Stunden einer Person als knappe Zahlen für die Stundenspalte (TASK-092):
+ * `32:30 / 38:00` und darunter die Differenz `−5:30`, ohne „h“ - die
+ * Spalte heißt „Stunden“. Ohne Soll steht „–“ statt „offen“; bei Inhabern
+ * (unbezahlt) ohne Wochenstunden fehlt das Soll ganz (`target: null`).
+ * `spoken` ist der volle Satz für Screenreader und Suche
+ * („Plan 6:00 h · Soll offen“).
+ */
+export function hoursFigures(hours: PlannedHours): {
+  plan: string
+  target: string | null
+  diff: string | null
+  sign: 'plus' | 'minus' | 'zero' | null
+  note: string | null
+  spoken: string
+} {
+  const t = hoursTexts(hours)
+  const bare = (text: string) => text.replace(/ h$/, '')
+  const d = hours.diffMinutes
+  const noTarget = hours.unpaid && hours.targetMinutes === null
+  return {
+    plan: bare(formatMinutes(hours.plannedMinutes)),
+    target: noTarget
+      ? null
+      : hours.targetMinutes === null
+      ? '–'
+      : bare(formatMinutes(hours.targetMinutes)),
+    diff: d === null ? null : bare(formatSignedMinutes(d)),
+    sign: t.sign,
+    note: hours.paidPeriod ? paidPeriodNote(hours.paidPeriod).trim() : null,
+    spoken: [
+      `Plan ${t.plan}`,
+      noTarget ? 'ohne Soll (Inhaber)' : `Soll ${t.target}`,
+      t.diff,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  }
+}

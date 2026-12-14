@@ -624,7 +624,9 @@ describe('Dienstplan - Mitarbeiterliste', () => {
         note: null,
       })
     )
-    expect(await screen.findByText(/Lena Neu angelegt/)).toBeInTheDocument()
+    expect(await screen.findByText(/Lena Neu angelegt/)).toHaveTextContent(
+      'Lena Neu angelegt. Im Profil den Urlaubsanspruch eintragen.'
+    )
     expect(screen.getByRole('link', { name: 'Profil öffnen' })).toHaveAttribute(
       'href',
       '/admin/dienstplan/mitarbeiter/9'
@@ -674,6 +676,9 @@ describe('Dienstplan - Mitarbeiterliste', () => {
         })
       )
     )
+    // Inhaber (unbezahlt) haben keinen Urlaubsanspruch - kein Hinweis darauf.
+    const meldung = await screen.findByText(/Ines Teilhaberin angelegt/)
+    expect(meldung).not.toHaveTextContent('Urlaubsanspruch')
   })
 
   it('beschriftet Gesellschafter in der Liste, ohne Eintritt- oder Lohn-Hinweis (TASK-091)', async () => {
