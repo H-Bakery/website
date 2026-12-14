@@ -393,6 +393,11 @@ Gehaltszetteln (ohne Zahlen); Konzept und Aufgaben sind nachgezogen.
     Zeiterfassung selbst `GEHEN_VERGESSEN` meldet. Die Zeiterfassung warnt in ihrer
     Grundeinstellung erst nach 14 Stunden. Sollen beide dieselbe Schwelle nutzen - 12 h, 14 h
     oder ein anderer Wert? Nur ein Hinweis, er sperrt nichts.
+    **Beantwortet (14.12.2026):** **11 Stunden.** § 3 ArbZG erlaubt höchstens 10 Stunden Arbeit
+    am Tag; eine Sitzung, die nach 11 Stunden noch offen ist, liegt auch mit 1 Stunde Pause
+    darüber - das Gehen ist fast sicher vergessen (11 Stunden ist zugleich die Ruhezeit nach § 5
+    ArbZG). Die Verwaltung markiert jetzt ab mehr als 11 Stunden; die Grundeinstellung der
+    Zeiterfassung (14 Stunden) ändert dieser Schritt nicht.
 
 ## TASK-081 - Produktinfo für den Verkauf
 

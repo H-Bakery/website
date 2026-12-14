@@ -1090,8 +1090,9 @@ workedMinutes, breakMinutes, openMinutes, breaksUnknown, forgotten }`. `name` is
   `breakSince` = its start; else `anwesend` and `since` = start. `workedMinutes` = now − start −
   finished breaks − the running break (whole minutes, never negative; breaks clipped to start …
   now and counted as a union, overlaps once). `forgotten` („Gehen vergessen?“) when open **more than** `FORGOTTEN_THRESHOLD_MINUTES`
-  (720 = 12 h; owner question P34 in `docs/offene-fragen.md`, the Zeiterfassung's own hint defaults
-  to 14 h) or when the Zeiterfassung sent the warning `GEHEN_VERGESSEN`. `breaksUnknown: true`
+  (660 = 11 h, owner decision 2026-12-14 on P34 in `docs/offene-fragen.md`: § 3 ArbZG allows at
+  most 10 h of work a day, so 11 h open exceeds that even with 1 h of breaks; the Zeiterfassung's
+  own hint defaults to 14 h) or when the Zeiterfassung sent the warning `GEHEN_VERGESSEN`. `breaksUnknown: true`
   for a row whose breaks are not read yet or came malformed (see refill below): the row's
   `breakMinutes` stand in, a running break cannot be seen, `state` is `anwesend`. The
   Zeiterfassung sends `breakMinutes: null` for running sessions, so until the refill the worked

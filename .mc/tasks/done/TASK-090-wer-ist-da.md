@@ -74,3 +74,6 @@ Abschnitt 7.5, API: [`docs/api/dienstplan.md`](../../../docs/api/dienstplan.md) 
 
 - **P34** Schwelle für „Gehen vergessen?“: Vorgabe 12 h; die Zeiterfassung warnt in ihrer
   Grundeinstellung erst nach 14 h (`docs/offene-fragen.md`).
+  **Nachtrag 14.12.2026:** Inhaber hat entschieden: **11 h** (§ 3 ArbZG höchstens 10 h Arbeit am
+  Tag, 11 h offen liegt auch mit 1 h Pause darüber). `FORGOTTEN_THRESHOLD_MINUTES` = 660, Tests
+  und Doku nachgezogen.

@@ -705,13 +705,13 @@ describe('presence', () => {
     ).toMatchObject({ workedMinutes: 0, breakMinutes: 0, openMinutes: 0 })
   })
 
-  it('Gehen vergessen? erst nach mehr als 12 h, oder wenn die Zeiterfassung es meldet', () => {
-    expect(core.FORGOTTEN_THRESHOLD_MINUTES).toBe(720)
-    // genau 12 h offen: noch nicht
-    const twelve = running({ startAt: '2026-12-04T22:00:00+01:00' })
-    expect(one(twelve)).toMatchObject({ openMinutes: 720, forgotten: false })
-    const more = running({ startAt: '2026-12-04T21:59:00+01:00' })
-    expect(one(more)).toMatchObject({ openMinutes: 721, forgotten: true })
+  it('Gehen vergessen? erst nach mehr als 11 h, oder wenn die Zeiterfassung es meldet', () => {
+    expect(core.FORGOTTEN_THRESHOLD_MINUTES).toBe(660)
+    // genau 11 h offen: noch nicht
+    const eleven = running({ startAt: '2026-12-04T23:00:00+01:00' })
+    expect(one(eleven)).toMatchObject({ openMinutes: 660, forgotten: false })
+    const more = running({ startAt: '2026-12-04T22:59:00+01:00' })
+    expect(one(more)).toMatchObject({ openMinutes: 661, forgotten: true })
     expect(one(more, { thresholdMinutes: 840 }).forgotten).toBe(false)
     expect(one(running({ warnings: ['GEHEN_VERGESSEN'] })).forgotten).toBe(true)
   })
