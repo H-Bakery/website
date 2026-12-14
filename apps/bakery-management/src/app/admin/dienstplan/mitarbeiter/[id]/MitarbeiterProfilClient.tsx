@@ -39,6 +39,7 @@ import {
   formatMinutes,
   formatOpenDays,
   formatWage,
+  isUnpaidEmploymentType,
   listContracts,
   minijobText,
   monthBasisText,
@@ -51,6 +52,7 @@ import {
   parseDaysInput,
   saveEntitlement,
   updateEmployee,
+  UNPAID_TEXT,
   type Absence,
   type ProfileAbsence,
   type DienstplanWarning,
@@ -408,16 +410,22 @@ export default function MitarbeiterProfilClient({ id }: { id: number }) {
           }
         >
           <BalanceView balance={balance} year={shownYear} />
-          <Button
-            size="small"
-            startIcon={<EditIcon />}
-            sx={{ mt: 1.5, ml: -0.5 }}
-            onClick={() =>
-              setDialog({ kind: 'entitlement', year: shownYear, row: yearRow })
-            }
-          >
-            Anspruch und Übertrag {shownYear}
-          </Button>
+          {balance.status !== 'unpaid' && (
+            <Button
+              size="small"
+              startIcon={<EditIcon />}
+              sx={{ mt: 1.5, ml: -0.5 }}
+              onClick={() =>
+                setDialog({
+                  kind: 'entitlement',
+                  year: shownYear,
+                  row: yearRow,
+                })
+              }
+            >
+              Anspruch und Übertrag {shownYear}
+            </Button>
+          )}
         </PageSection>
       </Box>
 
@@ -791,6 +799,7 @@ function DataRow({
 }
 
 function MasterData({ employee }: { employee: Employee }) {
+  const unpaid = isUnpaidEmploymentType(employee.employmentType)
   return (
     <DataList>
       <DataRow label="Bereich" value={AREA_LABELS[employee.area]} />
@@ -804,6 +813,8 @@ function MasterData({ employee }: { employee: Employee }) {
         hint={
           employee.employmentType === 'minijob'
             ? 'Lohnkosten des Monats werden gegen die Minijob-Grenze geprüft'
+            : unpaid
+            ? 'Stunden werden erfasst, kein Lohn und keine Lohnabrechnung'
             : undefined
         }
         testId="master-employment"
@@ -816,16 +827,24 @@ function MasterData({ employee }: { employee: Employee }) {
       />
       <DataRow
         label="Stundenlohn (brutto)"
-        hint="für die geschätzte Überstundenbezahlung und die Lohnkosten"
+        hint={
+          unpaid
+            ? undefined
+            : 'für die geschätzte Überstundenbezahlung und die Lohnkosten'
+        }
         value={
-          <>
-            {formatWage(
-              employee.wageComparison
-                ? employee.wageComparison.hourlyRateCents
-                : employee.hourlyWageCents
-            )}
-            <MinimumWageNote check={employee.wageComparison?.minimumWage} />
-          </>
+          unpaid ? (
+            UNPAID_TEXT
+          ) : (
+            <>
+              {formatWage(
+                employee.wageComparison
+                  ? employee.wageComparison.hourlyRateCents
+                  : employee.hourlyWageCents
+              )}
+              <MinimumWageNote check={employee.wageComparison?.minimumWage} />
+            </>
+          )
         }
         testId="master-wage"
       />
@@ -879,6 +898,10 @@ function HoursView({ hours }: { hours: EmployeeProfile['hours'] }) {
       : undefined)
   const showPay = (h: EmployeeProfile['hours']['week']) =>
     h.pay.status === 'ok' || h.pay.status === 'no-wage'
+  // Inhaber (unbezahlt) ohne Wochenstunden: Plan statt „Soll offen“.
+  const diffText = (h: PlannedHours) =>
+    hoursTexts(h).diff ??
+    (h.unpaid ? `Plan ${hoursTexts(h).plan}` : 'Soll offen')
   const current = month.phase === 'current'
   return (
     <DataList>
@@ -892,7 +915,7 @@ function HoursView({ hours }: { hours: EmployeeProfile['hours'] }) {
           </>
         }
         hint={plannedHint(month)}
-        value={hoursTexts(month).diff ?? 'Soll offen'}
+        value={diffText(month)}
         testId="hours-month"
       />
       {showPay(month) && (
@@ -917,7 +940,7 @@ function HoursView({ hours }: { hours: EmployeeProfile['hours'] }) {
         <DataRow
           label={`Ganzer Monat geplant · bis ${formatDateDe(month.full.to)}`}
           hint={plannedHint(month.full)}
-          value={hoursTexts(month.full).diff ?? 'Soll offen'}
+          value={diffText(month.full)}
           testId="hours-month-full"
         />
       )}
@@ -981,7 +1004,7 @@ function HoursView({ hours }: { hours: EmployeeProfile['hours'] }) {
           week.to
         )} · Richtwert`}
         hint={plannedHint(week)}
-        value={hoursTexts(week).diff ?? 'Soll offen'}
+        value={diffText(week)}
         testId="hours-week"
       />
       <PeriodMinimumWageNotes period={week} />
@@ -1019,6 +1042,28 @@ function BalanceView({
       <EmptyState
         title={`In ${year} nicht beschäftigt (Ein-/Austritt) - kein Urlaubskonto.`}
       />
+    )
+  }
+  if (balance.status === 'unpaid') {
+    return (
+      <Stack spacing={2} data-testid="balance-unpaid">
+        <Alert severity="info">
+          Inhaber (unbezahlt) haben keinen Urlaubsanspruch. Eingetragener Urlaub
+          zählt nur für die Planung.
+        </Alert>
+        <DataList>
+          <DataRow
+            label="Genehmigt"
+            value={formatDays(balance.approvedDays)}
+            testId="balance-approved"
+          />
+          <DataRow
+            label="Geplant"
+            value={formatDays(balance.plannedDays)}
+            testId="balance-planned"
+          />
+        </DataList>
+      </Stack>
     )
   }
   const noConfig = balance.status === 'no-config'

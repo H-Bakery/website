@@ -80,14 +80,32 @@ const BASE = '/api/dienstplan'
 export const AREAS = ['verkauf', 'backstube', 'fahrer', 'buero'] as const
 export type Area = (typeof AREAS)[number]
 
+/**
+ * Wie `EMPLOYMENT_TYPES` in `vacation.core.js` (Spec prüft). `mitinhaber` =
+ * „Inhaber (unbezahlt)“ (TASK-091): Gesellschafter ohne Lohn - nicht die
+ * Benutzerrolle `inhaber`.
+ */
 export const EMPLOYMENT_TYPES = [
   'vollzeit',
   'teilzeit',
   'midijob',
   'minijob',
   'aushilfe',
+  'mitinhaber',
 ] as const
 export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number]
+
+/** Beschäftigungsart ohne Lohn (`UNPAID_EMPLOYMENT_TYPES` in `lohn.core.js`). */
+export const UNPAID_EMPLOYMENT_TYPE: EmploymentType = 'mitinhaber'
+
+export function isUnpaidEmploymentType(
+  type: EmploymentType | string | null | undefined
+): boolean {
+  return type === UNPAID_EMPLOYMENT_TYPE
+}
+
+/** Beschriftung, wo sonst Lohn, Kosten oder Überstundenbezahlung stünden. */
+export const UNPAID_TEXT = 'unbezahlt (Inhaber)'
 
 export const ABSENCE_TYPES = ['urlaub', 'frei', 'abwesend'] as const
 export type AbsenceType = (typeof ABSENCE_TYPES)[number]
@@ -98,7 +116,8 @@ export type AbsenceStatus = (typeof ABSENCE_STATUSES)[number]
 export type WageMode = 'grundlohn' | 'individuell'
 
 export interface MinimumWageCheck {
-  status: 'ok' | 'below' | 'no-wage' | 'no-config'
+  /** `unpaid`: Inhaber (unbezahlt) - keine Prüfung. */
+  status: 'ok' | 'below' | 'no-wage' | 'no-config' | 'unpaid'
   limitCents: number | null
   warning: DienstplanWarning | null
 }
@@ -361,11 +380,12 @@ export interface Entitlement {
 /**
  * Urlaubskonto eines Jahres (`vacationBalance` in `vacation.core.js`).
  * `no-config`: kein Anspruch erfasst - `entitlement` und die Reste sind
- * `null` („offen“). `not-employed`: im Jahr nicht beschäftigt.
+ * `null` („offen“). `not-employed`: im Jahr nicht beschäftigt. `unpaid`:
+ * das ganze Jahr Inhaber (unbezahlt) - kein Urlaubsanspruch (TASK-091).
  */
 export interface VacationBalance {
   employeeId: number
-  status: 'ok' | 'no-config' | 'not-employed'
+  status: 'ok' | 'no-config' | 'not-employed' | 'unpaid'
   year: number
   /** Voller Jahresanspruch, wie erfasst. */
   entitlementDays: number | null
@@ -600,6 +620,8 @@ export interface PlannedHours {
   /** Öffnungstage, die Urlaub/abwesend vom Soll abziehen. */
   creditedDays: number
   status: 'ok' | 'no-target'
+  /** Der ganze Zeitraum als Inhaber (unbezahlt). */
+  unpaid?: boolean
 }
 
 /**
@@ -607,10 +629,11 @@ export interface PlannedHours {
  * `vacation.core.js`): Überstunden (Plan über Soll) × Stundenlohn, ohne
  * Zuschläge. `no-target`: kein Soll; `no-overtime`: Plan ≤ Soll (0 €);
  * `no-wage`: Überstunden ohne Stundenlohn - Betrag `null`, nie 0 €;
- * `future`: der Monat hat noch nicht begonnen - noch keine Überstunden.
+ * `future`: der Monat hat noch nicht begonnen - noch keine Überstunden;
+ * `unpaid`: Inhaber (unbezahlt) - keine Überstundenbezahlung, 0 €.
  */
 export interface OvertimePay {
-  status: 'ok' | 'no-target' | 'no-overtime' | 'no-wage' | 'future'
+  status: 'ok' | 'no-target' | 'no-overtime' | 'no-wage' | 'future' | 'unpaid'
   overtimeMinutes: number | null
   hourlyWageCents: number | null
   amountCents: number | null
@@ -642,11 +665,12 @@ export type MonthPhase = 'past' | 'current' | 'future'
 
 /**
  * Geschätzte Lohnkosten = Plan × Stundenlohn (`wageCost`). `no-wage`:
- * Stunden geplant, Stundenlohn offen - Betrag `null`, nie 0 €.
+ * Stunden geplant, Stundenlohn offen - Betrag `null`, nie 0 €. `unpaid`:
+ * Inhaber (unbezahlt) - 0 €.
  */
 export interface WageCost {
   monthlyAllowanceCents?: number | null
-  status: 'ok' | 'no-wage'
+  status: 'ok' | 'no-wage' | 'unpaid'
   plannedMinutes: number
   hourlyWageCents: number | null
   amountCents: number | null
@@ -748,6 +772,8 @@ export interface MonthTotals extends HoursTotals {
 export interface HoursOverviewRow {
   employeeId: number
   hourlyWageCents: number | null
+  /** Am Stichtag Inhaber (unbezahlt) - Lohnspalten „unbezahlt (Inhaber)“. */
+  unpaid?: boolean
   /** Die Woche - nur ein Richtwert; bezahlt wird der Monat. */
   week?: PeriodHours
   month: MonthHours
@@ -1374,6 +1400,7 @@ export const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
   minijob: 'Minijob',
   aushilfe: 'Aushilfe',
   midijob: 'Midijob',
+  mitinhaber: 'Inhaber (unbezahlt)',
 }
 
 /** Dieselben Wörter wie `ABSENCE_TYPE_LABELS` in `vacation.core.js` (Spec prüft). */
@@ -1620,6 +1647,8 @@ export function payText(pay: OvertimePay): string {
       return 'keine Überstunden'
     case 'future':
       return 'Monat noch nicht begonnen'
+    case 'unpaid':
+      return UNPAID_TEXT
     default:
       return 'Soll offen'
   }
@@ -1667,6 +1696,7 @@ export function monthBasisText(month: {
 
 /** Lohnkosten einer Person: `≈ 166,80 €` oder „Stundenlohn offen“ (nie 0 €). */
 export function wageCostText(cost: WageCost): string {
+  if (cost.status === 'unpaid') return UNPAID_TEXT
   if (cost.monthlyAllowanceCents === null)
     return 'Lohnkosten offen · Austritt fehlt'
   return cost.status === 'no-wage' || cost.amountCents === null

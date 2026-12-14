@@ -439,3 +439,17 @@ Ladenabnahme in der [Checkliste für den Realbetrieb](abnahmen.md).
    Vorgabe. Sollen auch Tätigkeiten im Büro oder bei Fahrern die Pflichten auslösen?
 2. **Soll jemand aus dem Büro die Schulungsseite sehen?** Bis zur Entscheidung hat nur der
    Inhaber mit persönlicher Sitzung Zugriff.
+
+## TASK-091 - Beschäftigungsart „Inhaber (unbezahlt)“
+
+1. **Wer genau bekommt die Art?** Bitte die Gesellschafter in der Verwaltung auf „Inhaber
+   (unbezahlt)“ setzen (Profil › Neuer Stand, mit dem richtigen „gültig ab“). Ob jemand
+   Gesellschafter ist, entscheidet nicht die App.
+2. **Sollen Gesellschafter ein Soll haben?** Wochenstunden sind optional; ohne Angabe steht
+   nur der Plan da, mit Angabe auch Soll und Differenz - ohne Geld.
+3. **„Umsatz je Personalstunde“** zählt die Stunden der Gesellschafter heute mit. Sollen sie
+   dort herausfallen oder getrennt gezeigt werden?
+4. **Wechsel mitten im Monat:** Die Schätzung rechnet bis zum Vortag nur mit dem Plan; Ist-Minuten
+   der Zeiterfassung bleiben in diesem einen Monat außen vor. Reicht das?
+5. **Steuer- und SV-Merkmale** für Gesellschafter lassen sich weiter speichern (die Oberfläche
+   sagt, dass sie nicht nötig sind). Soll die API sie sperren?

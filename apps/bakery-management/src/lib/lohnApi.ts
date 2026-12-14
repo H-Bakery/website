@@ -92,6 +92,11 @@ export interface PayrollRow {
   asOf: string | null
   full: PayrollPeriod
   toDate: PayrollPeriod | null
+  /**
+   * Den ganzen Monat Inhaber (unbezahlt, TASK-091): keine Lohnschätzung. Die
+   * Liste enthält solche Personen nicht, nur die Detailseite.
+   */
+  unpaid?: boolean
 }
 
 export interface PayrollOverview {

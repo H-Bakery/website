@@ -18,6 +18,7 @@ import {
 } from '@mui/icons-material'
 import {
   EMPLOYMENT_TYPE_LABELS,
+  isUnpaidEmploymentType,
   fetchEmployees,
   filterEmployees,
   formatDateDe,
@@ -49,6 +50,11 @@ const FILTER_LABELS: Record<EmployeeFilter, string> = {
 
 export function profileHref(id: number): string {
   return `/admin/dienstplan/mitarbeiter/${id}`
+}
+
+/** Inhaber (unbezahlt) brauchen kein Eintrittsdatum (TASK-091). */
+function missingEntry(employee: Employee): boolean {
+  return !employee.entryDate && !isUnpaidEmploymentType(employee.employmentType)
 }
 
 /** Zweite Zeile eines Eintrags: Beschäftigung, Stunden, Ein-/Austritt. */
@@ -235,7 +241,7 @@ export default function MitarbeiterClient() {
                         secondary={
                           <>
                             {details(employee)}
-                            {(!employee.entryDate ||
+                            {(missingEntry(employee) ||
                               (employee.active &&
                                 trainingAlerts.get(employee.id))) && (
                               <Box
@@ -247,7 +253,7 @@ export default function MitarbeiterClient() {
                                   mt: 0.5,
                                 }}
                               >
-                                {!employee.entryDate && (
+                                {missingEntry(employee) && (
                                   <Chip
                                     component="span"
                                     size="small"
@@ -285,7 +291,13 @@ export default function MitarbeiterClient() {
               </PageSection>
             ))
           )}
-          <WageSettingsPanel employees={shown} onChange={() => void reload()} />
+          <WageSettingsPanel
+            // Inhaber (unbezahlt) haben keinen Lohn - nicht in der Fairness-Liste.
+            employees={shown.filter(
+              (employee) => !isUnpaidEmploymentType(employee.employmentType)
+            )}
+            onChange={() => void reload()}
+          />
           <SurchargeProfilesPanel />
         </>
       )}

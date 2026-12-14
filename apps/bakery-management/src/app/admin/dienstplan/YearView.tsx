@@ -393,6 +393,13 @@ function balanceTexts(
     const balance = balances.byEmployee.get(employeeId)
     if (!balance || balance.status === 'not-employed') {
       main = 'nicht beschäftigt'
+    } else if (balance.status === 'unpaid') {
+      // Inhaber (unbezahlt): kein Urlaubsanspruch, kein „Anspruch offen“.
+      main = 'kein Urlaubsanspruch'
+      detail = [
+        `genommen ${formatDays(balance.approvedDays)}`,
+        `geplant ${formatDays(balance.plannedDays)}`,
+      ].join(' · ')
     } else {
       main = `Rest ${formatOpenDays(balance.remainingDays)}`
       // Verfallen nur, wenn ein Übertrag erfasst ist und am 31.03. etwas

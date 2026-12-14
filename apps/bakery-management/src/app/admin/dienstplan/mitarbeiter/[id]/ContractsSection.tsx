@@ -17,6 +17,7 @@ import { Add as AddIcon } from '@mui/icons-material'
 import {
   EMPLOYMENT_TYPE_LABELS,
   deleteContract,
+  isUnpaidEmploymentType,
   formatDateDe,
   formatDays,
   formatWage,
@@ -119,7 +120,9 @@ export default function ContractsSection({
               contract.weeklyHours === null
                 ? 'offen'
                 : `${formatDays(contract.weeklyHours)} h`,
-              contract.wageMode === 'grundlohn'
+              isUnpaidEmploymentType(contract.employmentType)
+                ? 'kein Lohn'
+                : contract.wageMode === 'grundlohn'
                 ? 'Grundlohn'
                 : formatWage(contract.hourlyWageCents),
             ].join(' · ')

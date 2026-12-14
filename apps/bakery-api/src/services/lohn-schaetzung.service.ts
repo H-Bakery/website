@@ -29,6 +29,7 @@ const {
   OVERTIME_MODES,
 } = require('./lohn-monat.core')
 const { monthPhase } = require('./vacation.core')
+const { paidWindow } = require('./lohn.core')
 const {
   dayComparison,
   payrollPerson,
@@ -169,6 +170,10 @@ export async function loadPayrollInputs(
     employeeId: id,
     displayName,
     area,
+    // Den ganzen Monat Inhaber (unbezahlt): keine Lohnschätzung (TASK-091).
+    ...(paidWindow(inputs.employees[index], month).status === 'unpaid' && {
+      unpaid: true as const,
+    }),
     base: {
       month,
       today: inputs.today,
@@ -199,7 +204,13 @@ export async function loadPayrollInputs(
     }),
   }
   const phase = monthPhase(month, inputs.today)
-  return { ...common, area, phase, rows }
+  // Die Liste zeigt nur Personen mit Lohn; die Detailseite sagt „unbezahlt“.
+  return {
+    ...common,
+    area,
+    phase,
+    rows: employeeId === undefined ? rows.filter((row) => !row.unpaid) : rows,
+  }
 }
 
 /**

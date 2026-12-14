@@ -21,6 +21,7 @@ const {
   monthBenefits,
   monthlyAllowanceCents,
   monthWindowMinutes,
+  paidPeriodView,
   payoutFromNet,
   svMonthlyEquivalentCents,
   taxProfileAt,
@@ -882,9 +883,26 @@ function payrollMonthInput(input) {
   employee.taxProfiles = taxProfiles ?? employee.taxProfiles
   const year = Number(month.from.slice(0, 4))
   const dayMap = new Map((days ?? []).map((day) => [day.date, day]))
+  // Inhaber (unbezahlt, TASK-091): nur der bezahlte Teil des Monats zählt.
+  // Die Ist-Minuten der Zeiterfassung sind nicht nach Tagen getrennt - bei
+  // einem Wechsel im Monat gilt deshalb der Plan.
+  const paid = paidPeriodView({
+    employee,
+    shifts: input.shifts ?? [],
+    period: month,
+  })
+  const unpaidPart = paid.status === 'partial' || paid.status === 'unpaid'
   return {
     ...input,
-    employee,
+    ...(unpaidPart && {
+      shifts: paid.shifts,
+      ist: undefined,
+      unpaid: paid.status === 'unpaid',
+    }),
+    employee:
+      paid.status === 'unpaid'
+        ? { ...paid.employee, benefitOverride: undefined }
+        : paid.employee,
     year,
     params: input.params === undefined ? lohnParameter(year) : input.params,
     overtimeMode: input.overtimeMode ?? OVERTIME_MODES[0],
@@ -908,7 +926,7 @@ function monthPayroll(input, { detail = false } = {}) {
   const plan = payrollPeriod(common, month.to, { detail })
   // Ein Stundenmodell verwendet Soll und Schichtmuster. Ist-Minuten sind
   // für die übrigen Berechnungen die mögliche Quelle des Monatslohns.
-  const ist = input.modelWork ? undefined : input.ist
+  const ist = input.modelWork ? undefined : common.ist
   const { coverage } = input
   const fullyCovered =
     ist?.minutes && actualMonthCoverage(common.employee, month, coverage)
@@ -940,6 +958,7 @@ function monthPayroll(input, { detail = false } = {}) {
   const full = actual ?? plan
   return {
     estimated: true,
+    ...(common.unpaid && { unpaid: true }),
     phase,
     asOf: phase === 'current' ? today : null,
     full: fullyCovered

@@ -47,6 +47,8 @@ import {
   totalWageCostText,
   wageCostFormula,
   wageCostText,
+  UNPAID_TEXT,
+  isUnpaidEmploymentType,
   type Employee,
   type HoursOverview,
   type HoursOverviewRow,
@@ -697,6 +699,9 @@ function OverviewRow({
   )
   const { id } = employee
   const { month, hourlyWageCents } = row
+  // Inhaber (unbezahlt, TASK-091): Stunden ja, Lohn und Soll nicht offen.
+  const unpaid = !!row.unpaid
+  const noTarget = unpaid ? '–' : 'Soll offen'
   const { contractChange } = month
   const changeChip = contractChange && (
     <Tooltip
@@ -737,7 +742,9 @@ function OverviewRow({
     {
       wage: (
         <span data-testid={`overview-wage-${id}`}>
-          {hourlyWageCents === null
+          {unpaid
+            ? UNPAID_TEXT
+            : hourlyWageCents === null
             ? 'Stundenlohn offen'
             : formatWage(hourlyWageCents)}
         </span>
@@ -745,9 +752,7 @@ function OverviewRow({
       plan: <span data-testid={`overview-month-${id}`}>{hours.plan}</span>,
       target: (
         <>
-          <span>
-            {month.targetMinutes === null ? 'Soll offen' : hours.target}
-          </span>
+          <span>{month.targetMinutes === null ? noTarget : hours.target}</span>
           {credited && (
             <Typography
               variant="caption"
@@ -766,7 +771,7 @@ function OverviewRow({
           data-sign={hours.sign ?? undefined}
           sx={{ fontWeight: 600 }}
         >
-          {hours.diff ?? 'Soll offen'}
+          {hours.diff ?? noTarget}
         </Box>
       ),
       pay: (
@@ -1015,6 +1020,8 @@ export function HoursDrawer({
                     : 'Beschäftigungsart offen',
                   employee.weeklyHours !== null
                     ? `${formatDays(employee.weeklyHours)} Std./Woche`
+                    : isUnpaidEmploymentType(employee.employmentType)
+                    ? null
                     : 'Wochenstunden offen',
                 ]
                   .filter(Boolean)
@@ -1035,7 +1042,9 @@ export function HoursDrawer({
               <DrawerList>
                 <DrawerRow
                   label="Stundenlohn (brutto)"
-                  value={formatWage(row.hourlyWageCents)}
+                  value={
+                    row.unpaid ? UNPAID_TEXT : formatWage(row.hourlyWageCents)
+                  }
                   testId="drawer-wage"
                 />
               </DrawerList>
@@ -1097,6 +1106,7 @@ export function HoursDrawer({
                 <Button
                   component={Link}
                   href={
+                    !row.unpaid &&
                     row.hourlyWageCents === null &&
                     employee.wageComparison?.wageMode === 'grundlohn'
                       ? '/admin/dienstplan/mitarbeiter#grundlohn-und-stufen'
@@ -1104,7 +1114,7 @@ export function HoursDrawer({
                   }
                   variant="outlined"
                 >
-                  {row.hourlyWageCents === null
+                  {row.hourlyWageCents === null && !row.unpaid
                     ? employee.wageComparison?.wageMode === 'grundlohn'
                       ? 'Grundlohn hinterlegen'
                       : 'Stundenlohn im Profil eintragen'

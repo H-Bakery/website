@@ -38,7 +38,7 @@ const core = require('./lohn-abrechnung.core') as {
   }
 }
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { contractAt, employedInMonth } = require('./vacation.core')
+const { contractAt, employedInMonth, paidInMonth } = require('./vacation.core')
 
 const ENTITY = 'payroll_statement'
 const ACTION_TEXT = {
@@ -203,8 +203,9 @@ export async function listPayrollStatements(rawMonth: unknown) {
         month,
         employees: people
           .filter(
+            // Inhaber (unbezahlt) haben keine Abrechnung (TASK-091).
             (employee) =>
-              employedInMonth(employee, month) || statements.has(employee.id)
+              paidInMonth(employee, month) || statements.has(employee.id)
           )
           .sort(
             (a, b) =>
@@ -258,13 +259,26 @@ export async function putPayrollStatement(req: Request) {
     const options = { transaction, logging: false }
     const employee = await Employee.findByPk(employeeId, {
       ...options,
-      attributes: ['id', 'displayName'],
+      attributes: ['id', 'displayName', 'entryDate', 'exitDate'],
+      include: [
+        {
+          association: 'contracts',
+          attributes: ['validFrom', 'employmentType'],
+        },
+      ],
     })
     if (!employee) {
       throw new PayrollStatementError(
         404,
         'employee_not_found',
         'Person nicht gefunden.'
+      )
+    }
+    if (employedInMonth(employee, month) && !paidInMonth(employee, month)) {
+      throw new PayrollStatementError(
+        409,
+        'unpaid_employee',
+        'Für Inhaber (unbezahlt) gibt es keine Lohnabrechnung.'
       )
     }
     const existing = await PayrollStatement.findOne({
@@ -321,6 +335,12 @@ export async function deletePayrollStatement(req: Request) {
     const employee = await Employee.findByPk(employeeId, {
       ...options,
       attributes: ['id', 'displayName', 'entryDate', 'exitDate'],
+      include: [
+        {
+          association: 'contracts',
+          attributes: ['validFrom', 'employmentType'],
+        },
+      ],
     })
     await row.destroy(options)
     const event = await audit(
@@ -332,8 +352,7 @@ export async function deletePayrollStatement(req: Request) {
       options
     )
     return {
-      stillEmployedInMonth:
-        employee != null && employedInMonth(employee, month),
+      stillEmployedInMonth: employee != null && paidInMonth(employee, month),
       ...core.statementChecks(null),
       audit: {
         ...auditView(event, month, req.user?.displayName),

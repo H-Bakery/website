@@ -26,6 +26,7 @@ import {
   EMPLOYEE_COLORS,
   EMPLOYMENT_TYPES,
   EMPLOYMENT_TYPE_LABELS,
+  isUnpaidEmploymentType,
   changedContractFields,
   contractAt,
   createEmployee,
@@ -186,12 +187,14 @@ export default function EmployeeDialog({
         ? base?.hourlyWageCents
         : employee?.hourlyWageCents
     )
-  const hourlyWageCents = parseWageInput(wage)
+  // Inhaber (unbezahlt, TASK-091): kein Lohn - die API leert die Lohnfelder.
+  const unpaid = isUnpaidEmploymentType(employmentType)
+  const hourlyWageCents = unpaid ? null : parseWageInput(wage)
   const wageInvalid = Number.isNaN(hourlyWageCents)
   const terms = {
     employmentType: employmentType || null,
     weeklyHours: hoursInvalid ? null : weeklyHours,
-    ...(!followsBaseRate && {
+    ...((unpaid || !followsBaseRate) && {
       hourlyWageCents: wageInvalid ? null : hourlyWageCents,
     }),
   }
@@ -313,6 +316,8 @@ export default function EmployeeDialog({
                 helperText={
                   employmentType === 'minijob'
                     ? 'Lohnkosten des Monats werden gegen die Minijob-Grenze geprüft'
+                    : unpaid
+                    ? 'Gesellschafter: Schichten und Stunden ja, kein Lohn, keine Lohnabrechnung, kein Urlaubsanspruch'
                     : undefined
                 }
                 fullWidth
@@ -327,7 +332,11 @@ export default function EmployeeDialog({
                 ))}
               </TextField>
               <TextField
-                label="Wochenstunden (Soll)"
+                label={
+                  unpaid
+                    ? 'Wochenstunden (Soll, optional)'
+                    : 'Wochenstunden (Soll)'
+                }
                 disabled={busy}
                 value={hours}
                 onChange={(e) => {
@@ -340,24 +349,26 @@ export default function EmployeeDialog({
                 fullWidth
               />
             </Stack>
-            <TextField
-              label="Stundenlohn brutto (€, optional)"
-              disabled={busy || followsBaseRate}
-              value={followsBaseRate ? '' : wage}
-              onChange={(e) => {
-                setWage(e.target.value)
-                setContractTouched(true)
-              }}
-              inputProps={{ inputMode: 'decimal' }}
-              error={!followsBaseRate && wageInvalid}
-              helperText={
-                followsBaseRate
-                  ? 'Folgt der Grundlohn-Tabelle. Das Lohnmodell änderst du im Vertragsstand.'
-                  : wageInvalid
-                  ? 'Ein Betrag von 0,01 bis 999,99 €.'
-                  : 'Nur du siehst den eigenen Lohn. Leer = offen.'
-              }
-            />
+            {!unpaid && (
+              <TextField
+                label="Stundenlohn brutto (€, optional)"
+                disabled={busy || followsBaseRate}
+                value={followsBaseRate ? '' : wage}
+                onChange={(e) => {
+                  setWage(e.target.value)
+                  setContractTouched(true)
+                }}
+                inputProps={{ inputMode: 'decimal' }}
+                error={!followsBaseRate && wageInvalid}
+                helperText={
+                  followsBaseRate
+                    ? 'Folgt der Grundlohn-Tabelle. Das Lohnmodell änderst du im Vertragsstand.'
+                    : wageInvalid
+                    ? 'Ein Betrag von 0,01 bis 999,99 €.'
+                    : 'Nur du siehst den eigenen Lohn. Leer = offen.'
+                }
+              />
+            )}
             {showContractOptions && (
               <Box
                 component="fieldset"

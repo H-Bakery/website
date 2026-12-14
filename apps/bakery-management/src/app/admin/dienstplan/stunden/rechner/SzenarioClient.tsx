@@ -28,6 +28,7 @@ import {
   BENEFIT_KIND_LABELS,
   EMPLOYMENT_TYPES,
   EMPLOYMENT_TYPE_LABELS,
+  isUnpaidEmploymentType,
   MEAL_LABELS,
   formatCents,
   formatTargetMinutes,
@@ -546,11 +547,16 @@ export default function SzenarioClient({
                     ? 'Personen werden geladen …'
                     : 'Person wählen'}
                 </option>
-                {employees.data?.map(({ id, displayName }) => (
-                  <option key={id} value={id}>
-                    {displayName}
-                  </option>
-                ))}
+                {employees.data
+                  ?.filter(
+                    ({ employmentType }) =>
+                      !isUnpaidEmploymentType(employmentType)
+                  )
+                  .map(({ id, displayName }) => (
+                    <option key={id} value={id}>
+                      {displayName}
+                    </option>
+                  ))}
               </TextField>
               {!!employees.error && (
                 <Alert
@@ -712,7 +718,10 @@ export default function SzenarioClient({
                   onChange={(event) => change('employment', event.target.value)}
                 >
                   <option value="">Offen</option>
-                  {EMPLOYMENT_TYPES.map((type) => (
+                  {EMPLOYMENT_TYPES.filter(
+                    // Ein Szenario rechnet Lohn - „Inhaber (unbezahlt)“ hat keinen.
+                    (type) => !isUnpaidEmploymentType(type)
+                  ).map((type) => (
                     <option key={type} value={type}>
                       {EMPLOYMENT_TYPE_LABELS[type]}
                     </option>

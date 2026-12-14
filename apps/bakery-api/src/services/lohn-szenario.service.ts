@@ -186,6 +186,11 @@ export async function calculateScenario(
       }
     }
     const { base, ...person } = people[0]
+    if (person.unpaid) {
+      invalid(
+        'Für Inhaber (unbezahlt) gibt es keine Lohnschätzung und kein Szenario.'
+      )
+    }
     const last = employedDates(base).at(-1)
     const contract =
       rawContract === undefined

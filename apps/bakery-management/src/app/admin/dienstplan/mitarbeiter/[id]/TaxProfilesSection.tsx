@@ -25,6 +25,7 @@ import {
   deleteTaxProfile,
   formatDateDe,
   isIsoDate,
+  isUnpaidEmploymentType,
   listTaxProfiles,
   putTaxProfile,
   taxProfileAt,
@@ -44,7 +45,8 @@ import {
 import { ContractDateField, defaultContractDate } from '../ContractDateField'
 import { messageOf } from '../EmployeeDialog'
 
-type Person = Pick<Employee, 'id' | 'entryDate' | 'exitDate'>
+type Person = Pick<Employee, 'id' | 'entryDate' | 'exitDate'> &
+  Partial<Pick<Employee, 'employmentType'>>
 
 type Edit =
   | { mode: 'new' }
@@ -107,7 +109,9 @@ export default function TaxProfilesSection({
         {ready &&
           (profiles.length === 0 ? (
             <Typography variant="body2" color="text.secondary">
-              Keine Steuer- und SV-Merkmale eingetragen.
+              {isUnpaidEmploymentType(employee.employmentType)
+                ? 'Inhaber (unbezahlt) brauchen keine Steuer- und SV-Merkmale.'
+                : 'Keine Steuer- und SV-Merkmale eingetragen.'}
             </Typography>
           ) : (
             <Stack
