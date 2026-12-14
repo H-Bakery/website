@@ -453,3 +453,9 @@ Ladenabnahme in der [Checkliste für den Realbetrieb](abnahmen.md).
    der Zeiterfassung bleiben in diesem einen Monat außen vor. Reicht das?
 5. **Steuer- und SV-Merkmale** für Gesellschafter lassen sich weiter speichern (die Oberfläche
    sagt, dass sie nicht nötig sind). Soll die API sie sperren?
+6. **Resturlaub beim Wechsel zu „Inhaber (unbezahlt)“:** Wird er abgegolten oder verfällt er? Ist
+   jemand das ganze Jahr Gesellschafter, zeigt das Konto keinen Rest und keinen Verfall mehr
+   (der erfasste Übertrag steht noch da).
+7. **Stundenmeldung im Wechselmonat:** Die Meldung enthält nur die bezahlten Tage und sagt nichts
+   zum Wechsel. Für den Steuerberater ist das faktisch eine Ab- bzw. Anmeldung - soll die Zeile
+   einen Hinweis tragen (z. B. „ab 16.02. Inhaber (unbezahlt)“)?

@@ -3481,7 +3481,9 @@ export class DienstplanService {
       const employee = await this.loadEmployee(employeeId)
       return { data: await this.balanceFor(employee, year, closed) }
     }
-    const employees = (await Employee.findAll()).sort(byAreaAndName)
+    const employees = (await Employee.findAll({ include: ['contracts'] })).sort(
+      byAreaAndName
+    )
     const out: Plain[] = []
     for (const e of employees) {
       const b = await this.balanceFor(e, year, closed)

@@ -532,7 +532,11 @@ export function hoursTexts(hours: PlannedHours): {
   const d = hours.diffMinutes
   return {
     plan: formatMinutes(hours.plannedMinutes),
-    target: formatTargetMinutes(hours.targetMinutes),
+    // Inhaber (unbezahlt) ohne Wochenstunden: kein Soll, nicht „offen“.
+    target:
+      hours.unpaid && hours.targetMinutes === null
+        ? '–'
+        : formatTargetMinutes(hours.targetMinutes),
     diff: d === null ? null : formatSignedMinutes(d),
     sign: d === null ? null : d > 0 ? 'plus' : d < 0 ? 'minus' : 'zero',
   }

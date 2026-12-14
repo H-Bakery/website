@@ -46,6 +46,7 @@ const {
   isUnpaidEmploymentType,
   unpaidAt,
   paidWindow,
+  paidRanges,
   paidPeriodView,
   MAX_HOURLY_WAGE_CENTS,
   isWageCents,
@@ -435,12 +436,17 @@ function proRataEntitlement(entitlementDays, year, entryDate, exitDate) {
   if (span.fullYear) {
     return { entitlement: entitlementDays, months: 12, fullYear: true }
   }
-  const raw = (entitlementDays * span.months) / 12
+  return proRataByMonths(entitlementDays, span.months)
+}
+
+/** 1/12 je vollem Monat mit der Rundung von `proRataEntitlement`. */
+function proRataByMonths(entitlementDays, months) {
+  const raw = (entitlementDays * months) / 12
   const whole = Math.floor(raw + 1e-9)
   const fraction = raw - whole
   const entitlement =
     fraction >= 0.5 - 1e-9 ? whole + 1 : round2(Math.max(raw, 0))
-  return { entitlement, months: span.months, fullYear: false }
+  return { entitlement, months, fullYear: false }
 }
 
 function isDays(value) {
@@ -462,7 +468,8 @@ function isDays(value) {
  * Inhaber (unbezahlt, TASK-091) haben keinen gesetzlichen Urlaubsanspruch:
  * Gilt im ganzen Jahr nur dieser Stand, ist der Status 'unpaid' (genommen und
  * geplant stehen trotzdem da). Bei einem Wechsel im Jahr zählen Anspruch und
- * Urlaub nur für die bezahlten Monate, wie bei Ein- oder Austritt.
+ * Urlaub nur für die bezahlten Abschnitte, wie bei Ein- oder Austritt; bei
+ * mehreren Abschnitten zählen die vollen Monate je Abschnitt zusammen.
  *
  * Ergebnis (Tage, auf 2 Stellen):
  *   status            'ok' | 'no-config' (kein Anspruch erfasst) |
@@ -500,19 +507,33 @@ function vacationBalance(input) {
   const partial = paid?.status === 'partial'
   const entryDate = partial ? paid.from : input.entryDate
   const exitDate = partial ? paid.to : input.exitDate
-  const yearWindow = partial ? { from: paid.from, to: paid.to } : calendarYear
+  // Bezahlte Abschnitte des Jahres (ohne Wechsel: das ganze Kalenderjahr).
+  const windows = partial
+    ? paidRanges(
+        {
+          entryDate: input.entryDate,
+          exitDate: input.exitDate,
+          contracts: input.contracts,
+        },
+        calendarYear
+      )
+    : [calendarYear]
   const deadline = `${year}-${CARRYOVER_DEADLINE}`
-  const deadlineWindow = { from: yearWindow.from, to: deadline }
+  const deadlineWindows = windows
+    .filter((w) => w.from <= deadline)
+    .map((w) => ({ from: w.from, to: minDate(w.to, deadline) }))
+  const daysIn = (a, list) =>
+    list.reduce((sum, w) => sum + absenceDays(a, closedWeekdays, w), 0)
 
   let approvedDays = 0
   let plannedDays = 0
   let approvedUntilDeadline = 0
   for (const a of Array.isArray(input.absences) ? input.absences : []) {
     if (!a || a.type !== 'urlaub') continue
-    const days = absenceDays(a, closedWeekdays, yearWindow)
+    const days = daysIn(a, windows)
     if (a.status === 'genehmigt') {
       approvedDays += days
-      approvedUntilDeadline += absenceDays(a, closedWeekdays, deadlineWindow)
+      approvedUntilDeadline += daysIn(a, deadlineWindows)
     } else if (a.status === 'geplant') {
       plannedDays += days
     }
@@ -559,7 +580,16 @@ function vacationBalance(input) {
     }
   }
 
-  const pro = proRataEntitlement(entitlementDays, year, entryDate, exitDate)
+  const pro =
+    windows.length > 1
+      ? proRataByMonths(
+          entitlementDays,
+          windows.reduce(
+            (sum, w) => sum + employmentMonthsInYear(year, w.from, w.to).months,
+            0
+          )
+        )
+      : proRataEntitlement(entitlementDays, year, entryDate, exitDate)
   // Ohne erfassten Übertrag rechnet der Rest mit 0, die Übertragsfelder
   // bleiben aber null ("nicht erfasst", nicht "0 verfallen").
   const carry = carryoverDays ?? 0
@@ -1603,6 +1633,8 @@ function plannedHours(input) {
 
   let openDays = 0
   let creditedDays = 0
+  let employedDays = 0
+  let unpaidDays = 0
   const daysByTarget = new Map()
   let exactTarget = { numerator: 0, denominator: 1 }
   let modeledMinutes = 0
@@ -1648,10 +1680,15 @@ function plannedHours(input) {
         }
       }
     }
+    // Inhaber (unbezahlt, TASK-091): Wochenstunden sind freiwillig. Fehlen
+    // sie an einem unbezahlten Tag, hat der Tag kein Soll - nicht „offen“.
+    const unpaidDay = Boolean(employee.contracts) && unpaidAt(employee, date)
+    employedDays += 1
+    if (unpaidDay) unpaidDays += 1
     if (w === 0) continue
     openDays += w
     creditedDays += credit
-    if (employee.contracts && w > credit) {
+    if (employee.contracts && w > credit && !(unpaidDay && perDay === null)) {
       daysByTarget.set(perDay, (daysByTarget.get(perDay) || 0) + w - credit)
     }
     if (input.modelWork && perDay !== null && w > credit) {
@@ -1684,6 +1721,7 @@ function plannedHours(input) {
     // unveränderten Stand exakt der bisherigen Rechnung entspricht.
     unroundedTargetMinutes =
       daysByTarget.has(null) ||
+      (daysByTarget.size === 0 && unpaidDays > 0) ||
       shiftDays.some((day) => !termsAt(employee, day.date))
         ? null
         : [...daysByTarget].reduce(
@@ -1721,6 +1759,8 @@ function plannedHours(input) {
     targetDays,
     creditedDays,
     status: targetMinutes === null ? 'no-target' : 'ok',
+    // Ganz als Inhaber (unbezahlt): kein Lohn, ein fehlendes Soll ist nicht offen.
+    ...(employedDays > 0 && unpaidDays === employedDays && { unpaid: true }),
   }
 }
 
@@ -2487,10 +2527,7 @@ function hoursOverview(input) {
       input.today || periods.week?.to,
       input.wages
     )
-    const asOf = input.today || periods.week?.to
     const row = { employeeId: employee.id, hourlyWageCents: wage }
-    // Inhaber (unbezahlt) am Stichtag - für die Beschriftung (TASK-091).
-    if (asOf && unpaidAt(employee, asOf)) row.unpaid = true
     if (periods.week) {
       const hours = plannedHours({
         from: periods.week.from,
@@ -2537,6 +2574,9 @@ function hoursOverview(input) {
         ...common,
       })
     }
+    // Inhaber (unbezahlt) im angezeigten Zeitraum - für die Beschriftung
+    // (TASK-091); der Monat geht vor, sonst die Woche.
+    if ((row.month ?? row.week)?.unpaid) row.unpaid = true
     return row
   })
   const totals = {}

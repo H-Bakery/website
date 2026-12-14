@@ -274,17 +274,23 @@ export async function putPayrollStatement(req: Request) {
         'Person nicht gefunden.'
       )
     }
-    if (employedInMonth(employee, month) && !paidInMonth(employee, month)) {
+    const existing = await PayrollStatement.findOne({
+      ...options,
+      where: { employeeId, month },
+    })
+    // Neu erfassen nur für bezahlte Monate; eine schon erfasste Abrechnung
+    // bleibt korrigierbar, auch wenn der Monat später unbezahlt wurde.
+    if (
+      !existing &&
+      employedInMonth(employee, month) &&
+      !paidInMonth(employee, month)
+    ) {
       throw new PayrollStatementError(
         409,
         'unpaid_employee',
         'Für Inhaber (unbezahlt) gibt es keine Lohnabrechnung.'
       )
     }
-    const existing = await PayrollStatement.findOne({
-      ...options,
-      where: { employeeId, month },
-    })
     if (existing) {
       existing.set(values)
       if (!existing.changed()) {

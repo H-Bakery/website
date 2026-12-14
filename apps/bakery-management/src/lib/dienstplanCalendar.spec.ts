@@ -398,6 +398,17 @@ describe('Öffnungszeit, Besetzung und Stunden (nur Anzeige)', () => {
         status: 'no-target',
       })
     ).toEqual({ plan: '32:30 h', target: 'offen', diff: null, sign: null })
+    // Inhaber (unbezahlt) ohne Wochenstunden: kein Soll, kein „offen“.
+    expect(
+      hoursTexts({
+        ...base,
+        weeklyHours: null,
+        targetMinutes: null,
+        diffMinutes: null,
+        status: 'no-target',
+        unpaid: true,
+      })
+    ).toEqual({ plan: '32:30 h', target: '–', diff: null, sign: null })
   })
 })
 

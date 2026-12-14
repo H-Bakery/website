@@ -6,7 +6,12 @@
 import { once } from 'events'
 import { createServer } from 'http'
 import request from 'supertest'
-import { Employee, EmployeeContract, Shift } from '../../src/models'
+import {
+  Employee,
+  EmployeeContract,
+  PayrollStatement,
+  Shift,
+} from '../../src/models'
 import { bearer, createUser, login } from '../helpers/auth'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
 
@@ -270,4 +275,87 @@ it('führt kein Urlaubskonto für Gesellschafter', async () => {
       (row: { employeeId: number }) => row.employeeId === vera.id
     )
   ).toMatchObject({ status: 'no-config', months: 1, fullYear: false })
+})
+
+it('lehnt „Inhaber (unbezahlt)“ im Szenario ab und lässt eine erfasste Abrechnung korrigierbar', async () => {
+  const scenario = await request(server)
+    .post(`${base}/lohn/szenario`)
+    .set(owner)
+    .send({
+      month: '2026-02',
+      employeeId: vera.id,
+      changes: { contract: { employmentType: 'mitinhaber' } },
+    })
+    .expect(400)
+  expect(scenario.body).toMatchObject({
+    error: 'invalid_scenario',
+    message: expect.stringMatching(/Inhaber \(unbezahlt\)/),
+  })
+
+  // Eine Abrechnung für März, erfasst bevor der Monat unbezahlt wurde.
+  await PayrollStatement.create({
+    employeeId: vera.id,
+    month: '2026-03',
+    grossCents: 50000,
+    netCents: 40000,
+    payoutCents: 40000,
+    source: 'manuell',
+  })
+  const listed = await request(server)
+    .get(`${base}/abrechnung?monat=2026-03`)
+    .set(owner)
+    .expect(200)
+  expect(
+    listed.body.data.employees.map((row: { id: number }) => row.id)
+  ).toEqual([vera.id])
+  await request(server)
+    .put(`${base}/abrechnung/${vera.id}/2026-03`)
+    .set(owner)
+    .send({ grossCents: 0, netCents: 0, payoutCents: 0 })
+    .expect(200)
+})
+
+it('rechnet nach dem Rückwechsel wieder Lohn und zeigt einen fehlenden Lohn als offen', async () => {
+  await request(server)
+    .post(`${base}/employees/${ines.id}/contracts`)
+    .set(owner)
+    .send({
+      validFrom: '2026-03-16',
+      employmentType: 'teilzeit',
+      weeklyHours: 10,
+    })
+    .expect(201)
+  const contracts = await request(server)
+    .get(`${base}/employees/${ines.id}/contracts`)
+    .set(owner)
+    .expect(200)
+  expect(contracts.body.data.at(-1)).toMatchObject({
+    validFrom: '2026-03-16',
+    employmentType: 'teilzeit',
+    wageMode: 'individuell',
+    hourlyWageCents: null,
+  })
+  await Shift.create(shift(ines.id, '2026-03-17'))
+  const hours = await request(server)
+    .get(`${base}/hours?month=2026-03`)
+    .set(owner)
+    .expect(200)
+  const row = hours.body.data.rows.find(
+    (item: { employeeId: number }) => item.employeeId === ines.id
+  )
+  expect(row.unpaid).toBeUndefined()
+  expect(row.month.plannedMinutes).toBe(960)
+  // Nur der bezahlte Teil fehlt beim Lohn - „Stundenlohn offen“, nie 0 €.
+  expect(row.month.wageCost.full).toMatchObject({
+    status: 'no-wage',
+    plannedMinutes: 480,
+    amountCents: null,
+  })
+  const statements = await request(server)
+    .get(`${base}/abrechnung?monat=2026-03`)
+    .set(owner)
+    .expect(200)
+  expect(
+    statements.body.data.employees.map((item: { id: number }) => item.id)
+  ).toContain(ines.id)
 })
