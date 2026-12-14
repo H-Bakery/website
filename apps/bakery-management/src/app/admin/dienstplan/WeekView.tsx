@@ -604,6 +604,8 @@ function BesetzungCell({
             component="div"
             // Tastatur: „Details“ im Zeilenkopf - nicht sieben weitere Tabstopps.
             tabIndex={-1}
+            // Ohne etwas zum Aufklappen kein angekündigter Knopf.
+            role={expandable ? 'button' : undefined}
             onClick={expandable ? onToggle : undefined}
             aria-expanded={expandable ? expanded : undefined}
             aria-controls={expandable ? detailsId : undefined}
