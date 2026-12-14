@@ -174,7 +174,8 @@ const BACKSTUBE_ROUTES: readonly RouteRule[] = [
  * - fahrer: Abholliste (P2, Start: übergeben, bezahlt, „nicht abgeholt“);
  *   Sammelstelle Mörsbach lesen (Liste, Bestellung, Backliste - ohne Erfassen
  *   und Lieferstelle); Vorbestellungen nur lesen (ohne die Erfassung
- *   `/admin/preorders/neu`; die API lässt Fahrer nur übergeben).
+ *   `/admin/preorders/neu` und den WhatsApp-Eingang; die API lässt Fahrer
+ *   nur übergeben).
  */
 export const ROLE_ACCESS: Record<PilotRole, RoleAccess> = {
   // Auswertung einschließlich /admin/kennzahlen ist Inhaber-Sache.
@@ -217,7 +218,10 @@ export const ROLE_ACCESS: Record<PilotRole, RoleAccess> = {
           '/admin/delivery/preorders/lieferstelle',
         ],
       },
-      { path: '/admin/preorders', except: ['/admin/preorders/neu'] },
+      {
+        path: '/admin/preorders',
+        except: ['/admin/preorders/neu', '/admin/preorders/eingang'],
+      },
       ...COMMON_ROUTES,
     ],
     start: ['/admin/preorders/abholliste', '/admin/delivery/preorders'],

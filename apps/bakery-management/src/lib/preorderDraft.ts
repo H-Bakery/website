@@ -49,6 +49,12 @@ export interface PreorderDraftFields {
   externalPayment?: boolean
   note: string
   lines: PreorderDraftLine[]
+  /**
+   * TASK-093: Eintrag im WhatsApp-Eingang, aus dem die Maske vorbelegt wurde.
+   * Er wandert mit dem Entwurf, damit das Speichern nach einem Neuladen den
+   * Eintrag wieder „übernimmt“ (sonst bliebe er offen).
+   */
+  inboxId?: number | null
 }
 
 export interface PreorderDraft extends PreorderDraftFields {

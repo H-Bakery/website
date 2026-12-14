@@ -8,6 +8,8 @@ import PreorderEntryClient from './PreorderEntryClient'
  * Query-Parameter:
  *   `?date=YYYY-MM-DD`     - vorbelegter Abholtag
  *   `?pickupPointId=<id>`  - vorbelegte Sammelstelle
+ *   `?eingang=<id>`        - Eintrag des WhatsApp-Eingangs (TASK-093): die
+ *                            Maske wird damit vorbelegt
  */
 export default async function NewPreorderPage({
   searchParams,
@@ -21,8 +23,12 @@ export default async function NewPreorderPage({
   }
   const date = first('date')
   const pickupPointId = first('pickupPointId')
+  const eingang = first('eingang')
   return (
     <PreorderEntryClient
+      inboxId={
+        eingang && /^\d{1,9}$/.test(eingang) ? Number(eingang) : undefined
+      }
       initialDate={isBusinessDate(date) ? date : undefined}
       initialPickupPointId={
         pickupPointId && /^[a-z0-9-]{1,64}$/.test(pickupPointId)

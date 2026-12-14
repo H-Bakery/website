@@ -61,6 +61,8 @@ import {
   type PreorderDraftFields,
 } from '../../../lib/preorderDraft'
 import { useOptionalSession } from '../../../lib/session'
+import { buildPrefill, type PrefillSource } from '../../../lib/eingangPrefill'
+import { readOrderMessage } from '../../../lib/orderMessage'
 import {
   CHANNEL_LABELS,
   ENTRY_CHANNELS,
@@ -245,6 +247,11 @@ export interface PreorderFormProps {
   initialDate?: string
   /** Vorbelegte Sammelstelle. */
   initialPickupPointId?: string
+  /**
+   * TASK-093: eine gelesene WhatsApp-Bestellung (aus dem Eingang). Die Maske
+   * wird damit vorbelegt; gespeichert wird erst mit „Speichern“.
+   */
+  source?: PrefillSource
 }
 
 /** Die Maskenfelder einer gespeicherten Bestellung (Ausgangsstand beim Bearbeiten). */
@@ -287,6 +294,7 @@ export default function PreorderForm({
   onConflict,
   initialDate,
   initialPickupPointId,
+  source,
 }: PreorderFormProps) {
   const editing = Boolean(preorder)
   const sessionUserId = useOptionalSession()?.user?.id ?? null
@@ -335,6 +343,15 @@ export default function PreorderForm({
       })) ?? []
   )
 
+  // TASK-093: Herkunft der Vorbelegung (Eingang oder eingefügter Text).
+  const [inboxId, setInboxId] = useState<number | null>(source?.inboxId ?? null)
+  const [hints, setHints] = useState<string[]>([])
+  const [rawText, setRawText] = useState('')
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [pasteText, setPasteText] = useState('')
+  const [pasteError, setPasteError] = useState<string | null>(null)
+  const sourceAppliedRef = useRef(false)
+
   const [query, setQuery] = useState('')
   const [highlight, setHighlight] = useState(0)
   const [pending, setPending] = useState<Pending | null>(null)
@@ -380,6 +397,7 @@ export default function PreorderForm({
     externalPayment,
     note,
     lines,
+    ...(inboxId ? { inboxId } : {}),
   }
   const draftFieldsRef = useRef(draftFields)
   draftFieldsRef.current = draftFields
@@ -451,7 +469,8 @@ export default function PreorderForm({
       setChannel(initialPickupPointId ? 'sammelstelle' : readChannel())
       // Ein nicht gespeicherter Entwurf desselben Benutzers (Sitzung
       // abgelaufen, Seite neu geladen) kommt zurück.
-      const draft = readPreorderDraft(sessionUserId)
+      // Mit einer Vorbelegung (Eingang) gilt sie, nicht der alte Entwurf.
+      const draft = source ? null : readPreorderDraft(sessionUserId)
       if (draft) {
         setCustomerName(draft.customerName)
         setCustomerPhone(draft.customerPhone)
@@ -463,6 +482,7 @@ export default function PreorderForm({
         setExternalPayment(draft.externalPayment ?? false)
         setNote(draft.note)
         setLines(draft.lines)
+        setInboxId(draft.inboxId ?? null)
         requestIdRef.current = draft.requestId
         outcomeRef.current = draft.outcome ?? null
         setRestoredAt(draft.savedAt)
@@ -559,7 +579,66 @@ export default function PreorderForm({
     externalPayment,
     note,
     lines,
+    inboxId,
   ])
+
+  /**
+   * Eine gelesene WhatsApp-Bestellung in die Maske legen: Kanal WhatsApp,
+   * Name, Telefon, Abholung, zugeordnete Positionen. Der Rest steht als
+   * Hinweis mit dem Originaltext darüber. Ersetzt die bisherigen Angaben.
+   */
+  const applySource = (src: PrefillSource) => {
+    const fill = buildPrefill(src, catalogue, points)
+    setCustomerName(fill.customerName)
+    setCustomerPhone(fill.customerPhone)
+    channelChosenRef.current = true
+    setChannel('whatsapp')
+    setPickupPointId(fill.pickupPointId)
+    setPickupDate(fill.pickupDate)
+    setPickupTime(fill.pickupTime)
+    setPaid(false)
+    setExternalPayment(false)
+    setNote(fill.note)
+    setLines(fill.lines)
+    setPending(null)
+    setError(null)
+    setEarlier(null)
+    setShowErrors(false)
+    setRestoredAt(null)
+    setInboxId(src.inboxId ?? null)
+    setHints(fill.hints)
+    setRawText(src.rawText)
+    // eine neue Bestellung: neue Kennung beim Speichern
+    requestIdRef.current = null
+    outcomeRef.current = null
+  }
+
+  // Einmal nach dem Laden (Sortiment und Sammelstellen werden gebraucht).
+  useEffect(() => {
+    if (!source || preorder || loading || sourceAppliedRef.current) return
+    sourceAppliedRef.current = true
+    applySource(source)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading])
+
+  const applyPaste = () => {
+    const order = readOrderMessage(pasteText, catalogue, variants)
+    if (!order) {
+      setPasteError(
+        'Das ist keine Warenkorb-Nachricht der Website (es fehlen die Kopfzeile „Hallo, ich möchte vorbestellen“ und die Bestell-Nr.). Bitte die ganze Nachricht einfügen oder von Hand erfassen.'
+      )
+      return
+    }
+    setPasteError(null)
+    applySource({
+      order,
+      reference: order.reference ?? '',
+      phone: null,
+      rawText: pasteText,
+    })
+    setPasteText('')
+    setPasteOpen(false)
+  }
 
   const discardDraft = () => {
     if (preorder) {
@@ -586,6 +665,9 @@ export default function PreorderForm({
     clearPreorderDraft(sessionUserId)
     requestIdRef.current = null
     outcomeRef.current = null
+    setInboxId(null)
+    setHints([])
+    setRawText('')
     setRestoredAt(null)
     setEarlier(null)
     setCustomerName('')
@@ -624,6 +706,9 @@ export default function PreorderForm({
   // Vorgabe-Abholtag, sobald Uhr und Sammelstellen bekannt sind.
   useEffect(() => {
     if (!today || pickupDate || loading) return
+    // Eine Vorbelegung (WhatsApp) bestimmt den Tag selbst - ist er unlesbar,
+    // bleibt er leer und die Maske fragt danach.
+    if (sourceAppliedRef.current) return
     if (point) {
       const [first] = pickupPointDates(point, today, 1, pickupDays)
       if (first) setPickupDate(first)
@@ -1135,6 +1220,7 @@ export default function PreorderForm({
         ? { externalPayment }
         : {}),
       note: note.trim() || null,
+      ...(inboxId && !preorder ? { inboxId } : {}),
     }
   }
 
@@ -1262,6 +1348,94 @@ export default function PreorderForm({
               Nicht gespeicherte Eingaben von {formatClock(restoredAt)} Uhr
               wiederhergestellt - bitte prüfen und speichern.
             </>
+          )}
+        </Alert>
+      )}
+
+      {!editing && (
+        <Box sx={{ mb: 2 }}>
+          <Button
+            variant="outlined"
+            onClick={() => setPasteOpen((open) => !open)}
+            aria-expanded={pasteOpen}
+            sx={{ minHeight: 48 }}
+          >
+            Aus WhatsApp einfügen
+          </Button>
+          {pasteOpen && (
+            <Paper variant="outlined" sx={{ p: 2, mt: 1.5 }}>
+              <Stack spacing={1.5}>
+                <Typography variant="body2" color="text.secondary">
+                  Die kopierte Nachricht der Website hier einfügen (die mit
+                  „Hallo, ich möchte vorbestellen“ und der Bestell-Nr.). Die
+                  Maske wird damit vorbelegt und ersetzt die bisherigen Angaben.
+                  Gespeichert wird erst mit „Vorbestellung speichern“.
+                </Typography>
+                <TextField
+                  label="WhatsApp-Nachricht"
+                  value={pasteText}
+                  onChange={(event) => {
+                    setPasteText(event.target.value)
+                    setPasteError(null)
+                  }}
+                  multiline
+                  minRows={5}
+                  maxRows={14}
+                  fullWidth
+                  error={Boolean(pasteError)}
+                  helperText={pasteError ?? ' '}
+                  inputProps={{ maxLength: 8192 }}
+                />
+                <Box>
+                  <Button
+                    variant="contained"
+                    onClick={applyPaste}
+                    disabled={!pasteText.trim()}
+                    sx={{ minHeight: 48 }}
+                  >
+                    Maske ausfüllen
+                  </Button>
+                </Box>
+              </Stack>
+            </Paper>
+          )}
+        </Box>
+      )}
+      {!editing && (inboxId || hints.length > 0 || rawText) && (
+        <Alert
+          severity={hints.length > 0 ? 'warning' : 'info'}
+          sx={{ mb: 2 }}
+          data-testid="preorder-whatsapp-hints"
+        >
+          <Typography sx={{ fontWeight: 600 }}>
+            Aus einer WhatsApp-Bestellung vorbelegt - bitte prüfen.
+          </Typography>
+          {hints.length > 0 && (
+            <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+              {hints.map((hint) => (
+                <li key={hint}>{hint}</li>
+              ))}
+            </Box>
+          )}
+          {rawText && (
+            <Box component="details" sx={{ mt: 1 }}>
+              <summary style={{ cursor: 'pointer', minHeight: 32 }}>
+                Originaltext der Nachricht
+              </summary>
+              <Typography
+                component="pre"
+                variant="body2"
+                sx={{
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  fontFamily: 'inherit',
+                  m: 0,
+                  mt: 0.5,
+                }}
+              >
+                {rawText}
+              </Typography>
+            </Box>
           )}
         </Alert>
       )}

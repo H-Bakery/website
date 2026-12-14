@@ -180,6 +180,8 @@ export interface PreorderInput {
   status?: PreorderStatus
   /** Kennung des Speicherns; ein Wiederholen legt nichts doppelt an. */
   requestId?: string
+  /** WhatsApp-Eingang: der Eintrag wird beim Speichern „übernommen“. */
+  inboxId?: number
 }
 
 export interface PreorderStatusChange {
