@@ -16,7 +16,10 @@
  *   - the mapping `personRef = "bakery-employee:<id>"` → employee id,
  *   - `coverage` → `ok` / `teilweise` / `no-data` for a period (a day outside
  *     `coverage` is "keine Daten", never 0),
- *   - the month view of `GET /api/dienstplan/ist`.
+ *   - the month view of `GET /api/dienstplan/ist`,
+ *   - the breaks of a session (`normalizeBreaks`, TASK-090) and who is at
+ *     work right now (`presence`, `freshness`) for
+ *     `GET /api/dienstplan/zeiterfassung/anwesend`.
  *
  * No surcharge or ArbZG arithmetic from the raw times: the Zeiterfassung
  * computes those (`months/{m}/summary`, TASK-074) - every formula once.
@@ -83,6 +86,17 @@ const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/
 const SESSION_STATUSES = Object.freeze(['laufend', 'abgeschlossen'])
 /** `ze_int_` + 43 characters base64url (contract "Transport and auth"). */
 const TOKEN_RE = /^ze_int_[A-Za-z0-9_-]{43}$/
+
+/**
+ * TASK-090: an open session counts as „Gehen vergessen?“ after more than
+ * this many minutes (owner question in `docs/offene-fragen.md`; the
+ * Zeiterfassung's own hint defaults to 14 h). The Zeiterfassung's warning
+ * `GEHEN_VERGESSEN` flags it as well.
+ */
+const FORGOTTEN_THRESHOLD_MINUTES = 12 * 60
+/** The read copy counts as stale after this many missed poll intervals. */
+const STALE_POLL_FACTOR = 3
+const MINUTE_MS = 60 * 1000
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -205,6 +219,43 @@ function checkHealth(envelope) {
   return { ok: true, contract }
 }
 
+/** An ISO timestamp with date and time that `Date.parse` understands. */
+function isTimestamp(value) {
+  return (
+    typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) &&
+    !Number.isNaN(Date.parse(value))
+  )
+}
+
+/**
+ * TASK-090: `breaks` of one session → `[{ startAt, endAt|null }]` sorted by
+ * start, or `null` = unknown. `null` for a missing field (an answer without
+ * breaks) and for anything that does not match the contract: no array, an
+ * entry without a valid `startAt`, an `endAt` before its `startAt`, or more
+ * than one open break (`endAt: null`). Malformed breaks do not reject the
+ * session - they only feed the presence view, which then says
+ * `breaksUnknown` instead of guessing.
+ */
+function normalizeBreaks(raw) {
+  if (!Array.isArray(raw)) return null
+  const breaks = []
+  let open = 0
+  for (const entry of raw) {
+    if (!isPlainObject(entry) || !isTimestamp(entry.startAt)) return null
+    const endAt = entry.endAt ?? null
+    if (endAt !== null) {
+      if (!isTimestamp(endAt)) return null
+      if (Date.parse(endAt) < Date.parse(entry.startAt)) return null
+    } else {
+      open += 1
+    }
+    breaks.push({ startAt: entry.startAt, endAt })
+  }
+  if (open > 1) return null
+  return breaks.sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))
+}
+
 /**
  * One work session of `GET /time-entries` → the fields the read copy keeps,
  * or `null` when it does not match the contract. A revision with
@@ -242,6 +293,7 @@ function normalizeSession(raw) {
     startAt: raw.startAt,
     endAt: raw.endAt,
     status: raw.status,
+    breaks: normalizeBreaks(raw.breaks),
     breakMinutes: raw.breakMinutes ?? null,
     netMinutes: raw.netMinutes ?? null,
     corrected: raw.corrected === true,
@@ -252,9 +304,24 @@ function normalizeSession(raw) {
 }
 
 /**
+ * TASK-090 refill: a live row stored before breaks were kept (`breaks`
+ * unknown) is replaced by the same revision when that one brings breaks.
+ * Never for tombstones, never by an older revision.
+ */
+function fillsBreaks(current, incoming) {
+  return (
+    !current.deleted &&
+    !incoming.deleted &&
+    current.breaks == null &&
+    Array.isArray(incoming.breaks)
+  )
+}
+
+/**
  * Upsert by `id`: the highest `revision` wins, `deleted: true` turns the
  * session into a tombstone (kept, never shown), an older or equal revision
- * after a newer one changes nothing. Idempotent - the same page twice gives
+ * after a newer one changes nothing (except that the same revision fills in
+ * unknown breaks, see `fillsBreaks`). Idempotent - the same page twice gives
  * the same result. `existing` and `page` hold normalized sessions; the result
  * is the merged list (in the order first seen) and the ids that changed.
  */
@@ -264,7 +331,14 @@ function mergeSessions(existing, page) {
   const changed = new Set()
   for (const session of page || []) {
     const current = byId.get(session.id)
-    if (current && current.revision >= session.revision) continue
+    if (current && current.revision > session.revision) continue
+    if (
+      current &&
+      current.revision === session.revision &&
+      !fillsBreaks(current, session)
+    ) {
+      continue
+    }
     byId.set(session.id, session)
     changed.add(session.id)
   }
@@ -398,6 +472,107 @@ function istMonth(input) {
   }
 }
 
+/** Last `n` characters of a ZE person id - enough to tell people apart, not the id. */
+function shortPersonId(personId) {
+  if (typeof personId !== 'string' || personId.length === 0) return null
+  return `…${personId.slice(-4)}`
+}
+
+/**
+ * TASK-090: freshness of the read copy. `stale` when the last successful
+ * read is older than `STALE_POLL_FACTOR` poll intervals. Without
+ * configuration or before the first read nothing is stale (the status says
+ * `no-config` / `pending`).
+ */
+function freshness({ configured, lastSuccessAt, now, pollMs }) {
+  const nowMs = now.getTime()
+  const last = lastSuccessAt ? Date.parse(lastSuccessAt) : NaN
+  if (!configured || Number.isNaN(last)) {
+    return { stand: lastSuccessAt ?? null, ageMinutes: null, stale: false }
+  }
+  return {
+    stand: lastSuccessAt,
+    ageMinutes: Math.max(0, Math.floor((nowMs - last) / MINUTE_MS)),
+    stale: nowMs - last > STALE_POLL_FACTOR * pollMs,
+  }
+}
+
+/**
+ * TASK-090: who is at work right now - one entry per open session
+ * (`status: 'laufend'`, not deleted), sorted by start.
+ *
+ *   input: `{ sessions, employees: [{ id, displayName }], now,
+ *             thresholdMinutes? }` (sessions: normalized)
+ *   entry: `{ sessionId, employeeId, name, personKurz, state
+ *             ('anwesend' | 'in_pause'), since, startAt, breakSince,
+ *             workedMinutes, breakMinutes, openMinutes, breaksUnknown,
+ *             forgotten }`
+ *
+ * `workedMinutes` = now − start − finished breaks − the running break, whole
+ * minutes, never negative. Breaks are clipped to start … now. With unknown
+ * breaks (`breaks: null`, row read before TASK-090 and not refilled yet) the
+ * session's `breakMinutes` stand in for the finished breaks, an open break
+ * cannot be seen, the state is `anwesend` and `breaksUnknown: true`.
+ * `forgotten` when open longer than `thresholdMinutes` (strictly more, like
+ * the Zeiterfassung) or when the Zeiterfassung sent `GEHEN_VERGESSEN`. An
+ * employee id the Verwaltung does not know counts as „ohne Zuordnung“; then
+ * only `personKurz` (last 4 characters) hints at the ZE person.
+ */
+function presence(input) {
+  const nowMs = input.now.getTime()
+  const threshold = input.thresholdMinutes ?? FORGOTTEN_THRESHOLD_MINUTES
+  const names = new Map(
+    (input.employees || []).map((e) => [Number(e.id), e.displayName])
+  )
+  const people = []
+  for (const s of input.sessions || []) {
+    if (s.deleted || s.status !== 'laufend') continue
+    const startMs = isTimestamp(s.startAt) ? Date.parse(s.startAt) : NaN
+    if (Number.isNaN(startMs)) continue
+    const openMs = Math.max(0, nowMs - startMs)
+    const clip = (ms) => Math.min(Math.max(ms, startMs), nowMs)
+    let finishedMs = 0
+    let openBreak = null
+    const breaksUnknown = !Array.isArray(s.breaks)
+    if (breaksUnknown) {
+      finishedMs = isMinutes(s.breakMinutes) ? s.breakMinutes * MINUTE_MS : 0
+    } else {
+      for (const b of s.breaks) {
+        const from = clip(Date.parse(b.startAt))
+        if (b.endAt === null) openBreak = { startAt: b.startAt, from }
+        else finishedMs += Math.max(0, clip(Date.parse(b.endAt)) - from)
+      }
+    }
+    const runningBreakMs = openBreak ? Math.max(0, nowMs - openBreak.from) : 0
+    const breakMs = Math.min(openMs, finishedMs + runningBreakMs)
+    const openMinutes = Math.floor(openMs / MINUTE_MS)
+    const known = s.employeeId !== null && names.has(s.employeeId)
+    people.push({
+      sessionId: s.id,
+      employeeId: known ? s.employeeId : null,
+      name: known ? names.get(s.employeeId) : 'ohne Zuordnung',
+      personKurz: known ? null : shortPersonId(s.personId),
+      state: openBreak ? 'in_pause' : 'anwesend',
+      since: openBreak ? openBreak.startAt : s.startAt,
+      startAt: s.startAt,
+      breakSince: openBreak ? openBreak.startAt : null,
+      workedMinutes: Math.floor((openMs - breakMs) / MINUTE_MS),
+      breakMinutes: Math.floor(breakMs / MINUTE_MS),
+      openMinutes,
+      breaksUnknown,
+      forgotten:
+        openMinutes > threshold ||
+        (Array.isArray(s.warnings) && s.warnings.includes('GEHEN_VERGESSEN')),
+    })
+  }
+  people.sort(
+    (a, b) =>
+      Date.parse(a.startAt) - Date.parse(b.startAt) ||
+      (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+  )
+  return people
+}
+
 /**
  * The box configuration: `ZEITERFASSUNG_URL` (base URL up to and including
  * `/api/integration/v1`; a bare host gets that path) and
@@ -464,6 +639,8 @@ function retentionCutoff(today) {
 }
 
 module.exports = {
+  FORGOTTEN_THRESHOLD_MINUTES,
+  STALE_POLL_FACTOR,
   CONTRACT_MAJOR,
   SCHEMAS,
   CONTRACT_ERRORS,
@@ -473,6 +650,7 @@ module.exports = {
   parseSchema,
   parseEnvelope,
   checkHealth,
+  normalizeBreaks,
   normalizeSession,
   mergeSessions,
   monthRange,
@@ -480,6 +658,8 @@ module.exports = {
   coveredRange,
   unmatchedPersons,
   istMonth,
+  freshness,
+  presence,
   parseConfig,
   retentionCutoff,
 }

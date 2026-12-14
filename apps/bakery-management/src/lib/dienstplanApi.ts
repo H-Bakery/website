@@ -15,6 +15,7 @@
  *   GET    /api/dienstplan/balance?year[&employeeId]
  *   GET    /api/dienstplan/hours?week|month[&area]   Stunden und geschätzte Überstundenbezahlung
  *   GET    /api/dienstplan/zeiterfassung/status      Stand der Lesekopie der Zeiterfassung (TASK-073)
+ *   GET    /api/dienstplan/zeiterfassung/anwesend    „Wer ist da“ aus der Zeiterfassung (TASK-090)
  *
  * Feiertage, Ruhetag, Urlaubstage und Salden kommen über die API
  * (`docs/api/dienstplan.md`). Für lokale Vorschauen nutzt die Verwaltung
@@ -1307,6 +1308,49 @@ export interface ZeiterfassungStatus {
 export async function fetchZeiterfassungStatus(): Promise<ZeiterfassungStatus> {
   return unwrap(
     await apiClient.get<ZeiterfassungStatus>(`${BASE}/zeiterfassung/status`)
+  )
+}
+
+/** TASK-090: eine offene Sitzung der Zeiterfassung („Wer ist da“). */
+export interface AnwesendPerson {
+  sessionId: string
+  /** `null` = in der Zeiterfassung ohne Zuordnung zu einem Mitarbeiter. */
+  employeeId: number | null
+  name: string
+  /** Nur ohne Zuordnung: die letzten 4 Zeichen der ZE-Person (`…x7k2`). */
+  personKurz: string | null
+  state: 'anwesend' | 'in_pause'
+  /** Beginn der Sitzung bzw. der laufenden Pause. */
+  since: string
+  startAt: string
+  breakSince: string | null
+  workedMinutes: number
+  breakMinutes: number
+  openMinutes: number
+  /** Pausen noch nicht gelesen (Zeile vor TASK-090) - Pause nicht erkennbar. */
+  breaksUnknown: boolean
+  /** „Gehen vergessen?“ - länger offen als `thresholdMinutes` oder von der Zeiterfassung gemeldet. */
+  forgotten: boolean
+}
+
+export interface Anwesenheit {
+  status: ZeiterfassungStatus['status']
+  error: string | null
+  message: string | null
+  /** Letzter erfolgreicher Abruf der Zeiterfassung. */
+  stand: string | null
+  ageMinutes: number | null
+  /** Letzter Abruf älter als drei Abrufintervalle. */
+  stale: boolean
+  pollMs: number
+  now: string
+  thresholdMinutes: number
+  people: AnwesendPerson[]
+}
+
+export async function fetchAnwesenheit(): Promise<Anwesenheit> {
+  return unwrap(
+    await apiClient.get<Anwesenheit>(`${BASE}/zeiterfassung/anwesend`)
   )
 }
 

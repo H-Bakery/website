@@ -29,6 +29,9 @@
  *                                          month, estimated overtime pay
  *   GET    /zeiterfassung/status           TASK-073: state of the read copy of the
  *                                          Zeiterfassung (ok | no-config | pending | error)
+ *   GET    /zeiterfassung/anwesend         TASK-090: „Wer ist da“ - open sessions right
+ *                                          now (anwesend | in_pause, since, worked
+ *                                          minutes, „Gehen vergessen?“), `stand`, `stale`
  *   GET    /ist?monat=JJJJ-MM              TASK-073: actual work sessions per employee
  *                                          and day from the Zeiterfassung (`no-data`
  *                                          without config/data - never 0 h)
@@ -99,7 +102,7 @@ export function createDienstplanRouter(
   const service = new DienstplanService(options)
   const zeiterfassung = options.zeiterfassung ?? new ZeiterfassungSync()
   const router = Router()
-  router.use('/lohn', (_req, res, next) => {
+  router.use(['/lohn', '/zeiterfassung/anwesend'], (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store')
     next()
   })
@@ -358,6 +361,10 @@ export function createDienstplanRouter(
   router.get(
     '/zeiterfassung/status',
     handle(async () => ({ data: await zeiterfassung.status() }))
+  )
+  router.get(
+    '/zeiterfassung/anwesend',
+    handle(async () => ({ data: await zeiterfassung.presence() }))
   )
   router.get(
     '/ist',

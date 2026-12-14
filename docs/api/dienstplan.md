@@ -47,6 +47,7 @@ people only.
 | `GET /api/dienstplan/balance?year=[&employeeId=]`                | one balance, or a list of all employees employed in that year (`+ displayName, area, active`)                                                          |
 | `GET /api/dienstplan/hours?week=\|month=[&area=]`                | `{ today, area, periods: { week \| null, month }, closedWeekdays, employees[], rows[], totals }` - hours and estimated overtime pay                    |
 | `GET /api/dienstplan/zeiterfassung/status`                       | TASK-073: `{ status, error, message, lastAttemptAt, lastSuccessAt, failingSince, coverage, unmatchedPersons }` - see below                             |
+| `GET /api/dienstplan/zeiterfassung/anwesend`                     | TASK-090: „Wer ist da“ - open sessions right now, `stand`, `stale` - see below                                                                         |
 | `GET /api/dienstplan/ist?monat=JJJJ-MM`                          | TASK-073: actual work sessions per employee and day from the Zeiterfassung, `no-data` without config/data - see below                                  |
 
 The profile's `hours` is `{ week, month, minijobYearForecast }`: the current week (Mon-Sun) as `plannedHours` (below)
@@ -1064,6 +1065,47 @@ The Verwaltung shows the status in "Stunden & Lohn" (`ZeiterfassungStatusLine`: 
 verbunden, Stand 14:20“ / „nicht eingerichtet“ / „nicht erreichbar seit …“ plus the hint on people
 without mapping).
 
+### „Wer ist da“ (TASK-090)
+
+`GET …/zeiterfassung/anwesend` (same guards: `inhaber`, personal session; `Cache-Control:
+no-store`) → `{ status, error, message, stand, ageMinutes, stale, pollMs, now, thresholdMinutes,
+people }`. Computed from the read copy by `core.presence` / `core.freshness`, with the sync's
+injected clock (`now`) - no extra request to the Zeiterfassung, so the answer is as fresh as the
+last round (production polls every 60 s, `ZEITERFASSUNG_POLL_MS=60000`).
+
+- `status`/`error`/`message` as in `/zeiterfassung/status`. `no-config` → `people: []`, nothing read.
+- `stand` = `ze_sync_state.last_success_at`, `ageMinutes` its age. `stale: true` when that is
+  older than `STALE_POLL_FACTOR` (3) × `pollMs`; never stale without configuration or before the
+  first round (`pending`). On `error` the last copy is still listed - with `stale` once it is old.
+- `people[]`: one entry per session with `status: 'laufend'` that is not a tombstone, sorted by
+  start - `{ sessionId, employeeId, name, personKurz, state, since, startAt, breakSince,
+workedMinutes, breakMinutes, openMinutes, breaksUnknown, forgotten }`. `name` is the
+  employee's `display_name`; a session without a known employee has `employeeId: null`,
+  `name: 'ohne Zuordnung'` and only `personKurz` (`…` + the last 4 characters of the ZE person id,
+  never the full id). `state` is `in_pause` when a break has no `endAt`, then `since` =
+  `breakSince` = its start; else `anwesend` and `since` = start. `workedMinutes` = now − start −
+  finished breaks − the running break (whole minutes, never negative; breaks clipped to start …
+  now). `forgotten` („Gehen vergessen?“) when open **more than** `FORGOTTEN_THRESHOLD_MINUTES`
+  (720 = 12 h; owner question in `docs/offene-fragen.md`, the Zeiterfassung's own hint defaults
+  to 14 h) or when the Zeiterfassung sent the warning `GEHEN_VERGESSEN`. `breaksUnknown: true`
+  for a row whose breaks are not read yet (see refill below): the row's `breakMinutes` stand in,
+  a running break cannot be seen, `state` is `anwesend`.
+
+**Breaks in the read copy.** Since TASK-090 every session keeps its `breaks` (`[{ startAt,
+endAt|null }]`, normalized by `core.normalizeBreaks`: sorted, valid timestamps, `endAt` not before
+`startAt`, at most one open break). A missing or malformed `breaks` field is stored as `NULL`
+(unknown) - it does not reject the session or the page, because only the presence view uses it.
+
+**Refill of rows read before TASK-090.** Migration `20270815000000-ze-session-breaks.js` adds the
+column (`NULL` for existing rows) and sets `ze_sync_state.cursor` to `NULL` - once, only when it
+adds the column. The next round then reads every session from the start, the same path as after
+`invalid_cursor`. That is safe: the upsert by `id`/`revision` is idempotent, tombstones stay, an
+older revision never wins; the only new rule in `core.mergeSessions` is that the **same**
+revision replaces a live row whose `breaks` are still `NULL` when it brings breaks
+(`fillsBreaks`). Coverage and timestamps are kept and rewritten by the round as before; month
+snapshots (`ze_month_snapshots`) are not touched. The full read is a few pages of 500 sessions
+(two years at most, the retention of both sides).
+
 ## Model
 
 Migration `20270301000000-dienstplan.js` (additive, idempotent), models `Employee`,
@@ -1083,6 +1125,9 @@ Migration `20270301000000-dienstplan.js` (additive, idempotent), models `Employe
 - `shifts` - `employee_id`, `date`, `start_time`, `end_time` (`HH:MM`), `break_minutes`, `note`.
 - `absences` - `employee_id`, `type` `urlaub|frei|abwesend`, `status` `geplant|genehmigt`,
   `start_date`, `end_date` (whole days), `half_day` (single day only), `note`.
+
+Migration `20270815000000-ze-session-breaks.js` (TASK-090) adds `ze_work_sessions.breaks` (TEXT,
+JSON, `NULL` = unknown) and drops the read cursor once (refill, see „Wer ist da“).
 
 Migration `20270501000000-zeiterfassung-lesekopie.js` (TASK-073, additive, raw SQL, no models):
 `ze_work_sessions` (one row per ZE session `id`: `revision`, `deleted` tombstone, `employee_id`
@@ -1288,6 +1333,10 @@ month view, configuration - over the copied contract vectors in
 `tests/fixtures/zeiterfassung-v1/` plus synthetic additions), `tests/integration/zeiterfassung.test.ts`
 (mocked Zeiterfassung via stubbed `fetch`: paging, abort + resume, every error code, versions,
 `no-config`, routes, access, token never leaked), `tests/migrations/zeiterfassung.test.ts`.
+TASK-090 adds to the same files: `normalizeBreaks`, the refill rule of `mergeSessions`, `presence`
+and `freshness` (unit), storing breaks, the refill round and `/zeiterfassung/anwesend` with a
+fixed clock, stale and roles (integration), the breaks migration (migration test). UI:
+`apps/bakery-management/src/app/admin/dienstplan/WerIstDaCard.spec.tsx`.
 
 `tests/unit/contracts.core.test.js` prüft die tageweise Berechnung. Die Vertragsrouten und der
 Datumswechsel sind in `tests/integration/dienstplan.test.ts` abgedeckt.

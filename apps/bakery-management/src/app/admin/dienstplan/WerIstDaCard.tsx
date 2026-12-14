@@ -1,0 +1,274 @@
+'use client'
+
+import React from 'react'
+import {
+  Alert,
+  Box,
+  Chip,
+  IconButton,
+  Paper,
+  Stack,
+  Tooltip,
+  Typography,
+} from '@mui/material'
+import { Refresh as RefreshIcon } from '@mui/icons-material'
+import {
+  fetchAnwesenheit,
+  type Anwesenheit,
+  type AnwesendPerson,
+} from '../../../lib/dienstplanApi'
+import { formatStand } from './stunden/ZeiterfassungStatusLine'
+
+/** Nachladen alle 30 s, solange die Seite sichtbar ist. */
+export const REFRESH_MS = 30_000
+
+/** `221` → `3:41 h`. */
+export function formatDauer(minutes: number): string {
+  const m = Math.max(0, Math.floor(minutes))
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h`
+}
+
+/** „Stand: gerade eben / vor 3 min / 08.12. 14:20“. */
+export function formatAlter(
+  stand: string | null,
+  ageMinutes: number | null,
+  now: Date
+): string | null {
+  if (!stand) return null
+  if (ageMinutes === null || ageMinutes >= 60) return formatStand(stand, now)
+  if (ageMinutes < 1) return 'gerade eben'
+  return `vor ${ageMinutes} min`
+}
+
+/** Die Chips einer Person, z. B. „da seit 05:02 · 3:41 h“. */
+export function personTexts(
+  person: AnwesendPerson,
+  now: Date
+): { name: string; main: string; detail: string | null } {
+  const name = person.personKurz
+    ? `${person.name} (${person.personKurz})`
+    : person.name
+  const da = `da seit ${formatStand(person.startAt, now)} · ${formatDauer(
+    person.workedMinutes
+  )}`
+  if (person.state === 'in_pause') {
+    return {
+      name,
+      main: `Pause seit ${formatStand(person.since, now)}`,
+      detail: da,
+    }
+  }
+  return {
+    name,
+    main: da,
+    detail: person.breaksUnknown ? 'Pausen noch nicht geladen' : null,
+  }
+}
+
+/**
+ * Hinweis über der Liste: nicht eingerichtet, wird verbunden, nicht
+ * erreichbar oder veraltet. `null` = alles in Ordnung.
+ */
+export function statusHinweis(
+  data: Anwesenheit,
+  now: Date
+): { severity: 'info' | 'warning'; text: string } | null {
+  if (data.status === 'no-config') {
+    return {
+      severity: 'info',
+      text: 'Die Zeiterfassung ist nicht eingerichtet - ohne sie zeigt „Wer ist da“ niemanden.',
+    }
+  }
+  if (data.status === 'pending') {
+    return {
+      severity: 'info',
+      text: 'Die Zeiterfassung wird verbunden - der erste Abruf läuft noch.',
+    }
+  }
+  const alter = formatAlter(data.stand, data.ageMinutes, now)
+  if (data.status === 'error') {
+    const grund = data.message ?? 'Die Zeiterfassung ist nicht erreichbar.'
+    return {
+      severity: 'warning',
+      text: alter
+        ? `${grund} Angezeigt wird der letzte Stand (${alter}).`
+        : grund,
+    }
+  }
+  if (data.stale) {
+    return {
+      severity: 'warning',
+      text: `Die Daten sind veraltet - letzter Abruf ${
+        alter ?? 'unbekannt'
+      }. Wer seitdem gekommen oder gegangen ist, fehlt hier.`,
+    }
+  }
+  return null
+}
+
+function PersonRow({ person, now }: { person: AnwesendPerson; now: Date }) {
+  const texts = personTexts(person, now)
+  return (
+    <Box
+      component="li"
+      data-testid={`anwesend-${person.sessionId}`}
+      sx={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        columnGap: 1,
+        rowGap: 0.5,
+        py: 0.75,
+        borderTop: 1,
+        borderColor: 'divider',
+        '&:first-of-type': { borderTop: 0 },
+      }}
+    >
+      <Typography
+        variant="body2"
+        sx={{ fontWeight: 600, flex: { xs: '1 1 100%', sm: '0 1 auto' } }}
+      >
+        {texts.name}
+      </Typography>
+      <Chip
+        size="small"
+        variant="outlined"
+        color={person.state === 'in_pause' ? 'info' : 'success'}
+        label={texts.main}
+      />
+      {person.forgotten && (
+        <Chip
+          size="small"
+          color="warning"
+          label="Gehen vergessen?"
+          title="Die Sitzung ist ungewöhnlich lange offen - in der Zeiterfassung prüfen."
+        />
+      )}
+      {texts.detail && (
+        <Typography variant="caption" color="text.secondary">
+          {texts.detail}
+        </Typography>
+      )}
+    </Box>
+  )
+}
+
+/**
+ * „Wer ist da“ (TASK-090): wer gerade eingestempelt ist, aus der Lesekopie
+ * der Zeiterfassung (API `GET /api/dienstplan/zeiterfassung/anwesend`).
+ * Rechnet nichts selbst - Zeiten und Zustände kommen fertig von der API.
+ * Lädt alle 30 s nach, solange die Seite sichtbar ist, und sofort, wenn sie
+ * wieder sichtbar wird.
+ */
+export function WerIstDaCard() {
+  const [data, setData] = React.useState<Anwesenheit | null>(null)
+  const [failed, setFailed] = React.useState(false)
+  const [loading, setLoading] = React.useState(false)
+  const mounted = React.useRef(true)
+  const inFlight = React.useRef(false)
+
+  const load = React.useCallback(async () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    setLoading(true)
+    try {
+      const value = await fetchAnwesenheit()
+      if (!mounted.current) return
+      setData(value)
+      setFailed(false)
+    } catch {
+      if (mounted.current) setFailed(true)
+    } finally {
+      inFlight.current = false
+      if (mounted.current) setLoading(false)
+    }
+  }, [])
+
+  React.useEffect(() => {
+    mounted.current = true
+    void load()
+    const tick = () => {
+      if (document.visibilityState === 'visible') void load()
+    }
+    const timer = window.setInterval(tick, REFRESH_MS)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      mounted.current = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [load])
+
+  const now = data ? new Date(data.now) : new Date()
+  const hinweis = data ? statusHinweis(data, now) : null
+  const alter = data ? formatAlter(data.stand, data.ageMinutes, now) : null
+  const people = data?.people ?? []
+  const showList = data !== null && data.status !== 'no-config'
+
+  return (
+    <Paper
+      variant="outlined"
+      component="section"
+      aria-labelledby="wer-ist-da-titel"
+      data-testid="wer-ist-da"
+      sx={{ p: { xs: 1.5, sm: 2 }, '@media print': { display: 'none' } }}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Typography id="wer-ist-da-titel" variant="subtitle1" component="h2">
+          Wer ist da
+        </Typography>
+        {data && data.status !== 'no-config' && (
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            data-testid="wer-ist-da-stand"
+          >
+            {alter ? `Stand: ${alter}` : 'Stand: noch kein Abruf'}
+          </Typography>
+        )}
+        <Tooltip title="Jetzt aktualisieren">
+          <span style={{ marginLeft: 'auto' }}>
+            <IconButton
+              size="small"
+              aria-label="Wer ist da aktualisieren"
+              onClick={() => void load()}
+              disabled={loading}
+            >
+              <RefreshIcon fontSize="small" />
+            </IconButton>
+          </span>
+        </Tooltip>
+      </Box>
+
+      {failed && (
+        <Alert severity="warning" sx={{ mt: 1 }}>
+          {data
+            ? '„Wer ist da“ konnte nicht aktualisiert werden - angezeigt wird der letzte geladene Stand.'
+            : '„Wer ist da“ konnte nicht geladen werden.'}
+        </Alert>
+      )}
+      {hinweis && (
+        <Alert severity={hinweis.severity} sx={{ mt: 1 }}>
+          {hinweis.text}
+        </Alert>
+      )}
+      {!data && !failed && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Lädt …
+        </Typography>
+      )}
+      {showList && data.status !== 'pending' && people.length === 0 && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Gerade ist niemand eingestempelt.
+        </Typography>
+      )}
+      {showList && people.length > 0 && (
+        <Stack component="ul" sx={{ listStyle: 'none', p: 0, m: 0, mt: 1 }}>
+          {people.map((person) => (
+            <PersonRow key={person.sessionId} person={person} now={now} />
+          ))}
+        </Stack>
+      )}
+    </Paper>
+  )
+}
