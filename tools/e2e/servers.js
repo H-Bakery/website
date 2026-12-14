@@ -77,6 +77,10 @@ function productsDir() {
  * Anmeldedaten des Inhabers, den die echte API in der E2E-Instanz beim Start
  * anlegt (`BOOTSTRAP_ADMIN_*`, nur außerhalb von Produktion). Synthetisch.
  */
+/** Token des WhatsApp-Eingangs (TASK-093) - nur für die E2E-API, erfunden. */
+const E2E_EINGANG_TOKEN =
+  process.env.E2E_EINGANG_TOKEN || 'e2e-eingang-token-nur-fuer-tests-0123456789'
+
 const E2E_ADMIN = {
   username: process.env.E2E_ADMIN_USER || 'e2e.inhaber',
   password: process.env.E2E_ADMIN_PASSWORD || 'e2e-Passwort-nur-fuer-Tests',
@@ -171,6 +175,7 @@ function realApiServer(apiURL, hqEnv, extraEnv = {}) {
       PORT: String(portOf(apiURL)),
       BOOTSTRAP_ADMIN_USER: E2E_ADMIN.username,
       BOOTSTRAP_ADMIN_PASSWORD: E2E_ADMIN.password,
+      WHATSAPP_EINGANG_TOKEN: E2E_EINGANG_TOKEN,
       E2E_API_BUILD: usesBuiltApp() ? '' : '1',
       ...extraEnv,
     },
@@ -293,6 +298,7 @@ function digitaleBaeckereiApp(baseURL) {
 
 module.exports = {
   E2E_ADMIN,
+  E2E_EINGANG_TOKEN,
   FIXTURE_PRODUCTS_DIR,
   ROOT,
   deliveryApiServer,

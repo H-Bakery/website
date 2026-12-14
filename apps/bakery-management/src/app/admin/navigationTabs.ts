@@ -31,6 +31,7 @@ export const ABGLEICH_TABS = [
 export const PREORDER_TABS = [
   { label: 'Liste', href: '/admin/preorders' },
   { label: 'Tagesübersicht', href: '/admin/preorders/tag', match: 'exact' },
+  { label: 'WhatsApp-Eingang', href: '/admin/preorders/eingang' },
   { label: 'Sammelstelle Mörsbach', href: '/admin/delivery/preorders' },
 ] satisfies readonly SectionTab[]
 

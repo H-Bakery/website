@@ -30,8 +30,12 @@ const syntheticReport = {
 const backzettel = 'Backzettel morgen'
 const backzettelUrl = '/api/backzettel/2026-01-07'
 const preorders = 'Vorbestellungen heute'
-const shopCards = [backzettel, preorders, 'Backschrank', 'Rest am Abend']
+const inbox = 'WhatsApp-Eingang'
+const shopCards = [backzettel, preorders, inbox, 'Backschrank', 'Rest am Abend']
 const ownerCards = [...shopCards, 'Kasse', 'Rest & Abgleich']
+
+/** Offene Einträge des WhatsApp-Eingangs (nur die Anzahl zählt). */
+let openInbox: unknown[] = []
 
 function renderHeute(
   overrides: Parameters<typeof fakeSession>[0],
@@ -60,6 +64,7 @@ function loadFixture(url: string) {
   if (url.startsWith('/api/preorders/day')) {
     return answer({ summary: { count: 0 }, preorders: [] })
   }
+  if (url === '/api/eingang?status=neu') return answer(openInbox)
   if (url === '/api/partners') return answer([])
   if (url === '/api/rest')
     return answer({ status: 'ok', summary: { countedRows: 0, rows: 4 } })
@@ -77,6 +82,7 @@ function loadFixture(url: string) {
 
 beforeEach(() => {
   jest.useFakeTimers({ now: new Date(2026, 0, 6, 12) })
+  openInbox = []
   mockGet.mockReset().mockImplementation(async (url) => loadFixture(url))
 })
 afterEach(() => {
@@ -395,4 +401,18 @@ it('zeigt fehlende Daten als Hinweis und wiederholt nur die fehlgeschlagene Kart
   expect(mockGet.mock.calls.slice(requestCount)).toEqual([
     ['/api/preorders/day?date=2026-01-06'],
   ])
+})
+
+it('zeigt auf der Kachel „WhatsApp-Eingang“, wie viele Bestellungen offen sind', async () => {
+  openInbox = [{ id: 1 }, { id: 2 }, { id: 3 }]
+  renderHeute({ role: 'verkauf', sessionKind: 'station' }, syntheticReport)
+  expect(await screen.findByText('3 neu')).toBeVisible()
+  expect(
+    card(inbox).getByRole('link', { name: 'Eingang öffnen' })
+  ).toHaveAttribute('href', '/admin/preorders/eingang')
+})
+
+it('zeigt „Nichts offen.“, wenn der Eingang leer ist', async () => {
+  renderHeute({ role: 'verkauf', sessionKind: 'station' }, syntheticReport)
+  expect(await screen.findByText('Nichts offen.')).toBeVisible()
 })

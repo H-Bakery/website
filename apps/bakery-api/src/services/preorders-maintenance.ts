@@ -26,6 +26,7 @@ import {
   DeliveryAnonymizeReport,
   anonymizeDeliveryStops,
 } from './delivery-anonymize'
+import { InboxAnonymizeReport, anonymizeInboxEntries } from './eingang.service'
 import { allocateCode, registerCode } from './preorders.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
@@ -314,6 +315,11 @@ export interface AnonymizeReport {
    * (`invoice-anonymize.ts`). Ausgestellte Rechnungen sind nie dabei.
    */
   invoiceDrafts: InvoiceDraftAnonymizeReport['drafts']
+  /**
+   * TASK-093: Einträge des WhatsApp-Eingangs, die Rohtext, Nummer und Namen
+   * verloren haben (erledigt nach 14 Tagen, offen nach 30), im selben Lauf.
+   */
+  inboxEntries: InboxAnonymizeReport['entries']
 }
 
 /**
@@ -351,6 +357,7 @@ export async function anonymizePreorders(
       unfinished: 0,
       deliveryStops: { stops: [], geocacheRemoved: 0 },
       invoiceDrafts: [],
+      inboxEntries: [],
     }
     for (const row of candidates) {
       const plain = row.get({ plain: true })
@@ -392,6 +399,9 @@ export async function anonymizePreorders(
     report.invoiceDrafts = (
       await anonymizeInvoiceDrafts(transaction, { cutoff, now })
     ).drafts
+    report.inboxEntries = (
+      await anonymizeInboxEntries(transaction, { now })
+    ).entries
     return report
   })
 }

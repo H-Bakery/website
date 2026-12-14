@@ -19,6 +19,7 @@
  *                                                shift_templates, shifts, absences
  *                                                (TASK-042 Dienstplan migration)
  *   Invoice, InvoiceLine                         invoices, invoice_lines (Rechnungen)
+ *   InboxEntry                                   eingang_entries (TASK-093 WhatsApp-Eingang)
  *
  * The legacy models (Cash, Chat, Product, Order, Inventory, Recipe, ...) were
  * deleted with the unmounted code in B12; their tables may still sit in an old
@@ -68,6 +69,7 @@ import { default as ShiftBatch } from './ShiftBatch'
 import { default as Absence } from './Absence'
 import { default as Invoice } from './Invoice'
 import { default as InvoiceLine } from './InvoiceLine'
+import { default as InboxEntry } from './InboxEntry'
 
 // Sequelize instance - set during initializeModels
 let _sequelize: Sequelize | undefined
@@ -124,6 +126,7 @@ export {
   Absence,
   Invoice,
   InvoiceLine,
+  InboxEntry,
 }
 
 /** The models `initializeModels()` sets up, in dependency order. */
@@ -169,6 +172,7 @@ export const PILOT_MODELS = [
   Absence,
   Invoice,
   InvoiceLine,
+  InboxEntry,
 ] as const
 
 export async function initializeModels(seq: Sequelize): Promise<void> {

@@ -8,6 +8,10 @@ import {
   CheckCircle as DoneIcon,
 } from '@mui/icons-material'
 import PreorderForm from '../PreorderForm'
+import { ErrorState, LoadingState } from '../../../../components/layout'
+import { getInboxEntry } from '../../../../lib/eingangApi'
+import type { PrefillSource } from '../../../../lib/eingangPrefill'
+import { preorderErrorMessage } from '../../../../lib/preordersApi'
 import ItemsSummary from '../../../../components/preorders/ItemsSummary'
 import { PageLayout } from '../../../../components/layout'
 import {
@@ -20,6 +24,8 @@ import {
 export interface PreorderEntryClientProps {
   initialDate?: string
   initialPickupPointId?: string
+  /** Eintrag des WhatsApp-Eingangs, aus dem die Maske vorbelegt wird. */
+  inboxId?: number
 }
 
 /**
@@ -31,11 +37,55 @@ export interface PreorderEntryClientProps {
 export default function PreorderEntryClient({
   initialDate,
   initialPickupPointId,
+  inboxId,
 }: PreorderEntryClientProps) {
   const [saved, setSaved] = useState<Preorder | null>(null)
   // Neuer Schlüssel = frische Maske (alle Felder leer, Fokus auf Name).
   const [formKey, setFormKey] = useState(0)
   const nextRef = useRef<HTMLButtonElement>(null)
+  // TASK-093: der Eintrag des Eingangs, bevor die Maske öffnet.
+  const [source, setSource] = useState<PrefillSource | null>(null)
+  const [sourceError, setSourceError] = useState<string | null>(null)
+  const [sourceTry, setSourceTry] = useState(0)
+  const waiting = inboxId !== undefined && !source && !sourceError
+
+  useEffect(() => {
+    if (inboxId === undefined) return
+    let active = true
+    getInboxEntry(inboxId).then(
+      (entry) => {
+        if (!active) return
+        if (entry.status !== 'neu' || !entry.order) {
+          setSourceError(
+            entry.status === 'uebernommen'
+              ? 'Diese WhatsApp-Bestellung ist schon als Vorbestellung übernommen.'
+              : 'Diese WhatsApp-Bestellung ist nicht mehr offen (verworfen oder abgelaufen).'
+          )
+          return
+        }
+        setSource({
+          inboxId: entry.id,
+          order: entry.order,
+          reference: entry.reference,
+          phone: entry.phone,
+          rawText: entry.rawText,
+        })
+      },
+      (err) => {
+        if (active) {
+          setSourceError(
+            preorderErrorMessage(
+              err,
+              'Der WhatsApp-Eingang konnte nicht geladen werden.'
+            )
+          )
+        }
+      }
+    )
+    return () => {
+      active = false
+    }
+  }, [inboxId, sourceTry])
 
   useEffect(() => {
     if (saved) nextRef.current?.focus()
@@ -51,7 +101,17 @@ export default function PreorderEntryClient({
       title="Neue Vorbestellung"
       back={{ href: '/admin/preorders', label: 'Alle Vorbestellungen' }}
     >
-      {saved ? (
+      {waiting ? (
+        <LoadingState label="WhatsApp-Bestellung wird geladen …" />
+      ) : sourceError ? (
+        <ErrorState
+          message={sourceError}
+          onRetry={() => {
+            setSourceError(null)
+            setSourceTry((n) => n + 1)
+          }}
+        />
+      ) : saved ? (
         <Paper
           sx={{ p: { xs: 2, sm: 4 }, textAlign: 'center' }}
           data-testid="preorder-saved"
@@ -129,6 +189,7 @@ export default function PreorderEntryClient({
           initialPickupPointId={
             formKey === 0 ? initialPickupPointId : undefined
           }
+          source={formKey === 0 ? source ?? undefined : undefined}
           onSaved={setSaved}
         />
       )}

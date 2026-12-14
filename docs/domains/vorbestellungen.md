@@ -4,7 +4,8 @@ Alle Vorbestellungen - Laden, Telefon, WhatsApp, Shop, Sammelstelle Kindergarten
 der TypeScript-API in **einer** Tabelle (`preorders` + `preorder_items`) unter `/api/preorders`. Die
 Verwaltung erfasst, bearbeitet, übergibt und druckt sie; die Backstube sieht nur Summen.
 
-**Code:** Regeln `apps/bakery-api/src/services/delivery-preorders.core.js`; API
+**Code:** Regeln `apps/bakery-api/src/services/delivery-preorders.core.js`; WhatsApp-Eingang
+`order-message.core.js`, `eingang.service.ts`, `routes/eingang.routes.ts`; API
 `src/routes/preorders.routes.ts`, `src/services/preorders.service.ts`,
 `src/services/preorders-maintenance.ts` (Anonymisierung, Import), `src/services/preorder-variants.ts`;
 Verwaltung `apps/bakery-management/src/lib/preordersApi.ts`, `preordersTypes.ts`, `abholliste.ts`,
@@ -37,9 +38,55 @@ Bestell-Nr. W-7K3F
 Die Positionen folgen den Sortimentsabschnitten und verwenden die hq-Produktnamen.
 Artikelnotizen stehen hinter der jeweiligen Position. Die allgemeine Anmerkung erscheint
 bei Bedarf. Die Summe ist eine Schätzung. Die Bestellnummer besteht aus `W-` und vier
-zufälligen Zeichen und dient der Zuordnung im Chat. Die Übernahme des Nachrichtentexts in
-die Verwaltung ist als eigener Schritt vorgesehen.
-[Warenkorb auf der Landing-Page](../apps/landing.md#warenkorb-und-whatsapp-vorbestellung)
+zufälligen Zeichen und dient der Zuordnung im Chat.
+
+### WhatsApp-Eingang (TASK-093)
+
+Damit das Team die Nachricht nicht abtippt, liest ein kleiner Empfänger auf der Box (zweites
+verknüpftes WhatsApp-Gerät, nicht in diesem Repo) die Nachrichten der Ladennummer mit und reicht
+**nur** Warenkorb-Nachrichten an die API weiter (`POST /api/eingang/whatsapp`, Token
+`WHATSAPP_EINGANG_TOKEN`, [Endpunkte](../api/eingang.md)). Kein Agent und kein Sprachmodell sieht
+Kundennachrichten; Freitext („2 Weck für Samstag“) wird nicht gedeutet und nicht gespeichert.
+
+- **Eigener Eingang, kein Vorbestell-Status.** Eine Vorbestellung zählt beim Anlegen sofort im
+  Backzettel. Deshalb liegt eine erkannte Nachricht in einer eigenen Tabelle (`eingang_entries`,
+  Status `neu → uebernommen | verworfen`) und zählt **nirgends**, bis ein Mensch in der
+  Erfassungsmaske „Vorbestellung speichern“ drückt.
+- **Lesen:** `order-message.core.js` ist die Umkehrung von `buildOrderMessage` (Landing). Er
+  verträgt, was WhatsApp-Clients mit dem Text machen (CRLF, geschützte Leerzeichen, `x` statt `×`,
+  `-` statt `–`, `*fett*`/`_kursiv_`, Zitat-Präfix `> `, Kopfzeile mit/ohne `:`/`.`, `Bestellnr`,
+  Text hinter der Bestell-Nr.). Er rät nie: Unlesbares bleibt leer (`problems`), Zeilen ohne Muster
+  stehen in `unparsed`. Die Kopfzeile darf in jeder Zeile stehen (Gruß oder Zitat davor); die
+  Bestell-Nr. (`W-` + 4 Zeichen) genügt, um die Nachricht anzunehmen - fehlt die Kopfzeile oder steht
+  Text davor, ist der Eintrag zur Prüfung markiert.
+- **Abgleich mit dem Katalog** beim Lesen (API): der Positionsname muss genau **ein** hq-Produkt
+  treffen (Groß-/Kleinschreibung egal); bei Produkten mit Sorten muss die Notiz genau eine Sorte
+  nennen und darf nicht verneinen (`ohne Nuss`, `nicht Schoko`, `lieber …`, `statt …` bleiben offen).
+  Alles andere bleibt Text und ist markiert („n nicht zugeordnet“).
+- **Verwaltung:** Reiter „WhatsApp-Eingang“ unter Vorbestellungen (Name, Abholtag, Anzahl
+  Positionen, Eingang vor x Min., Markierung) mit „Übernehmen“ und „Verwerfen“; auf „Heute“ die
+  Kachel „n neu“ (Verkauf, Inhaber). „Übernehmen“ öffnet `/admin/preorders/neu?eingang=<id>`: die
+  Erfassungsmaske ist vorbelegt (Kanal WhatsApp, Name, Telefon des Absenders, Abholtag/-ort,
+  zugeordnete Positionen mit Sorte; die Bestell-Nr. `W-…` steht am Anfang der Anmerkung). Nicht
+  zugeordnete Positionen und Unlesbares stehen als Hinweis über der Maske, mit dem Originaltext.
+  Gespeichert wird nur über den normalen Weg; `POST /api/preorders` bekommt dabei `inboxId` und setzt
+  den Eintrag in **derselben Transaktion** auf `uebernommen` (mit `preorderId`).
+- **„Aus WhatsApp einfügen“** in der Erfassungsmaske: eine kopierte Warenkorb-Nachricht einfügen,
+  gleicher Leser, gleiche Vorbelegung, auch ohne Empfänger. Liegt dieselbe Bestell-Nr. offen im Eingang,
+  wird sie verknüpft (Hinweis „liegt auch im WhatsApp-Eingang“) und der Eintrag beim Speichern
+  übernommen - so entsteht sie nicht ein zweites Mal.
+- **Nichts wird still ersetzt:** Öffnet man einen Eintrag oder fügt Text ein, während ein Entwurf oder
+  eine angefangene Maske da ist, fragt die Maske („Der angefangene Entwurf wird ersetzt. Fortfahren?“).
+  Ist ein verknüpfter Eintrag inzwischen anderswo erledigt (409 `inbox_already_handled`), sagt die Maske
+  es und bietet „Ohne Verknüpfung speichern“ an; ein wiederhergestellter Entwurf mit erledigtem
+  Eintrag löst die Verknüpfung selbst.
+- **Bestätigung** an die Kundschaft schreibt das Team weiter von Hand im WhatsApp; das System
+  schreibt nie zurück.
+- **Datenschutz:** Rohtext, Nummer, WhatsApp-Name und gelesene Bestellung werden 14 Tage nach
+  „übernommen/verworfen“ gelöscht, offene Einträge nach 30 Tagen (dann gelten sie als verworfen) -
+  im nächtlichen `anonymize-preorders`. Bestell-Nr. und `messageId` bleiben, damit eine erneut
+  zugestellte Nachricht keinen neuen Eintrag anlegt. Keine Kundendaten in Logs und im Audit.
+  [Warenkorb auf der Landing-Page](../apps/landing.md#warenkorb-und-whatsapp-vorbestellung)
 
 ## Regeln (API)
 

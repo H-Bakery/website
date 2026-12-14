@@ -199,6 +199,8 @@ it.each([
     expect(screen.getAllByRole('link').map((tab) => tab.textContent)).toEqual([
       'Liste',
       'Tagesübersicht',
+      // der Eingang ist Sache von Verkauf und Inhaber, nicht des Fahrers
+      ...(role === 'fahrer' ? [] : ['WhatsApp-Eingang']),
       'Sammelstelle Mörsbach',
     ])
     expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent(
@@ -212,6 +214,7 @@ it.each([
   ['/admin/preorders/17', 'Liste'],
   ['/admin/preorders/neu', 'Liste'],
   ['/admin/preorders/tag', 'Tagesübersicht'],
+  ['/admin/preorders/eingang', 'WhatsApp-Eingang'],
   ['/admin/delivery/preorders/backliste', 'Sammelstelle Mörsbach'],
   ['/admin/delivery/preorders/lieferstelle', 'Sammelstelle Mörsbach'],
   ['/admin/delivery/preorders/new', 'Sammelstelle Mörsbach'],

@@ -6,6 +6,11 @@ import {
   Box,
   Button,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   Divider,
   FormControlLabel,
   Grid,
@@ -41,6 +46,7 @@ import {
   fetchPreorderVariants,
   isPreorderConflict,
   listPreorders,
+  preorderErrorCode,
   preorderErrorMessage,
   requestFailureKind,
   requestIdChangedTarget,
@@ -51,6 +57,7 @@ import {
 import {
   clearPreorderDraft,
   clearPreorderEditDraft,
+  draftHasContent,
   draftMayHaveArrived,
   draftOutcomeAfter,
   newRequestId,
@@ -58,9 +65,13 @@ import {
   readPreorderEditDraft,
   savePreorderDraft,
   savePreorderEditDraft,
+  type PreorderDraft,
   type PreorderDraftFields,
 } from '../../../lib/preorderDraft'
 import { useOptionalSession } from '../../../lib/session'
+import { buildPrefill, type PrefillSource } from '../../../lib/eingangPrefill'
+import { getInboxEntry, listInbox } from '../../../lib/eingangApi'
+import { readOrderMessage } from '../../../lib/orderMessage'
 import {
   CHANNEL_LABELS,
   ENTRY_CHANNELS,
@@ -245,6 +256,11 @@ export interface PreorderFormProps {
   initialDate?: string
   /** Vorbelegte Sammelstelle. */
   initialPickupPointId?: string
+  /**
+   * TASK-093: eine gelesene WhatsApp-Bestellung (aus dem Eingang). Die Maske
+   * wird damit vorbelegt; gespeichert wird erst mit „Speichern“.
+   */
+  source?: PrefillSource
 }
 
 /** Die Maskenfelder einer gespeicherten Bestellung (Ausgangsstand beim Bearbeiten). */
@@ -287,6 +303,7 @@ export default function PreorderForm({
   onConflict,
   initialDate,
   initialPickupPointId,
+  source,
 }: PreorderFormProps) {
   const editing = Boolean(preorder)
   const sessionUserId = useOptionalSession()?.user?.id ?? null
@@ -335,6 +352,29 @@ export default function PreorderForm({
       })) ?? []
   )
 
+  // TASK-093: Herkunft der Vorbelegung (Eingang oder eingefügter Text).
+  const [inboxId, setInboxId] = useState<number | null>(source?.inboxId ?? null)
+  const [hints, setHints] = useState<string[]>([])
+  const [rawText, setRawText] = useState('')
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [pasteText, setPasteText] = useState('')
+  const [pasteError, setPasteError] = useState<string | null>(null)
+  const sourceAppliedRef = useRef(false)
+  // Bestell-Nr. des verknüpften Eintrags (erkennt dieselbe Bestellung beim Einfügen).
+  const [inboxReference, setInboxReference] = useState<string | null>(
+    source?.reference || null
+  )
+  // Ein angefangener Entwurf würde ersetzt: erst fragen (Eingang öffnen oder
+  // Text einfügen). `source`: der Eingang wartet, `paste`: der Text wartet.
+  const [replaceAsk, setReplaceAsk] = useState<'source' | 'paste' | null>(null)
+  const heldDraftRef = useRef<PreorderDraft | null>(null)
+  const pastedRef = useRef<PrefillSource | null>(null)
+  const [keptNotice, setKeptNotice] = useState(false)
+  // Der verknüpfte Eintrag ist schon erledigt (anderswo übernommen/verworfen).
+  const [inboxGone, setInboxGone] = useState(false)
+  const [linkNotice, setLinkNotice] = useState<string | null>(null)
+  const dropInboxRef = useRef(false)
+
   const [query, setQuery] = useState('')
   const [highlight, setHighlight] = useState(0)
   const [pending, setPending] = useState<Pending | null>(null)
@@ -380,6 +420,7 @@ export default function PreorderForm({
     externalPayment,
     note,
     lines,
+    ...(inboxId ? { inboxId, inboxReference } : {}),
   }
   const draftFieldsRef = useRef(draftFields)
   draftFieldsRef.current = draftFields
@@ -443,6 +484,46 @@ export default function PreorderForm({
       })
   }, [preorder])
 
+  /** Einen gespeicherten Entwurf in die Maske legen. */
+  const restoreDraft = (draft: PreorderDraft) => {
+    setCustomerName(draft.customerName)
+    setCustomerPhone(draft.customerPhone)
+    setChannel(draft.channel)
+    setPickupPointId(draft.pickupPointId)
+    setPickupDate(draft.pickupDate)
+    setPickupTime(draft.pickupTime)
+    setPaid(draft.paid)
+    setExternalPayment(draft.externalPayment ?? false)
+    setNote(draft.note)
+    setLines(draft.lines)
+    setInboxId(draft.inboxId ?? null)
+    setInboxReference(draft.inboxReference ?? null)
+    requestIdRef.current = draft.requestId
+    outcomeRef.current = draft.outcome ?? null
+    setRestoredAt(draft.savedAt)
+    setRestoredAttempt(
+      !draft.requestId
+        ? 'none'
+        : draftMayHaveArrived(draft)
+        ? 'unclear'
+        : 'refused'
+    )
+    // Ein Eintrag, der inzwischen erledigt ist, verwaist den Entwurf: die
+    // Verknüpfung fällt weg, statt beim Speichern für immer zu scheitern.
+    if (draft.inboxId) {
+      const id = draft.inboxId
+      void getInboxEntry(id)
+        .then((entry) => {
+          if (!activeRef.current || entry.status === 'neu') return
+          setInboxId((current) => (current === id ? null : current))
+          setLinkNotice(
+            'Die WhatsApp-Bestellung ist im Eingang schon erledigt (übernommen oder verworfen). Die Verknüpfung ist gelöst - gespeichert wird nur diese Vorbestellung.'
+          )
+        })
+        .catch(() => undefined)
+    }
+  }
+
   useEffect(() => {
     const now = toBusinessDate(new Date())
     setToday(now)
@@ -451,30 +532,17 @@ export default function PreorderForm({
       setChannel(initialPickupPointId ? 'sammelstelle' : readChannel())
       // Ein nicht gespeicherter Entwurf desselben Benutzers (Sitzung
       // abgelaufen, Seite neu geladen) kommt zurück.
+      // Mit einer Vorbelegung (Eingang) gilt sie, nicht der alte Entwurf.
       const draft = readPreorderDraft(sessionUserId)
-      if (draft) {
-        setCustomerName(draft.customerName)
-        setCustomerPhone(draft.customerPhone)
-        setChannel(draft.channel)
-        setPickupPointId(draft.pickupPointId)
-        setPickupDate(draft.pickupDate)
-        setPickupTime(draft.pickupTime)
-        setPaid(draft.paid)
-        setExternalPayment(draft.externalPayment ?? false)
-        setNote(draft.note)
-        setLines(draft.lines)
-        requestIdRef.current = draft.requestId
-        outcomeRef.current = draft.outcome ?? null
-        setRestoredAt(draft.savedAt)
-        setRestoredAttempt(
-          !draft.requestId
-            ? 'none'
-            : draftMayHaveArrived(draft)
-            ? 'unclear'
-            : 'refused'
-        )
+      if (source && draft && draftHasContent(draft)) {
+        // Der Eingang würde den angefangenen Entwurf ersetzen: erst fragen.
+        // Bis dahin speichert die Maske nichts (draftReady bleibt aus).
+        heldDraftRef.current = draft
+        setReplaceAsk('source')
+      } else {
+        if (draft && !source) restoreDraft(draft)
+        setDraftReady(true)
       }
-      setDraftReady(true)
     } else {
       const draft = readPreorderEditDraft(sessionUserId, preorder.id)
       if (draft) {
@@ -559,7 +627,139 @@ export default function PreorderForm({
     externalPayment,
     note,
     lines,
+    inboxId,
   ])
+
+  /**
+   * Eine gelesene WhatsApp-Bestellung in die Maske legen: Kanal WhatsApp,
+   * Name, Telefon, Abholung, zugeordnete Positionen. Der Rest steht als
+   * Hinweis mit dem Originaltext darüber. Ersetzt die bisherigen Angaben.
+   */
+  const applySource = (src: PrefillSource) => {
+    const fill = buildPrefill(src, catalogue, points)
+    setCustomerName(fill.customerName)
+    setCustomerPhone(fill.customerPhone)
+    channelChosenRef.current = true
+    setChannel('whatsapp')
+    setPickupPointId(fill.pickupPointId)
+    setPickupDate(fill.pickupDate)
+    setPickupTime(fill.pickupTime)
+    setPaid(false)
+    setExternalPayment(false)
+    setNote(fill.note)
+    setLines(fill.lines)
+    setPending(null)
+    setError(null)
+    setEarlier(null)
+    setShowErrors(false)
+    setRestoredAt(null)
+    setInboxId(src.inboxId ?? null)
+    setInboxReference(src.inboxId ? src.reference || null : null)
+    setInboxGone(false)
+    setLinkNotice(null)
+    setKeptNotice(false)
+    setHints(fill.hints)
+    setRawText(src.rawText)
+    // eine neue Bestellung: neue Kennung beim Speichern
+    requestIdRef.current = null
+    outcomeRef.current = null
+  }
+
+  // Einmal nach dem Laden (Sortiment und Sammelstellen werden gebraucht).
+  useEffect(() => {
+    if (!source || preorder || loading || sourceAppliedRef.current) return
+    if (replaceAsk === 'source') return // erst die Rückfrage
+    sourceAppliedRef.current = true
+    applySource(source)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, replaceAsk])
+
+  /** Rückfrage „Entwurf ersetzen?“ beantwortet. */
+  const answerReplace = (replace: boolean) => {
+    const kind = replaceAsk
+    setReplaceAsk(null)
+    if (kind === 'source') {
+      const draft = heldDraftRef.current
+      heldDraftRef.current = null
+      if (!replace && draft) {
+        // Der Entwurf bleibt; der Eintrag bleibt offen im Eingang.
+        sourceAppliedRef.current = true
+        restoreDraft(draft)
+        setKeptNotice(true)
+      }
+      // Beim Ersetzen wendet der Effekt oben die Vorbelegung an.
+      setDraftReady(true)
+      return
+    }
+    const pasted = pastedRef.current
+    pastedRef.current = null
+    if (replace && pasted) {
+      applySource(pasted)
+      setPasteText('')
+      setPasteOpen(false)
+    }
+  }
+
+  const applyPaste = async () => {
+    const order = readOrderMessage(pasteText, catalogue, variants)
+    if (!order) {
+      setPasteError(
+        'Das ist keine Warenkorb-Nachricht der Website (es fehlen die Kopfzeile „Hallo, ich möchte vorbestellen“ und die Bestell-Nr.). Bitte die ganze Nachricht einfügen oder von Hand erfassen.'
+      )
+      return
+    }
+    setPasteError(null)
+    const reference = order.reference ?? ''
+    let linked: { inboxId?: number; phone: string | null } = { phone: null }
+    let extra: string | null = null
+    if (inboxId && inboxReference && inboxReference === reference) {
+      // Dieselbe Bestellung wie der geöffnete Eintrag: die Verknüpfung bleibt.
+      linked = { inboxId, phone: customerPhone.trim() || null }
+    } else {
+      // Liegt die Bestellung auch im Eingang? Dann verknüpfen, sonst entstünde
+      // sie später ein zweites Mal (einfügen + speichern, dann „Übernehmen“).
+      let open: Awaited<ReturnType<typeof listInbox>> = []
+      try {
+        open = await listInbox('neu')
+      } catch {
+        open = []
+      }
+      const hits = open.filter((entry) => entry.reference === reference)
+      if (hits.length === 1) {
+        linked = { inboxId: hits[0].id, phone: hits[0].phone }
+        extra =
+          'Diese Bestellung liegt auch im WhatsApp-Eingang - sie wird dort beim Speichern als übernommen markiert.'
+      } else if (hits.length > 1) {
+        extra =
+          'Diese Bestell-Nr. liegt mehrfach im WhatsApp-Eingang (verschiedene Absender) - nicht verknüpft. Bitte im Eingang über „Übernehmen“ öffnen.'
+      }
+      if (inboxId && inboxReference && inboxReference !== reference) {
+        extra = `${
+          extra ? `${extra} ` : ''
+        }Die Verknüpfung mit ${inboxReference} im WhatsApp-Eingang wurde gelöst: die eingefügte Nachricht ist eine andere Bestellung.`
+      }
+    }
+    const next: PrefillSource = {
+      ...(linked.inboxId ? { inboxId: linked.inboxId } : {}),
+      order,
+      reference,
+      phone: linked.phone,
+      rawText: pasteText,
+    }
+    const hasWork = draftHasContent(draftFieldsRef.current)
+    if (hasWork) {
+      pastedRef.current = withExtra(next, extra)
+      setReplaceAsk('paste')
+      return
+    }
+    applySource(withExtra(next, extra))
+    setPasteText('')
+    setPasteOpen(false)
+  }
+
+  /** Den Hinweis zum Eingang (verknüpft/gelöst) mit in die Hinweisliste legen. */
+  const withExtra = (src: PrefillSource, extra: string | null): PrefillSource =>
+    extra ? { ...src, notice: extra } : src
 
   const discardDraft = () => {
     if (preorder) {
@@ -586,6 +786,9 @@ export default function PreorderForm({
     clearPreorderDraft(sessionUserId)
     requestIdRef.current = null
     outcomeRef.current = null
+    setInboxId(null)
+    setHints([])
+    setRawText('')
     setRestoredAt(null)
     setEarlier(null)
     setCustomerName('')
@@ -624,6 +827,9 @@ export default function PreorderForm({
   // Vorgabe-Abholtag, sobald Uhr und Sammelstellen bekannt sind.
   useEffect(() => {
     if (!today || pickupDate || loading) return
+    // Eine Vorbelegung (WhatsApp) bestimmt den Tag selbst - ist er unlesbar,
+    // bleibt er leer und die Maske fragt danach.
+    if (sourceAppliedRef.current) return
     if (point) {
       const [first] = pickupPointDates(point, today, 1, pickupDays)
       if (first) setPickupDate(first)
@@ -949,6 +1155,7 @@ export default function PreorderForm({
       return
     }
     const input = currentInput()
+    dropInboxRef.current = false
     let outcomeBefore: RequestFailureKind | null = null
     if (!preorder) {
       // Eine Kennung je Bestellung, über Wiederholungen gleich: kam die
@@ -1012,6 +1219,12 @@ export default function PreorderForm({
       )
       const target = preorder ? null : requestIdChangedTarget(err)
       if (target) setEarlier(target)
+      const inboxCode = preorderErrorCode(err)
+      const inboxHandled =
+        !preorder &&
+        Boolean(inboxId) &&
+        (inboxCode === 'inbox_already_handled' ||
+          inboxCode === 'inbox_not_found')
       const kind = requestFailureKind(err)
       if (!preorder) {
         // Im Entwurf, damit er nach Abmelden/Neuladen das Richtige sagt:
@@ -1028,6 +1241,13 @@ export default function PreorderForm({
           requestIdRef.current,
           outcomeRef.current
         )
+      }
+      if (inboxHandled) {
+        // Der Eintrag ist anderswo erledigt: nichts wurde gespeichert; die
+        // Maske bietet an, ohne die Verknüpfung zu speichern.
+        setInboxGone(true)
+        setError(null)
+        return
       }
       setError(
         !preorder && kind !== 'refused'
@@ -1108,6 +1328,18 @@ export default function PreorderForm({
     }
   }
 
+  /** Der Eintrag ist erledigt: ohne WhatsApp-Verknüpfung speichern (alles andere bleibt). */
+  const saveWithoutInbox = () => {
+    dropInboxRef.current = true
+    setInboxId(null)
+    setInboxReference(null)
+    setInboxGone(false)
+    setLinkNotice(null)
+    requestIdRef.current = null
+    setError(null)
+    void submit()
+  }
+
   /** Die Maske ist eine andere Bestellung (nächste Kundin): neu anlegen. */
   const saveAsNew = () => {
     // Neue Kennung (beim Speichern vergeben): zu ihr gibt es noch nichts.
@@ -1135,6 +1367,7 @@ export default function PreorderForm({
         ? { externalPayment }
         : {}),
       note: note.trim() || null,
+      ...(inboxId && !preorder && !dropInboxRef.current ? { inboxId } : {}),
     }
   }
 
@@ -1262,6 +1495,159 @@ export default function PreorderForm({
               Nicht gespeicherte Eingaben von {formatClock(restoredAt)} Uhr
               wiederhergestellt - bitte prüfen und speichern.
             </>
+          )}
+        </Alert>
+      )}
+
+      {keptNotice && (
+        <Alert severity="info" sx={{ mb: 2 }} data-testid="preorder-inbox-kept">
+          Der angefangene Entwurf bleibt. Der Eintrag im WhatsApp-Eingang bleibt
+          offen - über „Übernehmen“ lässt er sich später öffnen.
+        </Alert>
+      )}
+      {linkNotice && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          data-testid="preorder-inbox-unlinked"
+        >
+          {linkNotice}
+        </Alert>
+      )}
+      {inboxGone && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2 }}
+          data-testid="preorder-inbox-gone"
+          action={
+            <Button
+              color="inherit"
+              onClick={saveWithoutInbox}
+              disabled={saving}
+              sx={{ minHeight: 44 }}
+            >
+              Ohne Verknüpfung speichern
+            </Button>
+          }
+        >
+          Diese WhatsApp-Bestellung ist im Eingang schon erledigt (anderswo
+          übernommen oder verworfen). Es wurde nichts gespeichert. Wenn es
+          wirklich eine neue Vorbestellung sein soll, lässt sie sich ohne die
+          Verknüpfung speichern - alle Eingaben bleiben.
+        </Alert>
+      )}
+      <Dialog
+        open={replaceAsk !== null}
+        onClose={() => answerReplace(false)}
+        aria-labelledby="replace-draft-title"
+      >
+        <DialogTitle id="replace-draft-title">Entwurf ersetzen?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Der angefangene Entwurf wird ersetzt. Fortfahren?
+            {replaceAsk === 'source'
+              ? ' Mit „Entwurf behalten“ bleibt der Entwurf und der Eintrag im WhatsApp-Eingang offen.'
+              : ' Mit „Abbrechen“ bleibt die Maske, wie sie ist.'}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => answerReplace(false)} sx={{ minHeight: 44 }}>
+            {replaceAsk === 'source' ? 'Entwurf behalten' : 'Abbrechen'}
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => answerReplace(true)}
+            sx={{ minHeight: 44 }}
+          >
+            Ersetzen
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {!editing && (
+        <Box sx={{ mb: 2 }}>
+          <Button
+            variant="outlined"
+            onClick={() => setPasteOpen((open) => !open)}
+            aria-expanded={pasteOpen}
+            sx={{ minHeight: 48 }}
+          >
+            Aus WhatsApp einfügen
+          </Button>
+          {pasteOpen && (
+            <Paper variant="outlined" sx={{ p: 2, mt: 1.5 }}>
+              <Stack spacing={1.5}>
+                <Typography variant="body2" color="text.secondary">
+                  Die kopierte Nachricht der Website hier einfügen (die mit
+                  „Hallo, ich möchte vorbestellen“ und der Bestell-Nr.). Die
+                  Maske wird damit vorbelegt und ersetzt die bisherigen Angaben.
+                  Gespeichert wird erst mit „Vorbestellung speichern“.
+                </Typography>
+                <TextField
+                  label="WhatsApp-Nachricht"
+                  value={pasteText}
+                  onChange={(event) => {
+                    setPasteText(event.target.value)
+                    setPasteError(null)
+                  }}
+                  multiline
+                  minRows={5}
+                  maxRows={14}
+                  fullWidth
+                  error={Boolean(pasteError)}
+                  helperText={pasteError ?? ' '}
+                  inputProps={{ maxLength: 8192 }}
+                />
+                <Box>
+                  <Button
+                    variant="contained"
+                    onClick={applyPaste}
+                    disabled={!pasteText.trim()}
+                    sx={{ minHeight: 48 }}
+                  >
+                    Maske ausfüllen
+                  </Button>
+                </Box>
+              </Stack>
+            </Paper>
+          )}
+        </Box>
+      )}
+      {!editing && (inboxId || hints.length > 0 || rawText) && (
+        <Alert
+          severity={hints.length > 0 ? 'warning' : 'info'}
+          sx={{ mb: 2 }}
+          data-testid="preorder-whatsapp-hints"
+        >
+          <Typography sx={{ fontWeight: 600 }}>
+            Aus einer WhatsApp-Bestellung vorbelegt - bitte prüfen.
+          </Typography>
+          {hints.length > 0 && (
+            <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+              {hints.map((hint) => (
+                <li key={hint}>{hint}</li>
+              ))}
+            </Box>
+          )}
+          {rawText && (
+            <Box component="details" sx={{ mt: 1 }}>
+              <summary style={{ cursor: 'pointer', minHeight: 32 }}>
+                Originaltext der Nachricht
+              </summary>
+              <Typography
+                component="pre"
+                variant="body2"
+                sx={{
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  fontFamily: 'inherit',
+                  m: 0,
+                  mt: 0.5,
+                }}
+              >
+                {rawText}
+              </Typography>
+            </Box>
           )}
         </Alert>
       )}

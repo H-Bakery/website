@@ -28,6 +28,7 @@ import {
 } from '../../lib/reportFormat'
 import { shiftDate, toBusinessDate } from '../../lib/partnerTypes'
 import { isPilotPathAllowed } from '../../lib/pilotMode'
+import { countOpenInbox } from '../../lib/eingangApi'
 import { fetchPreorderDay } from '../../lib/preordersApi'
 import { fetchExpensesWithoutReceipt } from '../../lib/receiptsApi'
 import { fetchRestDay } from '../../lib/restApi'
@@ -212,6 +213,11 @@ async function loadPreorders(today: string): Promise<React.ReactNode> {
   )
 }
 
+async function loadInbox(): Promise<React.ReactNode> {
+  const open = await countOpenInbox()
+  return open > 0 ? `${open} neu` : 'Nichts offen.'
+}
+
 const VISIT_LOOKBACK_DAYS = 60
 
 async function loadLastVisit(today: string): Promise<React.ReactNode> {
@@ -369,6 +375,17 @@ export default function HeuteClient({ latestReport, reportsAvailable }: Props) {
               load={loadPreorders}
             />
           )}
+          {allowed('/admin/preorders/eingang') &&
+            (role === 'inhaber' || role === 'verkauf') && (
+              <TodayCard
+                today={today}
+                title="WhatsApp-Eingang"
+                description="Bestellungen aus dem Warenkorb, noch nicht gespeichert"
+                href="/admin/preorders/eingang"
+                action="Eingang öffnen"
+                load={loadInbox}
+              />
+            )}
           {allowed('/admin/partners') && (
             <TodayCard
               today={today}

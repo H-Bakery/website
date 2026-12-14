@@ -349,6 +349,39 @@ Zugangsschlüssel ab - bitte den Token prüfen“; die schon gelesenen Zeiten bl
 Datenbank (wird nach zwei Jahren gelöscht), es wird nichts mehr abgerufen. Über reines HTTP im LAN
 schützt den Token nur die WLAN-Verschlüsselung (Vertrag, „Transport and auth“).
 
+**WhatsApp-Eingang (TASK-093).** Der Empfänger auf der Box (zweites verknüpftes WhatsApp-Gerät) legt
+erkannte Warenkorb-Bestellungen über `POST /api/eingang/whatsapp` ab ([api/eingang.md](api/eingang.md)).
+Die Verwaltung zeigt sie unter Vorbestellungen → „WhatsApp-Eingang“; erst „Speichern“ in der
+Erfassungsmaske macht daraus eine Vorbestellung. **Ohne Token bleibt der Eingang aus** (503
+`not_configured`), alles andere läuft normal.
+
+```bash
+openssl rand -hex 32                 # den Wert nirgends sonst ablegen (kein Chat, keine Datei im Repo)
+sudoedit /etc/bakery/bakery.env      #   WHATSAPP_EINGANG_TOKEN=<Wert>   (derselbe Wert beim Empfänger)
+sudo systemctl restart bakery-api
+```
+
+Das Token muss **mindestens 32 Zeichen** haben (`openssl rand -hex 32` hat 64); ein kürzeres gilt als
+nicht eingerichtet (503, im Journal einmal eine Warnung ohne den Wert).
+
+**Der Pfad ist nur lokal erreichbar.** Der Empfänger ruft die API direkt auf `127.0.0.1:5000` auf, nicht
+über Caddy. Beide Caddyfiles antworten auf `/api/eingang/whatsapp` mit 404. `deploy.sh` installiert die
+Caddyfile **nicht** (es warnt nur, wenn `/etc/caddy/Caddyfile` nicht zur Vorlage passt) - nach dem
+Deploy, der diese Änderung bringt, einmal:
+
+```bash
+sudo /opt/bakery/bin/install.sh      # sichert die alte Caddyfile, installiert die neue
+sudo systemctl reload caddy          # (restart tut es auch)
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://<Adresse der Box>/api/eingang/whatsapp   # 404 über Caddy
+```
+
+Prüfen: `curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:5000/api/eingang/whatsapp`
+antwortet `401` (Token eingerichtet, keiner mitgeschickt), `503` heißt „nicht eingerichtet“ (oder Token
+zu kurz). Von außen über Caddy kommt `404`. Token
+wechseln: neuen Wert in `bakery.env` und beim Empfänger eintragen, API neu starten. Abschalten: Zeile
+leeren, API neu starten. Rohtext, Nummer und Namen löscht der nächtliche `anonymize-preorders`
+(14 Tage nach Erledigung, offene nach 30 Tagen).
+
 **Spracheingabe für Rest am Abend (TASK-048/049).** Vor der Pilotfreigabe:
 
 - [ ] HTTPS gemäß §3.7 einrichten. Beide Caddy-Profile erlauben den Mikrofonzugriff für dieselbe Origin. Die Aufnahme braucht einen sicheren Browserkontext mit HTTPS.

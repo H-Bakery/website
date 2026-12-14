@@ -24,6 +24,7 @@ import {
   Preorder,
   PreorderItem,
 } from '../models'
+import { adoptEntry, requireOpenEntry } from './eingang.service'
 import { catalogueFor, defaultProductsDir } from './hq-catalogue'
 import {
   createVariantsHook,
@@ -680,6 +681,13 @@ export class PreordersService {
 
   lookupProduct = (id: string) => catalogueFor(this.productsDir).get(id)
 
+  /** Alle Produkte (Id, Name) - für den Abgleich des WhatsApp-Eingangs. */
+  catalogueProducts(): Array<{ id: string; name: string }> {
+    return catalogueFor(this.productsDir)
+      .list()
+      .map((p) => ({ id: p.id, name: p.name }))
+  }
+
   /** Heute in Berlin (`YYYY-MM-DD`). */
   today(): string {
     return shopOrders.berlinToday(this.now())
@@ -1102,6 +1110,26 @@ export class PreordersService {
       )
     }
     const requestId = typeof rawRequestId === 'string' ? rawRequestId : null
+    // TASK-093: die Vorbestellung entsteht aus einem Eintrag des
+    // WhatsApp-Eingangs - er wird in derselben Transaktion „übernommen“.
+    const rawInboxId =
+      body && typeof body === 'object'
+        ? (body as Record<string, unknown>)['inboxId']
+        : undefined
+    if (
+      rawInboxId !== undefined &&
+      rawInboxId !== null &&
+      (typeof rawInboxId !== 'number' ||
+        !Number.isSafeInteger(rawInboxId) ||
+        rawInboxId < 1)
+    ) {
+      return failure<PreorderRecord>(
+        400,
+        'invalid_inbox_id',
+        'inboxId muss die Nummer eines Eintrags im WhatsApp-Eingang sein.'
+      )
+    }
+    const inboxId = typeof rawInboxId === 'number' ? rawInboxId : null
     return getSequelize().transaction(async (transaction) => {
       if (requestId) {
         // Same save again (its answer was lost): the order it created, not
@@ -1167,6 +1195,10 @@ export class PreordersService {
           return { ok: true as const, status: 200, data: record }
         }
       }
+      if (inboxId !== null) {
+        const refused = await requireOpenEntry(inboxId, transaction)
+        if (refused) return refused
+      }
       const points = await this.pickupPoints(transaction)
       const result = core.normalizeOrderInput(
         body,
@@ -1226,9 +1258,11 @@ export class PreordersService {
         options.auditAction ?? 'create',
         'preorder',
         record.id,
-        auditData(record),
+        auditData(record, inboxId !== null ? { inboxId } : {}),
         { transaction }
       )
+      if (inboxId !== null)
+        await adoptEntry(inboxId, record.id, req, transaction)
       await this.notifyWrite([record.pickupDate], transaction, req, 'create')
       return { ok: true as const, status: 201, data: record }
     })

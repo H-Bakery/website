@@ -182,4 +182,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270815000000-ze-session-breaks.js',
     module: require('../../migrations/20270815000000-ze-session-breaks.js'),
   },
+  {
+    // TASK-093: eingang_entries - WhatsApp-Eingang (Warenkorb-Nachrichten
+    // vor dem Speichern als Vorbestellung), additive
+    name: '20270901000000-eingang.js',
+    module: require('../../migrations/20270901000000-eingang.js'),
+  },
 ]
