@@ -3,7 +3,9 @@ import { act, render, screen, within } from '@testing-library/react'
 import * as dienstplanApi from '../../../lib/dienstplanApi'
 import type { Anwesenheit, AnwesendPerson } from '../../../lib/dienstplanApi'
 import {
+  aged,
   formatAlter,
+  leerText,
   formatDauer,
   personTexts,
   REFRESH_MS,
@@ -47,6 +49,7 @@ function data(over: Partial<Anwesenheit> = {}): Anwesenheit {
     stand: '2026-12-05T08:59:00.000Z',
     ageMinutes: 1,
     stale: false,
+    staleAt: '2026-12-05T09:02:00.000Z',
     pollMs: 60_000,
     now: NOW,
     thresholdMinutes: 720,
@@ -113,7 +116,7 @@ describe('Texte', () => {
     ).toEqual({
       name: 'ohne Zuordnung (…x7k2)',
       main: 'da seit 04.12. 19:30 · 3:41 h',
-      detail: 'Pausen noch nicht geladen',
+      detail: 'Pausen unbekannt',
     })
   })
 
@@ -139,7 +142,7 @@ describe('Texte', () => {
       )
     ).toEqual({
       severity: 'warning',
-      text: 'Die Zeiterfassung ist nicht erreichbar. Angezeigt wird der letzte Stand (vor 7 min).',
+      text: 'Die Zeiterfassung ist nicht erreichbar. Letzter erfolgreicher Abruf: vor 7 min.',
     })
     expect(
       statusHinweis(
@@ -151,6 +154,66 @@ describe('Texte', () => {
         now
       )?.text
     ).toMatch(/^Die Daten sind veraltet - letzter Abruf vor 7 min\./)
+  })
+})
+
+describe('leerText', () => {
+  const now = new Date(NOW)
+
+  it('nur bei frischem Stand „niemand eingestempelt“', () => {
+    expect(leerText(data({ people: [] }), now)).toBe(
+      'Gerade ist niemand eingestempelt.'
+    )
+    expect(leerText(data(), now)).toBeNull()
+  })
+
+  it('veraltet oder Fehler: mit dem Alter des Stands, ohne Stand gar nicht', () => {
+    expect(
+      leerText(
+        data({
+          people: [],
+          stale: true,
+          stand: '2026-12-05T08:53:00.000Z',
+          ageMinutes: 7,
+        }),
+        now
+      )
+    ).toBe('Beim letzten Abruf (vor 7 min) war niemand eingestempelt.')
+    expect(
+      leerText(
+        data({
+          status: 'error',
+          error: 'unauthorized',
+          stand: null,
+          ageMinutes: null,
+          staleAt: null,
+          people: [],
+        }),
+        now
+      )
+    ).toBeNull()
+    expect(
+      leerText(data({ status: 'no-config', stand: null, people: [] }), now)
+    ).toBeNull()
+  })
+})
+
+describe('aged', () => {
+  it('Uhr und Alter laufen weiter, ab staleAt veraltet', () => {
+    expect(aged(data(), 0)).toEqual(data())
+    const later = aged(data(), 2 * 60_000)
+    expect(later).toMatchObject({
+      now: '2026-12-05T09:02:00.000Z',
+      ageMinutes: 3,
+      stale: false,
+    })
+    expect(aged(data(), 2 * 60_000 + 1000)).toMatchObject({
+      ageMinutes: 3,
+      stale: true,
+    })
+    expect(
+      aged(data({ stand: null, ageMinutes: null, staleAt: null }), 600_000)
+    ).toMatchObject({ ageMinutes: null, stale: false })
   })
 })
 
@@ -234,6 +297,58 @@ describe('WerIstDaCard', () => {
       'Die Daten sind veraltet - letzter Abruf vor 7 min.'
     )
     expect(screen.getByTestId('anwesend-ws_a')).toBeInTheDocument()
+  })
+
+  it('Fehler vor dem ersten Abruf: Fehlertext, kein „niemand eingestempelt“', async () => {
+    api.fetchAnwesenheit.mockResolvedValue(
+      data({
+        status: 'error',
+        error: 'unauthorized',
+        message:
+          'Die Zeiterfassung lehnt den Zugangsschlüssel ab - bitte den Token prüfen.',
+        stand: null,
+        ageMinutes: null,
+        staleAt: null,
+        people: [],
+      })
+    )
+    render(<WerIstDaCard />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Die Zeiterfassung lehnt den Zugangsschlüssel ab'
+    )
+    expect(screen.queryByText(/niemand eingestempelt/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('wer-ist-da-stand')).toHaveTextContent(
+      'Stand: noch kein Abruf'
+    )
+  })
+
+  it('Nachladen scheitert: das Alter läuft weiter und wird zur Warnung', async () => {
+    jest.useFakeTimers({ now: new Date(NOW) })
+    api.fetchAnwesenheit
+      .mockResolvedValueOnce(data())
+      .mockRejectedValue(new Error('offline'))
+    render(<WerIstDaCard />)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.getByTestId('wer-ist-da-stand')).toHaveTextContent(
+      'Stand: vor 1 min'
+    )
+    await act(async () => {
+      jest.advanceTimersByTime(10 * REFRESH_MS)
+    })
+    expect(screen.getByTestId('wer-ist-da-stand')).toHaveTextContent(
+      'Stand: vor 6 min'
+    )
+    const alerts = screen.getAllByRole('alert').map((a) => a.textContent)
+    expect(alerts).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('konnte nicht aktualisiert werden'),
+        expect.stringContaining(
+          'Die Daten sind veraltet - letzter Abruf vor 6 min.'
+        ),
+      ])
+    )
   })
 
   it('API nicht erreichbar: deutscher Hinweis', async () => {

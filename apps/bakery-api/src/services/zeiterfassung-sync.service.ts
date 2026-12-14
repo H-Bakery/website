@@ -113,6 +113,8 @@ export interface ZePresenceView {
   stand: string | null
   ageMinutes: number | null
   stale: boolean
+  /** From when the copy counts as stale (`null` without a read). */
+  staleAt: string | null
   pollMs: number
   now: string
   thresholdMinutes: number
@@ -417,7 +419,9 @@ export class ZeiterfassungSync {
   /**
    * `GET /api/dienstplan/zeiterfassung/anwesend` (TASK-090): who is clocked
    * in right now, from the read copy (as fresh as the last round). Without
-   * configuration nothing is read - `people: []`, status `no-config`.
+   * configuration nothing is read - `people: []`, status `no-config`. With a
+   * broken configuration (`bad_config`) the copy is still shown like after
+   * any other error, with its `stand` and `stale`.
    */
   async presence(
     thresholdMinutes: number = core.FORGOTTEN_THRESHOLD_MINUTES
@@ -425,8 +429,9 @@ export class ZeiterfassungSync {
     const state = await this.readState()
     const { status, error } = this.syncStatus(state)
     const now = this.now()
+    const hasCopy = this.configState !== 'no-config'
     let people: ZePresencePerson[] = []
-    if (this.configured) {
+    if (hasCopy) {
       const sessions = (
         await this.db().query<SessionRow>(
           "SELECT * FROM ze_work_sessions WHERE deleted = 0 AND status = 'laufend'",
@@ -442,7 +447,7 @@ export class ZeiterfassungSync {
       people = core.presence({ sessions, employees, now, thresholdMinutes })
     }
     const fresh = core.freshness({
-      configured: this.configured,
+      configured: hasCopy,
       lastSuccessAt: state.lastSuccessAt,
       now,
       pollMs: this.pollMs,
@@ -454,6 +459,7 @@ export class ZeiterfassungSync {
       stand: fresh.stand,
       ageMinutes: fresh.ageMinutes,
       stale: fresh.stale,
+      staleAt: fresh.staleAt,
       pollMs: this.pollMs,
       now: now.toISOString(),
       thresholdMinutes,

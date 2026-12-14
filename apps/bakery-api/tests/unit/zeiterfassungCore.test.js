@@ -483,6 +483,11 @@ describe('normalizeBreaks', () => {
     expect(core.normalizeBreaks('[]')).toBeNull()
     expect(core.normalizeBreaks([b('gestern', null)])).toBeNull()
     expect(core.normalizeBreaks([{ endAt: null }])).toBeNull()
+    // ohne Offset wäre die Zeitzone der Box gemeint - abgelehnt
+    expect(core.normalizeBreaks([b('2026-12-05T09:30:00', null)])).toBeNull()
+    expect(core.normalizeBreaks([b('2026-12-05T08:30:00.000Z', null)])).toEqual(
+      [b('2026-12-05T08:30:00.000Z', null)]
+    )
     expect(
       core.normalizeBreaks([
         b('2026-12-05T09:30:00+01:00', '2026-12-05T09:00:00+01:00'),
@@ -630,6 +635,34 @@ describe('presence', () => {
     })
   })
 
+  it('überlappende Pausen zählen nur einmal', () => {
+    const p = one(
+      running({
+        breaks: [
+          {
+            startAt: '2026-12-05T07:00:00+01:00',
+            endAt: '2026-12-05T07:30:00+01:00',
+          },
+          {
+            startAt: '2026-12-05T07:15:00+01:00',
+            endAt: '2026-12-05T07:45:00+01:00',
+          },
+          { startAt: '2026-12-05T09:50:00+01:00', endAt: null },
+          {
+            startAt: '2026-12-05T09:40:00+01:00',
+            endAt: '2026-12-05T09:55:00+01:00',
+          },
+        ],
+      })
+    )
+    expect(p).toMatchObject({
+      state: 'in_pause',
+      since: '2026-12-05T09:50:00+01:00',
+      breakMinutes: 45 + 20,
+      workedMinutes: 298 - 65,
+    })
+  })
+
   it('unbekannte Pausen: breakMinutes der Zeile, Zustand anwesend, markiert', () => {
     const p = one({ ...running({ breakMinutes: 20 }), breaks: null })
     expect(p).toMatchObject({
@@ -672,6 +705,10 @@ describe('presence', () => {
     expect(
       one(running({ personId: 'p_syn_max', personRef: null }))
     ).toMatchObject({ employeeId: null, personKurz: '…_max' })
+    // kurze Kennung: kein Hinweis, sonst stünde sie ganz da
+    expect(one(running({ personId: 'p_kurz', personRef: null }))).toMatchObject(
+      { name: 'ohne Zuordnung', personKurz: null }
+    )
   })
 
   it('nur laufende, nicht gelöschte Sitzungen; sortiert nach Beginn', () => {
@@ -706,6 +743,7 @@ describe('freshness', () => {
       stand: '2026-12-05T08:57:00.000Z',
       ageMinutes: 3,
       stale: false,
+      staleAt: '2026-12-05T09:00:00.000Z',
     })
     expect(
       core.freshness({
@@ -721,11 +759,11 @@ describe('freshness', () => {
     expect(
       core.freshness({
         configured: false,
-        lastSuccessAt: null,
+        lastSuccessAt: '2026-12-01T08:00:00.000Z',
         now: NOW,
         pollMs,
       })
-    ).toEqual({ stand: null, ageMinutes: null, stale: false })
+    ).toEqual({ stand: null, ageMinutes: null, stale: false, staleAt: null })
     expect(
       core.freshness({
         configured: true,

@@ -623,12 +623,29 @@ describe('GET /api/dienstplan/zeiterfassung/anwesend', () => {
       stand: null,
       ageMinutes: null,
       stale: false,
+      staleAt: null,
       pollMs: POLL_MS,
       now: NOW.toISOString(),
       thresholdMinutes: 720,
       people: [],
     })
     expect(calls).toHaveLength(0)
+  })
+
+  it('kaputte Konfiguration: error bad_config, die Lesekopie bleibt mit Stand sichtbar', async () => {
+    serve({ '': ok(LIVE) })
+    await current.syncOnce()
+    clock = new Date(NOW.getTime() + 10 * POLL_MS)
+    sync({ url: URL_BASE, token: 'kaputt', now: () => clock, pollMs: POLL_MS })
+    const res = await anwesend()
+    expect(res.body.data).toMatchObject({
+      status: 'error',
+      error: 'bad_config',
+      stand: NOW.toISOString(),
+      ageMinutes: 10,
+      stale: true,
+    })
+    expect(res.body.data.people).toHaveLength(3)
   })
 
   it('vor dem ersten Abruf: pending, niemand', async () => {
@@ -652,6 +669,7 @@ describe('GET /api/dienstplan/zeiterfassung/anwesend', () => {
       stand: NOW.toISOString(),
       ageMinutes: 0,
       stale: false,
+      staleAt: new Date(NOW.getTime() + 3 * POLL_MS).toISOString(),
     })
     expect(res.body.data.people).toEqual([
       {

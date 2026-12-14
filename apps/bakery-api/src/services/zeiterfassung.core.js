@@ -89,7 +89,7 @@ const TOKEN_RE = /^ze_int_[A-Za-z0-9_-]{43}$/
 
 /**
  * TASK-090: an open session counts as „Gehen vergessen?“ after more than
- * this many minutes (owner question in `docs/offene-fragen.md`; the
+ * this many minutes (owner question P34 in `docs/offene-fragen.md`; the
  * Zeiterfassung's own hint defaults to 14 h). The Zeiterfassung's warning
  * `GEHEN_VERGESSEN` flags it as well.
  */
@@ -219,11 +219,17 @@ function checkHealth(envelope) {
   return { ok: true, contract }
 }
 
-/** An ISO timestamp with date and time that `Date.parse` understands. */
+/**
+ * An ISO timestamp with date, time and offset (`Z` or `±hh:mm`), as the
+ * contract sends them - without an offset `Date.parse` would read the box's
+ * local zone.
+ */
 function isTimestamp(value) {
   return (
     typeof value === 'string' &&
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(
+      value
+    ) &&
     !Number.isNaN(Date.parse(value))
   )
 }
@@ -472,28 +478,50 @@ function istMonth(input) {
   }
 }
 
-/** Last `n` characters of a ZE person id - enough to tell people apart, not the id. */
+/**
+ * `…` + the last 4 characters of a ZE person id - enough to tell people
+ * apart, not the id. Ids of 8 characters or fewer get no hint at all (the
+ * contract's ids are opaque; 4 characters must stay a fraction of them).
+ */
 function shortPersonId(personId) {
-  if (typeof personId !== 'string' || personId.length === 0) return null
+  if (typeof personId !== 'string' || personId.length <= 8) return null
   return `…${personId.slice(-4)}`
+}
+
+/** Total length of the union of `[from, to]` intervals (ms). */
+function unionMs(intervals) {
+  const sorted = intervals
+    .filter(([from, to]) => to > from)
+    .sort((a, b) => a[0] - b[0])
+  let total = 0
+  let end = -Infinity
+  for (const [from, to] of sorted) {
+    if (to <= end) continue
+    total += to - Math.max(from, end)
+    end = to
+  }
+  return total
 }
 
 /**
  * TASK-090: freshness of the read copy. `stale` when the last successful
- * read is older than `STALE_POLL_FACTOR` poll intervals. Without
+ * read is older than `STALE_POLL_FACTOR` poll intervals; `staleAt` is that
+ * moment, so a client that cannot reload can still tell. Without
  * configuration or before the first read nothing is stale (the status says
  * `no-config` / `pending`).
  */
 function freshness({ configured, lastSuccessAt, now, pollMs }) {
   const nowMs = now.getTime()
+  const none = { stand: null, ageMinutes: null, stale: false, staleAt: null }
+  if (!configured) return none
   const last = lastSuccessAt ? Date.parse(lastSuccessAt) : NaN
-  if (!configured || Number.isNaN(last)) {
-    return { stand: lastSuccessAt ?? null, ageMinutes: null, stale: false }
-  }
+  if (Number.isNaN(last)) return { ...none, stand: lastSuccessAt ?? null }
+  const staleAtMs = last + STALE_POLL_FACTOR * pollMs
   return {
     stand: lastSuccessAt,
     ageMinutes: Math.max(0, Math.floor((nowMs - last) / MINUTE_MS)),
-    stale: nowMs - last > STALE_POLL_FACTOR * pollMs,
+    stale: nowMs > staleAtMs,
+    staleAt: new Date(staleAtMs).toISOString(),
   }
 }
 
@@ -509,7 +537,8 @@ function freshness({ configured, lastSuccessAt, now, pollMs }) {
  *             forgotten }`
  *
  * `workedMinutes` = now − start − finished breaks − the running break, whole
- * minutes, never negative. Breaks are clipped to start … now. With unknown
+ * minutes, never negative. Breaks are clipped to start … now and counted as
+ * a union (overlapping breaks only once, like the Zeiterfassung). With unknown
  * breaks (`breaks: null`, row read before TASK-090 and not refilled yet) the
  * session's `breakMinutes` stand in for the finished breaks, an open break
  * cannot be seen, the state is `anwesend` and `breaksUnknown: true`.
@@ -531,20 +560,26 @@ function presence(input) {
     if (Number.isNaN(startMs)) continue
     const openMs = Math.max(0, nowMs - startMs)
     const clip = (ms) => Math.min(Math.max(ms, startMs), nowMs)
-    let finishedMs = 0
+    let breakMs = 0
     let openBreak = null
     const breaksUnknown = !Array.isArray(s.breaks)
     if (breaksUnknown) {
-      finishedMs = isMinutes(s.breakMinutes) ? s.breakMinutes * MINUTE_MS : 0
+      breakMs = isMinutes(s.breakMinutes)
+        ? Math.min(openMs, s.breakMinutes * MINUTE_MS)
+        : 0
     } else {
+      const intervals = []
       for (const b of s.breaks) {
         const from = clip(Date.parse(b.startAt))
-        if (b.endAt === null) openBreak = { startAt: b.startAt, from }
-        else finishedMs += Math.max(0, clip(Date.parse(b.endAt)) - from)
+        if (b.endAt === null) {
+          openBreak = { startAt: b.startAt }
+          intervals.push([from, nowMs])
+        } else {
+          intervals.push([from, clip(Date.parse(b.endAt))])
+        }
       }
+      breakMs = Math.min(openMs, unionMs(intervals))
     }
-    const runningBreakMs = openBreak ? Math.max(0, nowMs - openBreak.from) : 0
-    const breakMs = Math.min(openMs, finishedMs + runningBreakMs)
     const openMinutes = Math.floor(openMs / MINUTE_MS)
     const known = s.employeeId !== null && names.has(s.employeeId)
     people.push({

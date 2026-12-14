@@ -1342,6 +1342,8 @@ export interface Anwesenheit {
   ageMinutes: number | null
   /** Letzter Abruf älter als drei Abrufintervalle. */
   stale: boolean
+  /** Ab wann der Stand als veraltet gilt (`null` ohne Abruf). */
+  staleAt: string | null
   pollMs: number
   now: string
   thresholdMinutes: number

@@ -977,7 +977,7 @@ offenen Sitzung „Gehen vergessen?“. Darüber steht „Stand: vor 1 min“.
   Dafür speichert die Lesekopie seit TASK-090 die einzelnen Pausen jeder Sitzung; vorhandene
   Sitzungen werden beim ersten Abruf nach dem Update einmal von vorn gelesen und so nachgefüllt.
 - **„Gehen vergessen?“** nach mehr als 12 h offener Sitzung oder wenn die Zeiterfassung selbst
-  `GEHEN_VERGESSEN` meldet - nur ein Hinweis (Schwelle: offene Frage P31).
+  `GEHEN_VERGESSEN` meldet - nur ein Hinweis (Schwelle: offene Frage P34).
 - **Ohne Zuordnung:** Sitzungen ohne `externalRef` auf einen bekannten Mitarbeiter heißen
   „ohne Zuordnung“ mit den letzten vier Zeichen der ZE-Person, nie mit deren voller Kennung.
 - **Zugriff:** wie alle Personaldaten nur der Inhaber mit persönlicher Sitzung, nicht an der

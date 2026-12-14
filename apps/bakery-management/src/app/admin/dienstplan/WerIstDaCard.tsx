@@ -61,8 +61,47 @@ export function personTexts(
   return {
     name,
     main: da,
-    detail: person.breaksUnknown ? 'Pausen noch nicht geladen' : null,
+    detail: person.breaksUnknown ? 'Pausen unbekannt' : null,
   }
+}
+
+/**
+ * Die Antwort `elapsedMs` nach dem Laden: Uhr und Alter des Stands laufen
+ * weiter, `stale` gilt ab `staleAt` der API - auch wenn das Nachladen
+ * scheitert, steht dann nicht weiter „vor 1 min“ da. Zeiten der Personen
+ * bleiben die der letzten Antwort.
+ */
+export function aged(data: Anwesenheit, elapsedMs: number): Anwesenheit {
+  if (elapsedMs < 1000) return data
+  const nowMs = Date.parse(data.now) + elapsedMs
+  const standMs = data.stand ? Date.parse(data.stand) : NaN
+  return {
+    ...data,
+    now: new Date(nowMs).toISOString(),
+    ageMinutes:
+      data.ageMinutes === null || Number.isNaN(standMs)
+        ? data.ageMinutes
+        : Math.max(0, Math.floor((nowMs - standMs) / 60_000)),
+    stale:
+      data.stale || (data.staleAt !== null && nowMs > Date.parse(data.staleAt)),
+  }
+}
+
+/**
+ * Text unter dem Kopf, wenn niemand in der Liste steht - nur dann „niemand
+ * eingestempelt“, wenn der Stand frisch ist; sonst mit dem Alter des Stands
+ * oder gar nicht (nie eine leere Liste, die wie „niemand da“ aussieht).
+ */
+export function leerText(data: Anwesenheit, now: Date): string | null {
+  if (data.people.length > 0) return null
+  if (data.status === 'no-config' || data.status === 'pending') return null
+  if (data.status === 'ok' && !data.stale) {
+    return 'Gerade ist niemand eingestempelt.'
+  }
+  const alter = formatAlter(data.stand, data.ageMinutes, now)
+  return alter
+    ? `Beim letzten Abruf (${alter}) war niemand eingestempelt.`
+    : null
 }
 
 /**
@@ -90,9 +129,7 @@ export function statusHinweis(
     const grund = data.message ?? 'Die Zeiterfassung ist nicht erreichbar.'
     return {
       severity: 'warning',
-      text: alter
-        ? `${grund} Angezeigt wird der letzte Stand (${alter}).`
-        : grund,
+      text: alter ? `${grund} Letzter erfolgreicher Abruf: ${alter}.` : grund,
     }
   }
   if (data.stale) {
@@ -137,12 +174,13 @@ function PersonRow({ person, now }: { person: AnwesendPerson; now: Date }) {
         label={texts.main}
       />
       {person.forgotten && (
-        <Chip
-          size="small"
-          color="warning"
-          label="Gehen vergessen?"
+        <Tooltip
           title="Die Sitzung ist ungewöhnlich lange offen - in der Zeiterfassung prüfen."
-        />
+          enterTouchDelay={0}
+          leaveTouchDelay={4000}
+        >
+          <Chip size="small" color="warning" label="Gehen vergessen?" />
+        </Tooltip>
       )}
       {texts.detail && (
         <Typography variant="caption" color="text.secondary">
@@ -161,7 +199,12 @@ function PersonRow({ person, now }: { person: AnwesendPerson; now: Date }) {
  * wieder sichtbar wird.
  */
 export function WerIstDaCard() {
-  const [data, setData] = React.useState<Anwesenheit | null>(null)
+  const [loaded, setLoaded] = React.useState<{
+    data: Anwesenheit
+    at: number
+  } | null>(null)
+  // Neu zeichnen im Takt des Nachladens, damit das Alter weiterläuft.
+  const [clock, setClock] = React.useState(() => Date.now())
   const [failed, setFailed] = React.useState(false)
   const [loading, setLoading] = React.useState(false)
   const mounted = React.useRef(true)
@@ -174,7 +217,9 @@ export function WerIstDaCard() {
     try {
       const value = await fetchAnwesenheit()
       if (!mounted.current) return
-      setData(value)
+      const at = Date.now()
+      setLoaded({ data: value, at })
+      setClock(at)
       setFailed(false)
     } catch {
       if (mounted.current) setFailed(true)
@@ -188,6 +233,7 @@ export function WerIstDaCard() {
     mounted.current = true
     void load()
     const tick = () => {
+      setClock(Date.now())
       if (document.visibilityState === 'visible') void load()
     }
     const timer = window.setInterval(tick, REFRESH_MS)
@@ -199,11 +245,12 @@ export function WerIstDaCard() {
     }
   }, [load])
 
+  const data = loaded ? aged(loaded.data, clock - loaded.at) : null
   const now = data ? new Date(data.now) : new Date()
   const hinweis = data ? statusHinweis(data, now) : null
   const alter = data ? formatAlter(data.stand, data.ageMinutes, now) : null
   const people = data?.people ?? []
-  const showList = data !== null && data.status !== 'no-config'
+  const leer = data ? leerText(data, now) : null
 
   return (
     <Paper
@@ -257,12 +304,12 @@ export function WerIstDaCard() {
           Lädt …
         </Typography>
       )}
-      {showList && data.status !== 'pending' && people.length === 0 && (
+      {leer && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Gerade ist niemand eingestempelt.
+          {leer}
         </Typography>
       )}
-      {showList && people.length > 0 && (
+      {people.length > 0 && (
         <Stack component="ul" sx={{ listStyle: 'none', p: 0, m: 0, mt: 1 }}>
           {people.map((person) => (
             <PersonRow key={person.sessionId} person={person} now={now} />

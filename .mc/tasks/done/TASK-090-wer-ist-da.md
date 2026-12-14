@@ -72,5 +72,5 @@ Abschnitt 7.5, API: [`docs/api/dienstplan.md`](../../../docs/api/dienstplan.md) 
 
 ## Offene Fragen
 
-- **P31** Schwelle für „Gehen vergessen?“: Vorgabe 12 h; die Zeiterfassung warnt in ihrer
+- **P34** Schwelle für „Gehen vergessen?“: Vorgabe 12 h; die Zeiterfassung warnt in ihrer
   Grundeinstellung erst nach 14 h (`docs/offene-fragen.md`).
