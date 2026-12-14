@@ -1069,12 +1069,14 @@ without mapping).
 
 `GET …/zeiterfassung/anwesend` (same guards: `inhaber`, personal session; `Cache-Control:
 no-store`) → `{ status, error, message, stand, ageMinutes, stale, staleAt, pollMs, now,
-thresholdMinutes, people }`. Computed from the read copy by `core.presence` / `core.freshness`, with the sync's
+thresholdMinutes, people, unreadable }`. Computed from the read copy by `core.presence` / `core.freshness`, with the sync's
 injected clock (`now`) - no extra request to the Zeiterfassung, so the answer is as fresh as the
 last round (production polls every 60 s, `ZEITERFASSUNG_POLL_MS=60000`).
 
 - `status`/`error`/`message` as in `/zeiterfassung/status`. `no-config` → `people: []`,
   `stand: null`, nothing read. On `error` (also `bad_config`) the last copy is still listed.
+- `unreadable`: open sessions whose `startAt` cannot be read (no valid timestamp with offset) -
+  not listed and not guessed, only counted, so the card never says „niemand eingestempelt“ then.
 - `stand` = `ze_sync_state.last_success_at`, `ageMinutes` its age. `stale: true` when that is
   older than `STALE_POLL_FACTOR` (3) × `pollMs`, `staleAt` = from when (so the card can mark it
   even when it cannot reload); never stale without configuration or before the first round
@@ -1097,7 +1099,8 @@ workedMinutes, breakMinutes, openMinutes, breaksUnknown, forgotten }`. `name` is
 
 **Breaks in the read copy.** Since TASK-090 every session keeps its `breaks` (`[{ startAt,
 endAt|null }]`, normalized by `core.normalizeBreaks`: sorted, valid timestamps, `endAt` not before
-`startAt`, at most one open break). A missing or malformed `breaks` field is stored as `NULL`
+`startAt`, timestamps with offset, at most one open break and it is the last - no other break
+ends after it started). A missing or malformed `breaks` field is stored as `NULL`
 (unknown) - it does not reject the session or the page, because only the presence view uses it.
 
 **Refill of rows read before TASK-090.** Migration `20270815000000-ze-session-breaks.js` adds the

@@ -976,6 +976,9 @@ offenen Sitzung „Gehen vergessen?“. Darüber steht „Stand: vor 1 min“.
 - **Gearbeitet bisher** = jetzt − Beginn − beendete Pausen − laufende Pause, in ganzen Minuten.
   Dafür speichert die Lesekopie seit TASK-090 die einzelnen Pausen jeder Sitzung; vorhandene
   Sitzungen werden beim ersten Abruf nach dem Update einmal von vorn gelesen und so nachgefüllt.
+- **Eine Sitzung = Kommen bis Gehen.** Wer geht und innerhalb von zwei Stunden wieder kommt,
+  hat in der Zeiterfassung eine neue Sitzung (die Lücke gilt dort als Pause des Arbeitstags).
+  „da seit“ und „gearbeitet bisher“ zählen dann ab dem zweiten Kommen.
 - **„Gehen vergessen?“** nach mehr als 12 h offener Sitzung oder wenn die Zeiterfassung selbst
   `GEHEN_VERGESSEN` meldet - nur ein Hinweis (Schwelle: offene Frage P34).
 - **Ohne Zuordnung:** Sitzungen ohne `externalRef` auf einen bekannten Mitarbeiter heißen

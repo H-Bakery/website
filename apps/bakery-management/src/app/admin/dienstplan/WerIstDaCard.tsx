@@ -68,8 +68,10 @@ export function personTexts(
 /**
  * Die Antwort `elapsedMs` nach dem Laden: Uhr und Alter des Stands laufen
  * weiter, `stale` gilt ab `staleAt` der API - auch wenn das Nachladen
- * scheitert, steht dann nicht weiter „vor 1 min“ da. Zeiten der Personen
- * bleiben die der letzten Antwort.
+ * scheitert, steht dann nicht weiter „vor 1 min“ da. Die Regel für
+ * „veraltet“ bleibt in der API (`staleAt`). Zeiten der Personen
+ * (`workedMinutes`, „Gehen vergessen?“) bleiben bewusst die der letzten
+ * Antwort - die Warnung „veraltet“ sagt, dass sie nicht mehr stimmen müssen.
  */
 export function aged(data: Anwesenheit, elapsedMs: number): Anwesenheit {
   if (elapsedMs < 1000) return data
@@ -89,13 +91,18 @@ export function aged(data: Anwesenheit, elapsedMs: number): Anwesenheit {
 
 /**
  * Text unter dem Kopf, wenn niemand in der Liste steht - nur dann „niemand
- * eingestempelt“, wenn der Stand frisch ist; sonst mit dem Alter des Stands
- * oder gar nicht (nie eine leere Liste, die wie „niemand da“ aussieht).
+ * eingestempelt“, wenn der Stand frisch und eben geladen ist und keine
+ * Sitzung unlesbar war; sonst mit dem Alter des Stands oder gar nicht (nie
+ * eine leere Liste, die wie „niemand da“ aussieht).
  */
-export function leerText(data: Anwesenheit, now: Date): string | null {
-  if (data.people.length > 0) return null
+export function leerText(
+  data: Anwesenheit,
+  now: Date,
+  failed = false
+): string | null {
+  if (data.people.length > 0 || data.unreadable > 0) return null
   if (data.status === 'no-config' || data.status === 'pending') return null
-  if (data.status === 'ok' && !data.stale) {
+  if (data.status === 'ok' && !data.stale && !failed) {
     return 'Gerade ist niemand eingestempelt.'
   }
   const alter = formatAlter(data.stand, data.ageMinutes, now)
@@ -178,6 +185,7 @@ function PersonRow({ person, now }: { person: AnwesendPerson; now: Date }) {
           title="Die Sitzung ist ungewöhnlich lange offen - in der Zeiterfassung prüfen."
           enterTouchDelay={0}
           leaveTouchDelay={4000}
+          describeChild
         >
           <Chip size="small" color="warning" label="Gehen vergessen?" />
         </Tooltip>
@@ -194,7 +202,8 @@ function PersonRow({ person, now }: { person: AnwesendPerson; now: Date }) {
 /**
  * „Wer ist da“ (TASK-090): wer gerade eingestempelt ist, aus der Lesekopie
  * der Zeiterfassung (API `GET /api/dienstplan/zeiterfassung/anwesend`).
- * Rechnet nichts selbst - Zeiten und Zustände kommen fertig von der API.
+ * Zeiten und Zustände kommen fertig von der API; die Karte rechnet nur das
+ * Alter des Stands weiter (`aged`).
  * Lädt alle 30 s nach, solange die Seite sichtbar ist, und sofort, wenn sie
  * wieder sichtbar wird.
  */
@@ -250,7 +259,7 @@ export function WerIstDaCard() {
   const hinweis = data ? statusHinweis(data, now) : null
   const alter = data ? formatAlter(data.stand, data.ageMinutes, now) : null
   const people = data?.people ?? []
-  const leer = data ? leerText(data, now) : null
+  const leer = data ? leerText(data, now, failed) : null
 
   return (
     <Paper
@@ -303,6 +312,13 @@ export function WerIstDaCard() {
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
           Lädt …
         </Typography>
+      )}
+      {data && data.unreadable > 0 && (
+        <Alert severity="warning" sx={{ mt: 1 }}>
+          {data.unreadable === 1
+            ? 'Eine laufende Sitzung hat eine unlesbare Startzeit und fehlt hier - bitte in der Zeiterfassung prüfen.'
+            : `${data.unreadable} laufende Sitzungen haben eine unlesbare Startzeit und fehlen hier - bitte in der Zeiterfassung prüfen.`}
+        </Alert>
       )}
       {leer && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>

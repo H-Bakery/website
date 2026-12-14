@@ -238,8 +238,9 @@ function isTimestamp(value) {
  * TASK-090: `breaks` of one session → `[{ startAt, endAt|null }]` sorted by
  * start, or `null` = unknown. `null` for a missing field (an answer without
  * breaks) and for anything that does not match the contract: no array, an
- * entry without a valid `startAt`, an `endAt` before its `startAt`, or more
- * than one open break (`endAt: null`). Malformed breaks do not reject the
+ * entry without a valid `startAt`, an `endAt` before its `startAt`, more
+ * than one open break (`endAt: null`), or a break that ends after the open
+ * one started (the open break must be the last). Malformed breaks do not reject the
  * session - they only feed the presence view, which then says
  * `breaksUnknown` instead of guessing.
  */
@@ -259,7 +260,16 @@ function normalizeBreaks(raw) {
     breaks.push({ startAt: entry.startAt, endAt })
   }
   if (open > 1) return null
-  return breaks.sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))
+  breaks.sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))
+  // A running break is the last one: nothing may start or end after it.
+  const running = breaks.find((b) => b.endAt === null)
+  if (running) {
+    const from = Date.parse(running.startAt)
+    for (const b of breaks) {
+      if (b !== running && Date.parse(b.endAt) > from) return null
+    }
+  }
+  return breaks
 }
 
 /**
@@ -527,7 +537,9 @@ function freshness({ configured, lastSuccessAt, now, pollMs }) {
 
 /**
  * TASK-090: who is at work right now - one entry per open session
- * (`status: 'laufend'`, not deleted), sorted by start.
+ * (`status: 'laufend'`, not deleted), sorted by start. Returns `{ people,
+ * unreadable }`: an open session whose `startAt` cannot be read is not
+ * guessed but counted in `unreadable`, so nobody can conclude „niemand da“.
  *
  *   input: `{ sessions, employees: [{ id, displayName }], now,
  *             thresholdMinutes? }` (sessions: normalized)
@@ -554,10 +566,14 @@ function presence(input) {
     (input.employees || []).map((e) => [Number(e.id), e.displayName])
   )
   const people = []
+  let unreadable = 0
   for (const s of input.sessions || []) {
     if (s.deleted || s.status !== 'laufend') continue
     const startMs = isTimestamp(s.startAt) ? Date.parse(s.startAt) : NaN
-    if (Number.isNaN(startMs)) continue
+    if (Number.isNaN(startMs)) {
+      unreadable += 1
+      continue
+    }
     const openMs = Math.max(0, nowMs - startMs)
     const clip = (ms) => Math.min(Math.max(ms, startMs), nowMs)
     let breakMs = 0
@@ -605,7 +621,7 @@ function presence(input) {
       Date.parse(a.startAt) - Date.parse(b.startAt) ||
       (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
   )
-  return people
+  return { people, unreadable }
 }
 
 /**

@@ -54,6 +54,7 @@ function data(over: Partial<Anwesenheit> = {}): Anwesenheit {
     now: NOW,
     thresholdMinutes: 720,
     people: [person()],
+    unreadable: 0,
     ...over,
   }
 }
@@ -165,6 +166,12 @@ describe('leerText', () => {
       'Gerade ist niemand eingestempelt.'
     )
     expect(leerText(data(), now)).toBeNull()
+    // Nachladen gescheitert: nicht „gerade“
+    expect(leerText(data({ people: [] }), now, true)).toBe(
+      'Beim letzten Abruf (vor 1 min) war niemand eingestempelt.'
+    )
+    // unlesbare Sitzung: nie „niemand“
+    expect(leerText(data({ people: [], unreadable: 1 }), now)).toBeNull()
   })
 
   it('veraltet oder Fehler: mit dem Alter des Stands, ohne Stand gar nicht', () => {
@@ -349,6 +356,15 @@ describe('WerIstDaCard', () => {
         ),
       ])
     )
+  })
+
+  it('unlesbare Sitzung: Warnung statt „niemand eingestempelt“', async () => {
+    api.fetchAnwesenheit.mockResolvedValue(data({ people: [], unreadable: 1 }))
+    render(<WerIstDaCard />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Eine laufende Sitzung hat eine unlesbare Startzeit'
+    )
+    expect(screen.queryByText(/niemand eingestempelt/)).not.toBeInTheDocument()
   })
 
   it('API nicht erreichbar: deutscher Hinweis', async () => {

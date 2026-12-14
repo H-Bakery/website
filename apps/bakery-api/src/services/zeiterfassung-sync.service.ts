@@ -119,6 +119,8 @@ export interface ZePresenceView {
   now: string
   thresholdMinutes: number
   people: ZePresencePerson[]
+  /** Open sessions with an unreadable start time (not listed, not guessed). */
+  unreadable: number
 }
 
 export interface ZeSyncState {
@@ -431,6 +433,7 @@ export class ZeiterfassungSync {
     const now = this.now()
     const hasCopy = this.configState !== 'no-config'
     let people: ZePresencePerson[] = []
+    let unreadable = 0
     if (hasCopy) {
       const sessions = (
         await this.db().query<SessionRow>(
@@ -444,7 +447,12 @@ export class ZeiterfassungSync {
           { type: QueryTypes.SELECT }
         )
       ).map((e) => ({ id: Number(e.id), displayName: e.display_name }))
-      people = core.presence({ sessions, employees, now, thresholdMinutes })
+      ;({ people, unreadable } = core.presence({
+        sessions,
+        employees,
+        now,
+        thresholdMinutes,
+      }))
     }
     const fresh = core.freshness({
       configured: hasCopy,
@@ -464,6 +472,7 @@ export class ZeiterfassungSync {
       now: now.toISOString(),
       thresholdMinutes,
       people,
+      unreadable,
     }
   }
 

@@ -628,6 +628,7 @@ describe('GET /api/dienstplan/zeiterfassung/anwesend', () => {
       now: NOW.toISOString(),
       thresholdMinutes: 720,
       people: [],
+      unreadable: 0,
     })
     expect(calls).toHaveLength(0)
   })

@@ -1348,6 +1348,8 @@ export interface Anwesenheit {
   now: string
   thresholdMinutes: number
   people: AnwesendPerson[]
+  /** Offene Sitzungen mit unlesbarer Startzeit - nicht gelistet, nicht geraten. */
+  unreadable: number
 }
 
 export async function fetchAnwesenheit(): Promise<Anwesenheit> {

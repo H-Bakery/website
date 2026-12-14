@@ -483,6 +483,19 @@ describe('normalizeBreaks', () => {
     expect(core.normalizeBreaks('[]')).toBeNull()
     expect(core.normalizeBreaks([b('gestern', null)])).toBeNull()
     expect(core.normalizeBreaks([{ endAt: null }])).toBeNull()
+    // offene Pause muss die letzte sein
+    expect(
+      core.normalizeBreaks([
+        b('2026-12-05T06:00:00+01:00', null),
+        b('2026-12-05T07:00:00+01:00', '2026-12-05T07:10:00+01:00'),
+      ])
+    ).toBeNull()
+    expect(
+      core.normalizeBreaks([
+        b('2026-12-05T06:00:00+01:00', '2026-12-05T07:10:00+01:00'),
+        b('2026-12-05T07:00:00+01:00', null),
+      ])
+    ).toBeNull()
     // ohne Offset wäre die Zeitzone der Box gemeint - abgelehnt
     expect(core.normalizeBreaks([b('2026-12-05T09:30:00', null)])).toBeNull()
     expect(core.normalizeBreaks([b('2026-12-05T08:30:00.000Z', null)])).toEqual(
@@ -570,7 +583,7 @@ describe('presence', () => {
       })
     )
   const one = (s, options = {}) =>
-    core.presence({ sessions: [s], employees, now: NOW, ...options })[0]
+    core.presence({ sessions: [s], employees, now: NOW, ...options }).people[0]
 
   it('anwesend: seit Beginn, gearbeitet = jetzt − Beginn', () => {
     expect(one(running())).toEqual({
@@ -650,7 +663,7 @@ describe('presence', () => {
           { startAt: '2026-12-05T09:50:00+01:00', endAt: null },
           {
             startAt: '2026-12-05T09:40:00+01:00',
-            endAt: '2026-12-05T09:55:00+01:00',
+            endAt: '2026-12-05T09:50:00+01:00',
           },
         ],
       })
@@ -671,6 +684,19 @@ describe('presence', () => {
       workedMinutes: 278,
       breakMinutes: 20,
     })
+  })
+
+  it('unlesbarer Beginn: nicht gelistet, nicht geraten, aber gezählt', () => {
+    const result = core.presence({
+      sessions: [
+        { ...running(), startAt: '2026-12-05T05:02:00' },
+        running({ id: 'ws_ok' }),
+      ],
+      employees,
+      now: NOW,
+    })
+    expect(result.people.map((p) => p.sessionId)).toEqual(['ws_ok'])
+    expect(result.unreadable).toBe(1)
   })
 
   it('nie negativ: Beginn in der Zukunft (Uhrabweichung)', () => {
@@ -712,7 +738,7 @@ describe('presence', () => {
   })
 
   it('nur laufende, nicht gelöschte Sitzungen; sortiert nach Beginn', () => {
-    const people = core.presence({
+    const { people, unreadable } = core.presence({
       sessions: [
         running({ id: 'ws_b', personRef: 'bakery-employee:8' }),
         running({ id: 'ws_a', startAt: '2026-12-05T03:00:00+01:00' }),
@@ -723,6 +749,7 @@ describe('presence', () => {
       now: NOW,
     })
     expect(people.map((p) => p.sessionId)).toEqual(['ws_a', 'ws_b'])
+    expect(unreadable).toBe(0)
     expect(people[1].name).toBe('Udo Muster')
   })
 })
