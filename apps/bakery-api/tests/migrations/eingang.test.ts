@@ -48,12 +48,12 @@ describe('Migration WhatsApp-Eingang', () => {
       const before = await tables(sequelize)
       await migration.up(qi, Sequelize)
       expect(await tables(sequelize)).toEqual(before)
-      const indexes = await qi.showIndex('eingang_entries')
+      const indexes = (await qi.showIndex('eingang_entries')) as Array<{
+        name: string
+        unique?: boolean
+      }>
       expect(
-        indexes.find(
-          (i: { name: string }) =>
-            i.name === 'eingang_entries_source_message_unique'
-        )
+        indexes.find((i) => i.name === 'eingang_entries_source_message_unique')
       ).toMatchObject({ unique: true })
       await migration.down(qi)
       const after = await tables(sequelize)
