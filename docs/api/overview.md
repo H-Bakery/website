@@ -111,26 +111,27 @@ and for supertest. Every `/api` answer gets `Cache-Control: no-store` (answers c
 numbers and money; Chrome otherwise kept them in its disk cache on the shared tablet after logout).
 Mounted:
 
-| Path                                             | Router                                   | Note                                                                  |
-| ------------------------------------------------ | ---------------------------------------- | --------------------------------------------------------------------- |
-| `/health`, `/api/health`                         | `routes/health.routes.ts`                | no session; `SELECT 1` if a DB was passed                             |
-| `/api/auth` (public)                             | `routes/auth.routes.ts` (public router)  | login, refresh, pin, station/users, logout                            |
-| `/api` (guard)                                   | `auth/middleware.ts` `requireAuth`       | **everything below needs a session (401)**                            |
-| `/api/auth` (session)                            | `routes/auth.routes.ts` (session router) | me, stations                                                          |
-| `/api/users`                                     | `routes/users.routes.ts`                 | user admin, `inhaber` only                                            |
-| `/api/partners`                                  | `routes/partner.routes.ts`               | Backschrank, see [partners.md](partners.md)                           |
-| `/api/reports`, `/api/analytics`, `/api/finance` | `routes/hq-data.routes.ts`               | hq read-only data, see [hq-data.md](hq-data.md)                       |
-| `/api/products`, `/api/hq-products`              | `routes/hq-products.routes.ts`           | hq catalogue, see [hq-products.md](hq-products.md)                    |
-| `/api/price-list`                                | `routes/price-list.routes.ts`            | price list export, see [produkte.md](../domains/produkte.md)          |
-| `/api/preorders`                                 | `routes/preorders.routes.ts`             | Vorbestellungen, see [preorders.md](preorders.md)                     |
-| `/api/deliveries`                                | `routes/preorders.routes.ts` (alias)     | the Mörsbach mock contract (pickup points, preorders)                 |
-| `/api/deliveries`                                | `routes/delivery-tours.routes.ts`        | tours, stops, drivers, depot, see [deliveries.md](deliveries.md)      |
-| `/api/orders` (POST only)                        | `routes/preorders.routes.ts` (shop)      | shop order → preorder with channel `shop`, behind auth                |
-| `/api/backzettel`                                | `routes/backzettel.routes.ts`            | see [backzettel.md](backzettel.md)                                    |
-| `/api/rest`                                      | `routes/rest.routes.ts`                  | Rest am Abend (M4), see [rest.md](rest.md)                            |
-| `/api/dienstplan`                                | `routes/dienstplan.routes.ts`            | staff, shifts, absences, vacation; see [dienstplan.md](dienstplan.md) |
-| `/api/recipes`                                   | `routes/recipes.routes.ts`               | recipes in `hq/data/recipes`, see [recipes.md](recipes.md)            |
-| `/api/hq-sync`                                   | `routes/hq-sync.routes.ts`               | write-back status + retry, `inhaber`                                  |
+| Path                                             | Router                                   | Note                                                                                |
+| ------------------------------------------------ | ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| `/health`, `/api/health`                         | `routes/health.routes.ts`                | no session; `SELECT 1` if a DB was passed                                           |
+| `/api/auth` (public)                             | `routes/auth.routes.ts` (public router)  | login, refresh, pin, station/users, logout                                          |
+| `/api` (guard)                                   | `auth/middleware.ts` `requireAuth`       | **everything below needs a session (401)**                                          |
+| `/api/auth` (session)                            | `routes/auth.routes.ts` (session router) | me, stations                                                                        |
+| `/api/users`                                     | `routes/users.routes.ts`                 | user admin, `inhaber` only                                                          |
+| `/api/partners`                                  | `routes/partner.routes.ts`               | Backschrank, see [partners.md](partners.md)                                         |
+| `/api/reports`, `/api/analytics`, `/api/finance` | `routes/hq-data.routes.ts`               | hq read-only data, see [hq-data.md](hq-data.md)                                     |
+| `/api/products`, `/api/hq-products`              | `routes/hq-products.routes.ts`           | hq catalogue, see [hq-products.md](hq-products.md)                                  |
+| `/api/price-list`                                | `routes/price-list.routes.ts`            | price list export, see [produkte.md](../domains/produkte.md)                        |
+| `/api/preorders`                                 | `routes/preorders.routes.ts`             | Vorbestellungen, see [preorders.md](preorders.md)                                   |
+| `/api/eingang`                                   | `routes/eingang.routes.ts`               | WhatsApp-Eingang, see [eingang.md](eingang.md); `POST /whatsapp` with its own token |
+| `/api/deliveries`                                | `routes/preorders.routes.ts` (alias)     | the Mörsbach mock contract (pickup points, preorders)                               |
+| `/api/deliveries`                                | `routes/delivery-tours.routes.ts`        | tours, stops, drivers, depot, see [deliveries.md](deliveries.md)                    |
+| `/api/orders` (POST only)                        | `routes/preorders.routes.ts` (shop)      | shop order → preorder with channel `shop`, behind auth                              |
+| `/api/backzettel`                                | `routes/backzettel.routes.ts`            | see [backzettel.md](backzettel.md)                                                  |
+| `/api/rest`                                      | `routes/rest.routes.ts`                  | Rest am Abend (M4), see [rest.md](rest.md)                                          |
+| `/api/dienstplan`                                | `routes/dienstplan.routes.ts`            | staff, shifts, absences, vacation; see [dienstplan.md](dienstplan.md)               |
+| `/api/recipes`                                   | `routes/recipes.routes.ts`               | recipes in `hq/data/recipes`, see [recipes.md](recipes.md)                          |
+| `/api/hq-sync`                                   | `routes/hq-sync.routes.ts`               | write-back status + retry, `inhaber`                                                |
 
 New domains are mounted in `app.ts` **below the global guard** - mount them there and add
 `requireRole(...)`. **One exception (B12):** with `PUBLIC_CATALOGUE=1`
