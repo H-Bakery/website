@@ -228,7 +228,7 @@ test('Bestätigung: Dialog nach dem Speichern mit vorbereitetem Text, bearbeitet
   await expect(field).toHaveValue(new RegExp(`Bestellung ${ref} ist bestätigt`))
   await expect(field).toHaveValue(/• 2× Kornbrot 500g/)
   await expect(field).toHaveValue(
-    /Abholung: \w\w, \d\d\.\d\d\.\d{4}, 09:30 Uhr/
+    /Abholung: [A-Za-zäöü]+, \d\d\.\d\d\., 09:30 Uhr/
   )
   await expect(field).toHaveValue(/Wir freuen uns auf Sie/)
 
