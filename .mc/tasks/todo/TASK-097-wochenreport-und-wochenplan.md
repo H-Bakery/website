@@ -61,3 +61,9 @@ Modell, Marker gegen Doppelversand, `--datum`/`--probe`.
 
 - Endpunkt + Feld mit Tests; beide Skripte mit Tests gegen synthetische Daten; `--probe` zeigt den
   Text; Jobs registriert, aktiv nach Freigabe des Inhabers.
+
+## Entscheidung des Inhabers (2026-12-15)
+
+- Schichten in der Mitarbeitergruppe **mit Kürzel**: Anfangsbuchstaben von Vor- und Nachname (z. B.
+  „AM“); bei gleichem Kürzel die ersten zwei Buchstaben des Vornamens + Nachname-Initiale („AnM“).
+  Ohne Nachnamen: die ersten zwei Buchstaben des Vornamens. Volle Namen nur im Plan an den Inhaber.

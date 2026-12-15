@@ -90,3 +90,10 @@ Kunden- und Partnerfunktionen selbst (TASK-105, TASK-106). Das Einrichten des Tu
 - Router + Tests grün, Schalter aus = 404, Caddy-Vorlage geprüft.
 - Pages-Build liefert Landing, `/app` und `/partner` (Platzhalterseiten reichen), lokal gegen die API.
 - Runbook beschreibt beide Tunnel-Wege und das Abschalten.
+
+## Entscheidung des Inhabers (2026-12-15)
+
+- **Cloudflare Tunnel.** Die Domain liegt bei Strato. Für einen Tunnel mit eigener Domain muss die
+  DNS-Verwaltung zu Cloudflare (Nameserver bei Strato auf Cloudflare umstellen, vorher alle
+  bestehenden Einträge übernehmen - Webseite auf GitHub Pages, Mail!). Das Runbook beschreibt die
+  Schritte; der Inhaber führt sie aus.

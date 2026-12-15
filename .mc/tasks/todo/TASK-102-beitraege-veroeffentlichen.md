@@ -52,3 +52,13 @@ gewählt hat: **WhatsApp Status/Kanal, Instagram + Facebook**.
 
 - Adapter mit Tests gegen Attrappen der APIs, echte Probe je Kanal mit einem Testbeitrag (Inhaber),
   Runbook: Token anlegen, erneuern, Kanal abschalten.
+
+## Entscheidungen des Inhabers (2026-12-15)
+
+- **Instagram: ja** (Konto vorhanden). Facebook-Seite unklar; die Instagram-API braucht ein
+  Business-/Creator-Konto **mit verbundener Facebook-Seite** - notfalls eine Seite nur dafür anlegen.
+- **WhatsApp: Status.** Ein Mitarbeiter darf ihn von Hand hochladen (kein Sperr-Risiko). Deshalb zuerst
+  **halbautomatisch**: In „Beiträge“ gibt es je freigegebenem Beitrag „Für WhatsApp-Status teilen“
+  (Web Share API mit fertigem Bild/Video + Text in der Zwischenablage, Fallback Download). Ein Tipp
+  auf dem Ladenhandy → WhatsApp → Status. Vollautomatisch (Baileys `status@broadcast`) nur als
+  abschaltbare Option später; eine offizielle API für den Status gibt es nicht.
