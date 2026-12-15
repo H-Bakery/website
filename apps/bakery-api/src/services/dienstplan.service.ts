@@ -3507,6 +3507,11 @@ export class DienstplanService {
    */
   async calendar(req: Request): Promise<ServiceResult> {
     const { from, to } = parseRange(req.query as Record<string, unknown>)
+    return this.calendarRange(from, to)
+  }
+
+  /** Der Kalender-Aggregat für from…to (auch für den Wochenplan, TASK-097). */
+  async calendarRange(from: string, to: string): Promise<ServiceResult> {
     const closed = this.closedWeekdays()
     const previous = core.addDays(from, -1)
     const next = core.addDays(to, 1)

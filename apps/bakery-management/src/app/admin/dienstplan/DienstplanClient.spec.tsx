@@ -36,6 +36,8 @@ jest.mock('next/navigation', () => ({
 }))
 // „Wer ist da“ hat eigene Tests (WerIstDaCard.spec.tsx).
 jest.mock('./WerIstDaCard', () => ({ WerIstDaCard: () => null }))
+// „Hinweise der Woche“ hat eigene Tests (WochenHinweiseCard.spec.tsx).
+jest.mock('./WochenHinweiseCard', () => ({ WochenHinweiseCard: () => null }))
 jest.mock('../../../lib/dienstplanApi', () => ({
   ...jest.requireActual('../../../lib/dienstplanApi'),
   fetchCalendar: jest.fn(),

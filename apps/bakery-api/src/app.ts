@@ -78,6 +78,8 @@ import { createAbgleichService } from './services/abgleich.service'
 import { createKennzahlenRouter } from './routes/kennzahlen.routes'
 import { createKennzahlenWocheService } from './services/kennzahlen-woche.service'
 import { DienstplanService } from './services/dienstplan.service'
+import { WochenplanService } from './services/wochenplan.service'
+import { createWochenplanRouter } from './routes/wochenplan.routes'
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const vacationCore = require('./services/vacation.core')
 import {
@@ -410,18 +412,14 @@ export function createApp(options: CreateAppOptions = {}): Application {
     log: options.hq?.log?.warn,
     ...options.dienstplan,
   }
-  app.use(
-    '/api/kennzahlen',
-    createKennzahlenRouter(
-      createKennzahlenWocheService(
-        backzettel.source,
-        rest,
-        abgleich,
-        new DienstplanService(dienstplanConfig),
-        { today: options.hq?.today, log: options.hq?.log?.warn }
-      )
-    )
+  const kennzahlenWoche = createKennzahlenWocheService(
+    backzettel.source,
+    rest,
+    abgleich,
+    new DienstplanService(dienstplanConfig),
+    { today: options.hq?.today, log: options.hq?.log?.warn }
   )
+  app.use('/api/kennzahlen', createKennzahlenRouter(kennzahlenWoche))
   // Z14: closed days of the calendar (kalender.yaml) block the pickup date.
   preorders.service.useCalendar(() => {
     const loaded = backzettel.source.load()
@@ -470,6 +468,23 @@ export function createApp(options: CreateAppOptions = {}): Application {
       zeiterfassung: options.zeiterfassung,
       ...dienstplanConfig,
     })
+  )
+  // TASK-097 Wochenplan: Anna (Bot-Konto, Rolle verkauf) liest ihn für den
+  // Montagsplan; Namen nur für den Inhaber-Teil.
+  app.use(
+    '/api/wochenplan',
+    createWochenplanRouter(
+      new WochenplanService(
+        new DienstplanService({
+          ...dienstplanConfig,
+          calendar: () => {
+            const loaded = backzettel.source.load()
+            return loaded.ok ? loaded.config.calendar : null
+          },
+        }),
+        kennzahlenWoche
+      )
+    )
   )
   // Rezepte: reads inhaber/backstubenleiter/backstube, writes
   // inhaber/backstubenleiter; hq markdown, written like the products (B5/B5b).
