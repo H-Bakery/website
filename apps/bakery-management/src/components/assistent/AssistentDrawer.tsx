@@ -2,26 +2,31 @@
 import React from 'react'
 import {
   Alert,
+  Avatar,
   Box,
   Button,
   Chip,
-  CircularProgress,
   Divider,
   Drawer,
   IconButton,
   InputAdornment,
+  InputBase,
   Stack,
   TextField,
+  Tooltip,
   Typography,
   useMediaQuery,
 } from '@mui/material'
-import { useTheme } from '@mui/material/styles'
+import { keyframes, useTheme } from '@mui/material/styles'
 import {
   ArrowForward as ArrowForwardIcon,
+  ArrowUpward as ArrowUpwardIcon,
+  AutoAwesome as AssistentIcon,
   Close as CloseIcon,
+  DeleteSweepOutlined as NewChatIcon,
   Search as SearchIcon,
-  Send as SendIcon,
   Stop as StopIcon,
+  WarningAmber as WarningIcon,
 } from '@mui/icons-material'
 import { useRouter } from 'next/navigation'
 import {
@@ -41,18 +46,26 @@ import {
   toApiMessages,
   type VerlaufEintrag,
 } from '../../lib/assistentVerlauf'
+import AssistentText from './AssistentText'
 import type { SessionKind } from '../../lib/authSession'
 import type { PilotRole } from '../../lib/roles'
 
 export const ASSISTENT_TITLE_ID = 'assistent-titel'
-export const ASSISTENT_WIDTH = 420
+export const ASSISTENT_WIDTH = 480
 
 export const EXAMPLE_QUESTIONS = [
-  'Was steht heute an?',
-  'Wie war gestern?',
+  'Umsatz gestern',
+  'Was ist für Samstag vorbestellt?',
+  'Wer arbeitet morgen?',
   'Offene WhatsApp-Bestellungen?',
-  'Wer ist gerade da?',
 ] as const
+
+const BODY_FONT_SIZE = '1.075rem'
+
+const dot = keyframes`
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
+  30% { transform: translateY(-4px); opacity: 1; }
+`
 
 export const HINT_TEXT =
   'Antworten kommen von einer lokalen KI. Zahlen stammen aus der Verwaltung – bitte sieh bei Wichtigem nach.'
@@ -131,9 +144,12 @@ export default function AssistentDrawer({
     setInput('')
     const history: VerlaufEintrag[] = [
       ...entries,
-      { id: newId(), role: 'user', content: question },
+      { id: newId(), role: 'user', content: question, zeit: Date.now() },
     ]
-    setEntries([...history, { id: newId(), role: 'assistant', content: '' }])
+    setEntries([
+      ...history,
+      { id: newId(), role: 'assistant', content: '', zeit: Date.now() },
+    ])
     setRunning(true)
     setStatusLine('Ich überlege …')
     const controller = new AbortController()
@@ -216,6 +232,12 @@ export default function AssistentDrawer({
       ? searchTargets(search, role, sessionKind)
       : []
 
+  const lastEntry = entries[entries.length - 1]
+  const pendingId =
+    running && lastEntry?.role === 'assistant' && !lastEntry.content
+      ? lastEntry.id
+      : null
+
   return (
     <Drawer
       anchor={isDesktop ? 'right' : 'bottom'}
@@ -227,10 +249,14 @@ export default function AssistentDrawer({
         'data-testid': 'assistent-drawer',
         sx: {
           width: { xs: '100%', md: ASSISTENT_WIDTH },
-          height: { xs: '100%', md: '100%' },
+          // Handy: fast bis oben, mit sichtbarem Rand wie ein Bottom-Sheet
+          height: { xs: 'calc(100% - 16px)', md: '100%' },
           maxWidth: '100%',
           display: 'flex',
           flexDirection: 'column',
+          borderTopLeftRadius: { xs: 20, md: 0 },
+          borderTopRightRadius: { xs: 20, md: 0 },
+          overflow: 'hidden',
         },
       }}
       sx={{ '@media print': { display: 'none' } }}
@@ -239,38 +265,46 @@ export default function AssistentDrawer({
         sx={{
           display: 'flex',
           alignItems: 'center',
-          gap: 1,
+          gap: 1.25,
           px: 2,
-          py: 1.5,
+          pt: 1.5,
+          pb: 1.25,
           flexShrink: 0,
         }}
       >
-        <Typography
-          id={ASSISTENT_TITLE_ID}
-          variant="h6"
-          component="h2"
-          sx={{ flexGrow: 1 }}
-        >
-          Assistent
-        </Typography>
-        <Button
-          size="small"
-          onClick={newConversation}
-          disabled={entries.length === 0}
-        >
-          Neues Gespräch
-        </Button>
+        <AssistentAvatar size={36} />
+        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+          <Typography
+            id={ASSISTENT_TITLE_ID}
+            variant="h6"
+            component="h2"
+            sx={{ lineHeight: 1.2 }}
+          >
+            Assistent
+          </Typography>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: 'block' }}
+          >
+            sieht nur nach, ändert nichts
+          </Typography>
+        </Box>
+        <Tooltip title="Neues Gespräch">
+          <span>
+            <IconButton
+              aria-label="Neues Gespräch"
+              onClick={newConversation}
+              disabled={entries.length === 0}
+            >
+              <NewChatIcon />
+            </IconButton>
+          </span>
+        </Tooltip>
         <IconButton aria-label="Assistent schließen" onClick={onClose}>
           <CloseIcon />
         </IconButton>
       </Box>
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        sx={{ px: 2, pb: 1, flexShrink: 0 }}
-      >
-        {HINT_TEXT}
-      </Typography>
       <Divider />
 
       <Box
@@ -278,7 +312,14 @@ export default function AssistentDrawer({
         role="log"
         aria-live="polite"
         aria-label="Gespräch mit dem Assistenten"
-        sx={{ flex: 1, overflowY: 'auto', px: 2, py: 1.5, minHeight: 0 }}
+        sx={{
+          flex: 1,
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          px: 2,
+          py: 2,
+          minHeight: 0,
+        }}
       >
         {unreachable && (
           <Alert severity="warning" sx={{ mb: 2 }}>
@@ -323,12 +364,33 @@ export default function AssistentDrawer({
         )}
 
         {entries.length === 0 && !unreachable && (
-          <Box>
-            <Typography color="text.secondary" sx={{ mb: 1.5 }}>
-              Frag mich nach dem Tag, der Woche, Bestellungen oder dem
-              Dienstplan. Ich sehe nur nach und ändere nichts.
+          <Box
+            sx={{
+              textAlign: 'center',
+              pt: { xs: 2, md: 4 },
+              px: 0.5,
+            }}
+          >
+            <AssistentAvatar size={56} />
+            <Typography
+              variant="h6"
+              component="p"
+              sx={{ mt: 1.5, fontWeight: 600 }}
+            >
+              Was möchtest du wissen?
             </Typography>
-            <Stack direction="row" flexWrap="wrap" gap={1}>
+            <Typography
+              color="text.secondary"
+              sx={{ mt: 0.5, mb: 2.5, fontSize: BODY_FONT_SIZE }}
+            >
+              Ich sehe zu Tag, Woche, Bestellungen und Dienstplan nach.
+            </Typography>
+            <Stack
+              direction="row"
+              flexWrap="wrap"
+              justifyContent="center"
+              gap={1}
+            >
               {EXAMPLE_QUESTIONS.map((question) => (
                 <Chip
                   key={question}
@@ -336,32 +398,39 @@ export default function AssistentDrawer({
                   onClick={() => void ask(question)}
                   disabled={running}
                   clickable
+                  variant="outlined"
+                  color="primary"
+                  sx={{
+                    height: 40,
+                    borderRadius: 20,
+                    fontSize: '0.95rem',
+                    maxWidth: '100%',
+                  }}
                 />
               ))}
             </Stack>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: 'block', mt: 3 }}
+            >
+              {HINT_TEXT}
+            </Typography>
           </Box>
         )}
 
-        <Stack spacing={2}>
+        <Stack spacing={2.25}>
           {entries.map((entry) => (
-            <Message key={entry.id} entry={entry} onGo={go} />
+            <Message
+              key={entry.id}
+              entry={entry}
+              onGo={go}
+              pending={entry.id === pendingId}
+              statusLine={statusLine}
+            />
           ))}
         </Stack>
 
-        {running && statusLine && (
-          <Stack
-            direction="row"
-            alignItems="center"
-            spacing={1}
-            sx={{ mt: 2 }}
-            data-testid="assistent-status"
-          >
-            <CircularProgress size={16} />
-            <Typography variant="body2" color="text.secondary">
-              {statusLine}
-            </Typography>
-          </Stack>
-        )}
         {notice && (
           <Alert severity="info" sx={{ mt: 2 }} data-testid="assistent-notice">
             {notice}
@@ -369,135 +438,309 @@ export default function AssistentDrawer({
         )}
       </Box>
 
-      <Divider />
       <Box
         sx={{
-          display: 'flex',
-          gap: 1,
-          alignItems: 'flex-end',
-          p: 1.5,
+          px: 1.5,
+          pt: 1,
           pb: 'calc(12px + env(safe-area-inset-bottom, 0px))',
           flexShrink: 0,
+          borderTop: 1,
+          borderColor: 'divider',
         }}
       >
-        <TextField
-          fullWidth
-          multiline
-          maxRows={4}
-          size="small"
-          value={input}
-          onChange={(e) => setInput(e.target.value.slice(0, 1000))}
-          onKeyDown={onKeyDown}
-          placeholder="Frag etwas, z. B. „Wie war gestern?“"
-          inputRef={inputRef}
-          inputProps={{ 'aria-label': 'Frage an den Assistenten' }}
-          disabled={running}
-        />
-        {running ? (
-          <Button
-            variant="outlined"
-            onClick={stop}
-            startIcon={<StopIcon />}
-            sx={{ flexShrink: 0 }}
-          >
-            Stopp
-          </Button>
-        ) : (
-          <Button
-            variant="contained"
-            onClick={() => void ask(input)}
-            disabled={input.trim() === ''}
-            startIcon={<SendIcon />}
-            sx={{ flexShrink: 0 }}
-          >
-            Senden
-          </Button>
-        )}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'flex-end',
+            gap: 0.5,
+            pl: 2,
+            pr: 0.75,
+            py: 0.75,
+            borderRadius: '26px',
+            border: 1,
+            borderColor: 'divider',
+            bgcolor: 'action.hover',
+            transition: 'border-color 120ms, box-shadow 120ms',
+            '&:focus-within': {
+              borderColor: 'primary.main',
+              boxShadow: (t) => `0 0 0 1px ${t.palette.primary.main}`,
+            },
+          }}
+        >
+          <InputBase
+            fullWidth
+            multiline
+            maxRows={4}
+            value={input}
+            onChange={(e) => setInput(e.target.value.slice(0, 1000))}
+            onKeyDown={onKeyDown}
+            placeholder="Frag etwas …"
+            inputRef={inputRef}
+            inputProps={{ 'aria-label': 'Frage an den Assistenten' }}
+            sx={{ fontSize: BODY_FONT_SIZE, py: 0.75, minWidth: 0 }}
+          />
+          {running ? (
+            <IconButton
+              aria-label="Stopp"
+              onClick={stop}
+              sx={{
+                flexShrink: 0,
+                width: 44,
+                height: 44,
+                border: 1,
+                borderColor: 'divider',
+              }}
+            >
+              <StopIcon />
+            </IconButton>
+          ) : (
+            <IconButton
+              aria-label="Senden"
+              onClick={() => void ask(input)}
+              disabled={input.trim() === ''}
+              sx={{
+                flexShrink: 0,
+                width: 44,
+                height: 44,
+                bgcolor: 'primary.main',
+                color: 'primary.contrastText',
+                '&:hover': { bgcolor: 'primary.dark' },
+                '&.Mui-disabled': {
+                  bgcolor: 'action.disabledBackground',
+                  color: 'action.disabled',
+                },
+              }}
+            >
+              <ArrowUpwardIcon />
+            </IconButton>
+          )}
+        </Box>
       </Box>
     </Drawer>
   )
 }
 
+function AssistentAvatar({ size }: { size: number }) {
+  return (
+    <Avatar
+      aria-hidden
+      sx={{
+        width: size,
+        height: size,
+        flexShrink: 0,
+        bgcolor: 'primary.main',
+        color: 'primary.contrastText',
+        mx: size > 40 ? 'auto' : undefined,
+      }}
+    >
+      <AssistentIcon sx={{ fontSize: size * 0.55 }} />
+    </Avatar>
+  )
+}
+
+function Zeit({ zeit }: { zeit?: number }) {
+  if (!zeit) return null
+  const label = new Date(zeit).toLocaleTimeString('de-DE', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  return (
+    <Typography
+      variant="caption"
+      color="text.secondary"
+      className="assistent-zeit"
+      sx={{ display: 'block', mt: 0.25, px: 0.5, fontSize: '0.72rem' }}
+    >
+      {label}
+    </Typography>
+  )
+}
+
+/** Zeit nur beim Darüberfahren oder Fokus; am Touch-Gerät dezent immer. */
+const ZEIT_SX = {
+  '& .assistent-zeit': {
+    opacity: 0,
+    transition: 'opacity 120ms',
+    '@media (hover: none)': { opacity: 0.6 },
+  },
+  '&:hover .assistent-zeit, &:focus-within .assistent-zeit': { opacity: 0.8 },
+} as const
+
 function Message({
   entry,
   onGo,
+  pending,
+  statusLine,
 }: {
   entry: VerlaufEintrag
   onGo: (url: string) => void
+  pending: boolean
+  statusLine: string
 }) {
   if (entry.role === 'user') {
     return (
-      <Box sx={{ alignSelf: 'flex-end', maxWidth: '85%', ml: 'auto' }}>
-        <Box
-          sx={{
-            bgcolor: 'action.selected',
-            borderRadius: 2,
-            px: 1.5,
-            py: 1,
-            whiteSpace: 'pre-wrap',
-            overflowWrap: 'anywhere',
-          }}
-        >
-          <Typography variant="body2">{entry.content}</Typography>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', ...ZEIT_SX }}>
+        <Box sx={{ maxWidth: '85%', minWidth: 0 }}>
+          <Box
+            sx={{
+              bgcolor: 'primary.main',
+              color: 'primary.contrastText',
+              borderRadius: '20px 20px 6px 20px',
+              px: 2,
+              py: 1.1,
+              whiteSpace: 'pre-wrap',
+              overflowWrap: 'anywhere',
+              fontSize: BODY_FONT_SIZE,
+              lineHeight: 1.5,
+            }}
+          >
+            {entry.content}
+          </Box>
+          <Box sx={{ textAlign: 'right' }}>
+            <Zeit zeit={entry.zeit} />
+          </Box>
         </Box>
       </Box>
     )
   }
   return (
-    <Box data-testid="assistent-antwort" sx={{ maxWidth: '95%' }}>
-      {entry.content && (
-        <Typography
-          variant="body2"
-          sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
-        >
-          {entry.content}
-        </Typography>
-      )}
-      {entry.fehler && (
-        <Alert severity="warning" sx={{ mt: entry.content ? 1 : 0 }}>
-          {entry.fehler}
-        </Alert>
-      )}
-      {entry.hinweis && (
-        <Alert
-          severity="info"
-          variant="outlined"
-          sx={{ mt: 1 }}
-          data-testid="assistent-zahlenhinweis"
-        >
-          {entry.hinweis}
-        </Alert>
-      )}
-      {entry.vorschlaege && entry.vorschlaege.length > 0 && (
-        <Box sx={{ mt: 1.5 }}>
-          <Typography variant="caption" color="text.secondary">
-            Hier kannst du nachsehen:
-          </Typography>
-          <Stack spacing={1} sx={{ mt: 0.5 }}>
+    <Box
+      data-testid="assistent-antwort"
+      sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', ...ZEIT_SX }}
+    >
+      <Box sx={{ pt: 0.25 }}>
+        <AssistentAvatar size={28} />
+      </Box>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        {(entry.content || pending) && (
+          <Box
+            sx={{
+              display: 'inline-block',
+              maxWidth: '100%',
+              bgcolor: 'action.hover',
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: '20px 20px 20px 6px',
+              px: 2,
+              py: 1.1,
+              fontSize: BODY_FONT_SIZE,
+              lineHeight: 1.55,
+              verticalAlign: 'top',
+            }}
+          >
+            {entry.content ? (
+              <AssistentText text={entry.content} />
+            ) : (
+              <Stack direction="row" alignItems="center" spacing={1.25}>
+                <Box
+                  aria-hidden
+                  sx={{
+                    display: 'flex',
+                    gap: '5px',
+                    alignItems: 'center',
+                    height: 20,
+                  }}
+                >
+                  {[0, 1, 2].map((i) => (
+                    <Box
+                      key={i}
+                      sx={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: '50%',
+                        bgcolor: 'text.secondary',
+                        animation: `${dot} 1.2s ease-in-out ${
+                          i * 0.16
+                        }s infinite`,
+                        '@media (prefers-reduced-motion: reduce)': {
+                          animation: 'none',
+                          opacity: 0.6,
+                        },
+                      }}
+                    />
+                  ))}
+                </Box>
+                {statusLine && (
+                  <Typography
+                    component="span"
+                    data-testid="assistent-status"
+                    color="text.secondary"
+                    sx={{ fontSize: '0.9rem', overflowWrap: 'anywhere' }}
+                  >
+                    {statusLine}
+                  </Typography>
+                )}
+              </Stack>
+            )}
+          </Box>
+        )}
+        {entry.fehler && (
+          <Alert severity="warning" sx={{ mt: entry.content ? 1 : 0 }}>
+            {entry.fehler}
+          </Alert>
+        )}
+        {entry.hinweis && (
+          <Stack
+            direction="row"
+            alignItems="flex-start"
+            spacing={0.75}
+            sx={{ mt: 0.75, px: 0.5, color: 'warning.main' }}
+            data-testid="assistent-zahlenhinweis"
+          >
+            <WarningIcon sx={{ fontSize: 16, mt: '2px' }} aria-hidden />
+            <Typography variant="caption" sx={{ lineHeight: 1.4 }}>
+              {entry.hinweis}
+            </Typography>
+          </Stack>
+        )}
+        {entry.vorschlaege && entry.vorschlaege.length > 0 && (
+          <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mt: 1 }}>
             {entry.vorschlaege.map((item) => (
-              <Button
+              <Chip
                 key={item.url}
-                size="small"
-                variant="outlined"
-                endIcon={<ArrowForwardIcon />}
+                label={`Zur Seite: ${item.label}`}
+                icon={<ArrowForwardIcon />}
                 onClick={() => onGo(item.url)}
-                sx={{ justifyContent: 'space-between', textAlign: 'left' }}
-              >
-                {`Zur Seite: ${item.label}`}
-              </Button>
+                clickable
+                color="primary"
+                variant="outlined"
+                sx={{
+                  maxWidth: '100%',
+                  height: 36,
+                  borderRadius: 18,
+                  fontSize: '0.9rem',
+                }}
+              />
             ))}
           </Stack>
-        </Box>
-      )}
-      {entry.quellen && entry.quellen.length > 0 && (
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          sx={{ display: 'block', mt: 1 }}
-        >
-          Quellen: {entry.quellen.join(' · ')}
-        </Typography>
-      )}
+        )}
+        {entry.quellen && entry.quellen.length > 0 && (
+          <Stack
+            direction="row"
+            flexWrap="wrap"
+            alignItems="center"
+            gap={0.5}
+            sx={{ mt: 0.75 }}
+          >
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ mr: 0.25 }}
+            >
+              Quelle:
+            </Typography>
+            {entry.quellen.map((quelle) => (
+              <Chip
+                key={quelle}
+                label={quelle}
+                size="small"
+                sx={{ maxWidth: '100%', fontSize: '0.75rem' }}
+              />
+            ))}
+          </Stack>
+        )}
+        {!pending && <Zeit zeit={entry.zeit} />}
+      </Box>
     </Box>
   )
 }

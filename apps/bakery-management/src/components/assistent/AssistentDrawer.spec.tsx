@@ -92,7 +92,7 @@ describe('AssistentDrawer', () => {
     const input = screen.getByLabelText('Frage an den Assistenten')
     await userEvent.type(input, 'Wie war gestern?{Enter}')
     expect(await screen.findByText(/123,00 €/)).toBeInTheDocument()
-    expect(screen.getByText(/Quellen: Kasse Mittwoch/)).toBeInTheDocument()
+    expect(screen.getByText('Kasse Mittwoch, 11.03.2026')).toBeInTheDocument()
     const button = screen.getByRole('button', {
       name: 'Zur Seite: Kassenabschluss 11.03.2026',
     })
@@ -127,6 +127,36 @@ describe('AssistentDrawer', () => {
     await userEvent.type(input, 'a{Shift>}{Enter}{/Shift}b')
     expect(mockStream).not.toHaveBeenCalled()
     expect((input as HTMLTextAreaElement).value).toBe('a\nb')
+  })
+
+  it('Antwort mit Liste und Fettdruck wird als Element gezeigt, nie als HTML', async () => {
+    mockStream.mockImplementation(async (_m, onEvent) => {
+      onEvent({
+        type: 'text',
+        delta: '**12 Bons** gestern.\n- Brot: 4\n- <b>Brötchen</b>: 9',
+      })
+      onEvent({ type: 'ende' })
+    })
+    drawer()
+    await userEvent.type(
+      screen.getByLabelText('Frage an den Assistenten'),
+      'x{Enter}'
+    )
+    expect(await screen.findAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByText('12 Bons').tagName).toBe('STRONG')
+    expect(screen.getByText('<b>Brötchen</b>: 9')).toBeInTheDocument()
+  })
+
+  it('Vorschlags-Chip im leeren Zustand stellt die Frage', async () => {
+    mockStream.mockResolvedValue(undefined)
+    drawer()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Umsatz gestern' })
+    )
+    await waitFor(() => expect(mockStream).toHaveBeenCalled())
+    expect(mockStream.mock.calls[0][0]).toEqual([
+      { role: 'user', content: 'Umsatz gestern' },
+    ])
   })
 
   it('Esc schließt', () => {
