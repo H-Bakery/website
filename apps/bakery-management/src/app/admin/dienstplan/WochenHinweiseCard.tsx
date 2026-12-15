@@ -2,6 +2,7 @@
 
 import React from 'react'
 import { Alert, Box, Button, Paper, TextField, Typography } from '@mui/material'
+import { useOptionalSession } from '../../../lib/session'
 import {
   fetchHinweise,
   saveHinweise,
@@ -13,13 +14,7 @@ import {
  * am Montag an die Mitarbeitergruppe schickt. Eingabe bis Sonntagabend.
  * Gehört zur gezeigten Woche (`week` = `JJJJ-Www`).
  */
-export function WochenHinweiseCard({
-  week,
-  label,
-}: {
-  week: string
-  label: string
-}) {
+function HinweiseKarte({ week, label }: { week: string; label: string }) {
   const [saved, setSaved] = React.useState<WochenHinweise | null>(null)
   const [text, setText] = React.useState('')
   const [error, setError] = React.useState<string | null>(null)
@@ -131,4 +126,11 @@ export function WochenHinweiseCard({
       </Box>
     </Paper>
   )
+}
+
+/** Nur für den Inhaber: andere Rollen dürfen die Hinweise nicht lesen (403) und sehen die Karte nicht. */
+export function WochenHinweiseCard(props: { week: string; label: string }) {
+  const session = useOptionalSession()
+  if (session?.user?.role !== 'inhaber') return null
+  return <HinweiseKarte {...props} />
 }

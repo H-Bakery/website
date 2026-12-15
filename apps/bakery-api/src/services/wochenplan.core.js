@@ -147,7 +147,7 @@ function kuerzelFor(people) {
 function schichtGruppen(shifts) {
   const groups = new Map()
   for (const s of shifts) {
-    const bereich = AREA_LABELS[s.area] || s.area
+    const bereich = AREA_LABELS[s.area] || 'Schicht'
     const key = `${bereich}|${s.startTime}|${s.endTime}`
     const g = groups.get(key) || {
       bereich,
@@ -232,8 +232,8 @@ function buildWochenplan(input) {
         // Kürzel statt Namen (Inhaber-Entscheidung); volle Namen nur in `inhaber`.
         personen: shifts
           .map((s) => ({
-            kuerzel: kuerzel.get(s.employeeId) || '?',
-            bereich: AREA_LABELS[s.area] || s.area || null,
+            kuerzel: kuerzel.get(s.employeeId) || '–',
+            bereich: AREA_LABELS[s.area] || 'Schicht',
             von: s.startTime,
             bis: s.endTime,
             bisFolgetag: Boolean(s.endsNextDay),
@@ -255,8 +255,8 @@ function buildWochenplan(input) {
       schichten: shifts
         .map((s) => ({
           name: (byId.get(s.employeeId) || {}).displayName || 'unbekannt',
-          kuerzel: kuerzel.get(s.employeeId) || '?',
-          bereich: AREA_LABELS[s.area] || s.area || null,
+          kuerzel: kuerzel.get(s.employeeId) || '–',
+          bereich: AREA_LABELS[s.area] || 'Schicht',
           von: s.startTime,
           bis: s.endTime,
           bisFolgetag: Boolean(s.endsNextDay),

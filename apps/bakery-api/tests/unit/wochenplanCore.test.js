@@ -244,6 +244,39 @@ describe('buildWochenplan', () => {
     expect(build({ hinweise: null }).hinweise).toBeNull()
   })
 
+  it('a shift of an unknown person shows Schicht and a dash, never undefined', () => {
+    const plan = build({
+      shifts: [
+        {
+          employeeId: 99,
+          date: '2026-12-22',
+          startTime: '06:00',
+          endTime: '10:00',
+        },
+      ],
+    })
+    const di = plan.tage[1]
+    expect(di.schichten.personen).toEqual([
+      {
+        kuerzel: '–',
+        bereich: 'Schicht',
+        von: '06:00',
+        bis: '10:00',
+        bisFolgetag: false,
+      },
+    ])
+    expect(di.schichten.gruppen[0]).toMatchObject({
+      bereich: 'Schicht',
+      anzahl: 1,
+    })
+    expect(plan.inhaber.tage[1].schichten[0]).toMatchObject({
+      name: 'unbekannt',
+      kuerzel: '–',
+      bereich: 'Schicht',
+    })
+    expect(JSON.stringify(plan)).not.toMatch(/undefined|null"?,"?kuerzel/)
+  })
+
   it('partner without template is listed as vorlage:false', () => {
     const plan = build({ templates: [] })
     expect(plan.tage[1].partnerlieferungen[0]).toMatchObject({
