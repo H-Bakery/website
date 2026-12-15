@@ -25,6 +25,62 @@ export interface InboxEntry {
   order: ReadOrder | null
   /** Etwas ist nicht zugeordnet oder nicht lesbar. */
   attention: boolean
+  /** TASK-094; fehlt bei einem älteren Server. */
+  whatsapp?: InboxWhatsapp
+  /** Nur im Einzelabruf (`getInboxEntry`). */
+  verlauf?: InboxVerlaufItem[]
+}
+
+/** Warum nicht gesendet werden kann (siehe `blockReasonText`). */
+export type SendBlockReason =
+  | 'aus'
+  | 'kein_chat'
+  | 'chat_inaktiv'
+  | 'anonymisiert'
+  | 'verworfen'
+
+export interface InboxWhatsapp {
+  enabled: boolean
+  hasChat: boolean
+  canSend: boolean
+  reason: SendBlockReason | null
+  reaction: string | null
+  questionOpen: boolean
+  replyUnseen: boolean
+  lastIncomingAt: string | null
+  pending: number
+  failed: number
+}
+
+export type OutboxStatus =
+  | 'wartet'
+  | 'in_arbeit'
+  | 'gesendet'
+  | 'fehler'
+  | 'ersetzt'
+
+export interface InboxVerlaufItem {
+  key: string
+  richtung: 'ein' | 'aus'
+  art: 'bestellung' | 'nachricht' | 'reaktion' | 'text'
+  kind: 'bestaetigung' | 'rueckfrage' | null
+  emoji: string | null
+  text: string
+  status: OutboxStatus | null
+  /** Nur ein Fehlercode. */
+  fehler: string | null
+  at: string
+}
+
+export type OpeningHours = Record<
+  string,
+  { opens: string; closes: string } | null
+>
+
+export interface InboxSettings {
+  antwortenAktiv: boolean
+  oeffnungszeiten: OpeningHours | null
+  standard: OpeningHours
 }
 
 const BASE = '/api/eingang'
@@ -51,6 +107,61 @@ export async function discardInboxEntry(id: number): Promise<InboxEntry> {
 /** Anzahl offener Einträge (Kachel „Heute“). */
 export async function countOpenInbox(): Promise<number> {
   return (await listInbox('neu')).length
+}
+
+/** Antworten der Kundschaft zu schon übernommenen Einträgen, ungesehen. */
+export async function listInboxReplies(): Promise<InboxEntry[]> {
+  const res = await apiClient.get<InboxEntry[]>(`${BASE}/antworten`)
+  return res?.data ?? []
+}
+
+/** Kachel „Heute“: offene Einträge und ungesehene Antworten. */
+export async function countInboxAttention(): Promise<{
+  open: number
+  replies: number
+}> {
+  const [open, done] = await Promise.all([
+    listInbox('neu'),
+    listInboxReplies().catch(() => [] as InboxEntry[]),
+  ])
+  return {
+    open: open.length,
+    replies: open.filter((e) => e.whatsapp?.replyUnseen).length + done.length,
+  }
+}
+
+/** Bestätigung oder Rückfrage an den Kunden (`POST /:id/senden`). */
+export async function sendInboxText(
+  id: number,
+  kind: 'bestaetigung' | 'rueckfrage',
+  text: string
+): Promise<InboxEntry> {
+  const res = await apiClient.post<InboxEntry>(`${BASE}/${id}/senden`, {
+    kind,
+    text,
+  })
+  return res?.data as InboxEntry
+}
+
+/** „Antwort da“ löschen. */
+export async function markInboxSeen(id: number): Promise<InboxEntry> {
+  const res = await apiClient.post<InboxEntry>(`${BASE}/${id}/gesehen`, {})
+  return res?.data as InboxEntry
+}
+
+export async function getInboxSettings(): Promise<InboxSettings> {
+  const res = await apiClient.get<InboxSettings>(`${BASE}/einstellungen`)
+  return res?.data as InboxSettings
+}
+
+/** Nur der Inhaber; `null` löscht die Einstellung (dann immer 👀). */
+export async function saveInboxOpeningHours(
+  hours: OpeningHours | null
+): Promise<InboxSettings> {
+  const res = await apiClient.put<InboxSettings>(`${BASE}/einstellungen`, {
+    oeffnungszeiten: hours,
+  })
+  return res?.data as InboxSettings
 }
 
 /** „vor 5 Min.“, „vor 2 Std.“, „vor 3 Tagen“ - `now` für Tests. */

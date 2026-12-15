@@ -7,7 +7,9 @@ Vorbestellung und zählt nirgends (Backzettel, Abholliste, Summen). Fachliche Re
 
 Code: Leser `src/services/order-message.core.js` (abhängigkeitsfrei, auch von der Verwaltung benutzt),
 DB und Anonymisierung `src/services/eingang.service.ts`, Routen `src/routes/eingang.routes.ts`,
-Modell `src/models/InboxEntry.ts`, Migration `20270901000000-eingang.js`.
+Modell `src/models/InboxEntry.ts`, Migration `20270901000000-eingang.js`. Antworten (TASK-094): Regeln
+`src/services/whatsapp-antworten.core.js`, Modelle `InboxMessage`, `InboxOutbox`, `AppSetting`, Migration
+`20270910000000-whatsapp-antworten.js`.
 
 | Endpoint                            | Who                                         | Answer                                                                                                                                                                                      |
 | ----------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -68,3 +70,111 @@ Anonymisierung `null`.
 Der nächtliche `anonymize-preorders` (`preorders-maintenance.ts`, Bericht `inboxEntries`) löscht Rohtext,
 Nummer, Namen und `parsed` erledigter Einträge 14 Tage nach der Erledigung, offener nach 30 Tagen
 (sie gelten danach als `verworfen`). `messageId` und Bestell-Nr. bleiben.
+
+## Antworten an die Kundschaft (TASK-094)
+
+Der Vertrag zwischen API und Empfänger auf der Box. **Alle Pfade** liegen unter `/api/eingang/whatsapp/…`
+(Caddy antwortet dort von außen mit 404), mit `Authorization: Bearer <WHATSAPP_EINGANG_TOKEN>`, vor dem
+Sitzungs-Guard, nur loopback. Fehler wie oben (401, 503 `not_configured`, 400 `invalid_body` mit `field`,
+413). Zwei Schalter, beide müssen an sein: API `WHATSAPP_ANTWORTEN=an` (Standard aus) und Empfänger
+`SENDEN=1`. Aus = es entstehen keine Aufträge, `GET …/ausgang` liefert `[]`.
+
+| Endpoint                                 | Antwort                                                                                                 |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `POST /api/eingang/whatsapp` (erweitert) | wie oben; neu **optional** `chatJid`, `messageKey`                                                      |
+| `POST /api/eingang/whatsapp/nachricht`   | **201** `{ success, data: { entryId } }` · **204** nicht zugeordnet · 400/401/413 · 503 (erst TASK-095) |
+| `GET /api/eingang/whatsapp/ausgang`      | `{ success, data: [{ id, art, chatJid, messageKey?, emoji?, text? }] }`, höchstens 10                   |
+| `POST /api/eingang/whatsapp/ausgang/:id` | `{ ergebnis: 'gesendet'\|'fehler', waMessageId?, fehler? }` → `{ id, status }`                          |
+
+- **`chatJid` / `messageKey`** (Eingang): `chatJid` ist die rohe `remoteJid` eines **Einzelchats**
+  (`…@s.whatsapp.net` oder `…@lid`), `messageKey` `{ id, remoteJid, participant? }`. Beides wird gespeichert und
+  anonymisiert, nie von der Verwaltungs-API ausgegeben. Eine Gruppe oder ein unlesbarer Schlüssel macht die
+  Bestellung **nicht** ungültig - sie wird gespeichert und bekommt nur keine Antworten. Neuer Eintrag (201, nicht
+  beim 200-Duplikat) mit `chatJid` + `messageKey` → Auftrag Reaktion 👀 oder 💤.
+- **`/nachricht`**: `{ messageId, chatJid, messageKey, from, pushName?, text, receivedAt, kontext? }`. Zugeordnet
+  wird an den **neuesten** Eintrag (`neu` oder `uebernommen`) mit demselben `chatJid`, dessen letzte eingehende
+  Nachricht höchstens 7 Tage alt ist: 201 `{ entryId }`, idempotent über `messageId` (dieselbe noch einmal =
+  wieder 201, kein zweiter Verlaufseintrag). Sonst (fremder Chat, Gruppe, verworfen, zu alt, die Bestellung
+  selbst) **204 ohne Body: nichts gespeichert, nichts geloggt**, nur ein Zähler im Prozess. `kontext` wird
+  geprüft (Liste), aber weder gespeichert noch geloggt. Hier hängt TASK-095 die KI-Zuordnung ein.
+- **`/ausgang`**: fällige Aufträge (`wartet`, oder `in_arbeit` mit abgelaufener Lease), höchstens 10, in
+  Reihenfolge der ID; sie gelten **2 Minuten** als `in_arbeit` (Lease), danach sind sie wieder fällig (Abruf
+  ohne Antwort, höchstens 5 Ausgaben, dann `fehler` `lease_abgelaufen`). Beim Ausgeben prüft die API noch
+  einmal (Schalter, Chat in den letzten 7 Tagen, Schlüssel, Text ohne Link) - sonst `fehler` mit Code
+  (`chat_inaktiv`, `chat_fehlt`, `schluessel_fehlt`, `text_unzulaessig`). Die Antwort **behält die
+  Standard-Hülle** `{ success, data: [...] }`; `id` ist eine **Zahl**:
+
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "id": 17,
+        "art": "reaktion",
+        "chatJid": "4915100000001@s.whatsapp.net",
+        "messageKey": {
+          "id": "3EB0EXAMPLE1",
+          "remoteJid": "4915100000001@s.whatsapp.net"
+        },
+        "emoji": "👀"
+      },
+      {
+        "id": 18,
+        "art": "text",
+        "chatJid": "4915100000001@s.whatsapp.net",
+        "text": "Guten Tag, vielen Dank für Ihre Bestellung! …"
+      }
+    ]
+  }
+  ```
+
+  Schalter aus: `{ "success": true, "data": [] }`. Zurück an `POST /ausgang/:id` geht dieselbe Zahl.
+
+- **`/ausgang/:id`**: wiederholbar, Antwort `{ success, data: { id, status } }`. `gesendet` (auch nach
+  `fehler`) setzt den Auftrag auf `gesendet`. `fehler` (nur ein Code `[A-Za-z0-9_.:-]{1,64}`, nie ein Text) ist
+  **endgültig**: der Auftrag wird `fehler` und nie wieder ausgegeben (das gilt für `link`, `emoji_unzulaessig`,
+  `text_zu_lang`, `kein_einzelchat`, `ungueltig`, `chat_unbekannt`, `chat_inaktiv`, `unsicher`,
+  `zeitueberschreitung`, `send_fehler` und jeden unbekannten Code; bei `unsicher`/`zeitueberschreitung` ging die
+  Nachricht vielleicht hinaus, deshalb nie ein zweites Mal). Ein neuer Versuch ist ein **neuer Auftrag**.
+  Ausnahme `limit_*` (Sendebremse des Empfängers): der Auftrag wird **zurückgestellt**, ohne dass der Versuch
+  zählt - `limit_stunde` in 15 Minuten, `limit_tag` / `limit_chat_tag` / `limit_reaktion_tag` am nächsten Tag
+  06:00 (Berlin) - und gibt 48 Stunden nach dem Einreihen mit `fehler` auf. Ein Auftrag, der nicht `in_arbeit` ist,
+  ändert sich durch ein späteres `fehler` nicht. 404 `not_found`, 400 `invalid_body`.
+- **Reaktionen**: nur 👀 💤 ✅. Eine neue ersetzt die alte: jede ältere Reaktion desselben Eintrags, die noch
+  `wartet` oder `in_arbeit` ist (auch eine mit Sendebremse zurückgegebene), wird `ersetzt` und geht nie hinaus -
+  eine Reaktion geht nie rückwärts (kein 👀 nach ✅). 💤 → 👀: jede Minute (Prozess, `sweepOpening`); ✅: beim Übernehmen (`POST /api/preorders` mit
+  `inboxId`, `POST /:id/uebernommen`), auch für spätere KI-Einträge.
+- **Schutzregeln** (API, aus der Datenbank gezählt; der Empfänger prüft sie unabhängig noch einmal): nur Chats
+  mit einem Eintrag, dessen letzte Nachricht höchstens 7 Tage her ist; je Chat 5 Texte/24 h, 20 Texte/h und 60/24 h
+  insgesamt (429 `rate_limited`); 100 Reaktionen/24 h (darüber kein Auftrag, nur eine Warnung ohne Daten im
+  Journal); Text 1–1000 Zeichen (gezählt in Codepoints, `[...text].length`), keine Steuerzeichen, **keine Links** (400 `link_not_allowed`: `http(s)://`,
+  `www.`, `wa.me` oder ein Buchstabe/eine Ziffer/`-` direkt vor einem Punkt und danach mindestens zwei
+  Buchstaben - „Danke.Es“ wird bewusst mit abgelehnt; „z.B. morgen“, „2.50 €“, „Nr. W-AB23“ gehen durch).
+- **Fehlercode `chat_unbekannt`** meldet der Empfänger, wenn der Chat schrieb, bevor er das Senden kannte; die
+  Verwaltung zeigt „Nicht gesendet: Chat dem Empfänger noch unbekannt“.
+
+Hinter der Anmeldung (verkauf, inhaber passes):
+
+| Endpoint                         | Wer         | Antwort                                                                                                                                                                                                                                                                                                                         |
+| -------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/eingang/:id/senden`   | verkauf     | `{ kind: 'bestaetigung'\|'rueckfrage', text }` → Eintrag mit `verlauf`; 201 neu, 200 derselbe Auftrag noch einmal; 400 `invalid_text` / `link_not_allowed`, 413 `text_too_long`, 409 `senden_aus` / `senden_kein_chat` / `senden_chat_inaktiv` / `senden_verworfen` / `senden_anonymisiert` / `not_adopted`, 429 `rate_limited` |
+| `POST /api/eingang/:id/gesehen`  | verkauf     | löscht „Antwort da“; wiederholbar                                                                                                                                                                                                                                                                                               |
+| `GET /api/eingang/antworten`     | verkauf     | ungesehene Antworten zu **nicht** offenen Einträgen                                                                                                                                                                                                                                                                             |
+| `GET /api/eingang/einstellungen` | verkauf     | `{ antwortenAktiv, oeffnungszeiten \| null, standard }`                                                                                                                                                                                                                                                                         |
+| `PUT /api/eingang/einstellungen` | **inhaber** | `{ oeffnungszeiten: { "1".."7": null \| { opens, closes } } \| null }` (`null` löscht → immer 👀); 400 `invalid_opening_hours`                                                                                                                                                                                                  |
+
+Der Eintrag trägt jetzt `whatsapp: { enabled, hasChat, canSend, reason, reaction, questionOpen, replyUnseen,
+lastIncomingAt, pending, failed }` (nie JID, Schlüssel oder Nummer des Chats) und im Einzelabruf
+`verlauf: [{ key, richtung: 'ein'|'aus', art: 'bestellung'|'nachricht'|'reaktion'|'text', kind, emoji, text,
+status, fehler, at }]`. `reason`: `aus`, `kein_chat`, `chat_inaktiv`, `anonymisiert`, `verworfen`.
+„Rückfrage offen“ gilt ab dem Senden, bis die Kundschaft antwortet oder der Eintrag erledigt ist.
+`text` im Verlauf ist nach der Anonymisierung leer.
+
+**Öffnungszeiten.** Gespeichert in `app_settings` (`whatsapp_oeffnungszeiten`, nur der Inhaber schreibt). Geöffnet =
+das Zeitfenster des Wochentags in Europa/Berlin **und** kein Ruhetag/Feiertag/geschlossener Tag
+(`vacation.core.js` `dayInfo` mit `closed_weekdays` aus der Finanz-Config und dem Kalender). `standard` ist die
+Ladenzeiten-Tabelle der App (`opening-hours.core.js`) als Vorschlag. Ohne Einstellung: immer offen (👀).
+
+**Audit** (`eingang`): `message` (Anzahl), `reply` (Art, Auftrags-Nr.), `seen`; `eingang_settings` `update`. Nie Text, Nummer,
+JID oder Name. Die Anonymisierung löscht zusätzlich `chat_jid`, `message_key`, die Folgenachrichten-Texte und die
+Ausgangstexte; noch wartende Aufträge werden `fehler` (`anonymisiert`).

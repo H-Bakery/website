@@ -2,14 +2,34 @@
 
 import React, { useEffect, useRef, useState } from 'react'
 import NextLink from 'next/link'
-import { Alert, Button, Paper, Stack, Typography } from '@mui/material'
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material'
 import {
   AddCircleOutline as NewIcon,
   CheckCircle as DoneIcon,
 } from '@mui/icons-material'
 import PreorderForm from '../PreorderForm'
 import { ErrorState, LoadingState } from '../../../../components/layout'
-import { getInboxEntry } from '../../../../lib/eingangApi'
+import {
+  getInboxEntry,
+  sendInboxText,
+  type InboxEntry,
+} from '../../../../lib/eingangApi'
+import {
+  blockReasonText,
+  buildConfirmationText,
+} from '../../../../lib/eingangAntwort'
+import { SELLER } from '../../../../lib/seller'
 import type { PrefillSource } from '../../../../lib/eingangPrefill'
 import { preorderErrorMessage } from '../../../../lib/preordersApi'
 import ItemsSummary from '../../../../components/preorders/ItemsSummary'
@@ -48,6 +68,60 @@ export default function PreorderEntryClient({
   const [sourceError, setSourceError] = useState<string | null>(null)
   const [sourceTry, setSourceTry] = useState(0)
   const waiting = inboxId !== undefined && !source && !sourceError
+  // TASK-094: „Bestätigung an den Kunden senden?“ nach dem Speichern
+  const [reply, setReply] = useState<InboxEntry | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [confirmText, setConfirmText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
+  const [sentNote, setSentNote] = useState<string | null>(null)
+
+  const handleSaved = (preorder: Preorder) => {
+    setSaved(preorder)
+    setReply(null)
+    setSentNote(null)
+    setSendError(null)
+    const linked = source?.inboxId
+    if (!linked) return
+    getInboxEntry(linked).then(
+      (entry) => {
+        setReply(entry)
+        if (entry.whatsapp?.canSend) {
+          setConfirmText(
+            buildConfirmationText({
+              shopName: SELLER.name,
+              reference: entry.reference,
+              pickupDate: preorder.pickupDate,
+              pickupTime: preorder.pickupTime,
+              items: preorder.items,
+            })
+          )
+          setDialogOpen(true)
+        }
+      },
+      () => undefined // ohne den Eintrag gibt es nur keine Rückfrage - gespeichert ist es
+    )
+  }
+
+  const sendConfirmation = async () => {
+    if (!reply) return
+    setSending(true)
+    setSendError(null)
+    try {
+      await sendInboxText(reply.id, 'bestaetigung', confirmText)
+      setDialogOpen(false)
+      setSentNote('Die Bestätigung wird an die Kundschaft gesendet.')
+    } catch (err) {
+      setSendError(
+        preorderErrorMessage(
+          err,
+          'Die Bestätigung konnte nicht gesendet werden.'
+        )
+      )
+    } finally {
+      setSending(false)
+    }
+  }
 
   useEffect(() => {
     if (inboxId === undefined) return
@@ -93,6 +167,9 @@ export default function PreorderEntryClient({
 
   const next = () => {
     setSaved(null)
+    setReply(null)
+    setDialogOpen(false)
+    setSentNote(null)
     setFormKey((k) => k + 1)
   }
 
@@ -155,6 +232,28 @@ export default function PreorderEntryClient({
               Backstube abstimmen.
             </Alert>
           )}
+          {sentNote && (
+            <Alert severity="success" sx={{ mt: 2, textAlign: 'left' }}>
+              {sentNote}
+            </Alert>
+          )}
+          {reply?.whatsapp &&
+            !reply.whatsapp.canSend &&
+            reply.whatsapp.reason && (
+              <Alert
+                severity="info"
+                sx={{ mt: 2, textAlign: 'left' }}
+                data-testid="preorder-no-confirmation"
+              >
+                Keine Bestätigung per WhatsApp möglich:{' '}
+                {blockReasonText(reply.whatsapp.reason)}
+              </Alert>
+            )}
+          {reply?.whatsapp?.canSend && !dialogOpen && !sentNote && (
+            <Button sx={{ mt: 2 }} onClick={() => setDialogOpen(true)}>
+              Bestätigung an den Kunden senden
+            </Button>
+          )}
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
             spacing={1.5}
@@ -190,9 +289,56 @@ export default function PreorderEntryClient({
             formKey === 0 ? initialPickupPointId : undefined
           }
           source={formKey === 0 ? source ?? undefined : undefined}
-          onSaved={setSaved}
+          onSaved={handleSaved}
         />
       )}
+      <Dialog
+        open={dialogOpen}
+        onClose={() => !sending && setDialogOpen(false)}
+        fullWidth
+        maxWidth="sm"
+        aria-labelledby="confirm-title"
+      >
+        <DialogTitle id="confirm-title">
+          Bestätigung an den Kunden senden?
+        </DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.5} sx={{ pt: 1 }}>
+            <Typography variant="body2" color="text.secondary">
+              Dieser Text geht per WhatsApp an die Kundschaft. Ihr könnt ihn
+              vorher ändern.
+            </Typography>
+            {sendError && <Alert severity="error">{sendError}</Alert>}
+            <TextField
+              label="Text an die Kundschaft"
+              value={confirmText}
+              onChange={(event) => setConfirmText(event.target.value)}
+              multiline
+              minRows={8}
+              fullWidth
+              helperText={`${confirmText.length} / 1000 Zeichen - ohne Links`}
+              inputProps={{ maxLength: 1000 }}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ p: 2, gap: 1 }}>
+          <Button
+            onClick={() => setDialogOpen(false)}
+            disabled={sending}
+            sx={{ minHeight: 48 }}
+          >
+            Nicht senden
+          </Button>
+          <Button
+            variant="contained"
+            onClick={sendConfirmation}
+            disabled={sending || confirmText.trim() === ''}
+            sx={{ minHeight: 48 }}
+          >
+            Senden
+          </Button>
+        </DialogActions>
+      </Dialog>
     </PageLayout>
   )
 }

@@ -8,6 +8,7 @@ import { openDatabase } from '../../src/db/database'
 import { runMigrations } from '../../src/db/migrate'
 
 const migration = require('../../migrations/20270901000000-eingang.js')
+const antworten = require('../../migrations/20270910000000-whatsapp-antworten.js')
 const quiet = { log: () => undefined }
 
 async function tables(sequelize: Sequelize): Promise<string[]> {
@@ -29,18 +30,25 @@ describe('Migration WhatsApp-Eingang', () => {
         Object.keys(await qi.describeTable('eingang_entries')).sort()
       ).toEqual([
         'anonymized_at',
+        // TASK-094 (Migration 20270910) kommt beim vollen Lauf dazu
+        'chat_jid',
         'created_at',
         'handled_at',
         'handled_by',
         'id',
+        'last_incoming_at',
         'message_id',
+        'message_key',
         'parsed',
         'phone',
         'preorder_id',
         'push_name',
+        'question_open_at',
         'raw_text',
+        'reaction',
         'received_at',
         'reference',
+        'reply_unseen_at',
         'source',
         'status',
         'updated_at',
@@ -55,10 +63,15 @@ describe('Migration WhatsApp-Eingang', () => {
       expect(
         indexes.find((i) => i.name === 'eingang_entries_source_message_unique')
       ).toMatchObject({ unique: true })
+      await antworten.down(qi) // TASK-094 hängt an dieser Tabelle
       await migration.down(qi)
       const after = await tables(sequelize)
       expect(after).not.toContain('eingang_entries')
-      expect(after).toEqual(before.filter((t) => t !== 'eingang_entries'))
+      expect(after).toEqual(
+        before.filter(
+          (t) => !['eingang_entries', ...antworten.TABLES].includes(t)
+        )
+      )
     } finally {
       await sequelize.close()
     }
