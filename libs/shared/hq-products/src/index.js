@@ -33,7 +33,7 @@ const matter = require('gray-matter')
  * @property {number | undefined} price
  * @property {boolean | undefined} available
  * @property {boolean | undefined} seasonal
- * @property {boolean | undefined} vegan
+ * @property {boolean} [vegan] Nur bei ausdrücklich geprüfter Angabe gesetzt
  * @property {string | undefined} image
  * @property {string | number | undefined} weight Text wie `750g` oder Gramm als Zahl
  * @property {string | undefined} short_description
