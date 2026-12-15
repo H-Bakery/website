@@ -32,9 +32,12 @@ export default function AssistHighlight() {
   React.useEffect(() => {
     if (!anchor) return
     let done = false
-    let current: HTMLElement | null = null
     let observer: MutationObserver | null = null
-    const timers: number[] = []
+    // Nur das Warten auf das Element wird beim Aufräumen abgebrochen. Die
+    // Markierung läuft selbst aus: `clearUrl()` entfernt `?assist=`, der Anker
+    // wird dadurch `null` und der Effekt räumt sofort auf - die Markierung
+    // würde sonst im selben Moment wieder verschwinden, in dem sie erscheint.
+    let waitTimer: number | null = null
 
     const clearUrl = () => {
       const next = new URLSearchParams(window.location.search)
@@ -48,7 +51,6 @@ export default function AssistHighlight() {
     const apply = (element: HTMLElement) => {
       done = true
       observer?.disconnect()
-      current = element
       const reduced = window.matchMedia?.(
         '(prefers-reduced-motion: reduce)'
       ).matches
@@ -61,13 +63,11 @@ export default function AssistHighlight() {
       if (!hadTabIndex) element.setAttribute('tabindex', '-1')
       element.focus({ preventScroll: true })
       setMessage('Hervorgehoben: diese Stelle der Seite.')
-      timers.push(
-        window.setTimeout(() => {
-          element.removeAttribute(HIGHLIGHT_ATTR)
-          if (!hadTabIndex) element.removeAttribute('tabindex')
-          setMessage('')
-        }, HIGHLIGHT_MS)
-      )
+      window.setTimeout(() => {
+        element.removeAttribute(HIGHLIGHT_ATTR)
+        if (!hadTabIndex) element.removeAttribute('tabindex')
+        setMessage('')
+      }, HIGHLIGHT_MS)
       clearUrl()
     }
 
@@ -84,20 +84,17 @@ export default function AssistHighlight() {
         if (found && !done) apply(found)
       })
       observer.observe(document.body, { childList: true, subtree: true })
-      timers.push(
-        window.setTimeout(() => {
-          if (done) return
-          done = true
-          observer?.disconnect()
-          clearUrl()
-        }, WAIT_MS)
-      )
+      waitTimer = window.setTimeout(() => {
+        if (done) return
+        done = true
+        observer?.disconnect()
+        clearUrl()
+      }, WAIT_MS)
     }
 
     return () => {
       observer?.disconnect()
-      timers.forEach((t) => window.clearTimeout(t))
-      current?.removeAttribute(HIGHLIGHT_ATTR)
+      if (waitTimer !== null) window.clearTimeout(waitTimer)
     }
     // `router` und `pathname` wechseln mit der Seite; der Anker löst den Lauf aus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,8 +119,8 @@ export default function AssistHighlight() {
         role="status"
         sx={{
           position: 'absolute',
-          width: 1,
-          height: 1,
+          width: '1px',
+          height: '1px',
           overflow: 'hidden',
           clip: 'rect(0 0 0 0)',
           whiteSpace: 'nowrap',

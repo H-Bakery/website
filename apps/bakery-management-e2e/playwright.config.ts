@@ -31,6 +31,8 @@ const apiURL = process.env['API_URL'] || 'http://localhost:5000'
  * (`NEXT_PUBLIC_PILOT_MODE=1`, as on the box) - in CI the build step sets it,
  * in development the dev server gets it here.
  */
+const CI_GLOBAL_TIMEOUT = process.env['CI'] ? 40 * 60_000 : 0
+
 const hqEnv = prepareE2eHq(apiURL, { backzettelFixture: true })
 
 export default defineConfig({
@@ -38,6 +40,9 @@ export default defineConfig({
   // Sitzungen einmal vor allen Tests (nach dem Serverstart), siehe src/login.ts.
   globalSetup: require.resolve('./src/global-setup'),
   timeout: 60_000,
+  // Sicherheitsnetz: ein Lauf dauert ~15 min. Viele Fehlschläge mit 2 Wiederholungen
+  // sahen in CI wie ein Hänger aus (Reporter schweigt) - lieber nach 40 min abbrechen.
+  globalTimeout: CI_GLOBAL_TIMEOUT,
   expect: { timeout: 10_000 },
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
