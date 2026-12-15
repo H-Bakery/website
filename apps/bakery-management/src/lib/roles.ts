@@ -292,6 +292,9 @@ export const PERSONAL_ONLY_ROUTES: readonly string[] = [
   // Rechnungen: Kundenanschriften und rechtsverbindliche Belege; die API
   // verlangt `requirePersonalSession` auf dem ganzen Router.
   '/admin/rechnungen',
+  // Partnerportal (TASK-106): Geschäftskunden, Zugänge, Einladungen - die API
+  // verlangt `requirePersonalSession` auf Kunden und Einladungen.
+  '/admin/geschaeftskunden',
 ]
 
 /** Sitzungsart, wie sie `authSession.ts` speichert (hier ohne Import-Zyklus). */

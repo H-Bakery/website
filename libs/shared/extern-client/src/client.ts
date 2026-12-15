@@ -245,8 +245,39 @@ export function createExternClient(options: ExternClientOptions) {
     return parse<T>(res)
   }
 
+  /**
+   * Lädt eine Datei (z. B. ein PDF) mit der Anmeldung; bei 401 wird einmal
+   * erneuert. Fehler kommen wie bei `request` als `ApiError`.
+   */
+  async function download(
+    path: string
+  ): Promise<{ blob: Blob; filename: string | null }> {
+    let token = await validToken()
+    if (!token) {
+      throw new ApiError(401, 'unauthorized', 'Bitte melden Sie sich an.')
+    }
+    let res = await raw('GET', path, undefined, token)
+    if (res.status === 401) {
+      const renewed = await refresh()
+      if (!renewed) {
+        throw new ApiError(
+          401,
+          'unauthorized',
+          'Sitzung abgelaufen. Bitte melden Sie sich erneut an.'
+        )
+      }
+      token = renewed.token
+      res = await raw('GET', path, undefined, token)
+    }
+    if (!res.ok) return parse<never>(res)
+    const disposition = res.headers.get('Content-Disposition') ?? ''
+    const match = /filename="?([^";]+)"?/.exec(disposition)
+    return { blob: await res.blob(), filename: match?.[1] ?? null }
+  }
+
   return {
     request,
+    download,
     get: <T = unknown>(path: string, o?: { auth?: boolean }) =>
       request<T>('GET', path, undefined, o),
     post: <T = unknown>(path: string, body?: unknown, o?: { auth?: boolean }) =>

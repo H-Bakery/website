@@ -3,11 +3,11 @@
 Zwei statische Next.js-Apps auf GitHub Pages, gemeinsame Bausteine in einer Lib. Die Daten kommen
 von der schmalen öffentlichen API ([api/extern.md](../api/extern.md)).
 
-| Projekt                     | Pfad auf der Seite | Port (dev) | Inhalt                                                                |
-| --------------------------- | ------------------ | ---------- | --------------------------------------------------------------------- |
-| `apps/bakery-app`           | `/app/`            | 4224       | Kunden-App (TASK-105) - bisher Platzhalter                            |
-| `apps/bakery-partner`       | `/partner/`        | 4225       | Partnerportal „Bäckerei Heusser Partner“ (TASK-106)                   |
-| `libs/shared/extern-client` | -                  | -          | Client, Design-Tokens, PWA, Zustände (`@bakery/shared/extern-client`) |
+| Projekt                     | Pfad auf der Seite | Port (dev) | Inhalt                                                                                            |
+| --------------------------- | ------------------ | ---------- | ------------------------------------------------------------------------------------------------- |
+| `apps/bakery-app`           | `/app/`            | 4224       | Kunden-App (TASK-105) - bisher Platzhalter                                                        |
+| `apps/bakery-partner`       | `/partner/`        | 4225       | Partnerportal „Bäckerei Heusser Partner“, [domains/partnerportal.md](../domains/partnerportal.md) |
+| `libs/shared/extern-client` | -                  | -          | Client, Design-Tokens, PWA, Zustände (`@bakery/shared/extern-client`)                             |
 
 ## Bauen und lokal ausprobieren
 

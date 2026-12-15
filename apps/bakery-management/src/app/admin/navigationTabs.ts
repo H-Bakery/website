@@ -40,3 +40,9 @@ export const DIENSTPLAN_TABS = [
   { label: 'Stunden & Lohn', href: '/admin/dienstplan/stunden' },
   { label: 'Mitarbeiter', href: '/admin/dienstplan/mitarbeiter' },
 ] as const satisfies readonly SectionTab[]
+
+/** Rechnungen und das Partnerportal (TASK-106): beides Büro, nur Inhaber. */
+export const RECHNUNGEN_TABS = [
+  { label: 'Rechnungen', href: '/admin/rechnungen' },
+  { label: 'Partnerportal', href: '/admin/geschaeftskunden' },
+] satisfies readonly SectionTab[]

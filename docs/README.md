@@ -2,23 +2,24 @@
 
 ## Current
 
-| Doc                                                                      | What                                                                                                            |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| [roadmap.md](./roadmap.md)                                               | Pilot plan, decisions D1…, task list, open questions - the one plan                                             |
-| [offene-fragen.md](./offene-fragen.md)                                   | Offene Fragen an den Inhaber - alle Entscheidungen mit gewählter Vorgabe an einer Stelle                        |
-| [abnahmen.md](./abnahmen.md)                                             | Druckbare Checklisten für die offenen Abnahmen im Realbetrieb                                                   |
-| [architecture.md](./architecture.md)                                     | Apps, backend, hq, how the pieces talk                                                                          |
-| [development.md](./development.md)                                       | Install, run, test, build, CI, task tracking                                                                    |
-| [known-issues.md](./known-issues.md)                                     | Known failures and traps that are not regressions                                                               |
-| [runbook.md](./runbook.md)                                               | Operating the Bäckerei-Box (deploy, backup, failures)                                                           |
-| [onboarding.md](./onboarding.md)                                         | Staff onboarding and go-live checklist                                                                          |
-| [testing/e2e.md](./testing/e2e.md)                                       | Playwright suites and the synthetic catalogue                                                                   |
-| [brand-identity.md](./brand-identity.md)                                 | Brand and website guide                                                                                         |
-| [fernzugriff-fahrer.md](./fernzugriff-fahrer.md)                         | Remote access for the Fahrer-App (Q8) - draft for the owner, not built                                          |
-| [apps/extern.md](./apps/extern.md) · [api/extern.md](./api/extern.md)    | Öffentlicher Zugang für Kunden-App und Partnerportal: Gerüst, API, Pages-Build, Tunnel (TASK-104)               |
-| [finanzen-buchungen.md](./finanzen-buchungen.md)                         | Bank bookings: list + detail built; plan for categorising in the app, CSV upload, linking invoices and receipts |
-| [konzepte/navigation-verwaltung.md](./konzepte/navigation-verwaltung.md) | Umgesetztes Konzept zur Navigation der Verwaltung                                                               |
-| [research/assistent-verwaltung.md](./research/assistent-verwaltung.md)   | Recherche + Plan: Assistent-Chat in der Verwaltung über die lokale KI (TASK-096), nicht gebaut                  |
+| Doc                                                                                                       | What                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [roadmap.md](./roadmap.md)                                                                                | Pilot plan, decisions D1…, task list, open questions - the one plan                                                    |
+| [offene-fragen.md](./offene-fragen.md)                                                                    | Offene Fragen an den Inhaber - alle Entscheidungen mit gewählter Vorgabe an einer Stelle                               |
+| [abnahmen.md](./abnahmen.md)                                                                              | Druckbare Checklisten für die offenen Abnahmen im Realbetrieb                                                          |
+| [architecture.md](./architecture.md)                                                                      | Apps, backend, hq, how the pieces talk                                                                                 |
+| [development.md](./development.md)                                                                        | Install, run, test, build, CI, task tracking                                                                           |
+| [known-issues.md](./known-issues.md)                                                                      | Known failures and traps that are not regressions                                                                      |
+| [runbook.md](./runbook.md)                                                                                | Operating the Bäckerei-Box (deploy, backup, failures)                                                                  |
+| [onboarding.md](./onboarding.md)                                                                          | Staff onboarding and go-live checklist                                                                                 |
+| [testing/e2e.md](./testing/e2e.md)                                                                        | Playwright suites and the synthetic catalogue                                                                          |
+| [brand-identity.md](./brand-identity.md)                                                                  | Brand and website guide                                                                                                |
+| [fernzugriff-fahrer.md](./fernzugriff-fahrer.md)                                                          | Remote access for the Fahrer-App (Q8) - draft for the owner, not built                                                 |
+| [apps/extern.md](./apps/extern.md) · [api/extern.md](./api/extern.md)                                     | Öffentlicher Zugang für Kunden-App und Partnerportal: Gerüst, API, Pages-Build, Tunnel (TASK-104)                      |
+| [domains/partnerportal.md](./domains/partnerportal.md) · [api/partner-portal.md](./api/partner-portal.md) | Partnerportal „Bäckerei Heusser Partner“: Geschäftskunden, Einladung, Bestellungen, Rechnungen, Backschrank (TASK-106) |
+| [finanzen-buchungen.md](./finanzen-buchungen.md)                                                          | Bank bookings: list + detail built; plan for categorising in the app, CSV upload, linking invoices and receipts        |
+| [konzepte/navigation-verwaltung.md](./konzepte/navigation-verwaltung.md)                                  | Umgesetztes Konzept zur Navigation der Verwaltung                                                                      |
+| [research/assistent-verwaltung.md](./research/assistent-verwaltung.md)                                    | Recherche + Plan: Assistent-Chat in der Verwaltung über die lokale KI (TASK-096), nicht gebaut                         |
 
 Die PR-Schritte und Prüfergebnisse stehen in der [Abnahme von TASK-050](../.mc/tasks/done/TASK-050-navigation-verwaltung-aufraeumen.md).
 

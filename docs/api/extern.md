@@ -30,13 +30,13 @@ Weg: [fernzugriff-fahrer.md](../fernzugriff-fahrer.md) (Weg B).
 
 ## Endpunkte
 
-| Methode + Pfad                          | Anmeldung | Antwort                                                                                |
-| --------------------------------------- | --------- | -------------------------------------------------------------------------------------- |
-| `GET /oeffentlich/sortiment`            | nein      | `{ success, data: [Produkt], count }` - nur Positivliste (`extern-public.core.js`)     |
-| `GET /oeffentlich/oeffnungszeiten`      | nein      | `{ success, data: { zeiten: { "1": null \| {opens, closes}, … }, quelle } }`           |
-| `POST /auth/refresh` `{ refreshToken }` | -         | `{ success, data: { token, refreshToken, expiresIn } }`; 409 `refresh_superseded`; 401 |
-| `POST /auth/logout` `{ refreshToken }`  | -         | `{ success, message }` - beendet die Sitzung                                           |
-| `/<art>/…`                              | je Art    | Router der Kontoart (`partner`: TASK-106, `kunde`: TASK-105)                           |
+| Methode + Pfad                          | Anmeldung | Antwort                                                                                      |
+| --------------------------------------- | --------- | -------------------------------------------------------------------------------------------- |
+| `GET /oeffentlich/sortiment`            | nein      | `{ success, data: [Produkt], count }` - nur Positivliste (`extern-public.core.js`)           |
+| `GET /oeffentlich/oeffnungszeiten`      | nein      | `{ success, data: { zeiten: { "1": null \| {opens, closes}, … }, quelle } }`                 |
+| `POST /auth/refresh` `{ refreshToken }` | -         | `{ success, data: { token, refreshToken, expiresIn } }`; 409 `refresh_superseded`; 401       |
+| `POST /auth/logout` `{ refreshToken }`  | -         | `{ success, message }` - beendet die Sitzung                                                 |
+| `/<art>/…`                              | je Art    | Router der Kontoart (`partner`: [partner-portal.md](./partner-portal.md), `kunde`: TASK-105) |
 
 Produktfelder: `id, name, category, price (Euro, Zahl), short_description, description, allergens,
 vegan, seasonal, image`. Nur Produkte mit `available !== false` aus dem freigegebenen hq-Stand (wie

@@ -188,4 +188,37 @@ describe('createExternClient', () => {
       refreshToken: 'r1',
     })
   })
+
+  it('lädt eine Datei mit Anmeldung und liest den Dateinamen', async () => {
+    const { client, calls } = setup((url) => {
+      if (url.endsWith('/auth/login')) return reply(200, {})
+      return {
+        ok: true,
+        status: 200,
+        headers: {
+          get: (name: string) =>
+            name === 'Content-Disposition'
+              ? 'attachment; filename="RE-1.pdf"'
+              : null,
+        },
+        blob: async () => ({ size: 3 }),
+      } as unknown as Response
+    })
+    client.adopt({ token: 't1', refreshToken: 'r1', expiresIn: 900 })
+    const file = await client.download('/rechnungen/1/pdf')
+    expect(file.filename).toBe('RE-1.pdf')
+    expect(calls[0].init.headers).toMatchObject({ Authorization: 'Bearer t1' })
+  })
+
+  it('Datei-Download ohne Sitzung: 401, bei Serverfehler ApiError', async () => {
+    const { client } = setup(() =>
+      reply(404, { error: 'not_found', message: 'Weg.' })
+    )
+    await expect(client.download('/x')).rejects.toMatchObject({ status: 401 })
+    client.adopt({ token: 't1', refreshToken: 'r1', expiresIn: 900 })
+    await expect(client.download('/x')).rejects.toMatchObject({
+      status: 404,
+      message: 'Weg.',
+    })
+  })
 })

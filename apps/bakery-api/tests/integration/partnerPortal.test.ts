@@ -487,6 +487,22 @@ describe('Bestellungen: Eingang statt Backzettel', () => {
     ).toEqual(['musterweck', 'kornbrot-500g'])
     expect(res.body.data.unavailable).toEqual([])
     expect(res.body.data.earliest).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    // … und daraus eine neue Bestellung: landet wieder im Eingang
+    const again = await portal(nord.token)
+      .post('/bestellungen')
+      .send({
+        pickupDate:
+          res.body.data.earliest > date ? res.body.data.earliest : date,
+        items: res.body.data.items.map(
+          (i: { productId: string; quantity: number }) => ({
+            productId: i.productId,
+            quantity: i.quantity,
+          })
+        ),
+      })
+    expect(again.status).toBe(201)
+    expect(again.body.data.status).toBe('angefragt')
+    expect(again.body.data.items).toHaveLength(2)
   })
 
   it('Sortiment: Preise, Vorlauf und gesperrte Tage', async () => {
