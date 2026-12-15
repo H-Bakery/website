@@ -55,7 +55,8 @@
 
 @media (max-width: 560px) {
   .quick {
-    padding-inline: 8px;
+    padding: 18px 8px;
+    row-gap: 18px;
   }
   .quick a {
     flex-direction: column;
@@ -64,7 +65,7 @@
     font-size: 0.83rem;
   }
   .quick strong {
-    font-size: 1.1rem;
+    font-size: clamp(1rem, 4.5vw, 1.15rem);
   }
 }
 
@@ -213,6 +214,7 @@
   font: 1rem/1.5 var(--bakery-sans);
 }
 .reviews h2 {
+  text-wrap: balance;
   font: normal clamp(2.4rem, 3.8vw, 4.5rem) / 1.07 var(--bakery-display);
   letter-spacing: -0.04em;
 }

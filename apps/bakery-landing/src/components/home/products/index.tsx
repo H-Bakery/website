@@ -4,7 +4,6 @@ import {
   Box,
   BoxProps,
   Button,
-  Grid,
   Typography,
   Pagination,
   FormControl,
@@ -455,6 +454,7 @@ const Products: React.FC<Props> = (props) => {
                       size="small"
                       edge="end"
                       onClick={clearSearch}
+                      sx={{ width: 44, height: 44 }}
                     >
                       <ClearIcon fontSize="small" />
                     </IconButton>
@@ -530,13 +530,13 @@ const Products: React.FC<Props> = (props) => {
                 {totalPages > 1 && ` · Seite ${safePage} von ${totalPages}`}
               </Typography>
             </Box>
-            <Grid container spacing={3}>
+            <ul className={pageStyles.productGrid} aria-label="Produkte">
               {displayedItems.map((item) => (
-                <Grid key={item.id} item xs={12} sm={6} md={4} lg={3}>
+                <li key={item.id}>
                   <EnhancedProductCard {...item} />
-                </Grid>
+                </li>
               ))}
-            </Grid>
+            </ul>
           </>
         ) : (
           <Box

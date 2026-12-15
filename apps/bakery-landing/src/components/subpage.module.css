@@ -279,3 +279,34 @@
   display: block;
   margin-block: 10px;
 }
+
+ul.productGrid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.productGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+}
+@media (max-width: 1199px) {
+  .productGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 899px) {
+  .productGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 599px) {
+  .productGrid {
+    gap: 16px 12px;
+  }
+}
+@media (max-width: 359px) {
+  .productGrid {
+    grid-template-columns: 100%;
+  }
+}

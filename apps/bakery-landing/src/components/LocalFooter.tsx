@@ -1,280 +1,138 @@
-import React from 'react'
-import { Box, Container, Grid, Typography } from '@mui/material'
+import type { CSSProperties } from 'react'
 import Link from 'next/link'
+import ArrowUpward from '@mui/icons-material/ArrowUpward'
+import PlaceOutlined from '@mui/icons-material/PlaceOutlined'
+import PhoneOutlined from '@mui/icons-material/PhoneOutlined'
+import SmartphoneOutlined from '@mui/icons-material/SmartphoneOutlined'
+import MailOutline from '@mui/icons-material/MailOutline'
 import { getFooterHours } from '../utils/openingHours'
 import { LEGAL } from '../config/legal'
+import BakerySeal from './BakerySeal'
+import { HeusserLogo } from './icons'
 import Socials from './Socials'
+import styles from './footer.module.css'
 
-/**
- * Colours of the footer. Every text colour reaches at least 4.5:1 (WCAG AA)
- * on the background - checked in `theme/theme.spec.ts`. No alpha on text:
- * a transparent cream on brown is what made the old footer unreadable.
- */
+export { WAPPEN_SRC as FOOTER_WAPPEN_SRC } from './BakerySeal'
+
+/** Kontrast aller Textfarben zum Hintergrund wird in theme.spec.ts geprüft. */
 export const FOOTER_COLORS = {
-  /** dark-brown (`primary.main`) */
-  background: '#5A2E2A',
+  background: '#291811',
   text: {
-    /** cream - column titles, phone numbers */
-    strong: '#FFF3E6',
-    /** beige - addresses, links, opening hours */
-    regular: '#E6D8C3',
-    /** warm sand - "Seit 1933", copyright */
-    muted: '#D4C4B0',
-  },
-  divider: 'rgba(255, 243, 230, 0.2)',
-} as const
-
-/**
- * The crest as a static file, with the cream fill baked in. Inline it was
- * 55 KB of path data in every page's HTML; as an `<img>` it is loaded once,
- * lazily, and cached.
- */
-export const FOOTER_WAPPEN_SRC = '/assets/images/brand/wappen.svg'
-const WAPPEN_WIDTH = 450
-const WAPPEN_HEIGHT = Math.round((WAPPEN_WIDTH * 308) / 407)
-
-/** Every link in the footer is a tap target of at least 44 px height. */
-const linkSx = {
-  display: 'flex',
-  alignItems: 'center',
-  minHeight: 44,
-  color: FOOTER_COLORS.text.regular,
-  fontSize: '1rem',
-  lineHeight: 1.7,
-  textDecoration: 'none',
-  '&:hover, &:focus-visible': {
-    color: FOOTER_COLORS.text.strong,
-    textDecoration: 'underline',
+    strong: '#FFF7EB',
+    regular: '#F1E3D0',
+    muted: '#D5BFA6',
+    gold: '#FFCE83',
   },
 } as const
-
-const listSx = {
-  listStyle: 'none',
-  m: 0,
-  p: 0,
-  '& a': linkSx,
-} as const
-
-/** Column title: looks like an h6, but adds no heading to every page. */
-const ColumnTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <Typography
-    variant="h6"
-    component="p"
-    gutterBottom
-    sx={{
-      fontWeight: 700,
-      color: FOOTER_COLORS.text.strong,
-      fontFamily: '"Cinzel", serif',
-    }}
-  >
-    {children}
-  </Typography>
-)
 
 const NAVIGATION = [
   { label: 'Sortiment', path: '/products' },
+  { label: 'Über uns', path: '/about' },
   { label: 'Vegane Backwaren', path: '/vegan' },
   { label: 'Neuigkeiten', path: '/news' },
-  { label: 'Über uns', path: '/about' },
+  { label: 'Bestellen', path: '/bestellen' },
   { label: 'Kontakt', path: '/contact' },
 ]
 
-const LEGAL_LINKS = [
-  { label: 'Impressum', path: '/imprint' },
-  { label: 'Datenschutz', path: '/datenschutz' },
-]
-
-export const LocalFooter: React.FC = () => {
-  const hours = getFooterHours()
-
+function Wheat() {
   return (
-    <Box
-      component="footer"
-      sx={{
-        bgcolor: FOOTER_COLORS.background,
-        py: 6,
-        mt: 'auto',
-        position: 'relative',
-        overflow: 'hidden',
-      }}
+    <span className={styles.wheat} aria-hidden="true">
+      <svg viewBox="0 0 124 40" fill="currentColor">
+        <path d="M1 22Q77 22 107 17Q65 25 1 23ZM31 20Q16 18 9 5Q25 9 31 20M51 19Q35 16 28 3Q44 8 51 19M70 18Q54 15 47 2Q63 7 70 18M89 16Q73 14 66 1Q82 5 89 16M108 14Q92 12 85 0Q101 3 108 14M39 25Q25 38 10 39Q22 25 39 25M58 25Q45 37 31 39Q42 25 58 25M77 23Q66 36 51 38Q62 24 77 23M96 21Q86 34 71 36Q82 23 96 21M124 12Q112 22 96 18Q108 10 124 12" />
+      </svg>
+    </span>
+  )
+}
+
+export function LocalFooter() {
+  const { street, postalCode, city } = LEGAL.address
+  const { background, text } = FOOTER_COLORS
+  return (
+    <footer
+      className={styles.footer}
+      style={
+        {
+          backgroundColor: background,
+          color: text.regular,
+          '--strong': text.strong,
+          '--muted': text.muted,
+          '--gold': text.gold,
+        } as CSSProperties
+      }
     >
-      <Box
-        sx={{
-          position: 'absolute',
-          right: { xs: '-5%', md: '5%' },
-          top: '50%',
-          transform: 'translateY(-50%)',
-          opacity: 0.06,
-          pointerEvents: 'none',
-          zIndex: 0,
-        }}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element -- static export, decorative */}
-        <img
-          src={FOOTER_WAPPEN_SRC}
-          alt=""
-          aria-hidden="true"
-          loading="lazy"
-          decoding="async"
-          width={WAPPEN_WIDTH}
-          height={WAPPEN_HEIGHT}
-          style={{ display: 'block' }}
-        />
-      </Box>
-      <Container sx={{ position: 'relative', zIndex: 1 }}>
-        <Grid container spacing={4}>
-          <Grid item xs={12} sm={6} md={3}>
-            <ColumnTitle>Bäckerei Heusser</ColumnTitle>
-            <Typography
-              variant="body2"
-              sx={{
-                mb: 2,
-                color: FOOTER_COLORS.text.regular,
-                fontSize: '1rem',
-              }}
-            >
-              Wir backen mit Herz, nach Tradition und nur für Sie.
-            </Typography>
-            <Typography
-              variant="body2"
-              sx={{ color: FOOTER_COLORS.text.muted, fontSize: '1rem' }}
-            >
-              Seit 1933
-            </Typography>
-          </Grid>
-
-          <Grid item xs={12} sm={6} md={3}>
-            <ColumnTitle>Navigation</ColumnTitle>
-            {/* -8 px: the first link's text lines up with the other columns. */}
-            <Box component="ul" sx={{ ...listSx, mt: -1 }}>
-              {NAVIGATION.map((item) => (
-                <li key={item.path}>
-                  <Link href={item.path}>{item.label}</Link>
-                </li>
-              ))}
-            </Box>
-          </Grid>
-
-          <Grid item xs={12} sm={6} md={3}>
-            <ColumnTitle>Kontakt</ColumnTitle>
-            <Typography
-              variant="body2"
-              sx={{
-                mb: 1,
-                color: FOOTER_COLORS.text.regular,
-                fontSize: '1rem',
-              }}
-            >
-              Eckstraße 3
-            </Typography>
-            <Typography
-              variant="body2"
-              sx={{
-                mb: 1,
-                color: FOOTER_COLORS.text.regular,
-                fontSize: '1rem',
-              }}
-            >
-              66424 Homburg/Kirrberg
-            </Typography>
-            <Box
-              component="ul"
-              sx={{
-                ...listSx,
-                mt: -1,
-                mb: 1,
-                '& a.footer-strong': {
-                  color: FOOTER_COLORS.text.strong,
-                  fontWeight: 700,
-                },
-              }}
-            >
-              <li>
-                <a className="footer-strong" href={LEGAL.phoneHref}>
-                  Tel: {LEGAL.phone}
-                </a>
-              </li>
-              <li>
-                <a className="footer-strong" href={LEGAL.mobileHref}>
-                  Mobil / WhatsApp: {LEGAL.mobile}
-                </a>
-              </li>
-              <li>
-                <a href={`mailto:${LEGAL.email}`}>{LEGAL.email}</a>
-              </li>
-            </Box>
-            <Box
-              sx={{
-                // 44 px tap targets; the icon stays flush with the text above.
-                ml: '-10px',
-                '&& a': {
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  minWidth: 44,
-                  minHeight: 44,
-                  color: FOOTER_COLORS.text.regular,
-                },
-                '&& a:hover, && a:focus-visible': {
-                  color: FOOTER_COLORS.text.strong,
-                },
-                '&& svg': { mr: 0 },
-              }}
-            >
-              <Socials />
-            </Box>
-          </Grid>
-
-          <Grid item xs={12} sm={6} md={3}>
-            <ColumnTitle>Öffnungszeiten</ColumnTitle>
-            {hours.map((item, index) => (
-              <Typography
-                key={item.label}
-                variant="body2"
-                sx={{
-                  mb: index < hours.length - 1 ? 1 : 0,
-                  color: FOOTER_COLORS.text.regular,
-                  fontSize: '1rem',
-                }}
-              >
-                {item.label}: {item.value}
-              </Typography>
-            ))}
-          </Grid>
-        </Grid>
-
-        <Box
-          sx={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            columnGap: 2,
-            pt: 3,
-            mt: 4,
-            borderTop: 1,
-            borderColor: FOOTER_COLORS.divider,
-          }}
+      <div className={styles.brand}>
+        <Wheat />
+        <Link
+          href="/"
+          aria-label="Bäckerei Heusser – Bäckerhandwerk seit 1933, zur Startseite"
         >
-          <Typography variant="body2" sx={{ color: FOOTER_COLORS.text.muted }}>
-            &copy; {new Date().getFullYear()} Bäckerei Heusser
-          </Typography>
-          <Box
-            component="ul"
-            sx={{
-              ...listSx,
-              display: 'flex',
-              gap: 2,
-            }}
-          >
-            {LEGAL_LINKS.map((item) => (
-              <li key={item.path}>
-                <Link href={item.path}>{item.label}</Link>
+          <span className={styles.stamp}>
+            <BakerySeal />
+          </span>
+          <span className={styles.signature} aria-hidden="true">
+            Bäckerei
+            <HeusserLogo color="currentColor" />
+          </span>
+        </Link>
+        <Wheat />
+      </div>
+      <div className={styles.columns}>
+        <div>
+          <p>Öffnungszeiten</p>
+          <dl className={styles.hours}>
+            {getFooterHours().map(({ label, value }) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div className={styles.contact}>
+          <p>Kontakt</p>
+          <Link href="/contact#anfahrt">
+            <PlaceOutlined />
+            <span>
+              {street}
+              <br />
+              {postalCode} {city}
+            </span>
+          </Link>
+          <a href={LEGAL.phoneHref} aria-label={`Tel: ${LEGAL.phone}`}>
+            <PhoneOutlined />
+            {LEGAL.phone}
+          </a>
+          <a href={LEGAL.mobileHref} aria-label={`Mobil: ${LEGAL.mobile}`}>
+            <SmartphoneOutlined />
+            {LEGAL.mobile}
+          </a>
+          <a href={`mailto:${LEGAL.email}`}>
+            <MailOutline />
+            {LEGAL.email}
+          </a>
+        </div>
+        <nav aria-label="Fußnavigation">
+          <p>Entdecken</p>
+          <ul className={styles.links}>
+            {NAVIGATION.map(({ path, label }) => (
+              <li key={path}>
+                <Link href={path}>{label}</Link>
               </li>
             ))}
-          </Box>
-        </Box>
-      </Container>
-    </Box>
+          </ul>
+          <div className={styles.social}>
+            <Socials />
+          </div>
+        </nav>
+      </div>
+      <div className={styles.bottom}>
+        <span>&copy; {new Date().getFullYear()} Bäckerei Heusser</span>
+        <Link href="/imprint">Impressum</Link>
+        <Link href="/datenschutz">Datenschutz</Link>
+        <a className={styles.top} href="#inhalt" aria-label="Zum Seitenanfang">
+          <ArrowUpward />
+        </a>
+      </div>
+    </footer>
   )
 }

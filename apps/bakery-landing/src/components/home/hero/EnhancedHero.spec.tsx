@@ -46,13 +46,39 @@ describe('EnhancedHero Component', () => {
     renderWithTheme(<EnhancedHero />)
 
     const seal = screen.getByRole('link', {
-      name: 'Über uns – Familienbetrieb seit 1933',
+      name: 'Über uns – Bäckerhandwerk seit 1933',
     })
     expect(seal).toHaveAttribute('href', '/about')
+    expect(seal).toHaveTextContent('BÄCKERHANDWERK')
+    expect(seal).toHaveTextContent('SEIT 1933')
     expect(within(seal).getByAltText('')).toHaveAttribute(
       'src',
       '/assets/images/brand/wappen.svg'
     )
+  })
+
+  it('wechselt nur bei deutlichem seitlichen Wischen das Bild', () => {
+    renderWithTheme(<EnhancedHero />)
+    const swipe = (
+      dx: number,
+      dy: number,
+      target = screen.getByRole('img')
+    ) => {
+      fireEvent.touchStart(target, {
+        touches: [{ clientX: 160, clientY: 120 }],
+      })
+      fireEvent.touchEnd(target, {
+        changedTouches: [{ clientX: 160 + dx, clientY: 120 + dy }],
+      })
+    }
+    swipe(-75, 5)
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Croissants/)
+    swipe(15, 0)
+    swipe(-80, 180)
+    swipe(-100, 0, screen.getByRole('link', { name: 'Sortiment entdecken' }))
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Croissants/)
+    swipe(90, 2)
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Brotlaib/)
   })
 
   it('renders tagline', () => {

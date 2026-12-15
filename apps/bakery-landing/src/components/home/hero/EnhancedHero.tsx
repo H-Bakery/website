@@ -1,11 +1,12 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import ArrowForward from '@mui/icons-material/ArrowForward'
 import ArrowBack from '@mui/icons-material/ArrowBack'
 import Leaf from '../../icons/Leaf'
+import BakerySeal from '../../BakerySeal'
 import OpeningStatus from './OpeningStatus'
 import styles from './hero.module.css'
 
@@ -15,53 +16,38 @@ const scenes = [
   { file: 'brezeln', alt: 'Drei Laugenbrezeln mit grobem Salz' },
 ]
 
-function BakerySeal() {
-  return (
-    <Link
-      className={styles.seal}
-      href="/about"
-      aria-label="Über uns – Familienbetrieb seit 1933"
-    >
-      <svg viewBox="0 0 200 200" fill="currentColor" aria-hidden="true">
-        <defs>
-          <path id="seal-top" d="M25 100a75 75 0 0 1 150 0" />
-          <path id="seal-bottom" d="M13 100a87 87 0 0 0 174 0" />
-        </defs>
-        <circle cx="100" cy="100" r="94" fill="none" stroke="currentColor" />
-        <path
-          d="M24 128q7 22 27 35m98 0q20-13 27-35"
-          fill="none"
-          stroke="currentColor"
-        />
-        <text textAnchor="middle">
-          <textPath href="#seal-top" startOffset="50%">
-            FAMILIENBETRIEB
-          </textPath>
-          <textPath href="#seal-bottom" startOffset="50%">
-            SEIT 1933
-          </textPath>
-        </text>
-        <path d="m19 99 3 6 5 3-5 3-3 6-3-6-5-3 5-3zm162 0 3 6 5 3-5 3-3 6-3-6-5-3 5-3z" />
-      </svg>
-      <Image
-        src="/assets/images/brand/wappen.svg"
-        alt=""
-        width={407}
-        height={308}
-        loading="eager"
-      />
-    </Link>
-  )
-}
-
 export default function EnhancedHero() {
   const [active, setActive] = useState(0)
+  const start = useRef<React.Touch | null>(null)
   const step = (delta: number) => {
     setActive((index) => (index + delta + scenes.length) % scenes.length)
   }
 
   return (
-    <div className={styles.hero}>
+    <div
+      className={styles.hero}
+      onTouchStart={(event) => {
+        start.current =
+          event.touches.length === 1 &&
+          !(event.target as Element).closest('a,button')
+            ? event.touches[0]
+            : null
+      }}
+      onTouchCancel={() => {
+        start.current = null
+      }}
+      onTouchEnd={(event) => {
+        const first = start.current
+        start.current = null
+        if (!first) return
+        const last = event.changedTouches[0]
+        const dx = last.clientX - first.clientX
+        const dy = last.clientY - first.clientY
+        if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          step(dx < 0 ? 1 : -1)
+        }
+      }}
+    >
       <div className={styles.backdrop}>
         {scenes.map(({ file, alt }, i) => (
           <Image
@@ -93,7 +79,13 @@ export default function EnhancedHero() {
           <h1>
             Bäckerei <em>Heusser</em>
           </h1>
-          <BakerySeal />
+          <Link
+            className={styles.seal}
+            href="/about"
+            aria-label="Über uns – Bäckerhandwerk seit 1933"
+          >
+            <BakerySeal eager />
+          </Link>
         </div>
         <p>Täglich frisch aus der Backstube.</p>
         <div className={styles.choices}>

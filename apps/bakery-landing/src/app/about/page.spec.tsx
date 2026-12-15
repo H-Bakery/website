@@ -12,7 +12,7 @@ describe('About Page', () => {
       screen.getByRole('heading', { name: 'Über uns' })
     ).toBeInTheDocument()
     expect(
-      screen.getByText('Über 90 Jahre Bäckerhandwerk und Familientradition')
+      screen.getByText('Drei Generationen in der Kirrberger Backstube')
     ).toBeInTheDocument()
   })
 
@@ -30,7 +30,7 @@ describe('About Page', () => {
   it('renders family business story section', () => {
     renderWithTheme(<AboutPage />)
 
-    expect(screen.getByText('Familienbetrieb seit 1933')).toBeInTheDocument()
+    expect(screen.getByText('Bäckerhandwerk seit 1933')).toBeInTheDocument()
     expect(screen.getByText(/über neun Jahrzehnten/)).toBeInTheDocument()
     expect(screen.getAllByText(/Heinrich Heusser/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Karl-Heinrich Heusser/).length).toBeGreaterThan(

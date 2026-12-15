@@ -113,6 +113,11 @@ describe('Header', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Hauptmenü' })
     expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(
+      within(dialog).getByRole('link', {
+        name: 'Bäckerei Heusser – Startseite',
+      })
+    ).toHaveAttribute('href', '/')
 
     const nav = within(dialog).getByRole('navigation', {
       name: 'Hauptnavigation',
@@ -134,6 +139,12 @@ describe('Header', () => {
       within(dialog).getByRole('link', { name: `Anrufen: ${LEGAL.phone}` })
     ).toHaveAttribute('href', LEGAL.phoneHref)
 
+    expect(
+      within(dialog).getByRole('link', { name: 'Anfahrt' })
+    ).toHaveAttribute('href', '/contact#anfahrt')
+    expect(
+      within(dialog).getByRole('link', { name: /Zu den Öffnungszeiten/ })
+    ).toHaveAttribute('href', '/contact#wochenplan')
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'Menü schließen' })
     )

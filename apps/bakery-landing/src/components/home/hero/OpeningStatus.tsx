@@ -35,7 +35,13 @@ function getStatusLabel(status: OpenStatus | null) {
   }
 }
 
-export default function OpeningStatus({ href }: { href: string }) {
+export default function OpeningStatus({
+  href,
+  onClick,
+}: {
+  href: string
+  onClick?: () => void
+}) {
   const [status, setStatus] = useState<OpenStatus | null>(null)
   const { title, detail } = getStatusLabel(status)
 
@@ -47,7 +53,12 @@ export default function OpeningStatus({ href }: { href: string }) {
   }, [])
 
   return (
-    <a className={styles.hours} data-status={status?.kind} href={href}>
+    <a
+      className={styles.hours}
+      data-status={status?.kind}
+      href={href}
+      onClick={onClick}
+    >
       <AccessTimeRounded />
       <span aria-live="polite" aria-atomic="true">
         <strong>{title}</strong>

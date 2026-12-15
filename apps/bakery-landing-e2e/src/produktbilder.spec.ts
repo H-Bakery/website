@@ -166,8 +166,8 @@ for (const [geraet, viewport, rahmenHoehe] of [
       await img.scrollIntoViewIfNeeded()
       await geladen(img)
       const box = await groesse(img)
-      // Der Bildrahmen der Karte ist 200 px hoch.
-      expect(Math.round(box.height)).toBe(200)
+      // Die zweispaltige Ansicht auf dem Handy hat kompaktere Bildrahmen.
+      expect(Math.round(box.height)).toBe(geraet === 'Handy 390 px' ? 144 : 200)
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
     })
 

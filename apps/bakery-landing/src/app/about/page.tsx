@@ -5,6 +5,7 @@ import ArrowDownward from '@mui/icons-material/ArrowDownward'
 import Grain from '@mui/icons-material/Grain'
 import PeopleOutline from '@mui/icons-material/PeopleOutline'
 import Leaf from '../../components/icons/Leaf'
+import BakerySeal from '../../components/BakerySeal'
 import { Breadcrumbs } from '../../components/Hero'
 import page from '../../components/subpage.module.css'
 import styles from './about.module.css'
@@ -65,11 +66,11 @@ export default function AboutPage() {
         <Breadcrumbs current="Über uns" />
         <div className={styles.story}>
           <div className={styles.intro}>
-            <p className={page.kicker}>Familienbetrieb seit 1933</p>
+            <p className={page.kicker}>Bäckerhandwerk seit 1933</p>
             <h1 className={page.title}>
               Über <em>uns</em>
             </h1>
-            <p>Über 90 Jahre Bäckerhandwerk und Familientradition</p>
+            <p>Drei Generationen in der Kirrberger Backstube</p>
           </div>
           <figure>
             <Image
@@ -80,6 +81,9 @@ export default function AboutPage() {
               loading="eager"
               decoding="async"
             />
+            <span className={styles.stamp}>
+              <BakerySeal eager />
+            </span>
             <figcaption>In der Backstube, 1933</figcaption>
           </figure>
           <div className={styles.prose}>

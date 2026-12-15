@@ -40,13 +40,17 @@ App unter `/digitale-baeckerei/`. Die Sitemap führt die App weiterhin auf.
 
 ## Startseite und vegane Backwaren
 
-Das Siegel im Titelbild verwendet dasselbe Ofenwappen wie die Fußzeile
-(`public/assets/images/brand/wappen.svg`) und führt zu „Über uns“. Die Statusanzeige
+Das Siegel „Bäckerhandwerk seit 1933“ (`components/BakerySeal.tsx`) rahmt das
+unveränderte Ofenwappen (`public/assets/images/brand/wappen.svg`) mit Ähren ein.
+Es führt im Titelbild zu „Über uns“ und in der Fußzeile zur Startseite. Auf dem
+historischen Foto ist es ein Schmuckelement. Jede Instanz erhält eigene SVG-IDs.
+Die Statusanzeige
 nennt unter dem aktuellen Öffnungsstatus die heutigen Zeiten oder die nächste bekannte
 Öffnung. Sie aktualisiert sich jede Minute und verlinkt den Wochenplan der Öffnungszeiten.
 Im Schnellzugriff führen Links zum aufklappbaren Brotplan,
-zur Anfahrt, zum Telefon und zu WhatsApp. Die Bildfolge im Kopf wechselt nur per
-Tastendruck oder Klick. Bei reduzierter Bewegung entfallen die Animation des Siegels
+zur Anfahrt, zum Telefon und zu WhatsApp. Die Titelbilder wechseln per Tastendruck,
+Klick oder seitlichem Wischen. Beim vertikalen Scrollen, Zoomen und auf Links oder
+Knöpfen wird keine Wischgeste ausgewertet. Bei reduzierter Bewegung entfallen die Animation des Siegels
 sowie die Scroll- und Zoomeffekte.
 Die vier neuen WebP-Motive in `public/assets/images/bakery/` sind KI-generierte
 Symbolbilder. Für die Produktkarten gelten weiterhin die Bildregeln des Katalogs.
@@ -105,6 +109,11 @@ categories would match.
 - **Category tiles** (`components/products/Filter.tsx`) are toggle buttons (`aria-pressed`) in a
   group „Kategorie“: reachable with Tab, Enter/Space selects. The value is the label as it stands
   on the product (`Brot`, `Brötchen`, …).
+- Sortiment, vegane Auswahl und verwandte Produkte nutzen dasselbe Raster. Es zeigt
+  unter 360 Pixeln eine Spalte, ab 360 zwei, ab 900 drei und ab 1200 vier.
+  Bei einer Kartenbreite bis 244 Pixeln bleibt der Produktname vollständig sichtbar.
+  Der Bildrahmen ist dann 144 statt 200 Pixel hoch, die Beschreibung steht auf der
+  Detailseite. Die Mengenknöpfe behalten mindestens 44 × 44 Pixel.
 - Auf der Detailseite steht die Bestellmöglichkeit neben dem Preis. Ein vorhandenes
   Vegan-Kennzeichen führt zur veganen Auswahl. Fehlt selbst eine Kategorieillustration,
   erscheint im Bildrahmen ein neutrales Symbol. Ähnliche Produkte und Alternativen
@@ -139,11 +148,12 @@ categories would match.
   - Auf dem Desktop stehen Sortiment, Vegan, Neuigkeiten, Über uns und Kontakt in der Mitte. Bestellen bleibt auch auf dem Handy sichtbar. Logo and CTA
     sit in equally wide side slots (`SIDE_SLOT`), so the menu is centred in normal flow and cannot
     overlap them (checked at 900 and 1440 px). The current page gets `aria-current="page"`.
-  - mobile: the hamburger (44x44 hit area) opens a MUI `Modal` whose panel is
-    `role="dialog" aria-modal aria-label="Hauptmenü"`, with the same links in its own
-    „Hauptnavigation“, a phone link (`LEGAL.phoneHref`) and a „Menü schließen“ button. The
-    hamburger's X stays visible but is `aria-hidden` while the dialog is open, so the dialog needs
-    its own button; Escape and a tap beside the menu close it too.
+  - Auf dem Handy öffnet „Menü öffnen“ einen modalen Dialog über der Kopfzeile und dem
+    Warenkorb. Er enthält die Hauptnavigation, Telefon, Anfahrt und den Öffnungsstatus
+    mit Link zum Wochenplan. Im Querformat mit geringer Höhe stehen die Links in zwei
+    Spalten. Die Schaltfläche „Menü schließen“, Escape, ein Tipp außerhalb oder die
+    Auswahl eines Ziels schließen ihn. Beim Wechsel auf Desktopbreite gibt er den
+    Tastaturfokus wieder frei.
 - **Skip link** „Zum Inhalt springen“ (`app/layout.tsx`): the first focusable element, visible only
   on focus, targets `<main id="inhalt" tabIndex={-1}>`.
 - **Featured products carousel** (`components/home/FeaturedProducts.tsx`, WCAG 2.2.2): advances
@@ -265,12 +275,13 @@ per WhatsApp macht die Vorbestellung fest. [Nachrichtenformat](../domains/vorbes
   on white, cream `#FFF3E6` and soft beige `#F5EDE4`. Use the token, never a hex value; macchiato
   `#928168` is only for decorative backgrounds (3.45:1 on cream is too weak for text). The theme
   also carries MUI's German locale `deDE` (Pagination, Rating, Breadcrumbs labels).
-- **Footer** (`components/LocalFooter.tsx`, a server component, `<footer>` = landmark
-  `contentinfo`): dark brown with opaque text colours (`FOOTER_COLORS`), every link at least 44 px
-  high, column titles are paragraphs, not headings. The crest is the static
-  `public/assets/images/brand/wappen.svg` (cream fill baked in), loaded lazily as `<img alt="">` -
-  inline it was 55 KB of path data in every page.
-  `src/theme/theme.spec.ts` computes every contrast.
+- **Fußzeile** (`components/LocalFooter.tsx`, Serverkomponente): Auf dem Handy stehen
+  die gruppierten Zeiten aus `getFooterHours()` direkt unter dem Siegel. Darunter
+  folgen die Kontaktwege, die Fußnavigation und der Seitenanfang. Die Adresse führt
+  zu `/contact#anfahrt`. Die Links sind mindestens 44 Pixel hoch und breit.
+  Die Spaltentitel sind Absätze. Das Ofenwappen wird als dekoratives Bild nachgeladen,
+  damit die SVG-Pfade nicht in jedem HTML-Dokument stehen. `theme.spec.ts` prüft
+  die Kontraste der Farben aus `FOOTER_COLORS`.
 - **Map consent** (`components/home/map/MapConsent.tsx`, two-click solution for OpenStreetMap): its
   `height` is the height of the loaded map (Leaflet needs a fixed one); before consent the notice
   is only _at least_ that high and grows with its content, so on a phone nothing is cut off. The

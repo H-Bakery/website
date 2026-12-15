@@ -137,12 +137,13 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({ products }) => {
     >
       <Container maxWidth="lg">
         <Typography
-          variant="h2"
+          variant="inherit"
           component="h2"
           sx={{
             textAlign: 'center',
             fontFamily: 'var(--bakery-display)',
             letterSpacing: '-.04em',
+            textWrap: 'balance',
             fontWeight: 400,
             color: 'var(--bakery-ink)',
             lineHeight: 1.1,
@@ -323,7 +324,8 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({ products }) => {
               px: 4,
               py: 1.5,
               fontSize: { xs: '1rem', md: '1.05rem' },
-              fontWeight: 700,
+              fontWeight: 600,
+              textTransform: 'none',
               borderColor: '#5A2E2A',
               color: '#5A2E2A',
               borderWidth: 1,

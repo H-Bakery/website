@@ -272,7 +272,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
           </Link>
         </div>
         {related.length > 0 && (
-          <div className={styles.grid}>
+          <div className={`${page.productGrid} ${styles.grid}`}>
             {related.map((item) => (
               <EnhancedProductCard key={item.id} {...item} />
             ))}

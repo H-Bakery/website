@@ -57,7 +57,7 @@ test.describe('Startseite', () => {
       name: /Jetzt geschlossen Öffnet Mittwoch/,
     })
     const seal = page.getByRole('link', {
-      name: /Über uns – Familienbetrieb seit 1933/,
+      name: /Über uns – Bäckerhandwerk seit 1933/,
     })
     await expect(hours).toBeInViewport()
     await expect
@@ -338,7 +338,10 @@ test.describe('Seiten', () => {
       page.getByRole('link', { name: 'Zum Sortiment' })
     ).toHaveAttribute('href', '/products')
 
-    await page.getByRole('link', { name: 'Zur Startseite' }).click()
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: 'Zur Startseite' })
+      .click()
     await expect(page).toHaveURL(/\/$/)
   })
 })

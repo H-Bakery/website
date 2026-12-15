@@ -629,11 +629,6 @@ img {
     }
   }
 
-  /* Simpler transitions on mobile */
-  .MuiCard-root:active {
-    transform: scale(0.98);
-  }
-
   /* Disable expensive effects on mobile */
   .MuiCard-root {
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1) !important;

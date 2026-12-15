@@ -2,6 +2,7 @@
   --edge: max(7%, (100% - 1300px) / 2);
   --honey: #ffce83;
   position: relative;
+  touch-action: pan-y pinch-zoom;
   isolation: isolate;
   overflow: hidden;
   color: var(--bakery-paper);
@@ -82,31 +83,10 @@
   position: absolute;
   left: 46%;
   bottom: 8%;
-  width: clamp(142px, 13vw, 224px);
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  rotate: -10deg;
+  width: clamp(156px, 14.5vw, 248px);
+  display: block;
+  rotate: -9deg;
   border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 59%, #78361f, #461f17 62%);
-  color: var(--honey);
-  border: 2px solid;
-  box-shadow: 0 8px 26px #14050070, inset 0 0 0 3px #50251a;
-}
-
-.seal svg {
-  width: 100%;
-  font: 600 16px var(--bakery-sans);
-  letter-spacing: 2px;
-}
-
-.seal img {
-  position: absolute;
-  width: 60%;
-  top: 30%;
-  height: auto;
-  animation: none;
 }
 
 .content p {
@@ -263,19 +243,20 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .hero .seal {
-    transition: rotate 0.45s ease, scale 0.45s ease, box-shadow 0.45s ease;
+    transition: rotate 0.45s ease, scale 0.45s ease;
     animation: stamp 0.65s 0.2s backwards;
   }
   .hero .seal:is(:hover, :focus-visible) {
     rotate: 0deg;
     scale: 1.05;
-    box-shadow: 0 8px 30px #14050077, inset 0 0 45px #ff9c373a;
   }
   .seal::before {
     content: '';
     z-index: 1;
     position: absolute;
-    inset: 0;
+    inset: 3%;
+    border-radius: 50%;
+    pointer-events: none;
     background: linear-gradient(
       115deg,
       transparent 30%,
@@ -286,10 +267,10 @@
   }
   @keyframes glint {
     from {
-      translate: -100%;
+      clip-path: polygon(-70% 0, 0 0, -40% 100%, -110% 100%);
     }
     to {
-      translate: 100%;
+      clip-path: polygon(140% 0, 210% 0, 170% 100%, 100% 100%);
     }
   }
   @keyframes stamp {
@@ -369,7 +350,7 @@
   .hero {
     --edge: 6%;
     align-items: flex-start;
-    padding-block: 36px clamp(275px, 72vw, 375px);
+    padding-block: clamp(20px, 6vw, 36px) clamp(215px, min(69vw, 33svh), 355px);
   }
 
   .content {
@@ -391,19 +372,19 @@
   .hero .seal {
     position: relative;
     inset: auto;
-    width: min(28vw, 154px);
-    rotate: 8deg;
-    border-width: 1px;
+    width: min(31.5vw, 168px);
+    rotate: 6deg;
+    margin-right: -1%;
   }
   .content h1 {
-    font-size: min(16.5vw, 5.8rem);
+    font-size: min(16vw, 5.8rem);
     margin-block: 0.2em 0.25em;
   }
   .content p {
     font-size: 1.08rem;
   }
   .choices {
-    margin-top: 21px;
+    margin-top: 18px;
     width: min(100%, 25rem);
   }
   .actions {
@@ -433,7 +414,7 @@
   }
   .backdrop {
     top: auto;
-    height: clamp(350px, 98vw, 500px);
+    height: clamp(340px, min(105vw, 52svh), 520px);
   }
   .backdrop img {
     object-position: 89% center;
@@ -444,19 +425,22 @@
       #180e09d9 21%,
       #180e09a8 28%,
       transparent 48%,
-      transparent 72%,
-      #180e09bd
+      transparent 70%,
+      #160c06ed
     );
   }
   .controls {
-    bottom: 18px;
+    inset: auto var(--edge) 16px;
+  }
+  .controls > span {
+    margin-right: auto;
   }
   .controls button {
     width: 44px;
     height: 44px;
   }
   .line {
-    width: 72px;
+    width: clamp(64px, 21vw, 115px);
   }
 }
 @media (max-width: 363px) {

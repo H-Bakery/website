@@ -16,21 +16,13 @@
   box-shadow: 0 14px 36px #4e291e22, 0 2px 6px #4e291e18;
   rotate: 2.5deg;
 }
-.story figure::before {
-  content: '';
+.stamp {
   position: absolute;
   inset: auto auto 3% -7%;
-  width: 23%;
-  aspect-ratio: 1;
-  background: var(--dark-brown) url('/assets/images/brand/wappen.svg') center /
-    73% auto no-repeat;
-  border-radius: 50%;
-  border: 2px solid #ffce83;
-  outline: 1px solid #ffce83;
-  outline-offset: -7px;
+  width: 26%;
   rotate: -13deg;
 }
-.story img {
+.story figure > img {
   width: 100%;
   height: auto;
   display: block;

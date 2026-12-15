@@ -213,10 +213,10 @@ describe('Products status and controls', () => {
     renderWithTheme(<Products items={catalog} showControls />)
 
     expect(screen.getByRole('status')).toHaveTextContent('12 Produkte gefunden')
-    const grid = screen
-      .getAllByRole('heading', { level: 3 })[0]
-      .closest('.MuiGrid-container')
-    expect(grid).not.toBeNull()
+    const grid = screen.getByRole('list', { name: 'Produkte' })
+    expect(grid).toContainElement(
+      screen.getAllByRole('heading', { level: 3 })[0]
+    )
     expect(grid).not.toHaveAttribute('aria-live')
     expect(document.querySelector('[aria-live]')).toBeNull()
 

@@ -1,0 +1,21 @@
+.seal {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  color: #ffcf84;
+}
+.seal svg {
+  display: block;
+  width: 100%;
+  font: 700 19px var(--bakery-sans);
+  letter-spacing: 1.65px;
+}
+.seal img {
+  position: absolute;
+  width: 53%;
+  top: 30%;
+  left: 23.5%;
+  height: auto;
+  animation: none;
+}

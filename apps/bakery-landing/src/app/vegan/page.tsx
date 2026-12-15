@@ -54,7 +54,7 @@ export default function VeganPage() {
               }}
             />
             <h2>Unsere vegane Auswahl</h2>
-            <div className={styles.grid}>
+            <div className={`${page.productGrid} ${styles.grid}`}>
               {products.map((product) => (
                 <EnhancedProductCard {...product} key={product.id} />
               ))}

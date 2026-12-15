@@ -1,5 +1,5 @@
 'use client'
-import React, { useState } from 'react'
+import React from 'react'
 import Link from 'next/link'
 import {
   Box,
@@ -9,7 +9,6 @@ import {
   CardContent,
   CardActionArea,
   CardMedia,
-  Fade,
 } from '@mui/material'
 import Leaf from '../../icons/Leaf'
 import Image from 'next/image'
@@ -22,15 +21,8 @@ import { AddToCartButton } from '../../order/AddToCartButton'
 const EnhancedProductCard: React.FC<Product> = (product) => {
   const imageSrc = product.imageUrl || product.image
 
-  const [isHovered, setIsHovered] = useState(false)
-
   return (
-    <Card
-      elevation={isHovered ? 8 : 2}
-      sx={styles.card}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-    >
+    <Card elevation={0} sx={styles.card}>
       <CardActionArea
         component={Link}
         href={`/products/${product.id}`}
@@ -54,6 +46,14 @@ const EnhancedProductCard: React.FC<Product> = (product) => {
                 gap: 0.5,
                 px: 1.5,
                 py: 0.75,
+                [compact]: {
+                  left: 6,
+                  top: 6,
+                  fontSize: '0.8rem',
+                  px: 1,
+                  py: 0.4,
+                  '& svg': { fontSize: 16 },
+                },
                 borderRadius: 999,
               }}
             >
@@ -61,13 +61,7 @@ const EnhancedProductCard: React.FC<Product> = (product) => {
             </Box>
           )}
           <Box sx={styles.imageWrapper}>
-            {/* `fill` statt width/height: das Bild füllt den 200px-Rahmen des
-                Wrappers, und next/image warnt im Dev-Modus nicht mehr, dass
-                nur eine Seite per CSS verändert wurde. `quality` wirkt mit
-                `images.unoptimized` nicht. */}
             {product.renderedImage ? (
-              // Aus dem 3D-Modell gerendert: quadratisch und transparent, wird
-              // in den 200px-Rahmen eingepasst (höchstens 200px breit).
               <RenderedImage
                 image={product.renderedImage}
                 alt={product.name}
@@ -82,7 +76,9 @@ const EnhancedProductCard: React.FC<Product> = (product) => {
                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                 style={{
                   objectFit: imageSrc.endsWith('.svg') ? 'contain' : 'cover',
-                  padding: imageSrc.endsWith('.svg') ? '22px' : 0,
+                  padding: imageSrc.endsWith('.svg')
+                    ? 'var(--image-padding, 22px)'
+                    : 0,
                 }}
               />
             ) : null}
@@ -90,17 +86,12 @@ const EnhancedProductCard: React.FC<Product> = (product) => {
 
           {/* Hover-Hinweis: die ganze Karte führt zur Produktseite. Nur
               Dekoration - der Link heißt weiter wie das Produkt. */}
-          <Fade in={isHovered}>
-            <Box sx={styles.hoverOverlay} aria-hidden="true">
-              <Typography
-                variant="body2"
-                component="span"
-                sx={styles.hoverLabel}
-              >
-                Ansehen
-              </Typography>
-            </Box>
-          </Fade>
+
+          <Box data-preview="" sx={styles.hoverOverlay} aria-hidden="true">
+            <Typography variant="body2" component="span" sx={styles.hoverLabel}>
+              Ansehen
+            </Typography>
+          </Box>
         </CardMedia>
 
         <CardContent sx={styles.content}>
@@ -134,7 +125,7 @@ const EnhancedProductCard: React.FC<Product> = (product) => {
         </CardContent>
       </CardActionArea>
       {product.available !== false && product.orderId && (
-        <Box sx={{ px: 2, pb: 2 }}>
+        <Box sx={{ px: 2, pb: 2, [compact]: { px: 1, pb: 1.25 } }}>
           <AddToCartButton id={product.orderId} />
         </Box>
       )}
@@ -142,8 +133,12 @@ const EnhancedProductCard: React.FC<Product> = (product) => {
   )
 }
 
+// Entscheidend ist der Platz in der einzelnen Karte, auch im Karussell.
+const compact = '@container (max-width: 244px)'
+
 const styles = {
   card: {
+    containerType: 'inline-size',
     display: 'flex',
     flexDirection: 'column',
     height: '100%',
@@ -159,6 +154,17 @@ const styles = {
       borderRadius: 999,
     },
     '& [role="group"]': { justifyContent: 'center' },
+    [compact]: {
+      '& .MuiButton-root': {
+        fontSize: '.93rem',
+        px: 0.5,
+        borderColor: '#9e785f',
+      },
+      '& [role="group"]': { gap: 0.5 },
+    },
+    '@media (hover: hover) and (pointer: fine) and (min-width: 900px)': {
+      '& .MuiCardActionArea-root:hover [data-preview]': { opacity: 1 },
+    },
     transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
     '@media (hover: hover) and (prefers-reduced-motion: no-preference)': {
       '&:hover': {
@@ -181,6 +187,7 @@ const styles = {
   imageContainer: {
     position: 'relative',
     height: 200,
+    [compact]: { height: 144, '--image-padding': '12px' },
     overflow: 'hidden',
     background: 'radial-gradient(ellipse at 60% 35%,#fffdf9, #f3e7d4 90%)',
   },
@@ -193,6 +200,8 @@ const styles = {
     },
   },
   hoverOverlay: {
+    opacity: 0,
+    transition: 'opacity 0.2s ease-out',
     position: 'absolute',
     top: 0,
     left: 0,
@@ -219,8 +228,15 @@ const styles = {
     flexDirection: 'column',
     flexGrow: 1,
     p: 2.5,
+    [compact]: { p: 1.25 },
   },
   name: {
+    [compact]: {
+      fontSize: '1.075rem',
+      lineHeight: 1.2,
+      display: 'block',
+      hyphens: 'auto',
+    },
     fontWeight: 700,
     fontFamily: 'var(--bakery-display)',
     fontSize: '1.35rem',
@@ -234,6 +250,7 @@ const styles = {
     WebkitBoxOrient: 'vertical',
   },
   description: {
+    [compact]: { display: 'none' },
     fontFamily: 'var(--bakery-sans)',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -244,6 +261,7 @@ const styles = {
     mb: 1.5,
   },
   footer: {
+    [compact]: { gap: 0.5 },
     display: 'flex',
     justifyContent: 'space-between',
     gap: 1,
@@ -252,12 +270,15 @@ const styles = {
     marginTop: 'auto',
   },
   categoryChip: {
+    fontFamily: 'var(--bakery-sans)',
+    [compact]: { '& .MuiChip-label': { px: 0.75 } },
     backgroundColor: 'action.hover',
     color: 'primary.main', // Warm brown text
     fontWeight: 'medium',
     fontSize: '0.75rem',
   },
   price: {
+    [compact]: { fontSize: '1rem' },
     fontFamily: 'var(--bakery-sans)',
     fontSize: '1.1rem',
     fontWeight: 'bold',

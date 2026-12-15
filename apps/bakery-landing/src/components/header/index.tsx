@@ -2,6 +2,9 @@
 import React from 'react'
 import { Box } from '@mui/material'
 import PhoneIcon from '@mui/icons-material/Phone'
+import PlaceOutlined from '@mui/icons-material/PlaceOutlined'
+import mobile from './mobile.module.css'
+import OpeningStatus from '../home/hero/OpeningStatus'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { HeusserLogo } from '../icons'
@@ -36,10 +39,21 @@ const Header = () => {
   const [open, setOpen] = React.useState(false)
   const pathname = usePathname()
 
+  // Beim Drehen auf Desktopbreite auch die modale Fokussperre aufheben.
+  React.useEffect(() => {
+    if (!open) return
+    const desktop = window.matchMedia('(min-width: 900px)')
+    const close = () => setOpen(false)
+    desktop.addEventListener('change', close)
+    return () => desktop.removeEventListener('change', close)
+  }, [open])
+
   // Close mobile nav when route changes
   React.useEffect(() => {
     setOpen(false)
   }, [pathname])
+
+  const closeMenu = () => setOpen(false)
 
   return (
     <Box
@@ -87,22 +101,24 @@ const Header = () => {
         </Box>
       </Box>
       <Modal setOpen={setOpen} open={open}>
-        <Box
-          component="nav"
-          aria-label="Hauptnavigation"
-          sx={styles.mobileMenu}
-        >
-          {items.map((item) => (
-            <MobileItem key={item.label} {...item} />
+        <nav aria-label="Hauptnavigation" className={mobile.menu}>
+          {[...items, ...ctaItems].map((item) => (
+            <MobileItem key={item.label} {...item} onNavigate={closeMenu} />
           ))}
-          {ctaItems.map((item) => (
-            <MobileItem key={item.label} {...item} />
-          ))}
-        </Box>
-        <Box component="a" href={LEGAL.phoneHref} sx={styles.mobilePhone}>
-          <PhoneIcon fontSize="small" aria-hidden="true" />
-          Anrufen: {LEGAL.phone}
-        </Box>
+        </nav>
+        <div className={mobile.tools}>
+          <a
+            href={LEGAL.phoneHref}
+            aria-label={`Anrufen: ${LEGAL.phone}`}
+            onClick={closeMenu}
+          >
+            <PhoneIcon fontSize="small" /> Anrufen
+          </a>
+          <Link href="/contact#anfahrt" onNavigate={closeMenu}>
+            <PlaceOutlined fontSize="small" /> Anfahrt
+          </Link>
+        </div>
+        <OpeningStatus href="/contact#wochenplan" onClick={closeMenu} />
       </Modal>
     </Box>
   )
@@ -134,6 +150,7 @@ const styles = {
     display: 'flex',
     flexShrink: 0,
     minWidth: { md: SIDE_SLOT },
+    '& a': { display: 'flex', alignItems: 'center', minHeight: 44 },
   },
   logo: {
     cursor: 'pointer',
@@ -154,22 +171,6 @@ const styles = {
     justifyContent: 'center',
     gap: { md: '2vw', lg: '2.8vw' },
     px: 1,
-  },
-  mobileMenu: {
-    display: 'flex',
-    flexDirection: 'column' as const,
-    gap: 1,
-  },
-  mobilePhone: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    alignSelf: 'flex-end',
-    gap: 1,
-    minHeight: 44,
-    mt: 2,
-    color: 'text.primary',
-    textDecoration: 'underline',
-    textUnderlineOffset: '4px',
   },
   ctas: {
     display: 'flex',

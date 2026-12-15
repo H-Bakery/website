@@ -1,0 +1,243 @@
+.footer {
+  --line: #e8c69442;
+  margin-top: auto;
+  font: 1rem/1.45 var(--bakery-sans);
+  padding: clamp(24px, 3vw, 48px) max(6%, (100% - 1250px)/2)
+    max(16px, env(safe-area-inset-bottom));
+}
+.footer a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: fit-content;
+  max-width: 100%;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.footer a:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+.footer a:is(:hover, :focus-visible) {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.brand,
+.brand a,
+.wheat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(14px, 2vw, 32px);
+}
+.brand a {
+  color: var(--strong);
+  padding-right: 1%;
+}
+.brand a:is(:hover, :focus-visible) {
+  text-decoration: none;
+}
+.signature {
+  display: grid;
+  gap: 6px;
+  text-align: center;
+  font-size: clamp(0.72rem, 1vw, 0.95rem);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+}
+.signature svg {
+  width: clamp(126px, 13vw, 188px);
+  height: auto;
+}
+.wheat {
+  color: #ce985d;
+  flex: 1;
+  gap: 0;
+}
+.wheat::before {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, transparent, currentColor);
+}
+.wheat svg {
+  width: min(9vw, 112px);
+}
+.wheat:last-child {
+  transform: scaleX(-1);
+}
+.stamp {
+  width: clamp(112px, 9.5vw, 142px);
+  rotate: -8deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stamp {
+    transition: rotate 0.4s;
+  }
+  .brand a:is(:hover, :focus-visible) .stamp {
+    rotate: 0deg;
+  }
+}
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.12fr;
+  gap: 8%;
+  margin: clamp(32px, 3vw, 56px) 0;
+}
+.columns p {
+  color: var(--strong);
+  font: normal clamp(1.55rem, 2.1vw, 2rem) / 1.2 var(--bakery-display);
+  letter-spacing: -0.025em;
+  margin-bottom: 16px;
+}
+.hours,
+.hours dd,
+.links {
+  margin: 0;
+  padding: 0;
+}
+.hours > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+  gap: 4px 12px;
+  padding: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+.hours > div + div {
+  border-top: 1px solid var(--line);
+}
+.hours dt {
+  font-weight: 600;
+  color: var(--gold);
+}
+.contact svg {
+  color: var(--gold);
+  font-size: 21px;
+}
+.contact a:first-of-type {
+  margin-bottom: 5px;
+}
+.links {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 12px;
+  list-style: none;
+}
+.social > div {
+  margin: 12px 0 0;
+  gap: 12px;
+}
+.footer .social a,
+.bottom .top {
+  min-width: 44px;
+  height: 44px;
+  border: 1px solid #d5b68f91;
+  border-radius: 50%;
+  justify-content: center;
+  color: var(--strong);
+}
+.social a svg {
+  margin: 0;
+  font-size: 22px;
+}
+.footer :is(.social a, .top):is(:hover, :focus-visible) {
+  color: var(--bakery-ink);
+  background: var(--gold);
+}
+.bottom {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2.4vw, 44px);
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  font-size: 0.94rem;
+}
+.bottom span {
+  color: var(--muted);
+  margin-right: auto;
+}
+@media (max-width: 1060px) {
+  .columns {
+    gap: 4%;
+    grid-template-columns: 1fr 1fr 1.16fr;
+  }
+}
+@media (max-width: 880px) {
+  .columns {
+    grid-template-columns: 1fr 1fr;
+    gap: 24px 8%;
+  }
+  .columns nav {
+    grid-column: 1/-1;
+    border-top: 1px solid var(--line);
+    padding-top: 22px;
+  }
+  .links {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .columns p {
+    margin-bottom: 10px;
+  }
+}
+@media (max-width: 620px) {
+  .columns {
+    grid-template-columns: 100%;
+    margin: 20px 0;
+    gap: 16px;
+  }
+  .hours > div {
+    min-height: 36px;
+    padding-block: 5px;
+  }
+  .columns p {
+    margin-bottom: 6px;
+  }
+  .columns nav {
+    padding-top: 16px;
+  }
+  .social > div {
+    margin-top: 6px;
+  }
+  .contact a {
+    width: 100%;
+  }
+  .contact a:first-of-type {
+    margin-bottom: 0;
+  }
+  .links a {
+    width: 100%;
+  }
+  .contact {
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
+  }
+  .links {
+    grid-template-columns: 1.25fr 1fr;
+  }
+  .bottom {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 6px 18px;
+  }
+  .bottom span {
+    grid-column: 1/-1;
+  }
+  .stamp {
+    width: clamp(96px, 28vw, 130px);
+  }
+  .brand {
+    gap: 8px;
+  }
+  .wheat svg {
+    width: 100%;
+    max-width: 78px;
+  }
+  .wheat::before {
+    display: none;
+  }
+}
