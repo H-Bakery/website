@@ -1,8 +1,8 @@
-:HL["/_next/static/chunks/38562kj1b22br.css","style"]
+:HL["/_next/static/chunks/0qltrclj4qze4.css","style"]
+:HL["/_next/static/chunks/1qgkhp1o51uhp.css","style"]
 :HL["/fonts/merriweather-latin.woff2","font",{"crossOrigin":"anonymous","type":"font/woff2"}]
 :HL["/fonts/cinzel-latin.woff2","font",{"crossOrigin":"anonymous","type":"font/woff2"}]
-:HL["/produkte-3d/bilder/schwabenkornt-500g/haupt-800.webp","image",{"imageSrcSet":"/produkte-3d/bilder/schwabenkornt-500g/haupt-400.webp 400w, /produkte-3d/bilder/schwabenkornt-500g/haupt-800.webp 800w","imageSizes":"(max-width: 900px) 100vw, 450px","fetchPriority":"high"}]
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":{"n":"id","t":"d","k":"19","s":[]},"h":65632,"c":"$Q3"}]]
-1:[["children",{"s":"products","h":131140,"c":"$Q2"}]]
-0:{"b":"cXVuSh10T4LPrTXgLILZ_","t":{"t":{"s":"","h":131096,"c":"$Q1"}}}
+1:[["children",{"s":"products","h":131136,"c":"$Q2"}]]
+0:{"b":"EYmWB9Q11Z3a1K2ofvgI9","t":{"t":{"s":"","h":131088,"c":"$Q1"}}}
