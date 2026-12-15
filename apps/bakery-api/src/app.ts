@@ -266,10 +266,14 @@ export function createApp(options: CreateAppOptions = {}): Application {
         products: () => preorders.service.catalogueProducts(),
         variants: () => preorders.service.variantsByProduct().products,
         now: () => preorders.service.now(),
+        llmProducts: () => preorders.service.catalogueForLlm(),
       },
       {
         // TASK-094: Schalter WHATSAPP_ANTWORTEN (Standard aus); Tests setzen ihn
         antworten: options.eingang?.antworten,
+        // TASK-095: lokales Sprachmodell (Tests: Mock); sonst die Umgebung LLM_*
+        llm: options.eingang?.llm,
+        shopName: options.eingang?.shopName,
       }
     ),
     options.eingang

@@ -194,4 +194,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270910000000-whatsapp-antworten.js',
     module: require('../../migrations/20270910000000-whatsapp-antworten.js'),
   },
+  {
+    // TASK-095: WhatsApp-Freitext mit lokaler KI - Kontext und Verwerf-Grund
+    // an eingang_entries, Zähler ohne Inhalte, additive
+    name: '20270920000000-whatsapp-ki.js',
+    module: require('../../migrations/20270920000000-whatsapp-ki.js'),
+  },
 ]

@@ -73,6 +73,7 @@ import { default as Invoice } from './Invoice'
 import { default as InvoiceLine } from './InvoiceLine'
 import { default as InboxEntry } from './InboxEntry'
 import { default as InboxMessage } from './InboxMessage'
+import { default as InboxKiCounter } from './InboxKiCounter'
 import { default as InboxOutbox } from './InboxOutbox'
 import { default as AppSetting } from './AppSetting'
 
@@ -134,6 +135,7 @@ export {
   InboxEntry,
   InboxMessage,
   InboxOutbox,
+  InboxKiCounter,
   AppSetting,
 }
 
@@ -183,6 +185,7 @@ export const PILOT_MODELS = [
   InboxEntry,
   InboxMessage,
   InboxOutbox,
+  InboxKiCounter,
   AppSetting,
 ] as const
 

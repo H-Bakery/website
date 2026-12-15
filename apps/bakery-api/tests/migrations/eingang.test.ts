@@ -9,6 +9,7 @@ import { runMigrations } from '../../src/db/migrate'
 
 const migration = require('../../migrations/20270901000000-eingang.js')
 const antworten = require('../../migrations/20270910000000-whatsapp-antworten.js')
+const ki = require('../../migrations/20270920000000-whatsapp-ki.js')
 const quiet = { log: () => undefined }
 
 async function tables(sequelize: Sequelize): Promise<string[]> {
@@ -35,7 +36,10 @@ describe('Migration WhatsApp-Eingang', () => {
         'created_at',
         'handled_at',
         'handled_by',
+        // TASK-095 (Migration 20270920)
+        'handled_reason',
         'id',
+        'kontext',
         'last_incoming_at',
         'message_id',
         'message_key',
@@ -63,13 +67,14 @@ describe('Migration WhatsApp-Eingang', () => {
       expect(
         indexes.find((i) => i.name === 'eingang_entries_source_message_unique')
       ).toMatchObject({ unique: true })
-      await antworten.down(qi) // TASK-094 hängt an dieser Tabelle
+      await ki.down(qi) // TASK-095 und 094 hängen an dieser Tabelle
+      await antworten.down(qi)
       await migration.down(qi)
       const after = await tables(sequelize)
       expect(after).not.toContain('eingang_entries')
       expect(after).toEqual(
         before.filter(
-          (t) => !['eingang_entries', ...antworten.TABLES].includes(t)
+          (t) => !['eingang_entries', ...antworten.TABLES, ...ki.TABLES].includes(t)
         )
       )
     } finally {

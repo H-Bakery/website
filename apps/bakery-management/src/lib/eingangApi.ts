@@ -25,10 +25,21 @@ export interface InboxEntry {
   order: ReadOrder | null
   /** Etwas ist nicht zugeordnet oder nicht lesbar. */
   attention: boolean
+  /** TASK-095: `true` bei einem KI-Vorschlag (`source = whatsapp-ki`). */
+  ki?: boolean
+  /** TASK-095: frühere Nachrichten, die das Modell sah (nur KI-Vorschläge). */
+  kontext?: InboxKontext[] | null
+  /** TASK-095: `kein_bestellwunsch`, wenn so verworfen. */
+  handledReason?: string | null
   /** TASK-094; fehlt bei einem älteren Server. */
   whatsapp?: InboxWhatsapp
   /** Nur im Einzelabruf (`getInboxEntry`). */
   verlauf?: InboxVerlaufItem[]
+}
+
+export interface InboxKontext {
+  text: string
+  receivedAt: string
 }
 
 /** Warum nicht gesendet werden kann (siehe `blockReasonText`). */
@@ -99,9 +110,39 @@ export async function getInboxEntry(id: number | string): Promise<InboxEntry> {
   return res?.data as InboxEntry
 }
 
-export async function discardInboxEntry(id: number): Promise<InboxEntry> {
-  const res = await apiClient.post<InboxEntry>(`${BASE}/${id}/verwerfen`, {})
+/**
+ * Verwerfen; `kein_bestellwunsch` (TASK-095) bei einem KI-Vorschlag, der gar
+ * keine Bestellung war - das zählt in der Auswertung als Fehlalarm.
+ */
+export async function discardInboxEntry(
+  id: number,
+  reason?: 'kein_bestellwunsch'
+): Promise<InboxEntry> {
+  const res = await apiClient.post<InboxEntry>(
+    `${BASE}/${id}/verwerfen`,
+    reason ? { grund: reason } : {}
+  )
   return res?.data as InboxEntry
+}
+
+/** Zähler der KI-Vorschläge der letzten Tage (nur der Inhaber), ohne Inhalte. */
+export interface KiStats {
+  aktiv: boolean
+  tage: number
+  seit: string
+  vorgeschlagen: number
+  uebernommen: number
+  verworfen: number
+  keinBestellwunsch: number
+  offen: number
+  modellfehler: number
+  zuLang: number
+  keineBestellung: number
+}
+
+export async function getKiStats(): Promise<KiStats> {
+  const res = await apiClient.get<KiStats>(`${BASE}/ki-statistik`)
+  return res?.data as KiStats
 }
 
 /** Anzahl offener Einträge (Kachel „Heute“). */

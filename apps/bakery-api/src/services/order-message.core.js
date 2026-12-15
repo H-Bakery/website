@@ -298,7 +298,7 @@ function variantInNote(note, variants) {
  * Gleicht Positionen mit dem Katalog ab. Zugeordnet wird nur ein Produkt,
  * dessen Name (ohne Groß-/Kleinschreibung) die Position **eindeutig** trifft.
  *
- * @param {Array<{name: string, text?: string, note?: string|null, quantity: number}>} items
+ * @param {Array<{name: string, text?: string, note?: string|null, quantity: number, productId?: string}>} items
  * @param {Array<{id: string, name: string}>} products
  * @param {Record<string, string[]>} [variantsByProduct] Produkt → Sorten
  * @returns Positionen mit `match`:
@@ -322,10 +322,18 @@ function matchOrderItems(items, products, variantsByProduct = {}) {
       ? { hit: list[0], ambiguous: false }
       : { hit: null, ambiguous: true }
   }
+  const byId = new Map(products.map((product) => [product.id, product]))
   return items.map((item) => {
-    let found = find(item.name)
+    // TASK-095: ein KI-Vorschlag nennt die Produkt-ID selbst (aus dem Katalog
+    // gewählt); sie gilt vor dem Namen. Eine ID, die es nicht (mehr) gibt,
+    // fällt auf den Namen zurück.
+    const byProductId =
+      typeof item.productId === 'string' ? byId.get(item.productId) : undefined
+    let found = byProductId
+      ? { hit: byProductId, ambiguous: false }
+      : find(item.name)
     let keepNote = true
-    if (!found.hit && !found.ambiguous && item.text) {
+    if (!byProductId && !found.hit && !found.ambiguous && item.text) {
       // Ein Produktname mit „ – “ darin: die ganze Zeile versuchen.
       found = find(item.text)
       keepNote = false

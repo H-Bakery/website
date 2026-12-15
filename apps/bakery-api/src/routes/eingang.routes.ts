@@ -16,7 +16,7 @@
  * Hinter der Anmeldung (verkauf, inhaber passes):
  *   GET  /api/eingang?status=neu[,uebernommen,verworfen]   { success, data, count }
  *   GET  /api/eingang/:id                                  { success, data }
- *   POST /api/eingang/:id/verwerfen                        { success, data }
+ *   POST /api/eingang/:id/verwerfen  { grund?: 'kein_bestellwunsch' }  { success, data }
  *   POST /api/eingang/:id/uebernommen  { preorderId }      { success, data }
  *   (Übernehmen im Alltag: `POST /api/preorders` mit `inboxId`, eine Transaktion.)
  *
@@ -31,6 +31,10 @@
  *   GET  /api/eingang/einstellungen           Schalter + Öffnungszeiten
  *   PUT  /api/eingang/einstellungen           Öffnungszeiten (nur inhaber)
  *
+ * TASK-095 (Freitext mit lokaler KI): `POST /whatsapp/nachricht` legt ohne passenden
+ * Eintrag einen Vorschlag `whatsapp-ki` an (201) oder antwortet 204 / 503
+ * `llm_unavailable`; `GET /api/eingang/ki-statistik` (nur inhaber) zählt ohne Inhalte.
+ *
  * Fehler immer über `sendError` (`error` + deutsche `message`).
  */
 import { createHash, timingSafeEqual } from 'crypto'
@@ -38,6 +42,7 @@ import { NextFunction, Request, Response, Router } from 'express'
 
 import { asyncHandler, bearerToken, requireRole } from '../auth/middleware'
 import { EingangService } from '../services/eingang.service'
+import type { LlmClient } from '../services/llm'
 import { isFailure } from '../services/preorders.service'
 import type { Result } from '../services/preorders.service'
 import { sendError } from '../utils/http-error'
@@ -52,6 +57,10 @@ export interface EingangRouterOptions {
   token?: string | null
   /** TASK-094: Schalter `WHATSAPP_ANTWORTEN` (Tests); sonst die Umgebung. */
   antworten?: boolean | (() => boolean)
+  /** TASK-095: lokales Sprachmodell (Tests); sonst die Umgebung `LLM_*`. */
+  llm?: LlmClient
+  /** TASK-095: Name der Bäckerei im Prompt (Tests); sonst `SHOP_NAME`. */
+  shopName?: string | (() => string)
 }
 
 export interface EingangRouters {
@@ -202,6 +211,15 @@ export function createEingangRouters(
     })
   )
   inbox.get(
+    '/ki-statistik',
+    requireRole('inhaber'),
+    asyncHandler(async (_req, res) => {
+      const result = await service.kiStatistik()
+      if (fail(res, result) || !result.ok) return
+      res.json({ success: true, data: result.data })
+    })
+  )
+  inbox.get(
     '/:id',
     requireRole(...READ_ROLES),
     asyncHandler(async (req, res) => {
@@ -214,7 +232,7 @@ export function createEingangRouters(
     '/:id/verwerfen',
     requireRole(...READ_ROLES),
     asyncHandler(async (req, res) => {
-      const result = await service.discard(req.params['id'], req)
+      const result = await service.discard(req.params['id'], req, req.body)
       if (fail(res, result) || !result.ok) return
       res.json({ success: true, data: result.data })
     })

@@ -26,6 +26,12 @@
  *   Einstellung Öffnungszeiten   `app_settings`, nur der Inhaber schreibt
  * Die Schutzregeln (nur Chats, die selbst geschrieben haben, Mengenbremse,
  * keine Links, höchstens 1000 Zeichen) gelten hier **unabhängig** vom Empfänger.
+ *
+ * TASK-095 (Freitext mit lokaler KI, Schalter `LLM_BASE_URL`, Standard aus):
+ *   nachricht(body)              ohne passenden Eintrag fragt das lokale Modell,
+ *                                ob es eine Bestellung ist → Eintrag
+ *                                `whatsapp-ki` (nie automatisch beantwortet)
+ *   kiStatistik()                Zähler ohne Inhalte (Inhaber)
  */
 import { Op, Transaction, UniqueConstraintError } from 'sequelize'
 import type { Request } from 'express'
@@ -40,7 +46,11 @@ import {
   Preorder,
 } from '../models'
 import type { InboxStatus } from '../models/InboxEntry'
+import { SOURCE_KI } from '../models/InboxEntry'
 import type { OutboxKind, OutboxStatus } from '../models/InboxOutbox'
+import { EingangKi } from './eingang-ki'
+import type { KiStats, LlmProduct } from './eingang-ki'
+import type { LlmClient } from './llm'
 import type { Failure, Result } from './preorders.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
@@ -91,6 +101,8 @@ export interface InboxCatalogue {
   products(): Array<{ id: string; name: string }>
   /** Sorten je Produkt; `{}` ohne gültige Backzettel-Stammdaten. */
   variants(): Record<string, string[]>
+  /** TASK-095: Katalog fürs Sprachmodell (mit „auch genannt“); sonst Name/ID. */
+  llmProducts?(): LlmProduct[]
   now(): Date
 }
 
@@ -118,6 +130,8 @@ export interface InboxOrderDto {
   estimate: number | null
   unparsed: string[]
   problems: string[]
+  /** TASK-095: Stichworte des Modells („unsicher“); nur bei KI-Vorschlägen. */
+  hints?: string[]
 }
 
 export interface InboxEntryDto {
@@ -140,6 +154,12 @@ export interface InboxEntryDto {
   attention: boolean
   /** TASK-094: Antworten an den Kunden (nie JID, Schlüssel oder Nummer). */
   whatsapp: InboxWhatsappDto
+  /** TASK-095: `true` bei einem KI-Vorschlag (`source = whatsapp-ki`). */
+  ki: boolean
+  /** TASK-095: frühere Nachrichten, die das Modell sah (nur KI-Einträge). */
+  kontext: Array<{ text: string; receivedAt: string }> | null
+  /** TASK-095: `kein_bestellwunsch` bei einem so verworfenen KI-Vorschlag. */
+  handledReason: string | null
   /** Nur in `GET /:id`: Ursprungsnachricht, Folgenachrichten, Ausgang. */
   verlauf?: InboxVerlaufItem[]
 }
@@ -222,6 +242,9 @@ export function toInboxDto(
     order = { ...(stored as unknown as InboxOrderDto), items }
     attention = messageCore.needsAttention(order, items)
   }
+  // Ein KI-Vorschlag ist immer zu prüfen (auch wenn alles zugeordnet scheint).
+  const ki = entry.source === SOURCE_KI
+  if (ki) attention = true
   return {
     id: entry.id,
     source: entry.source,
@@ -239,6 +262,29 @@ export function toInboxDto(
     order,
     attention,
     whatsapp: whatsappState(entry, catalogue.now(), counts),
+    ki,
+    kontext: ki ? parseKontext(entry.kontext) : null,
+    handledReason: entry.handledReason ?? null,
+  }
+}
+
+function parseKontext(
+  stored: string | null | undefined
+): Array<{ text: string; receivedAt: string }> | null {
+  if (!stored) return null
+  try {
+    const list = JSON.parse(stored) as unknown
+    if (!Array.isArray(list)) return null
+    return list
+      .filter(
+        (k): k is { text: string; receivedAt: string } =>
+          Boolean(k) &&
+          typeof k.text === 'string' &&
+          typeof k.receivedAt === 'string'
+      )
+      .map((k) => ({ text: k.text, receivedAt: k.receivedAt }))
+  } catch {
+    return null
   }
 }
 
@@ -384,6 +430,10 @@ function validateIngest(body: unknown): Result<{
 export interface EingangServiceOptions {
   /** Schalter `WHATSAPP_ANTWORTEN`; ohne Angabe die Umgebung. */
   antworten?: boolean | (() => boolean)
+  /** TASK-095: das lokale Sprachmodell; ohne Angabe die Umgebung (`LLM_*`). */
+  llm?: LlmClient
+  /** TASK-095: Name der Bäckerei im Prompt; ohne Angabe `SHOP_NAME`. */
+  shopName?: string | (() => string)
 }
 
 export class EingangService {
@@ -391,11 +441,14 @@ export class EingangService {
   private dayClosed: ((date: string) => boolean) | null = null
   /** Nicht zugeordnete Nachrichten (204) - nur ein Zähler, keine Spur. */
   private unmatched = 0
+  /** TASK-095: Freitext-Vorschläge durch das lokale Modell. */
+  private readonly ki: EingangKi
 
   constructor(
     private readonly catalogue: InboxCatalogue,
     options: EingangServiceOptions = {}
   ) {
+    this.ki = new EingangKi({ llm: options.llm, shopName: options.shopName })
     if (options.antworten !== undefined) {
       const value = options.antworten
       antwortenOverride = typeof value === 'function' ? value : () => value
@@ -590,6 +643,15 @@ export class EingangService {
     return { ok: true, status: 200, data: await this.dtos(rows) }
   }
 
+  /** TASK-095: Zähler der KI-Vorschläge (nur der Inhaber), ohne Inhalte. */
+  async kiStatistik(): Promise<Result<KiStats>> {
+    return {
+      ok: true,
+      status: 200,
+      data: await this.ki.stats(this.catalogue.now()),
+    }
+  }
+
   async get(id: unknown): Promise<Result<InboxEntryDto>> {
     const entry = await findEntry(id)
     if (!entry) return notFound()
@@ -648,8 +710,31 @@ export class EingangService {
     return { ...this.dto(entry, counts.get(entry.id)), verlauf }
   }
 
-  /** „Verwerfen“: `neu → verworfen`. Wiederholen ist harmlos (200). */
-  async discard(id: unknown, req: Request): Promise<Result<InboxEntryDto>> {
+  /**
+   * „Verwerfen“: `neu → verworfen`. Wiederholen ist harmlos (200). Optional
+   * `{ grund: 'kein_bestellwunsch' }` (TASK-095: „Kein Bestellwunsch“ bei einem
+   * KI-Vorschlag - zählt als Fehlalarm in der Auswertung).
+   */
+  async discard(
+    id: unknown,
+    req: Request,
+    body?: unknown
+  ): Promise<Result<InboxEntryDto>> {
+    const rawReason = (body as Record<string, unknown> | null | undefined)?.[
+      'grund'
+    ]
+    let handledReason: string | null = null
+    if (rawReason !== undefined && rawReason !== null) {
+      if (rawReason !== 'kein_bestellwunsch') {
+        return failure(
+          400,
+          'invalid_reason',
+          'Der Grund ist ungültig (erlaubt: kein_bestellwunsch).',
+          { field: 'grund' }
+        )
+      }
+      handledReason = rawReason
+    }
     return getSequelize().transaction(async (transaction) => {
       const entry = await findEntry(id, transaction)
       if (!entry) return notFound<InboxEntryDto>()
@@ -666,6 +751,7 @@ export class EingangService {
             status: 'verworfen',
             handledAt: new Date(),
             handledBy: req.user?.id ?? null,
+            handledReason,
             questionOpenAt: null,
             replyUnseenAt: null,
           },
@@ -676,7 +762,10 @@ export class EingangService {
           'discard',
           'eingang',
           entry.id,
-          { reference: entry.reference },
+          {
+            reference: entry.reference,
+            ...(handledReason ? { reason: handledReason } : {}),
+          },
           { transaction }
         )
       }
@@ -953,8 +1042,8 @@ export class EingangService {
         return bad('kontext', 'kontext muss eine Liste sein.')
       }
     }
-    // `kontext` (bis zu 5 frühere Nachrichten desselben Chats) liest diese
-    // Aufgabe nicht - sie wird weder gespeichert noch geloggt (erst TASK-095).
+    // `kontext` (bis zu 5 frühere Nachrichten desselben Chats) liest nur die
+    // KI-Zuordnung (TASK-095) - und nur, wenn kein Eintrag passt.
 
     const chatJid = waCore.normalizeChatJid(raw['chatJid']) as string | null
     const now = this.catalogue.now()
@@ -966,7 +1055,7 @@ export class EingangService {
     if (!chatJid) return noMatch() // Gruppe, Status, Unbekanntes
 
     try {
-      return await getSequelize().transaction(async (transaction) => {
+      const attached = await getSequelize().transaction(async (transaction) => {
         // Die Bestellung selbst (Warenkorb-Nachricht) ist kein Folgetext.
         if (
           await InboxEntry.findOne({
@@ -990,7 +1079,9 @@ export class EingangService {
           ],
           transaction,
         })
-        if (!entry) return noMatch()
+        // Kein offener Eintrag in diesem Chat: vielleicht eine neue Bestellung
+        // (TASK-095, ausserhalb der Transaktion - das Modell braucht Sekunden).
+        if (!entry) return null
         const again = await InboxMessage.findOne({
           where: { entryId: entry.id, messageId },
           transaction,
@@ -1027,12 +1118,138 @@ export class EingangService {
         )
         return { ok: true as const, status: 201, data: { entryId: entry.id } }
       })
+      if (attached !== null) return attached
     } catch (error) {
       // Dieselbe Nachricht zweimal gleichzeitig: die zweite findet die erste.
       if (error instanceof UniqueConstraintError) {
         const message = await InboxMessage.findOne({ where: { messageId } })
         if (message) {
           return { ok: true, status: 201, data: { entryId: message.entryId } }
+        }
+      }
+      throw error
+    }
+    return this.freitext({
+      messageId,
+      chatJid,
+      text,
+      receivedAt,
+      kontext: raw['kontext'],
+      from: raw['from'],
+      pushName: raw['pushName'],
+      messageKey: raw['messageKey'],
+      now,
+      noMatch,
+    })
+  }
+
+  /**
+   * TASK-095: eine Nachricht ohne passenden Eintrag an das lokale Modell geben.
+   * Aus (`LLM_BASE_URL` leer) → 204 wie bisher. Bestellung → neuer Eintrag
+   * `whatsapp-ki`, **ohne** automatische Reaktion (✅ erst nach dem Übernehmen).
+   */
+  private async freitext(input: {
+    messageId: string
+    chatJid: string
+    text: string
+    receivedAt: Date
+    kontext: unknown
+    from: unknown
+    pushName: unknown
+    messageKey: unknown
+    now: Date
+    noMatch: () => Result<null>
+  }): Promise<Result<{ entryId: number } | null>> {
+    if (!this.ki.enabled()) return input.noMatch()
+    const existing = await InboxEntry.findOne({
+      where: { source: SOURCE_KI, messageId: input.messageId },
+    })
+    if (existing) {
+      return { ok: true, status: 201, data: { entryId: existing.id } }
+    }
+    const outcome = await this.ki.propose({
+      messageId: input.messageId,
+      text: input.text,
+      receivedAt: input.receivedAt,
+      kontext: input.kontext,
+      catalogue:
+        this.catalogue.llmProducts?.() ??
+        this.catalogue.products().map((p) => ({ id: p.id, name: p.name })),
+      isDayClosed: this.dayClosed ?? undefined,
+      now: input.now,
+    })
+    if (outcome.kind === 'modell_nicht_erreichbar') {
+      return failure(
+        503,
+        'llm_unavailable',
+        'Das Sprachmodell ist nicht erreichbar - bitte später noch einmal versuchen.'
+      )
+    }
+    if (outcome.kind !== 'bestellung') return input.noMatch()
+
+    // Telefon, Name und Schlüssel: nachsichtig wie beim Warenkorb (kein Grund
+    // für einen Fehler, höchstens keine Antworten).
+    const phone =
+      typeof input.from === 'string' && PHONE.test(input.from.trim())
+        ? input.from.trim()
+        : null
+    const pushName =
+      typeof input.pushName === 'string'
+        ? input.pushName.trim().slice(0, PUSH_NAME_MAX) || null
+        : null
+    const key = waCore.normalizeMessageKey(input.messageKey) as {
+      id: string
+      remoteJid: string
+      participant?: string
+    } | null
+    const messageKey = key && key.remoteJid === input.chatJid ? key : null
+    const order = outcome.order as { reference: string; items: unknown[] }
+
+    try {
+      const entry = await getSequelize().transaction(async (transaction) => {
+        const created = await InboxEntry.create(
+          {
+            source: SOURCE_KI,
+            messageId: input.messageId,
+            reference: order.reference,
+            phone,
+            pushName,
+            rawText: input.text,
+            parsed: JSON.stringify(order),
+            kontext: JSON.stringify(outcome.kontext),
+            status: 'neu',
+            receivedAt: input.receivedAt,
+            chatJid: input.chatJid,
+            messageKey: messageKey ? JSON.stringify(messageKey) : null,
+            lastIncomingAt: clampToNow(input.receivedAt, input.now),
+          },
+          { transaction }
+        )
+        // Weder Name noch Telefon noch Text im Audit.
+        await audit(
+          null,
+          'create',
+          'eingang',
+          created.id,
+          {
+            source: SOURCE_KI,
+            reference: order.reference,
+            items: order.items.length,
+          },
+          { transaction, userId: null }
+        )
+        return created
+      })
+      // Keine Reaktion: ein Irrtum der KI wäre eine falsche Quittung.
+      return { ok: true, status: 201, data: { entryId: entry.id } }
+    } catch (error) {
+      // Dieselbe Nachricht zweimal gleichzeitig: die zweite findet die erste.
+      if (error instanceof UniqueConstraintError) {
+        const again = await InboxEntry.findOne({
+          where: { source: SOURCE_KI, messageId: input.messageId },
+        })
+        if (again) {
+          return { ok: true, status: 201, data: { entryId: again.id } }
         }
       }
       throw error
@@ -1740,6 +1957,9 @@ export async function anonymizeInboxEntries(
         // TASK-094: Chat-Kennung, Nachrichtenschlüssel und Hervorhebungen
         chatJid: null,
         messageKey: null,
+        // TASK-095: der Verlauf, den das Modell sah; `handledReason` bleibt
+        // (ein Code, kein Inhalt - die Trefferquote rechnet daraus)
+        kontext: null,
         questionOpenAt: null,
         replyUnseenAt: null,
         ...(expired ? { status: 'verworfen', handledAt: options.now } : {}),

@@ -171,3 +171,69 @@ describe('readOrderMessage', () => {
     ).toBeNull()
   })
 })
+
+describe('KI-Vorschlag (TASK-095)', () => {
+  it('nimmt die Produkt-ID des Modells, zeigt Hinweise und die neuen Probleme', () => {
+    const order = {
+      reference: 'KI-AB2C',
+      items: [
+        {
+          name: 'Musterweck',
+          productId: 'musterweck',
+          quantity: 3,
+          note: null,
+          text: '3 Wecke',
+          match: {
+            status: 'matched' as const,
+            productId: 'musterweck',
+            productName: 'Musterweck',
+            variant: '',
+          },
+        },
+        {
+          name: 'Pizza',
+          quantity: 1,
+          note: null,
+          text: 'eine Pizza',
+          match: { status: 'unmatched' as const, reason: 'unknown' },
+        },
+      ],
+      pickupDate: '2026-11-14',
+      pickupTime: null,
+      place: null,
+      name: null,
+      note: null,
+      estimate: null,
+      unparsed: [],
+      problems: ['date_check', 'time_unconfirmed', 'change_or_cancel', 'rest_day'],
+      hints: ['Menge geraten'],
+    }
+    const fill = buildPrefill(
+      {
+        inboxId: 9,
+        order,
+        reference: 'KI-AB2C',
+        phone: null,
+        rawText: '3 Wecke und eine Pizza',
+        ki: true,
+      },
+      CATALOGUE,
+      [POINT]
+    )
+    expect(fill.lines.map((l) => [l.productId, l.quantity])).toEqual([
+      ['musterweck', 3],
+    ])
+    expect(fill.pickupTime).toBe('')
+    expect(fill.hints).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('1× eine Pizza: nicht zugeordnet'),
+        expect.stringContaining('eine Woche oder mehr'),
+        expect.stringContaining('nicht wörtlich in der Nachricht'),
+        expect.stringContaining('ändern oder absagen'),
+        expect.stringContaining('Ruhetag'),
+        'KI-Hinweis: Menge geraten',
+      ])
+    )
+    expect(fill.note).toBe('WhatsApp KI-AB2C')
+  })
+})
