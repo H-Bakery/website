@@ -15,11 +15,12 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { schreibeProjekt, ctxFuer } from './build.mjs'
 import { bereiteMedienVor } from './medien.mjs'
+import { HYPERFRAMES_VERSION } from './gsap.mjs'
 import { ZEIT_FFMPEG_MS, ZEIT_RENDER_MS, laufe } from './prozess.mjs'
 import { FORMATE, pruefeDaten } from './schema.mjs'
 
 // Festgenagelte HyperFrames-Version: gleiche Eingabe -> gleiches Video, auch in CI.
-export const HYPERFRAMES_VERSION = '0.10.46'
+export { HYPERFRAMES_VERSION }
 
 export function ladeDaten(datei) {
   let roh

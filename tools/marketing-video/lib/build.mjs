@@ -4,6 +4,7 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { findeGsap } from './gsap.mjs'
 import { FORMATE } from './schema.mjs'
 
 const HIER = dirname(fileURLToPath(import.meta.url))
@@ -20,7 +21,7 @@ const FARBEN = {
   text: '#3B2B28',
 }
 
-// GSAP liegt im Repo (assets/vendor, 3.15.0 wie in HyperFrames 0.10.46): kein Netzabruf beim Rendern.
+// GSAP kommt zur Laufzeit aus dem HyperFrames-Paket (lib/gsap.mjs) und liegt dann im Projekt: kein Netzabruf beim Rendern.
 export const GSAP_PFAD = 'assets/vendor/gsap.min.js'
 
 const esc = (s) =>
@@ -499,6 +500,7 @@ export function schreibeProjekt({
   medien,
   ordner,
   klein = false,
+  gsapDatei,
 }) {
   const bau = VORLAGEN_BAU[vorlage]
   if (!bau) throw new Error(`Keine Vorlage "${vorlage}".`)
@@ -508,7 +510,7 @@ export function schreibeProjekt({
 
   mkdirSync(join(ordner, 'assets', 'fonts'), { recursive: true })
   mkdirSync(join(ordner, 'assets', 'vendor'), { recursive: true })
-  copyFileSync(join(ASSETS, 'vendor', 'gsap.min.js'), join(ordner, GSAP_PFAD))
+  copyFileSync(gsapDatei ?? findeGsap(), join(ordner, GSAP_PFAD))
   for (const f of [
     'cinzel-latin.woff2',
     'merriweather-latin.woff2',

@@ -17,6 +17,7 @@ import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { schreibeProjekt } from '../lib/build.mjs'
+import { findeGsap, gsapImPaket } from '../lib/gsap.mjs'
 import { laufe } from '../lib/prozess.mjs'
 import { pruefeChromium, rendereVorlage } from '../lib/render.mjs'
 import { FORMATE, VORLAGEN, pruefeDaten } from '../lib/schema.mjs'
@@ -331,6 +332,16 @@ test('keine Netzadresse im erzeugten Projekt (GSAP, Schriften, Logo liegen lokal
       }
     }
   }
+})
+
+test('GSAP kommt aus dem HyperFrames-Paket, fehlt es: klare Meldung', () => {
+  const datei = findeGsap()
+  assert.match(readFileSync(datei, 'utf8').slice(0, 200), /GSAP 3\.15\.0/)
+  assert.throws(
+    () => gsapImPaket(tmp('video-leer-')),
+    /GSAP 3\.15\.0 nicht gefunden: erwartet im Paket hyperframes@0\.10\.46/
+  )
+  assert.throws(() => gsapImPaket(''), /nicht gefunden/)
 })
 
 test('Medienpfade: nur innerhalb des Medienordners', () => {

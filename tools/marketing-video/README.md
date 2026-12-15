@@ -141,10 +141,10 @@ Verwaltung und Agents trägt, sind `--workers 2` und ein Zeitfenster abseits der
 - Die Pixelausgabe hängt an der Chrome-Version; mit System-Chromium kann sie minimal von der des Macs abweichen
   (Schrift-Glättung). Für diese Vorlagen unerheblich.
 - Nichts kommt beim Rendern aus dem Netz: Schriften (Cinzel, Merriweather, Pacifico, OFL-Lizenztexte in
-  `assets/fonts/`) und GSAP 3.15.0 (`assets/vendor/gsap.min.js`, dieselbe Datei wie in HyperFrames 0.10.46) liegen im
-  Repo und werden relativ eingebunden; ein Test stellt sicher, dass die erzeugte `index.html` keine http(s)-Adresse
-  enthält. GSAP steht nicht unter MIT, sondern unter der kostenlosen GreenSock-Standard-Lizenz (Hinweis in
-  `assets/vendor/LICENSE-gsap.txt`). Nur das erste `npx` holt HyperFrames selbst aus dem Netz.
+  `assets/fonts/`) liegen im Repo. GSAP 3.15.0 liegt **nicht** im Repo (GreenSock-Standard-Lizenz, Weitergabe unklar):
+  `lib/gsap.mjs` holt es zur Laufzeit aus dem Paket `hyperframes@0.10.46` (das `npx` ohnehin lädt) und kopiert es ins
+  Projekt; fehlt es dort, gibt es eine klare Fehlermeldung. Ein Test stellt sicher, dass die erzeugte `index.html` keine
+  http(s)-Adresse enthält und GSAP im Projekt liegt. Nur das erste `npx` holt HyperFrames selbst aus dem Netz.
 - Offene Prüfung für den ersten Pi-Lauf: `render` mit `--chromium /usr/bin/chromium`, `--workers 2`, ein 10-s-Beispiel.
 
 Falls der Pi zu langsam oder zu voll ist: **Render-Rechner des Inhabers** als Option (derselbe Befehl,
