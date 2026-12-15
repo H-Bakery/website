@@ -82,6 +82,7 @@ describe('createTestApp', () => {
       '20270910000000-whatsapp-antworten.js',
       '20270920000000-whatsapp-ki.js',
       '20270925000000-kassenpflege.js',
+      '20271001000000-beitraege.js',
     ])
   })
 })
