@@ -32,30 +32,28 @@ export type Kassenpflege =
       stand: string | null
       kassendaten: { von: string | null; bis: string | null }
       anzahlOffen: number
+      /** Aufgaben (hq_geaendert, preis, hq_fehlt) - nur sie zählen in `anzahlOffen`. */
       offen: KassenpflegePunkt[]
+      /** Nur zur Kenntnis (kasse_ohne_hq, unklar), ohne Haken. */
+      zurKenntnis: KassenpflegePunkt[]
       erledigt: KassenpflegeErledigt[]
     }
   | { status: 'no-config' | 'no-data'; message: string }
 
-/** Reihenfolge und Überschriften der Gruppen (wie `kassenpflege.py`). */
-export const ART_GRUPPEN: {
-  art: KassenpflegeArt
-  titel: string
-  hinweis?: string
-}[] = [
+/** Aufgaben: Reihenfolge und Überschriften (wie `kassenpflege.py`). */
+export const ART_GRUPPEN: { art: KassenpflegeArt; titel: string }[] = [
   {
     art: 'hq_geaendert',
     titel: 'In der Kasse ändern - in hq diese Woche geändert',
   },
   { art: 'preis', titel: 'In der Kasse ändern - Preis weicht ab' },
   { art: 'hq_fehlt', titel: 'In der Kasse anlegen' },
-  {
-    art: 'kasse_ohne_hq',
-    titel: 'In der Kasse, aber nicht im Sortiment',
-    hinweis:
-      'Zur Kenntnis: Getränke, Zeitungen und Pfand haben kein Produkt in hq.',
-  },
-  { art: 'unklar', titel: 'Unklar - Zuordnung prüfen' },
+]
+
+/** Nur zur Kenntnis, ohne Abhaken. */
+export const KENNTNIS_GRUPPEN: { art: KassenpflegeArt; titel: string }[] = [
+  { art: 'kasse_ohne_hq', titel: 'In der Kasse, aber nicht im Sortiment' },
+  { art: 'unklar', titel: 'Zuordnung unklar' },
 ]
 
 function unwrap<T>(res: { data?: T } | undefined): T {

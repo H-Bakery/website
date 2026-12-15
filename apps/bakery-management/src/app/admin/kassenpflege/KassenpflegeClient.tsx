@@ -21,6 +21,7 @@ import {
 import { backzettelErrorText } from '../../../lib/backstubeErrors'
 import {
   ART_GRUPPEN,
+  KENNTNIS_GRUPPEN,
   fetchKassenpflege,
   setErledigt,
   type Kassenpflege,
@@ -172,20 +173,44 @@ export default function KassenpflegeClient() {
                     data.anzahlOffen === 1 ? 'Punkt' : 'Punkte'
                   } offen.`}
             </Typography>
-            {ART_GRUPPEN.map(({ art, titel, hinweis }) => {
+            {ART_GRUPPEN.map(({ art, titel }) => {
               const punkte = data.offen.filter((p) => p.art === art)
               if (punkte.length === 0) return null
               return (
                 <PageSection
                   key={art}
                   title={`${titel} (${punkte.length})`}
-                  description={hinweis}
                   disablePadding
                 >
                   <Punkte punkte={punkte} busy={busy} onToggle={toggle} />
                 </PageSection>
               )
             })}
+            {data.zurKenntnis.length > 0 && (
+              <PageSection
+                title={`Zur Kenntnis (${data.zurKenntnis.length})`}
+                description="Kein Auftrag und nichts abzuhaken: Tasten ohne Produkt in hq (z. B. Getränke, Pfand) und unsichere Zuordnungen."
+              >
+                {KENNTNIS_GRUPPEN.map(({ art, titel }) => {
+                  const punkte = data.zurKenntnis.filter((p) => p.art === art)
+                  if (punkte.length === 0) return null
+                  return (
+                    <div key={art}>
+                      <Typography variant="subtitle2" component="h3">
+                        {titel} ({punkte.length})
+                      </Typography>
+                      <List dense disablePadding>
+                        {punkte.map((p) => (
+                          <ListItem key={p.key} disableGutters>
+                            <ListItemText primary={p.titel} />
+                          </ListItem>
+                        ))}
+                      </List>
+                    </div>
+                  )
+                })}
+              </PageSection>
+            )}
             {data.erledigt.length > 0 && (
               <PageSection
                 title={`Erledigt (${data.erledigt.length})`}

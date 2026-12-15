@@ -13,7 +13,7 @@ import { getSequelize } from '../models'
 import { BackzettelError } from './backzettel.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
-const { parseListe, zusammenfuehren } = require('./kassenpflege.core')
+const { AUFGABEN, parseListe, zusammenfuehren } = require('./kassenpflege.core')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 export const SCRIPT = path.join('data', 'reports', 'scripts', 'kassenpflege.py')
@@ -37,8 +37,11 @@ export type KassenpflegeAntwort =
       status: 'ok'
       stand: string | null
       kassendaten: { von: string | null; bis: string | null }
+      /** Zählt nur Aufgaben (`offen`), nicht `zurKenntnis`. */
       anzahlOffen: number
       offen: KassenpflegePunkt[]
+      /** Nur zur Kenntnis (kasse_ohne_hq, unklar): kein Abhaken nötig. */
+      zurKenntnis: KassenpflegePunkt[]
       erledigt: KassenpflegeErledigt[]
     }
   | { status: 'no-config' | 'no-data'; message: string }
@@ -54,12 +57,28 @@ export interface KassenpflegeOptions {
   log?: (message: string) => void
 }
 
+/** Nur, was python3 und git brauchen - nicht die Umgebung der API (Schlüssel, Tokens). */
+function scriptEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    PATH: process.env['PATH'] ?? '/usr/local/bin:/usr/bin:/bin',
+    LANG: 'C.UTF-8',
+    PYTHONIOENCODING: 'utf-8',
+  }
+  if (process.env['HOME']) env['HOME'] = process.env['HOME']
+  return env
+}
+
 function runScript(hqDir: string): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
       'python3',
-      [path.join(hqDir, SCRIPT), '--json', '--hq', hqDir],
-      { timeout: 30_000, maxBuffer: 8 * 1024 * 1024, cwd: hqDir },
+      ['-I', path.join(hqDir, SCRIPT), '--json', '--hq', hqDir],
+      {
+        timeout: 30_000,
+        maxBuffer: 8 * 1024 * 1024,
+        cwd: hqDir,
+        env: scriptEnv(),
+      },
       (error, stdout) => (error ? reject(error) : resolve(stdout))
     )
   })
@@ -71,6 +90,7 @@ export function createKassenpflegeService(options: KassenpflegeOptions = {}) {
   const cacheMs = options.cacheMs ?? 60_000
   const now = options.now ?? (() => new Date())
   let cache: { at: number; liste: ReturnType<typeof parseListe> } | null = null
+  let inflight: Promise<ReturnType<typeof parseListe>> | null = null
 
   async function liste() {
     if (!hqDir) {
@@ -84,17 +104,22 @@ export function createKassenpflegeService(options: KassenpflegeOptions = {}) {
     if (cache && cacheMs > 0 && Date.now() - cache.at < cacheMs) {
       return { liste: cache.liste }
     }
-    let parsed
-    try {
-      parsed = parseListe(await run(hqDir))
-    } catch (error) {
-      options.log?.(
-        `Kassenpflege: Skript fehlgeschlagen (${
-          error instanceof Error ? error.message.slice(0, 200) : 'Fehler'
-        })`
-      )
-      parsed = null
-    }
+    // Gleichzeitige Anfragen bei kaltem Cache teilen sich einen Skriptlauf.
+    inflight ??= (async () => {
+      try {
+        return parseListe(await run(hqDir))
+      } catch (error) {
+        options.log?.(
+          `Kassenpflege: Skript fehlgeschlagen (${
+            error instanceof Error ? error.message.slice(0, 200) : 'Fehler'
+          })`
+        )
+        return null
+      } finally {
+        inflight = null
+      }
+    })()
+    const parsed = await inflight
     if (!parsed) {
       return {
         fail: {
@@ -134,7 +159,7 @@ export function createKassenpflegeService(options: KassenpflegeOptions = {}) {
   async function read(): Promise<KassenpflegeAntwort> {
     const result = await liste()
     if ('fail' in result) return result.fail
-    const { offen, erledigt } = zusammenfuehren(
+    const { offen, erledigt, zurKenntnis } = zusammenfuehren(
       result.liste,
       await erledigtMap()
     )
@@ -144,6 +169,7 @@ export function createKassenpflegeService(options: KassenpflegeOptions = {}) {
       kassendaten: result.liste.kassendaten,
       anzahlOffen: offen.length,
       offen,
+      zurKenntnis,
       erledigt,
     }
   }
@@ -169,6 +195,13 @@ export function createKassenpflegeService(options: KassenpflegeOptions = {}) {
   /** Punkt abhaken; gespeichert wird der aktuelle Wert (Datum = jetzt). */
   async function erledigen(req: Request, key: string) {
     const punkt = await currentPoint(key)
+    if (!AUFGABEN.includes(punkt.art)) {
+      throw new BackzettelError(
+        400,
+        'validation_failed',
+        'Dieser Punkt steht nur zur Kenntnis und braucht keinen Haken.'
+      )
+    }
     const db = getSequelize()
     await db.transaction(async (transaction) => {
       await db.query(

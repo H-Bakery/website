@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { renderWithTheme } from '@bakery/shared/test-utils'
 import { apiClient } from '@bakery/shared/data-access'
 import KassenpflegeClient from './KassenpflegeClient'
-import type { Kassenpflege } from '../../../lib/kassenpflegeApi'
 
 jest.mock('@bakery/shared/data-access', () => ({
   ...jest.requireActual('@bakery/shared/data-access'),
@@ -29,7 +28,8 @@ const fehlt = {
 
 function ok(
   offen = [preis, fehlt],
-  erledigt: Kassenpflege extends never ? never : unknown[] = []
+  erledigt: unknown[] = [],
+  zurKenntnis: unknown[] = [kenntnis]
 ) {
   return {
     data: {
@@ -38,9 +38,17 @@ function ok(
       kassendaten: { von: '2098-12-23', bis: '2099-01-05' },
       anzahlOffen: offen.length,
       offen,
+      zurKenntnis,
       erledigt,
     },
   }
+}
+
+const kenntnis = {
+  art: 'kasse_ohne_hq' as const,
+  key: 'kasse_ohne_hq:205',
+  titel: 'Taste 205 „Testsaft“ hat kein Produkt in hq',
+  wert: 'kasse=1.5',
 }
 
 const get = apiClient.get as jest.Mock
@@ -64,6 +72,17 @@ it('zeigt die offenen Punkte nach Art gruppiert', async () => {
   expect(
     screen.getByRole('heading', { name: /In der Kasse anlegen \(1\)/ })
   ).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('2 Punkte offen')
+})
+
+it('zeigt Punkte „Zur Kenntnis“ ohne Haken und zählt sie nicht als offen', async () => {
+  get.mockResolvedValue(ok())
+  renderWithTheme(<KassenpflegeClient />)
+  expect(await screen.findByText(kenntnis.titel)).toBeInTheDocument()
+  expect(
+    screen.getByRole('heading', { name: /Zur Kenntnis \(1\)/ })
+  ).toBeInTheDocument()
+  expect(screen.queryByLabelText(`Erledigt: ${kenntnis.titel}`)).toBeNull()
   expect(screen.getByRole('status')).toHaveTextContent('2 Punkte offen')
 })
 

@@ -2,8 +2,9 @@
 
 Eine Liste für den Inhaber unter `/admin/kassenpflege`: was in der Kasse zu ändern oder anzulegen
 ist, weil Preise oder Sortiment in hq anders sind als an der Kasse. **Nur lesen** - die App
-schreibt nichts in die Kasse und nichts nach hq. Sie ist die Wochenaufgabe „Kasse pflegen“; der
-Wochenplan (TASK-097) liest dieselbe Liste über `GET /api/kassenpflege`.
+schreibt nichts in die Kasse und nichts nach hq. Sie ist die Wochenaufgabe „Kasse pflegen“. Der
+Montagsplan (TASK-097) bekommt die offenen Aufgaben als `data.kassenpflege` in `GET /api/wochenplan/:kw`
+(Inhaber und Bot-Konto, siehe `docs/api/wochenplan.md`); `GET /api/kassenpflege` ist die Verwaltungsansicht.
 
 ## Woher die Liste kommt
 
@@ -12,14 +13,19 @@ Die Rechnung steht **einmal**, in hq: `data/reports/scripts/kassenpflege.py --js
 Abschlüsse der letzten 14 Tage in `converted/`) mit dem Preis der Produkte in `products/*.md`. Die
 Zuordnung Taste ↔ Produkt steht in `config/plu-produkte.yaml` (Felder `produkte`, `unsicher`,
 `sammeltaste`, `stueck`, Abschnitt `ohne_plu`). Die API ruft das Skript im hq-Lese-Klon
-(`HQ_DIR`) mit `python3` auf (30 s Zeitlimit, 60 s Zwischenspeicher) und prüft die Ausgabe
+(`HQ_DIR`) mit `python3` auf (30 s Zeitlimit, 60 s Zwischenspeicher, gleichzeitige Anfragen teilen sich einen Lauf; das Skript bekommt nur `PATH`, `LANG` und `HOME`, nicht die Umgebung der API) und prüft die Ausgabe
 (`kassenpflege.core.js`); ohne `HQ_DIR` antwortet sie `no-config`, bei fehlendem oder
 fehlgeschlagenem Skript `no-data` - nie mit erfundenen Punkten.
 
 Arten (`art`): `hq_geaendert` (Preis in hq diese Woche per `git log` geändert, die Kasse hat noch
 den alten), `preis` (Kasse ≠ hq), `hq_fehlt` (verkaufbar, keine Taste), `kasse_ohne_hq` (Taste
-ohne Produkt in hq - Getränke, Zeitungen, Pfand; nur zur Kenntnis), `unklar` (Zuordnung als
+ohne Produkt in hq - Getränke, Zeitungen, Pfand; nur zur Kenntnis; Tasten mit `kein_produkt: true` in
+`plu-produkte.yaml` fehlen hier, das setzt der Inhaber), `unklar` (Zuordnung als
 `unsicher` markiert und Preis weicht ab, oder Taste fehlt in der Tabelle).
+
+**Aufgaben und „zur Kenntnis“:** `hq_geaendert`, `preis` und `hq_fehlt` sind Aufgaben (`offen`, zählen
+in `anzahlOffen`, abhakbar). `kasse_ohne_hq` und `unklar` stehen getrennt in `zurKenntnis` - ohne
+Haken, ohne Zählung. Die Schlüssel (`key`) sind Slugs (`art:[a-z0-9._-]`), die API lehnt andere ab.
 
 ## Abhaken
 

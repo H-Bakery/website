@@ -417,16 +417,14 @@ export function createApp(options: CreateAppOptions = {}): Application {
     }
   )
   app.use('/api/abgleich', createAbgleichRouter(abgleich))
-  app.use(
-    '/api/kassenpflege',
-    createKassenpflegeRouter(
-      createKassenpflegeService({
-        hqDir: backzettel.source.paths.hqDir,
-        log: options.hq?.log?.warn,
-        ...options.kassenpflege,
-      })
-    )
-  )
+  // Eine Instanz: Verwaltung (/api/kassenpflege) und Montagsplan teilen sich
+  // Zwischenspeicher und Skriptlauf.
+  const kassenpflege = createKassenpflegeService({
+    hqDir: backzettel.source.paths.hqDir,
+    log: options.hq?.log?.warn,
+    ...options.kassenpflege,
+  })
+  app.use('/api/kassenpflege', createKassenpflegeRouter(kassenpflege))
   const dienstplanConfig = {
     financeDir: options.hq?.financeDir,
     log: options.hq?.log?.warn,
@@ -502,7 +500,9 @@ export function createApp(options: CreateAppOptions = {}): Application {
             return loaded.ok ? loaded.config.calendar : null
           },
         }),
-        kennzahlenWoche
+        kennzahlenWoche,
+        kassenpflege,
+        options.hq?.log?.warn
       )
     )
   )

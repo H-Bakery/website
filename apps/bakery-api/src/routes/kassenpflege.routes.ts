@@ -1,7 +1,8 @@
 /**
  * `/api/kassenpflege` - Kassenpflege-Liste (TASK-098), nur `inhaber`.
  *
- *   GET    /                  offene und abgehakte Punkte (auch für den Wochenplan, TASK-097)
+ *   GET    /                  offene Aufgaben, Punkte zur Kenntnis und abgehakte Punkte
+ *                      (der Montagsplan liest sie über `WochenplanService`, `data.kassenpflege`)
  *   PUT    /erledigt/:key     Punkt abhaken (Datum und Person werden festgehalten; persönliche Sitzung)
  *   DELETE /erledigt/:key     Haken zurücknehmen
  */

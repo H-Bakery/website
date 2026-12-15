@@ -3,6 +3,8 @@ import { AuditLog } from '../../src/models'
 import { bearer, sessionFor } from '../helpers/auth'
 import { createTestApp, type TestApp } from '../helpers/createTestApp'
 
+jest.setTimeout(30000)
+
 const BASE = '/api/kassenpflege'
 
 function ausgabe(punkte: Record<string, unknown>[]) {
@@ -20,6 +22,12 @@ const preis = (hq: number) => ({
   titel: `Taste 201 „Testweck“: Kasse 1,00 € → hq ${hq} €`,
   wert: `kasse=1;hq=${hq}`,
 })
+const kenntnis = {
+  art: 'kasse_ohne_hq',
+  key: 'kasse_ohne_hq:205',
+  titel: 'Taste 205 „Testsaft“ hat kein Produkt in hq',
+  wert: 'kasse=1.5',
+}
 const fehlt = {
   art: 'hq_fehlt',
   key: 'hq_fehlt:testbrot',
@@ -49,7 +57,7 @@ beforeAll(async () => {
 afterAll(() => api?.close())
 
 beforeEach(async () => {
-  skript = async () => ausgabe([preis(2), fehlt])
+  skript = async () => ausgabe([preis(2), fehlt, kenntnis])
   for (const key of ['preis:201', 'hq_fehlt:testbrot']) {
     await request(api.app)
       .delete(`${BASE}/erledigt/${encodeURIComponent(key)}`)
@@ -85,6 +93,35 @@ it('zeigt die offenen Punkte aus dem hq-Skript', async () => {
     'preis:201',
     'hq_fehlt:testbrot',
   ])
+})
+
+it('zählt nur Aufgaben als offen; „zur Kenntnis“ steht extra und lässt sich nicht abhaken', async () => {
+  const res = await request(api.app).get(BASE).set(owner).expect(200)
+  expect(res.body.data.anzahlOffen).toBe(2)
+  expect(res.body.data.zurKenntnis.map((p: { key: string }) => p.key)).toEqual([
+    'kasse_ohne_hq:205',
+  ])
+  await request(api.app)
+    .put(`${BASE}/erledigt/${encodeURIComponent('kasse_ohne_hq:205')}`)
+    .set(owner)
+    .expect(400)
+})
+
+it('teilt sich bei kaltem Zwischenspeicher einen Skriptlauf', async () => {
+  let runs = 0
+  const { createKassenpflegeService } = await import(
+    '../../src/services/kassenpflege.service'
+  )
+  const service = createKassenpflegeService({
+    hqDir: '/nicht/vorhanden',
+    run: async () => {
+      runs += 1
+      await new Promise((r) => setTimeout(r, 30))
+      return ausgabe([preis(2)])
+    },
+  })
+  await Promise.all([service.read(), service.read(), service.read()])
+  expect(runs).toBe(1)
 })
 
 it('hakt ab, versteckt den Punkt und hält Datum, Person und Audit fest', async () => {

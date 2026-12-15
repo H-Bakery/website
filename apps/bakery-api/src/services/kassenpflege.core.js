@@ -9,6 +9,9 @@
  * wie beim Abhaken. Ändert sich einer der beiden Werte, ist er wieder offen.
  */
 
+/** Arten mit Auftrag („in der Kasse ändern/anlegen“): abhakbar, zählen als offen. */
+const AUFGABEN = ['hq_geaendert', 'preis', 'hq_fehlt']
+
 const ARTEN = ['hq_geaendert', 'preis', 'hq_fehlt', 'kasse_ohne_hq', 'unklar']
 
 function isRecord(value) {
@@ -55,18 +58,23 @@ function parseListe(raw) {
 /**
  * @param liste Ergebnis von parseListe
  * @param erledigt Map key → { wert, erledigtAm, erledigtVon }
- * @returns { offen, erledigt } - erledigt nur Punkte, die noch in der Liste
+ * @returns { offen, erledigt, zurKenntnis } - zurKenntnis: kasse_ohne_hq und unklar, ohne Haken; erledigt nur Punkte, die noch in der Liste
  *   stehen und deren Wert gleich geblieben ist
  */
 function zusammenfuehren(liste, erledigt) {
   const offen = []
   const done = []
+  const zurKenntnis = []
   for (const p of liste.punkte) {
+    if (!AUFGABEN.includes(p.art)) {
+      zurKenntnis.push(p)
+      continue
+    }
     const e = erledigt.get(p.key)
     if (e && e.wert === p.wert) done.push({ ...p, ...e })
     else offen.push(p)
   }
-  return { offen, erledigt: done }
+  return { offen, erledigt: done, zurKenntnis }
 }
 
-module.exports = { ARTEN, parseListe, zusammenfuehren }
+module.exports = { AUFGABEN, ARTEN, parseListe, zusammenfuehren }

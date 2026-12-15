@@ -18,6 +18,7 @@ import {
 } from '../models'
 import type { DienstplanService } from './dienstplan.service'
 import type { KennzahlenWocheService } from './kennzahlen-woche.service'
+import type { KassenpflegeService } from './kassenpflege.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const core = require('./wochenplan.core')
@@ -45,7 +46,9 @@ type Calendar = {
 export class WochenplanService {
   constructor(
     private readonly dienstplan: DienstplanService,
-    private readonly kennzahlenWoche?: KennzahlenWocheService
+    private readonly kennzahlenWoche?: KennzahlenWocheService,
+    private readonly kassenpflege?: KassenpflegeService,
+    private readonly log?: (message: string) => void
   ) {}
 
   private week(value: unknown) {
@@ -92,7 +95,31 @@ export class WochenplanService {
       offeneEingaenge: eingaenge,
     })
     if (!names) delete plan.inhaber
+    else {
+      const punkte = await this.kassenpflegePunkte()
+      if (punkte) plan.kassenpflege = punkte
+    }
     return plan
+  }
+
+  /**
+   * Offene Aufgaben der Kassenpflege (TASK-098) für den Inhaber-Teil des
+   * Montagsplans. `null` = Quelle fehlt oder ist ausgefallen: dann fehlt das
+   * Feld ganz (nicht `[]`), und der Plan kommt trotzdem.
+   */
+  private async kassenpflegePunkte() {
+    if (!this.kassenpflege) return null
+    try {
+      const data = await this.kassenpflege.read()
+      if (data.status !== 'ok') {
+        this.log?.(`Wochenplan: Kassenpflege nicht verfügbar (${data.status})`)
+        return null
+      }
+      return data.offen.map(({ titel, art, key }) => ({ titel, art, key }))
+    } catch {
+      this.log?.('Wochenplan: Kassenpflege konnte nicht gelesen werden')
+      return null
+    }
   }
 
   /**

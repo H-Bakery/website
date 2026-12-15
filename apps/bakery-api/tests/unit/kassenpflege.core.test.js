@@ -77,8 +77,22 @@ describe('zusammenfuehren', () => {
     expect(r.erledigt).toHaveLength(0)
   })
 
+  it('trennt Aufgaben von Punkten zur Kenntnis', () => {
+    const l = liste([
+      punkt('preis:1', 'a'),
+      punkt('unklar:2', 'b', 'unklar'),
+      punkt('kasse_ohne_hq:3', 'c', 'kasse_ohne_hq'),
+    ])
+    const r = zusammenfuehren(l, new Map())
+    expect(r.offen.map((p) => p.key)).toEqual(['preis:1'])
+    expect(r.zurKenntnis.map((p) => p.key)).toEqual([
+      'unklar:2',
+      'kasse_ohne_hq:3',
+    ])
+  })
+
   it('ignoriert Haken zu Punkten, die nicht mehr in der Liste stehen', () => {
     const r = zusammenfuehren(liste([]), new Map([['preis:9', erledigt('x')]]))
-    expect(r).toEqual({ offen: [], erledigt: [] })
+    expect(r).toEqual({ offen: [], erledigt: [], zurKenntnis: [] })
   })
 })
