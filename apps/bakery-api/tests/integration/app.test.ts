@@ -82,6 +82,7 @@ describe('createTestApp', () => {
       '20270910000000-whatsapp-antworten.js',
       '20270920000000-whatsapp-ki.js',
       '20271001000000-extern-zugang.js',
+      '20271010000000-geschaeftskunden-partner.js',
     ])
   })
 })
