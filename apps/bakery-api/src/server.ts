@@ -201,6 +201,29 @@ export async function startServer(
       }, 60_000)
     : null
   eingangTimer?.unref()
+  // TASK-101: fällige, von Menschen freigegebene Beiträge → Kanal-Adapter
+  // (nur „Test“). Bedingtes UPDATE im Dienst: auch mit mehreren Prozessen sicher.
+  const beitraegeJob = app.locals['beitraegeJob'] as
+    | (() => Promise<number>)
+    | undefined
+  let publishing = false
+  const beitraegeTimer = beitraegeJob
+    ? setInterval(() => {
+        if (publishing) return
+        publishing = true
+        beitraegeJob()
+          .catch((error) =>
+            console.warn(
+              '[WARN] Beiträge: Veröffentlichungslauf fehlgeschlagen:',
+              error instanceof Error ? error.name : 'Error'
+            )
+          )
+          .finally(() => {
+            publishing = false
+          })
+      }, Math.max(1000, Number(process.env['BEITRAEGE_JOB_MS']) || 60_000))
+    : null
+  beitraegeTimer?.unref()
   // W4: catch up Backzettel deltas missed while no master data was loadable
   // (or written by the CLI import) - in the background, never fatal.
   const reconcile = app.locals['reconcileBackzettelDeltas'] as
@@ -246,6 +269,7 @@ export async function startServer(
           snapshots.stop()
           zeiterfassung.stop()
           if (eingangTimer) clearInterval(eingangTimer)
+          if (beitraegeTimer) clearInterval(beitraegeTimer)
           return zeiterfassung.idle()
         })
         .then(() => sequelize.close())

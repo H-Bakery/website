@@ -77,11 +77,20 @@
 	request_body @receipt_upload {
 		max_size 15MB
 	}
+	# Beiträge (TASK-101): Foto/Video roh hochladen (Video bis 100 MB).
+	@beitrag_upload {
+		method POST
+		path /api/beitraege/medien
+	}
+	request_body @beitrag_upload {
+		max_size 101MB
+	}
 	@other_body {
 		not {
 			method POST
 			path_regexp other_receipt_upload ^/api/receipts(/[0-9]+/files)?/?$
 		}
+		not path /api/beitraege/medien
 	}
 	request_body @other_body {
 		max_size 5MB
@@ -92,6 +101,13 @@
 	# (nur ein Token schützt ihn, und im LAN-HTTP-Betrieb läuft er im Klartext).
 	@eingang_ingest path /api/eingang/whatsapp /api/eingang/whatsapp/*
 	handle @eingang_ingest {
+		respond "Nicht gefunden." 404
+	}
+
+	# Die Schnittstelle des Marketing-Agenten (TASK-101) läuft auf der Box über
+	# 127.0.0.1:5000 - von außen gibt es den Pfad nicht.
+	@beitraege_agent path /api/beitraege/agent /api/beitraege/agent/*
+	handle @beitraege_agent {
 		respond "Nicht gefunden." 404
 	}
 

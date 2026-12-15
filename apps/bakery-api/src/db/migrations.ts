@@ -206,4 +206,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270925000000-kassenpflege.js',
     module: require('../../migrations/20270925000000-kassenpflege.js'),
   },
+  {
+    // TASK-101: beitraege, beitrag_medien, beitrag_anlaesse - Marketing-
+    // Beiträge mit Freigabe durch Menschen, additive
+    name: '20271001000000-beitraege.js',
+    module: require('../../migrations/20271001000000-beitraege.js'),
+  },
 ]

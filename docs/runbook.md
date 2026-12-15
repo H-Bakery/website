@@ -375,6 +375,13 @@ sudo systemctl reload caddy          # (restart tut es auch)
 curl -s -o /dev/null -w '%{http_code}\n' -X POST http://<Adresse der Box>/api/eingang/whatsapp   # 404 über Caddy
 ```
 
+**Beiträge (TASK-101).** Der Marketing-Agent auf der Box spricht `/api/beitraege/agent/*` mit eigenem Token
+(`MARKETING_AGENT_TOKEN` in `/etc/bakery/bakery.env`, mindestens 32 Zeichen, sonst 503) über Loopback; beide
+Caddyfiles antworten dort von außen mit 404 und lassen für `POST /api/beitraege/medien` 101 MB zu - die
+Caddyfile also wie oben neu installieren (`install.sh`, `reload caddy`). Uploads liegen in `MEDIEN_DIR`
+(`/var/lib/bakery/medien`). Bis TASK-102 schreibt der Veröffentlichungslauf nur in `BEITRAEGE_TEST_LOG`.
+Details: [api/beitraege.md](api/beitraege.md).
+
 **WhatsApp-Antworten (TASK-094, Standard aus).** Mit `WHATSAPP_ANTWORTEN=an` in `/etc/bakery/bakery.env`
 (und `sudo systemctl restart bakery-api`) legt die API Aufträge für den Empfänger an: eine Reaktion
 👀 / 💤 auf jede neue Warenkorb-Bestellung, ✅ nach dem Speichern, dazu die Texte, die die Verkäuferin in

@@ -22,6 +22,8 @@
  *   InboxEntry                                   eingang_entries (TASK-093 WhatsApp-Eingang)
  *   InboxMessage, InboxOutbox, AppSetting        eingang_messages, eingang_outbox, app_settings
  *                                                (TASK-094 WhatsApp-Antworten)
+ *   Beitrag, BeitragMedium, BeitragAnlass        beitraege, beitrag_medien, beitrag_anlaesse
+ *                                                (TASK-101 Beiträge)
  *
  * The legacy models (Cash, Chat, Product, Order, Inventory, Recipe, ...) were
  * deleted with the unmounted code in B12; their tables may still sit in an old
@@ -76,6 +78,9 @@ import { default as InboxMessage } from './InboxMessage'
 import { default as InboxKiCounter } from './InboxKiCounter'
 import { default as InboxOutbox } from './InboxOutbox'
 import { default as AppSetting } from './AppSetting'
+import { default as Beitrag } from './Beitrag'
+import { default as BeitragMedium } from './BeitragMedium'
+import { default as BeitragAnlass } from './BeitragAnlass'
 
 // Sequelize instance - set during initializeModels
 let _sequelize: Sequelize | undefined
@@ -137,6 +142,9 @@ export {
   InboxOutbox,
   InboxKiCounter,
   AppSetting,
+  Beitrag,
+  BeitragMedium,
+  BeitragAnlass,
 }
 
 /** The models `initializeModels()` sets up, in dependency order. */
@@ -187,6 +195,9 @@ export const PILOT_MODELS = [
   InboxOutbox,
   InboxKiCounter,
   AppSetting,
+  BeitragMedium,
+  BeitragAnlass,
+  Beitrag,
 ] as const
 
 export async function initializeModels(seq: Sequelize): Promise<void> {

@@ -33,7 +33,7 @@ describe('management navigation model', () => {
     ])
     expect(groups).toEqual([
       [null, ['Heute']],
-      ['Backen', ['Backzettel', 'Backstube-Tablet', 'Rezepte']],
+      ['Backen', ['Backzettel', 'Backstube-Tablet', 'Rezepte', 'Beiträge']],
       [
         'Laden',
         ['Vorbestellungen', 'Abholliste', 'Backschrank', 'Rest am Abend'],

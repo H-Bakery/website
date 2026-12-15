@@ -48,6 +48,14 @@ import {
   EingangRouterOptions,
 } from './routes/eingang.routes'
 import { EingangService } from './services/eingang.service'
+import {
+  BeitraegeRouterOptions,
+  createBeitraegeRouters,
+} from './routes/beitraege.routes'
+import {
+  BeitraegeOptions,
+  BeitraegeService,
+} from './services/beitraege.service'
 import { createPriceListRouter } from './routes/price-list.routes'
 import { PreordersOptions } from './services/preorders.service'
 import { createDeliveryToursRouter } from './routes/delivery-tours.routes'
@@ -87,6 +95,8 @@ import { WochenplanService } from './services/wochenplan.service'
 import { createWochenplanRouter } from './routes/wochenplan.routes'
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const vacationCore = require('./services/vacation.core')
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const openingHoursTable = require('./services/opening-hours.core')
 import {
   createAbgleichRouter,
   AbgleichRouterOptions,
@@ -206,6 +216,12 @@ export interface CreateAppOptions {
   eingang?: EingangRouterOptions
   /** Assistent in der Verwaltung (TASK-096): Modell, Datum, Basis-URL, Log (Tests). */
   assistent?: AssistentRouterOptions
+  /**
+   * Beiträge (TASK-101): Token des Marketing-Agenten (Standard
+   * `MARKETING_AGENT_TOKEN`; ohne Token antwortet die Schnittstelle 503),
+   * Medienverzeichnis (`MEDIEN_DIR`), Adapter und Uhr (Tests).
+   */
+  beitraege?: BeitraegeRouterOptions & BeitraegeOptions
 }
 
 export function createApp(options: CreateAppOptions = {}): Application {
@@ -297,6 +313,19 @@ export function createApp(options: CreateAppOptions = {}): Application {
     options.eingang
   )
   app.use('/api/eingang/whatsapp', eingang.ingest)
+  // TASK-101: Beiträge. Der Marketing-Agent auf der Box hat ein eigenes Token
+  // (kein Benutzer), nur unter `/api/beitraege/agent`; er kann nichts freigeben.
+  const beitraege = createBeitraegeRouters(
+    new BeitraegeService(
+      {
+        products: () => preorders.service.catalogueForLlm(),
+        now: () => preorders.service.now(),
+      },
+      options.beitraege
+    ),
+    options.beitraege
+  )
+  app.use('/api/beitraege/agent', beitraege.agent)
 
   // --- Global guard: everything below needs a session (401) ---------------
   app.use('/api', requireAuth(auth))
@@ -336,6 +365,7 @@ export function createApp(options: CreateAppOptions = {}): Application {
   app.use('/api/deliveries', preorders.deliveries)
   app.use('/api/orders', preorders.orders)
   app.use('/api/eingang', eingang.inbox)
+  app.use('/api/beitraege', beitraege.api)
   // TASK-096: Assistent (nur inhaber, persönliche Sitzung); liest nur GET über Loopback
   app.use(
     '/api/assistent',
@@ -471,6 +501,41 @@ export function createApp(options: CreateAppOptions = {}): Application {
   )
   // `server.ts` ruft das jede Minute auf (💤 → 👀, sobald geöffnet ist).
   app.locals['eingangSweep'] = () => eingang.service.sweepOpening()
+  // TASK-101: Tageskontext des Marketing-Agenten - Backzettel (nur Namen),
+  // Öffnungszeiten wie bei den WhatsApp-Reaktionen (Einstellung des Inhabers,
+  // sonst die Ladenzeiten) samt Ruhetagen und Feiertagen.
+  beitraege.service.useSources({
+    backzettel: async (date) => {
+      const list: any = await backzettel.service.getBakeList(date)
+      if (!list || list.status !== 'ok') return null
+      const names: string[] = []
+      for (const section of list.sections ?? []) {
+        for (const line of section.lines ?? []) {
+          const name = String(line.name ?? '').trim()
+          if (name && !names.includes(name)) names.push(name)
+        }
+      }
+      return names
+    },
+    oeffnungszeiten: async (date) => {
+      const closed = vacationCore.dayInfo(
+        date,
+        eingangDays.closedWeekdays().weekdays,
+        eingangDays.calendarData()
+      ).closed as boolean
+      if (closed) return { geschlossen: true }
+      const weekday = new Date(`${date}T12:00:00Z`).getUTCDay() || 7
+      const custom = await eingang.service.openingHours()
+      const hours = custom
+        ? custom[String(weekday)]
+        : openingHoursTable.openingHoursForWeekday(weekday)
+      return hours
+        ? { geschlossen: false, opens: hours.opens, closes: hours.closes }
+        : { geschlossen: true }
+    },
+  })
+  // `server.ts` ruft das regelmäßig auf: fällige freigegebene Beiträge → Adapter.
+  app.locals['beitraegeJob'] = () => beitraege.service.publishDue()
   // Tests: wait for the background catch-ups a GET started.
   app.locals['backzettelIdle'] = () => backzettel.service.idle()
   // TASK-042 Dienstplan: employees, shifts, absences, vacation balance;
