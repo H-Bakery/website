@@ -1,11 +1,14 @@
 # Landing page (`apps/bakery-landing`)
 
-Public website, static export to GitHub Pages (xn--bckerei-heusser-0kb.de) on every push to
-`main` (`deploy-to-github-pages.yml`). Not part of the pilot box. The same workflow builds the
-Digitale Bäckerei and copies it into this export as `out/digitale-baeckerei/`
-([digitale-baeckerei.md](./digitale-baeckerei.md#deploy)); the landing app itself must not get a
-route of that name. The home page links to it (`components/home/DigitaleBaeckereiTeaser.tsx`, a
-plain `<a href="/digitale-baeckerei/">`, not `next/link`) and the sitemap lists it.
+Bei jedem Push auf `main` veröffentlicht `deploy-to-github-pages.yml` die Website als
+statischen Export auf GitHub Pages (xn--bckerei-heusser-0kb.de). Sie gehört nicht zur
+Pilotbox. Derselbe Workflow baut die [Digitale Bäckerei](./digitale-baeckerei.md#deploy)
+und kopiert sie nach `out/digitale-baeckerei/`. Die Landingpage darf deshalb keine eigene
+Route mit diesem Namen anlegen.
+
+Unter „Über uns“ führt der Abschnitt „Ein Blick in unsere Bäckerei“
+(`components/home/DigitaleBaeckereiTeaser.tsx`) über einen normalen Link zur separaten
+App unter `/digitale-baeckerei/`. Die Sitemap führt die App weiterhin auf.
 
 - **Build:** `build-static-standalone` → `apps/bakery-landing/out/` (not `dist/`); delete
   `apps/bakery-landing/.next` first - a stale dev cache breaks the export. Details in
@@ -37,10 +40,14 @@ plain `<a href="/digitale-baeckerei/">`, not `next/link`) and the sitemap lists 
 
 ## Startseite und vegane Backwaren
 
-Die Startseite zeigt den Öffnungsstatus mit Sprung zu den Öffnungszeiten. Der Status
-aktualisiert sich jede Minute. Im Schnellzugriff führen Links zum aufklappbaren Brotplan,
+Das Siegel im Titelbild verwendet dasselbe Ofenwappen wie die Fußzeile
+(`public/assets/images/brand/wappen.svg`) und führt zu „Über uns“. Die Statusanzeige
+nennt unter dem aktuellen Öffnungsstatus die heutigen Zeiten oder die nächste bekannte
+Öffnung. Sie aktualisiert sich jede Minute und verlinkt den Wochenplan der Öffnungszeiten.
+Im Schnellzugriff führen Links zum aufklappbaren Brotplan,
 zur Anfahrt, zum Telefon und zu WhatsApp. Die Bildfolge im Kopf wechselt nur per
-Tastendruck oder Klick. Bei reduzierter Bewegung entfallen die Scroll- und Zoomeffekte.
+Tastendruck oder Klick. Bei reduzierter Bewegung entfallen die Animation des Siegels
+sowie die Scroll- und Zoomeffekte.
 Die vier neuen WebP-Motive in `public/assets/images/bakery/` sind KI-generierte
 Symbolbilder. Für die Produktkarten gelten weiterhin die Bildregeln des Katalogs.
 

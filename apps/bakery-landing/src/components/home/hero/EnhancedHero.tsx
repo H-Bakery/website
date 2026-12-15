@@ -5,6 +5,8 @@ import Link from 'next/link'
 import Image from 'next/image'
 import ArrowForward from '@mui/icons-material/ArrowForward'
 import ArrowBack from '@mui/icons-material/ArrowBack'
+import AccessTimeRounded from '@mui/icons-material/AccessTimeRounded'
+import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded'
 import Leaf from '../../icons/Leaf'
 import { getOpenStatus, type OpenStatus } from '../../../utils/openingHours'
 import styles from './hero.module.css'
@@ -15,39 +17,78 @@ const scenes = [
   { file: 'brezeln', alt: 'Drei Laugenbrezeln mit grobem Salz' },
 ]
 
-/** Non-breaking space before the dash: a wrapped badge never starts a line with it. */
-const DASH = '\u00a0— '
-
-/**
- * Badge text per state: open, opens later today, closed for the rest of the
- * day, Ruhetag, Feiertag. 'Heute geschlossen' alone reads as a Ruhetag, so
- * after closing time the badge says 'Jetzt geschlossen' and names the next
- * opening instead. On a holiday it stays neutral: holiday hours are not
- * configured, so it neither claims "geöffnet" nor "geschlossen".
- */
-function getStatusLabel(status: OpenStatus): string {
-  switch (status.kind) {
+function getStatusLabel(status: OpenStatus | null) {
+  switch (status?.kind) {
+    case undefined:
+      return { title: 'Öffnungszeiten ansehen' }
     case 'open':
-      return `Jetzt geöffnet${DASH}${status.todayHours}`
+      return { title: 'Jetzt geöffnet', detail: `Heute ${status.todayHours}` }
     case 'opens-later':
-      return `Öffnet um ${status.opens} Uhr`
-    case 'feiertag': {
-      // the name stays on one line when the badge wraps ('1. Weihnachtstag')
-      const name = status.name.replace(/ /g, '\u00a0')
-      return `Heute Feiertag (${name})${DASH}Öffnungszeiten bitte telefonisch erfragen`
-    }
+      return {
+        title: 'Jetzt geschlossen',
+        detail: `Öffnet heute um ${status.opens}\u00a0Uhr`,
+      }
+    case 'feiertag':
+      // Für Feiertage sind keine Öffnungszeiten hinterlegt.
+      return {
+        title: `Heute Feiertag (${status.name})`,
+        detail: 'Öffnungszeiten bitte telefonisch erfragen',
+      }
+    case 'ruhetag':
+    case 'closed-for-today':
+      return {
+        title:
+          status.kind === 'ruhetag' ? 'Heute Ruhetag' : 'Jetzt geschlossen',
+        detail: status.next
+          ? `Öffnet ${status.next.day} um ${status.next.time}\u00a0Uhr`
+          : undefined,
+      }
   }
-  const prefix =
-    status.kind === 'ruhetag' ? 'Heute Ruhetag' : 'Jetzt geschlossen'
-  if (!status.next) {
-    return prefix
-  }
-  return `${prefix}${DASH}öffnet ${status.next.day} ${status.next.time} Uhr`
+}
+
+function BakerySeal() {
+  return (
+    <Link
+      className={styles.seal}
+      href="/about"
+      aria-label="Über uns – Familienbetrieb seit 1933"
+    >
+      <svg viewBox="0 0 200 200" fill="currentColor" aria-hidden="true">
+        <defs>
+          <path id="seal-top" d="M25 100a75 75 0 0 1 150 0" />
+          <path id="seal-bottom" d="M13 100a87 87 0 0 0 174 0" />
+        </defs>
+        <circle cx="100" cy="100" r="94" fill="none" stroke="currentColor" />
+        <path
+          d="M24 128q7 22 27 35m98 0q20-13 27-35"
+          fill="none"
+          stroke="currentColor"
+        />
+        <text textAnchor="middle">
+          <textPath href="#seal-top" startOffset="50%">
+            FAMILIENBETRIEB
+          </textPath>
+          <textPath href="#seal-bottom" startOffset="50%">
+            SEIT 1933
+          </textPath>
+        </text>
+        <path d="m19 99 3 6 5 3-5 3-3 6-3-6-5-3 5-3zm162 0 3 6 5 3-5 3-3 6-3-6-5-3 5-3z" />
+      </svg>
+      <Image
+        src="/assets/images/brand/wappen.svg"
+        alt=""
+        width={407}
+        height={308}
+        loading="eager"
+      />
+    </Link>
+  )
 }
 
 export default function EnhancedHero() {
   const [active, setActive] = useState(0)
   const [status, setStatus] = useState<OpenStatus | null>(null)
+  const { title, detail } = getStatusLabel(status)
 
   useEffect(() => {
     const update = () => setStatus(getOpenStatus())
@@ -87,27 +128,38 @@ export default function EnhancedHero() {
           >
             <path d="M0 19Q20 14 33 8Q16 17 1 21ZM11 15Q4 14 2 7Q10 9 11 15M18 13Q11 12 9 5Q17 7 18 13M25 10Q18 9 16 2Q24 4 25 10M13 18Q10 25 4 23Q8 18 13 18M21 15Q18 23 12 22Q16 16 21 15M29 12Q26 20 20 19Q24 13 29 12M26 10Q31 2 40 3Q36 9 26 10" />
           </svg>
-          Homburg-Kirrberg · Seit 1933
+          Homburg-Kirrberg
         </div>
-        <h1>
-          Bäckerei <em>Heusser</em>
-        </h1>
+        <div className={styles.brand}>
+          <h1>
+            Bäckerei <em>Heusser</em>
+          </h1>
+          <BakerySeal />
+        </div>
         <p>Täglich frisch aus der Backstube.</p>
-        <div className={styles.actions}>
-          <Link href="/products">
-            Sortiment entdecken <ArrowForward />
-          </Link>
-          <a href="#vegan">
-            <Leaf /> Vegan
+        <div className={styles.choices}>
+          <div className={styles.actions}>
+            <Link href="/products">
+              Sortiment entdecken <ArrowForward />
+            </Link>
+            <a href="#vegan">
+              <Leaf /> Vegan
+            </a>
+          </div>
+          <a
+            className={styles.hours}
+            data-status={status?.kind}
+            href="#location-hours"
+          >
+            <AccessTimeRounded />
+            <span aria-live="polite" aria-atomic="true">
+              <strong>{title}</strong>
+              {detail && <span>{detail}</span>}
+            </span>
+            <KeyboardArrowDownRounded />
+            <span className={styles.srOnly}>Zu den Öffnungszeiten</span>
           </a>
         </div>
-        <a
-          className={styles.hours}
-          data-status={status?.kind}
-          href="#location-hours"
-        >
-          {status ? getStatusLabel(status) : 'Öffnungszeiten ansehen'}
-        </a>
       </div>
       <div
         className={styles.controls}

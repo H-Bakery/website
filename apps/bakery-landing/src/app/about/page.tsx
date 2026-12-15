@@ -32,6 +32,7 @@ import {
   Info as InfoIcon,
 } from '@mui/icons-material'
 import Hero from '../../components/Hero'
+import DigitaleBaeckereiTeaser from '../../components/home/DigitaleBaeckereiTeaser'
 import { Metadata } from 'next'
 
 export const metadata: Metadata = {
@@ -125,7 +126,7 @@ export default function AboutPage() {
         </Typography>
 
         {/* Main Story */}
-        <Grid container spacing={8} sx={{ mb: 6 }}>
+        <Grid container spacing={8}>
           <Grid item xs={12} md={6}>
             <Box
               component="img"
@@ -173,62 +174,11 @@ export default function AboutPage() {
             </Box>
           </Grid>
         </Grid>
+      </Container>
 
-        {/* Current Operations */}
-        <Box
-          sx={{
-            bgcolor: 'grey.100',
-            py: 6,
-            mx: { xs: -2, sm: -3 },
-            mb: 6,
-          }}
-        >
-          <Container maxWidth="lg">
-            <Grid container spacing={8}>
-              <Grid
-                item
-                xs={12}
-                md={6}
-                sx={{ display: 'flex', alignItems: 'center' }}
-              >
-                <Box>
-                  <Typography variant="h3" component="h2" gutterBottom>
-                    Für Sie vor Ort
-                  </Typography>
-                  <Typography variant="body1" paragraph>
-                    In unserem gemütlichen Laden direkt neben der Backstube
-                    erwarten wir Sie mit frischen Backwaren, die wir mit Liebe
-                    für Sie zubereiten. Ganz nach dem traditionellen "Tante Emma
-                    Laden" Prinzip finden Sie bei uns alles rund um Brot und
-                    Brötchen sowie ausgewählte regionale Spezialitäten.
-                  </Typography>
-                  <Typography variant="body1">
-                    Wir freuen uns auf den persönlichen Kontakt mit Ihnen und
-                    möchten, dass Sie sich bei uns in einer herzlichen,
-                    familiären Atmosphäre rundum wohlfühlen. Kommen Sie vorbei -
-                    wir heißen Sie herzlich willkommen!
-                  </Typography>
-                </Box>
-              </Grid>
-              <Grid item xs={12} md={6}>
-                <Box
-                  component="img"
-                  src="/assets/images/bakery/neu_theke3.jpeg"
-                  alt="Unser gemütlicher Verkaufsraum"
-                  loading="lazy"
-                  decoding="async"
-                  sx={{
-                    width: '100%',
-                    height: 300,
-                    objectFit: 'cover',
-                    borderRadius: 2,
-                  }}
-                />
-              </Grid>
-            </Grid>
-          </Container>
-        </Box>
+      <DigitaleBaeckereiTeaser />
 
+      <Container maxWidth="lg" sx={{ py: 6 }}>
         {/* Vision and Mission */}
         <Grid container spacing={4} sx={{ mb: 6 }}>
           <Grid item xs={12} md={6}>

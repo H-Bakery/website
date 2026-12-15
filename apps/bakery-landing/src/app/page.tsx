@@ -6,7 +6,6 @@ import VeganSection from '../components/home/VeganSection'
 import EnhancedHero from '../components/home/hero/EnhancedHero'
 import QuickInfoBar from '../components/home/QuickInfoBar'
 import FeaturedProducts from '../components/home/FeaturedProducts'
-import DigitaleBaeckereiTeaser from '../components/home/DigitaleBaeckereiTeaser'
 import Brotplan from '../components/home/wochenanfebote'
 import EnhancedTestimonial from '../components/home/testimonial/EnhancedTestimonial'
 import MapComponent from '../components/home/map'
@@ -67,7 +66,6 @@ export default function HomePage() {
 
       <VeganSection products={loadVeganProducts(listedProducts)} />
       <Brotplan />
-      <DigitaleBaeckereiTeaser />
       <EnhancedTestimonial />
 
       <Box id="map-section">

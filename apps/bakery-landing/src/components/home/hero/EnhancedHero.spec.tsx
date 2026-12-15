@@ -1,4 +1,4 @@
-import { screen, fireEvent, act } from '@testing-library/react'
+import { screen, fireEvent, act, within } from '@testing-library/react'
 import { renderWithTheme } from '@bakery/shared/test-utils'
 import type { OpenStatus } from '../../../utils/openingHours'
 import EnhancedHero from './EnhancedHero'
@@ -42,6 +42,19 @@ describe('EnhancedHero Component', () => {
     ).toBeInTheDocument()
   })
 
+  it('verlinkt mit dem Ofenwappen die Geschichte der Bäckerei', () => {
+    renderWithTheme(<EnhancedHero />)
+
+    const seal = screen.getByRole('link', {
+      name: 'Über uns – Familienbetrieb seit 1933',
+    })
+    expect(seal).toHaveAttribute('href', '/about')
+    expect(within(seal).getByAltText('')).toHaveAttribute(
+      'src',
+      '/assets/images/brand/wappen.svg'
+    )
+  })
+
   it('renders tagline', () => {
     renderWithTheme(<EnhancedHero />)
 
@@ -53,9 +66,8 @@ describe('EnhancedHero Component', () => {
   it('displays opening status badge after hydration', () => {
     renderWithTheme(<EnhancedHero />)
 
-    expect(
-      screen.getByText('Jetzt geöffnet — 6:00 - 13:30 Uhr')
-    ).toBeInTheDocument()
+    expect(screen.getByText('Jetzt geöffnet')).toBeInTheDocument()
+    expect(screen.getByText('Heute 6:00 - 13:30 Uhr')).toBeInTheDocument()
   })
 
   it('shows the opening time when the bakery opens later today', () => {
@@ -68,7 +80,8 @@ describe('EnhancedHero Component', () => {
 
     renderWithTheme(<EnhancedHero />)
 
-    expect(screen.getByText('Öffnet um 6:00 Uhr')).toBeInTheDocument()
+    expect(screen.getByText('Jetzt geschlossen')).toBeInTheDocument()
+    expect(screen.getByText('Öffnet heute um 6:00 Uhr')).toBeInTheDocument()
   })
 
   it('after closing time on an open day it says "Jetzt geschlossen" and names the next opening', () => {
@@ -81,8 +94,12 @@ describe('EnhancedHero Component', () => {
 
     renderWithTheme(<EnhancedHero />)
 
+    const link = screen.getByRole('link', {
+      name: /Jetzt geschlossen Öffnet Donnerstag um 6:00\sUhr/,
+    })
+    expect(link).toHaveAttribute('href', '#location-hours')
     expect(
-      screen.getByText('Jetzt geschlossen — öffnet Donnerstag 6:00 Uhr')
+      within(link).getByText('Jetzt geschlossen', { selector: 'strong' })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Heute geschlossen/)).not.toBeInTheDocument()
   })
@@ -92,9 +109,8 @@ describe('EnhancedHero Component', () => {
 
     renderWithTheme(<EnhancedHero />)
 
-    expect(
-      screen.getByText('Heute Ruhetag — öffnet Dienstag 6:00 Uhr')
-    ).toBeInTheDocument()
+    expect(screen.getByText('Heute Ruhetag')).toBeInTheDocument()
+    expect(screen.getByText('Öffnet Dienstag um 6:00 Uhr')).toBeInTheDocument()
   })
 
   it('falls back to the plain closed label when no next opening is known', () => {
@@ -108,6 +124,7 @@ describe('EnhancedHero Component', () => {
     renderWithTheme(<EnhancedHero />)
 
     expect(screen.getByText('Jetzt geschlossen')).toBeInTheDocument()
+    expect(screen.queryByText(/^Öffnet /)).not.toBeInTheDocument()
   })
 
   it('on a holiday it names the holiday and claims neither open nor closed', () => {
@@ -116,9 +133,10 @@ describe('EnhancedHero Component', () => {
     renderWithTheme(<EnhancedHero />)
 
     expect(
-      screen.getByText(
-        'Heute Feiertag (Testfeiertag) — Öffnungszeiten bitte telefonisch erfragen'
-      )
+      screen.getByText('Heute Feiertag (Testfeiertag)')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Öffnungszeiten bitte telefonisch erfragen')
     ).toBeInTheDocument()
     expect(screen.queryByText(/geöffnet|geschlossen/i)).not.toBeInTheDocument()
   })
@@ -130,9 +148,7 @@ describe('EnhancedHero Component', () => {
     renderWithTheme(<EnhancedHero />)
 
     expect(
-      screen.getByText(
-        'Heute Feiertag (1. Weihnachtstag) — Öffnungszeiten bitte telefonisch erfragen'
-      )
+      screen.getByText('Heute Feiertag (1. Weihnachtstag)')
     ).toBeInTheDocument()
     expect(screen.queryByText(/Jetzt geöffnet/)).not.toBeInTheDocument()
   })
@@ -143,7 +159,7 @@ describe('EnhancedHero Component', () => {
 
     renderWithTheme(<EnhancedHero />)
 
-    expect(screen.getByText(/^Jetzt geöffnet — /)).toBeInTheDocument()
+    expect(screen.getByText('Jetzt geöffnet')).toBeInTheDocument()
   })
 
   it('verlinkt Sortiment, vegane Auswahl und Öffnungszeiten', () => {

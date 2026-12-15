@@ -2,6 +2,8 @@ import { screen, within } from '@testing-library/react'
 import { renderWithTheme } from '@bakery/shared/test-utils'
 import AboutPage from './page'
 
+jest.mock('next/image', () => 'img')
+
 describe('About Page', () => {
   it('renders page title and subtitle', () => {
     renderWithTheme(<AboutPage />)
@@ -40,7 +42,18 @@ describe('About Page', () => {
     renderWithTheme(<AboutPage />)
 
     expect(screen.getByText('Für Sie vor Ort')).toBeInTheDocument()
-    expect(screen.getByText(/Tante Emma Laden/)).toBeInTheDocument()
+    expect(screen.getByText(/Tante-Emma-Laden/)).toBeInTheDocument()
+  })
+
+  it('links to the Digitale Bäckerei with a plain link to the sub-path', () => {
+    renderWithTheme(<AboutPage />)
+
+    expect(
+      screen.getByRole('heading', { name: 'Ein Blick in unsere Bäckerei' })
+    ).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Digitale Bäckerei öffnen' })
+    // Trailing slash: without it GitHub Pages redirects first.
+    expect(link).toHaveAttribute('href', '/digitale-baeckerei/')
   })
 
   it('renders vision and mission sections', () => {

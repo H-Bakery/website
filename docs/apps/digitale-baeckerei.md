@@ -343,8 +343,8 @@ Die Actions dieses Jobs sind auf Commit-SHAs festgelegt (`actions/checkout`, `ac
 - **Statischer Host:** Die App hat nur die eine Seite `/digitale-baeckerei/`; neu laden geht.
   `/digitale-baeckerei` ohne Schrägstrich leitet GitHub Pages um. Ein unbekannter Pfad darunter
   zeigt die 404-Seite der Landingpage.
-- **Verlinkt und im Index** (nach der Abnahme durch den Inhaber am Handy): Die Startseite der
-  Landingpage hat nach „Frisch aus der Backstube“ einen Einstieg „Ein Blick in unsere Bäckerei“
+- **Verlinkt und im Index** (nach der Abnahme durch den Inhaber am Handy): Auf „Über uns“
+  folgt der Einstieg „Ein Blick in unsere Bäckerei“ auf die Geschichte des Familienbetriebs
   (`apps/bakery-landing/src/components/home/DigitaleBaeckereiTeaser.tsx`) - ein normaler Link auf
   `/digitale-baeckerei/`, kein `next/link`, denn das Ziel ist keine Route der Landingpage. Die App
   hat kein `noindex` mehr und nennt als `canonical` ihre Adresse unter der Landingpage; die Sitemap
@@ -376,7 +376,7 @@ Gut zu wissen:
 - **Warum nur lesend?** Das Secret liegt beim öffentlichen Repo `website`. Ein Deploy-Key ohne Schreibrecht kann in hq nichts ändern und gilt nur für hq, für kein anderes Repo. Der private Schlüssel der vorhandenen GitHub App gehört deshalb **nicht** hierher: Mit ihm ließe sich alles tun, was die App darf.
 - **Warum nur `products/`?** Der Deploy holt nur diesen Ordner. Finanzen, Kassenberichte, Rezepte und HACCP kommen nie auf die Build-Maschine. Der Schlüssel selbst könnte ganz hq lesen - darum gilt das Environment nur für `main`.
 - **Was ist danach öffentlich?** In der Digitalen Bäckerei aus hq nur Name, Kategorie, Einheit, Kurztext, Text und der Link auf die Produktseite der 48 Produkte, die im Modell liegen - ohne Preise, ohne Allergene. Dazu das 3D-Modell des Ladens ohne Preisschilder und aus dem Export `hq/produkte-3d/` (seit DB14) die Nahansicht und das Regal-Modell dieser Produkte. Die Landingpage baut seit DB14 ebenfalls aus `hq/products` (alle Produkte, mit Preisen) und zeigt für Produkte ohne Foto das aus ihrem Modell gerenderte Bild. Sonst nichts aus hq.
-- **Verlinkt:** Die Startseite der Landingpage führt zur Digitalen Bäckerei, und Suchmaschinen dürfen sie aufnehmen.
+- **Verlinkt:** „Über uns“ führt zur Digitalen Bäckerei. Suchmaschinen dürfen sie aufnehmen.
 - **Schlüssel tauschen** (bei Verdacht, sonst etwa einmal im Jahr): Schritte 1, 2, 4 und 5 mit einem neuen Paar, dann den alten Deploy-Key in hq löschen und Schritt 6.
 - **Wenn das Secret fehlt** (oder der Deploy-Key in hq gelöscht ist): Der Deploy bricht mit einer deutschen Meldung ab und veröffentlicht nichts. Die Seite bleibt auf dem letzten Stand - auch Änderungen an der Landingpage gehen dann erst wieder live, wenn der Schlüssel da ist.
 

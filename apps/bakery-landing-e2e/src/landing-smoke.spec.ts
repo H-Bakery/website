@@ -41,6 +41,52 @@ test.describe('Startseite', () => {
     ).toBeGreaterThan(0)
   })
 
+  test('Öffnungsstatus führt zum Wochenplan und Ofenwappen zum Rundgang auf „Über uns“', async ({
+    page,
+    isMobile,
+  }) => {
+    // Auch im schmalen Desktop-Layout muss Platz für Siegel und Status sein.
+    if (!isMobile) await page.setViewportSize({ width: 961, height: 800 })
+    await page.clock.setFixedTime(new Date('2026-12-15T17:00:00Z'))
+    await page.goto('/')
+
+    await expect(
+      page.getByRole('heading', { name: 'Ein Blick in unsere Bäckerei' })
+    ).toHaveCount(0)
+    const hours = page.getByRole('link', {
+      name: /Jetzt geschlossen Öffnet Mittwoch/,
+    })
+    const seal = page.getByRole('link', {
+      name: /Über uns – Familienbetrieb seit 1933/,
+    })
+    await expect(hours).toBeInViewport()
+    await expect
+      .poll(() =>
+        seal.evaluate((link) => link.querySelector('img')?.naturalWidth ?? 0)
+      )
+      .toBeGreaterThan(0)
+    const statusBox = await hours.boundingBox()
+    const sealBox = await seal.boundingBox()
+    if (!statusBox || !sealBox) throw new Error('Status oder Siegel fehlt')
+    expect(
+      sealBox.y + sealBox.height <= statusBox.y ||
+        sealBox.x >= statusBox.x + statusBox.width
+    ).toBe(true)
+
+    await hours.click()
+    await expect(page).toHaveURL(/#location-hours$/)
+    await expect(page.locator('#location-hours table')).toBeInViewport()
+
+    await seal.click()
+    await expect(page).toHaveURL(/\/about$/)
+    const tour = page.getByRole('region', {
+      name: 'Ein Blick in unsere Bäckerei',
+    })
+    await expect(
+      tour.getByRole('link', { name: 'Digitale Bäckerei öffnen' })
+    ).toHaveAttribute('href', '/digitale-baeckerei/')
+  })
+
   test('Kopfzeile führt zu Sortiment, Neuigkeiten, Über uns, Kontakt und Bestellen', async ({
     page,
     isMobile,

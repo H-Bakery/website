@@ -165,6 +165,14 @@
   height: auto;
   border-radius: 16px;
 }
+.tour .eyebrow {
+  margin-bottom: 12px;
+  color: #ffce83;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
 .tour a:hover {
   background: var(--bakery-paper);
   color: var(--bakery-ink);
