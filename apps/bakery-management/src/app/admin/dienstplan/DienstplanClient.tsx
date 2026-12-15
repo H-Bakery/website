@@ -42,6 +42,7 @@ import {
   parseAreaFilter,
   parsePeriod,
   parseView,
+  formatWeekTitle,
   periodEnd,
   periodStart,
   stundenHref,
@@ -72,6 +73,8 @@ import { InfoButton } from './HoursInfo'
 import { useHoursOverview } from './useHoursOverview'
 import { DienstplanPageLayout } from './DienstplanPageLayout'
 import { WerIstDaCard } from './WerIstDaCard'
+import { WochenHinweiseCard } from './WochenHinweiseCard'
+import { isoWeekKey } from '../../../lib/wochenplanApi'
 import { CalendarToolbar } from './CalendarToolbar'
 import { WeekView } from './WeekView'
 import { WeekAgenda } from './WeekAgenda'
@@ -510,6 +513,12 @@ export default function DienstplanClient({
       tabSearch={{ '/admin/dienstplan/stunden': hoursHref.split('?')[1] }}
     >
       <WerIstDaCard />
+      {view === 'woche' && (
+        <WochenHinweiseCard
+          week={isoWeekKey(start)}
+          label={formatWeekTitle(start)}
+        />
+      )}
       {/* Ein Platz für Fehler (höchstens zwei Hinweise mit der Meldung):
           erst der Fehler einer Aktion, sonst der des Nachladens - der nur
           über einem geladenen Raster, beim erneuten Versuch nach einem

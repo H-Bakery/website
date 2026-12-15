@@ -19,7 +19,7 @@ contract tests in `tests/contract/` (see [Tests](#tests)).
 
 Domain docs: [auth](auth.md), [hq data](hq-data.md), [hq products + write-back](hq-products.md),
 [partners](partners.md), [preorders](preorders.md), [Backzettel](backzettel.md),
-[delivery tours](deliveries.md), [Rest am Abend](rest.md), [Dienstplan](dienstplan.md),
+[delivery tours](deliveries.md), [Rest am Abend](rest.md), [Dienstplan](dienstplan.md), [Wochenplan](wochenplan.md),
 [recipes](recipes.md).
 
 ## Build and run
