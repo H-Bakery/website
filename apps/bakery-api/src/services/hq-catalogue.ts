@@ -22,6 +22,8 @@ import matter from 'gray-matter'
 // Der Core ist absichtlich CommonJS ohne Typen - deshalb per require geladen.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const core = require('./hq-products.core')
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const freitext = require('./order-freitext.core')
 
 /** Ein Produkt, wie `/api/products` es liefert (Mock: `loadHQProducts()`). */
 export interface HqProduct {
@@ -212,6 +214,18 @@ export class HqCatalogue {
   /** Datei eines Produkts per Slug. */
   fileOf(id: string): ProductFile | null {
     return this.load().files.find((f) => f.product?.id === id) ?? null
+  }
+
+  /**
+   * TASK-095: „auch genannt“ - Spitznamen und Dialektwörter eines Produkts aus
+   * dem optionalen Frontmatter-Feld `auch_genannt` (Liste von Texten oder ein
+   * Text mit Kommas). Nur Lesen: die API schreibt das Feld nie, es steht in
+   * der hq-Datei und wird vom Inhaber gepflegt. Die Sprachmodell-Zuordnung
+   * von WhatsApp-Freitext nutzt es; sonst nichts.
+   */
+  aliasesOf(id: string): string[] {
+    const raw = this.fileOf(id)?.data['auch_genannt']
+    return freitext.normalizeAliases(raw) as string[]
   }
 
   /** Datei per Dateiname. */

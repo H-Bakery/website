@@ -155,6 +155,44 @@ function prepareE2eHq(apiURL, { backzettelFixture = false } = {}) {
 }
 
 /**
+ * TASK-095: das Mock-Sprachmodell (`tools/e2e/mock-llm.js`) für die
+ * Verwaltungs-Suite - kein echtes Modell, nur erfundene Texte. Der Port liegt
+ * 99 über dem der API (5000 → 5099).
+ */
+const E2E_LLM_KEY = 'e2e-llm-key-nur-fuer-tests'
+
+function llmPortFor(apiURL) {
+  return portOf(apiURL) + 99
+}
+
+/** Umgebung für die API: Modell = der Mock, Schlüssel aus einer Datei. */
+function llmEnv(apiURL) {
+  const dir = path.join(os.tmpdir(), `bakery-e2e-llm-${portOf(apiURL)}`)
+  const keyFile = path.join(dir, 'api-key')
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(keyFile, `${E2E_LLM_KEY}\n`, { mode: 0o600 })
+  return {
+    LLM_BASE_URL: `http://127.0.0.1:${llmPortFor(apiURL)}/v1`,
+    LLM_MODEL: 'mock-modell',
+    LLM_API_KEY_FILE: keyFile,
+    LLM_TIMEOUT_MS: '10000',
+    SHOP_NAME: 'Musterbäckerei',
+  }
+}
+
+function mockLlmServer(apiURL) {
+  const port = llmPortFor(apiURL)
+  return {
+    command: `node tools/e2e/mock-llm.js --port ${port} --key ${E2E_LLM_KEY}`,
+    url: `http://127.0.0.1:${port}/health`,
+    reuseExistingServer: reuseExistingServer(),
+    cwd: ROOT,
+    timeout: 30_000,
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },
+  }
+}
+
+/**
  * Die echte API (F4): `tools/e2e/real-api.js` startet das esbuild-Bundle mit
  * frischer Datenbank und dem E2E-Inhaber. In Entwicklung wird das Bundle vor
  * jedem Start neu gebaut (sonst testete man ein altes), gebaut/CI nur, wenn
@@ -306,6 +344,8 @@ module.exports = {
   deliveryApiServer,
   digitaleBaeckereiApp,
   landingApp,
+  llmEnv,
+  mockLlmServer,
   nextApp,
   prepareE2eHq,
   productsDir,

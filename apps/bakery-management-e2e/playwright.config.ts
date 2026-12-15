@@ -3,6 +3,8 @@ import { nxE2EPreset } from '@nx/playwright/preset'
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const {
+  llmEnv,
+  mockLlmServer,
   nextApp,
   prepareE2eHq,
   realApiServer,
@@ -56,7 +58,9 @@ export default defineConfig({
   ],
 
   webServer: [
-    realApiServer(apiURL, hqEnv),
+    // TASK-095: Mock-Sprachmodell für die KI-Vorschläge im WhatsApp-Eingang
+    mockLlmServer(apiURL),
+    realApiServer(apiURL, hqEnv, llmEnv(apiURL)),
     nextApp('bakery-management', baseURL, {
       ...hqEnv,
       API_URL: apiURL,

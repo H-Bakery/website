@@ -25,6 +25,7 @@ import {
   formatAgo,
   getInboxEntry,
   getInboxSettings,
+  getKiStats,
   listInbox,
   listInboxReplies,
   markInboxSeen,
@@ -32,6 +33,7 @@ import {
   sendInboxText,
   type InboxEntry,
   type InboxSettings,
+  type KiStats,
   type OpeningHours,
 } from '../../../../lib/eingangApi'
 import {
@@ -384,6 +386,54 @@ function OpeningHoursSettings() {
   )
 }
 
+/**
+ * Zähler der KI-Vorschläge (nur der Inhaber, ohne Inhalte): lohnt sich die KI?
+ * „Verworfen“ enthält die Fälle „Kein Bestellwunsch“ (Fehlalarme).
+ */
+function KiStatistik() {
+  const [stats, setStats] = useState<KiStats | null>(null)
+  useEffect(() => {
+    getKiStats().then(setStats, () => setStats(null))
+  }, [])
+  if (!stats || (!stats.aktiv && stats.vorgeschlagen === 0)) return null
+  const rows: Array<[string, number, string]> = [
+    ['Vorgeschlagen', stats.vorgeschlagen, 'ki-vorgeschlagen'],
+    ['Übernommen', stats.uebernommen, 'ki-uebernommen'],
+    ['Verworfen', stats.verworfen, 'ki-verworfen'],
+    ['davon „Kein Bestellwunsch“', stats.keinBestellwunsch, 'ki-fehlalarm'],
+    ['Noch offen', stats.offen, 'ki-offen'],
+    ['Modellfehler', stats.modellfehler, 'ki-modellfehler'],
+    ['Zu lang', stats.zuLang, 'ki-zu-lang'],
+  ]
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }} data-testid="eingang-ki-statistik">
+      <Stack spacing={1}>
+        <Typography variant="h3" component="h2">
+          KI-Vorschläge der letzten {stats.tage} Tage
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {stats.aktiv
+            ? 'Die KI liest Freitext-Nachrichten und schlägt Bestellungen vor; ihr entscheidet.'
+            : 'Die KI ist ausgeschaltet (kein Sprachmodell eingerichtet).'}{' '}
+          Gezählt wird ohne Inhalte. Nachrichten, die die KI als „keine
+          Bestellung“ erkannt hat: {stats.keineBestellung}.
+        </Typography>
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          {rows.map(([label, value, id]) => (
+            <Chip
+              key={id}
+              data-testid={id}
+              label={`${label}: ${value}`}
+              variant="outlined"
+              sx={{ minHeight: 32 }}
+            />
+          ))}
+        </Stack>
+      </Stack>
+    </Paper>
+  )
+}
+
 function EntryCard({
   entry,
   now,
@@ -396,7 +446,9 @@ function EntryCard({
   onChanged: () => void
 }) {
   const [panel, setPanel] = useState<'rueckfrage' | 'verlauf' | null>(null)
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState<
+    false | 'verwerfen' | 'kein_bestellwunsch'
+  >(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const order = entry.order
@@ -405,11 +457,12 @@ function EntryCard({
     ? order.items.filter((item) => item.match.status !== 'matched').length
     : 0
 
-  const discard = async () => {
+  const discard = async (reason?: 'kein_bestellwunsch') => {
     setBusy(true)
     setError(null)
     try {
-      await discardInboxEntry(entry.id)
+      if (reason) await discardInboxEntry(entry.id, reason)
+      else await discardInboxEntry(entry.id)
       onDiscarded()
     } catch (err) {
       setError(preorderErrorMessage(err, 'Das Verwerfen ist fehlgeschlagen.'))
@@ -421,7 +474,9 @@ function EntryCard({
     <Paper
       variant="outlined"
       data-testid="eingang-entry"
-      aria-label={`WhatsApp-Bestellung ${entry.reference} von ${name}`}
+      aria-label={`${entry.ki ? 'KI-Vorschlag' : 'WhatsApp-Bestellung'} ${
+        entry.reference
+      } von ${name}`}
       sx={{
         p: 2,
         ...(entry.whatsapp?.replyUnseen && {
@@ -452,6 +507,14 @@ function EntryCard({
             </Typography>
           </Box>
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            {entry.ki && (
+              <Chip
+                color="secondary"
+                label="KI-Vorschlag"
+                data-testid="eingang-ki-badge"
+                sx={{ minHeight: 32 }}
+              />
+            )}
             {entry.whatsapp?.replyUnseen && (
               <Chip color="info" label="Antwort da" sx={{ minHeight: 32 }} />
             )}
@@ -482,6 +545,22 @@ function EntryCard({
           {pickupLabel(entry)} · {order?.items.length ?? 0}{' '}
           {order?.items.length === 1 ? 'Position' : 'Positionen'}
         </Typography>
+        {entry.ki && entry.rawText && (
+          <Typography
+            variant="body2"
+            data-testid="eingang-ki-text"
+            sx={{
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+              px: 1.5,
+              py: 0.75,
+              borderRadius: 1,
+              bgcolor: 'action.hover',
+            }}
+          >
+            {entry.rawText}
+          </Typography>
+        )}
         {error && <Alert severity="error">{error}</Alert>}
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
           <Button
@@ -516,11 +595,19 @@ function EntryCard({
               <Button
                 color="error"
                 variant="contained"
-                onClick={discard}
+                onClick={() =>
+                  discard(
+                    confirming === 'kein_bestellwunsch'
+                      ? 'kein_bestellwunsch'
+                      : undefined
+                  )
+                }
                 disabled={busy}
                 sx={{ minHeight: 48 }}
               >
-                Ja, verwerfen
+                {confirming === 'kein_bestellwunsch'
+                  ? 'Ja, kein Bestellwunsch'
+                  : 'Ja, verwerfen'}
               </Button>
               <Button
                 onClick={() => setConfirming(false)}
@@ -531,14 +618,26 @@ function EntryCard({
               </Button>
             </>
           ) : (
-            <Button
-              variant="outlined"
-              color="inherit"
-              onClick={() => setConfirming(true)}
-              sx={{ minHeight: 48 }}
-            >
-              Verwerfen
-            </Button>
+            <>
+              {entry.ki && (
+                <Button
+                  variant="outlined"
+                  color="inherit"
+                  onClick={() => setConfirming('kein_bestellwunsch')}
+                  sx={{ minHeight: 48 }}
+                >
+                  Kein Bestellwunsch
+                </Button>
+              )}
+              <Button
+                variant="outlined"
+                color="inherit"
+                onClick={() => setConfirming('verwerfen')}
+                sx={{ minHeight: 48 }}
+              >
+                Verwerfen
+              </Button>
+            </>
           )}
         </Stack>
         {panel && (
@@ -673,7 +772,7 @@ export default function EingangClient() {
   return (
     <PreordersPageLayout
       title="WhatsApp-Eingang"
-      subtitle="Bestellungen aus dem Warenkorb der Website, noch nicht gespeichert"
+      subtitle="Bestellungen aus dem Warenkorb der Website und Vorschläge der KI aus Freitext-Nachrichten, noch nicht gespeichert"
     >
       {error && !entries ? (
         <ErrorState message={error} onRetry={load} />
@@ -682,6 +781,7 @@ export default function EingangClient() {
       ) : (
         <Stack spacing={1.5}>
           {error && <Alert severity="warning">{error}</Alert>}
+          {isOwner && <KiStatistik />}
           {replies.length > 0 && (
             <Stack
               spacing={1.5}

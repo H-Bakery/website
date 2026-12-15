@@ -27,6 +27,10 @@ export interface PrefillSource {
   rawText: string
   /** Ein Hinweis zur Herkunft (z. B. „liegt auch im Eingang“), steht vorn. */
   notice?: string
+  /** TASK-095: ein Vorschlag der KI aus einer Freitext-Nachricht. */
+  ki?: boolean
+  /** TASK-095: frühere Nachrichten des Chats, die das Modell sah. */
+  kontext?: Array<{ text: string; receivedAt: string }>
 }
 
 export interface PrefillLine {
@@ -62,10 +66,24 @@ const PROBLEMS: Record<string, string> = {
     'Die Kopfzeile „Hallo, ich möchte vorbestellen“ fehlt - bitte prüfen, ob das eine Bestellung der Website ist.',
   no_items: 'Es wurden keine Positionen gelesen.',
   pickup_date: 'Der Abholtag war nicht lesbar - bitte wählen.',
-  pickup_time: 'Die Uhrzeit war nicht lesbar.',
+  pickup_time: 'Die Uhrzeit fehlt oder war nicht lesbar.',
   name: 'Der Name fehlt in der Nachricht.',
   estimate: 'Die Summe war nicht lesbar (sie wird ohnehin neu berechnet).',
   quantity: 'Eine Menge war ungültig.',
+  // TASK-095 (KI-Vorschläge)
+  date_check:
+    'Der Abholtag liegt eine Woche oder mehr in der Zukunft - bitte das Datum prüfen.',
+  date_past:
+    'Das genannte Datum liegt in der Vergangenheit - bitte den Abholtag wählen.',
+  rest_day:
+    'Der genannte Abholtag ist ein Ruhetag oder geschlossen - bitte mit dem Kunden klären.',
+  time_unconfirmed:
+    'Die Uhrzeit stand nicht wörtlich in der Nachricht - bitte beim Kunden erfragen.',
+  change_or_cancel:
+    'Der Kunde möchte eine bestehende Bestellung ändern oder absagen - bitte sie suchen und von Hand ändern.',
+  unknown_product:
+    'Das Modell nannte ein Produkt, das es nicht gibt - bitte Position von Hand wählen.',
+  too_many_items: 'Es waren zu viele Positionen - nicht alle wurden gelesen.',
 }
 
 export function buildPrefill(
@@ -130,6 +148,7 @@ export function buildPrefill(
   for (const code of order.problems) {
     if (PROBLEMS[code] && code !== 'estimate') hints.push(PROBLEMS[code])
   }
+  for (const hint of order.hints ?? []) hints.push(`KI-Hinweis: ${hint}`)
 
   // Abholort: „Laden“ oder eine Sammelstelle mit genau diesem Namen.
   let pickupPointId = ''

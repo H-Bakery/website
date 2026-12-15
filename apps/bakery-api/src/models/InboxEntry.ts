@@ -16,6 +16,9 @@ import {
   Sequelize,
 } from 'sequelize'
 
+/** `source` der Einträge, die ein Sprachmodell vorgeschlagen hat (TASK-095). */
+export const SOURCE_KI = 'whatsapp-ki'
+
 export const INBOX_STATUSES = ['neu', 'uebernommen', 'verworfen'] as const
 export type InboxStatus = (typeof INBOX_STATUSES)[number]
 
@@ -47,6 +50,10 @@ export class InboxEntry extends Model<
   declare lastIncomingAt: CreationOptional<Date | null>
   declare questionOpenAt: CreationOptional<Date | null>
   declare replyUnseenAt: CreationOptional<Date | null>
+  /** TASK-095: frühere Chat-Nachrichten fürs Modell (JSON, Personendaten). */
+  declare kontext: CreationOptional<string | null>
+  /** TASK-095: `kein_bestellwunsch`, wenn ein KI-Vorschlag so verworfen wurde. */
+  declare handledReason: CreationOptional<string | null>
   declare createdAt: CreationOptional<Date>
   declare updatedAt: CreationOptional<Date>
 
@@ -85,6 +92,8 @@ export class InboxEntry extends Model<
         lastIncomingAt: { type: DataTypes.DATE, allowNull: true },
         questionOpenAt: { type: DataTypes.DATE, allowNull: true },
         replyUnseenAt: { type: DataTypes.DATE, allowNull: true },
+        kontext: { type: DataTypes.TEXT, allowNull: true },
+        handledReason: { type: DataTypes.STRING(32), allowNull: true },
         createdAt: DataTypes.DATE,
         updatedAt: DataTypes.DATE,
       },

@@ -8,6 +8,7 @@ import {
   discardInboxEntry,
   getInboxEntry,
   getInboxSettings,
+  getKiStats,
   listInbox,
   listInboxReplies,
   markInboxSeen,
@@ -26,6 +27,7 @@ jest.mock('../../../../lib/eingangApi', () => ({
   markInboxSeen: jest.fn(),
   sendInboxText: jest.fn(),
   getInboxSettings: jest.fn(),
+  getKiStats: jest.fn(),
   saveInboxOpeningHours: jest.fn(),
 }))
 
@@ -97,6 +99,7 @@ beforeEach(() => {
   ;(sendInboxText as jest.Mock).mockReset()
   ;(getInboxSettings as jest.Mock).mockReset()
   ;(saveInboxOpeningHours as jest.Mock).mockReset()
+  ;(getKiStats as jest.Mock).mockReset().mockRejectedValue(new Error('aus'))
 })
 
 it('zeigt „Nichts offen“, wenn der Eingang leer ist', async () => {
@@ -399,5 +402,104 @@ describe('Antworten an die Kundschaft', () => {
     expect(
       await panel.findByText(/außerhalb dieser Zeiten reagiert die App mit 💤/)
     ).toBeVisible()
+  })
+})
+
+// ------------------------------------------------------------- TASK-095
+
+describe('KI-Vorschläge', () => {
+  const ki = (overrides: Partial<InboxEntry> = {}) =>
+    entry({
+      id: 7,
+      source: 'whatsapp-ki',
+      reference: 'KI-AB2C',
+      rawText: '2 Weck für Samstag um 9:30 bitte',
+      ki: true,
+      attention: true,
+      whatsapp: WA,
+      ...overrides,
+    })
+
+  it('kennzeichnet den Vorschlag in der Liste und zeigt den Originaltext', async () => {
+    mockList.mockResolvedValue([ki(), entry({ id: 2, reference: 'W-ABCD' })])
+    renderIt()
+    const cards = await screen.findAllByTestId('eingang-entry')
+    expect(within(cards[0]).getByTestId('eingang-ki-badge')).toHaveTextContent(
+      'KI-Vorschlag'
+    )
+    expect(within(cards[0]).getByTestId('eingang-ki-text')).toHaveTextContent(
+      '2 Weck für Samstag um 9:30 bitte'
+    )
+    expect(within(cards[0]).getByText('Bitte prüfen')).toBeVisible()
+    expect(within(cards[1]).queryByTestId('eingang-ki-badge')).toBeNull()
+    expect(
+      within(cards[1]).queryByRole('button', { name: 'Kein Bestellwunsch' })
+    ).toBeNull()
+  })
+
+  it('„Kein Bestellwunsch“ fragt nach und verwirft mit Grund', async () => {
+    const user = userEvent.setup()
+    mockList.mockResolvedValue([ki()])
+    mockDiscard.mockResolvedValue(ki({ status: 'verworfen' }))
+    renderIt()
+    const card = within(await screen.findByTestId('eingang-entry'))
+    await user.click(card.getByRole('button', { name: 'Kein Bestellwunsch' }))
+    expect(mockDiscard).not.toHaveBeenCalled()
+    await user.click(
+      card.getByRole('button', { name: 'Ja, kein Bestellwunsch' })
+    )
+    await waitFor(() =>
+      expect(mockDiscard).toHaveBeenCalledWith(7, 'kein_bestellwunsch')
+    )
+    await waitFor(() =>
+      expect(screen.queryAllByTestId('eingang-entry')).toHaveLength(0)
+    )
+  })
+
+  it('der Inhaber sieht die Zähler, die Verkäuferin nicht', async () => {
+    ;(getKiStats as jest.Mock).mockReset().mockResolvedValue({
+      aktiv: true,
+      tage: 30,
+      seit: '2026-11-15',
+      vorgeschlagen: 12,
+      uebernommen: 8,
+      verworfen: 3,
+      keinBestellwunsch: 2,
+      offen: 1,
+      modellfehler: 1,
+      zuLang: 0,
+      keineBestellung: 40,
+    })
+    ;(getInboxSettings as jest.Mock).mockResolvedValue({
+      antwortenAktiv: true,
+      oeffnungszeiten: null,
+      standard: {},
+    })
+    mockList.mockResolvedValue([ki()])
+    renderAs('inhaber')
+    const panel = within(await screen.findByTestId('eingang-ki-statistik'))
+    expect(panel.getByTestId('ki-vorgeschlagen')).toHaveTextContent(
+      'Vorgeschlagen: 12'
+    )
+    expect(panel.getByTestId('ki-uebernommen')).toHaveTextContent(
+      'Übernommen: 8'
+    )
+    expect(panel.getByTestId('ki-verworfen')).toHaveTextContent('Verworfen: 3')
+    expect(panel.getByTestId('ki-fehlalarm')).toHaveTextContent(
+      'Kein Bestellwunsch“: 2'
+    )
+    expect(panel.getByTestId('ki-modellfehler')).toHaveTextContent(
+      'Modellfehler: 1'
+    )
+    expect(panel.getByTestId('ki-zu-lang')).toHaveTextContent('Zu lang: 0')
+  })
+
+  it('ohne Berechtigung (Verkauf) wird die Auswertung nicht einmal angefragt', async () => {
+    ;(getKiStats as jest.Mock).mockReset()
+    mockList.mockResolvedValue([ki()])
+    renderIt()
+    await screen.findByTestId('eingang-entry')
+    expect(getKiStats).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('eingang-ki-statistik')).toBeNull()
   })
 })

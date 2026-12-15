@@ -18,6 +18,8 @@ export interface ParsedOrderItem {
   quantity: number
   note: string | null
   text: string
+  /** TASK-095: bei KI-Vorschlägen die vom Modell gewählte Katalog-ID. */
+  productId?: string
 }
 
 export interface MatchedOrderItem extends ParsedOrderItem {
@@ -36,6 +38,8 @@ export interface ReadOrder {
   estimate: number | null
   unparsed: string[]
   problems: string[]
+  /** TASK-095: Stichworte des Modells („unsicher“); nur bei KI-Vorschlägen. */
+  hints?: string[]
 }
 
 type ParseResult =

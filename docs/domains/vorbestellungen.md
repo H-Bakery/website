@@ -46,7 +46,8 @@ Damit das Team die Nachricht nicht abtippt, liest ein kleiner Empfänger auf der
 verknüpftes WhatsApp-Gerät, nicht in diesem Repo) die Nachrichten der Ladennummer mit und reicht
 **nur** Warenkorb-Nachrichten an die API weiter (`POST /api/eingang/whatsapp`, Token
 `WHATSAPP_EINGANG_TOKEN`, [Endpunkte](../api/eingang.md)). Kein Agent und kein Sprachmodell sieht
-Kundennachrichten; Freitext („2 Weck für Samstag“) wird nicht gedeutet und nicht gespeichert.
+Kundennachrichten; Freitext („2 Weck für Samstag“) deutet nur, wenn ein **lokales** Sprachmodell eingerichtet ist
+(TASK-095, siehe unten), sonst wird er nicht gedeutet und nicht gespeichert.
 
 - **Eigener Eingang, kein Vorbestell-Status.** Eine Vorbestellung zählt beim Anlegen sofort im
   Backzettel. Deshalb liegt eine erkannte Nachricht in einer eigenen Tabelle (`eingang_entries`,
@@ -114,6 +115,18 @@ Kundennachrichten; Freitext („2 Weck für Samstag“) wird nicht gedeutet und 
   zugestellte Nachricht keinen neuen Eintrag anlegt. Auch Chat-Kennung, Nachrichtenschlüssel,
   Folgenachrichten und Ausgangstexte (TASK-094) werden dann gelöscht. Keine Kundendaten in Logs und im Audit.
   [Warenkorb auf der Landing-Page](../apps/landing.md#warenkorb-und-whatsapp-vorbestellung)
+
+### KI-Vorschläge für Freitext (TASK-095)
+
+Mit eingerichtetem lokalem Sprachmodell (`LLM_BASE_URL`, Standard aus) wird eine Freitext-Nachricht ohne offenen
+Eintrag im Chat dem Modell vorgelegt. Ist sie eine Bestellung, entsteht ein Eintrag **„KI-Vorschlag“**
+(`source = whatsapp-ki`): immer „bitte prüfen“, Originaltext und Verlauf stehen neben der vorbelegten Maske,
+Zweifel (Datum, Ruhetag, nicht genannte Uhrzeit, unbekannte Ware) stehen als Hinweise darüber. **Jede Bestellung
+bearbeitet eine Verkäuferin**; „Kein Bestellwunsch“ verwirft mit Grund (zählt als Fehlalarm). Es gibt **keine
+automatische Reaktion** auf KI-Einträge - ✅ und der Bestätigungsdialog gelten erst nach „Übernehmen“ +
+Speichern. Spitznamen („Wecke“) pflegt der Inhaber im hq-Produkt als `auch_genannt: [..]`. Der Inhaber sieht im
+Eingang Zähler (vorgeschlagen / übernommen / verworfen / Modellfehler / zu lang). Details und Vertrag:
+[api/eingang.md](../api/eingang.md#ki-vorschläge-für-freitext-task-095).
 
 ## Regeln (API)
 

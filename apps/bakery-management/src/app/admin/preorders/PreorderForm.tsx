@@ -356,6 +356,10 @@ export default function PreorderForm({
   const [inboxId, setInboxId] = useState<number | null>(source?.inboxId ?? null)
   const [hints, setHints] = useState<string[]>([])
   const [rawText, setRawText] = useState('')
+  // TASK-095: Vorschlag der KI - Originaltext und Verlauf bleiben sichtbar
+  const [kiSource, setKiSource] = useState<{
+    kontext: Array<{ text: string; receivedAt: string }>
+  } | null>(null)
   const [pasteOpen, setPasteOpen] = useState(false)
   const [pasteText, setPasteText] = useState('')
   const [pasteError, setPasteError] = useState<string | null>(null)
@@ -660,6 +664,7 @@ export default function PreorderForm({
     setKeptNotice(false)
     setHints(fill.hints)
     setRawText(src.rawText)
+    setKiSource(src.ki ? { kontext: src.kontext ?? [] } : null)
     // eine neue Bestellung: neue Kennung beim Speichern
     requestIdRef.current = null
     outcomeRef.current = null
@@ -1615,12 +1620,14 @@ export default function PreorderForm({
       )}
       {!editing && (inboxId || hints.length > 0 || rawText) && (
         <Alert
-          severity={hints.length > 0 ? 'warning' : 'info'}
+          severity={hints.length > 0 || kiSource ? 'warning' : 'info'}
           sx={{ mb: 2 }}
           data-testid="preorder-whatsapp-hints"
         >
           <Typography sx={{ fontWeight: 600 }}>
-            Aus einer WhatsApp-Bestellung vorbelegt - bitte prüfen.
+            {kiSource
+              ? 'KI-Vorschlag aus einer Freitext-Nachricht - bitte genau mit dem Originaltext prüfen.'
+              : 'Aus einer WhatsApp-Bestellung vorbelegt - bitte prüfen.'}
           </Typography>
           {hints.length > 0 && (
             <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
@@ -1629,8 +1636,27 @@ export default function PreorderForm({
               ))}
             </Box>
           )}
+          {kiSource && kiSource.kontext.length > 0 && (
+            <Box sx={{ mt: 1 }} data-testid="preorder-ki-kontext">
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                Vorherige Nachrichten im Chat
+              </Typography>
+              <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+                {kiSource.kontext.map((message, index) => (
+                  <li key={`${message.receivedAt}-${index}`}>
+                    <Typography
+                      variant="body2"
+                      sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+                    >
+                      {message.text}
+                    </Typography>
+                  </li>
+                ))}
+              </Box>
+            </Box>
+          )}
           {rawText && (
-            <Box component="details" sx={{ mt: 1 }}>
+            <Box component="details" open={Boolean(kiSource)} sx={{ mt: 1 }}>
               <summary style={{ cursor: 'pointer', minHeight: 32 }}>
                 Originaltext der Nachricht
               </summary>

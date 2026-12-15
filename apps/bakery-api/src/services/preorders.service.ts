@@ -688,6 +688,28 @@ export class PreordersService {
       .map((p) => ({ id: p.id, name: p.name }))
   }
 
+  /**
+   * TASK-095: der Katalog für das Sprachmodell - bestellbare Produkte mit
+   * Kategorie und „auch genannt“ (hq-Feld `auch_genannt`).
+   */
+  catalogueForLlm(): Array<{
+    id: string
+    name: string
+    category: string
+    aliases: string[]
+  }> {
+    const catalogue = catalogueFor(this.productsDir)
+    return catalogue
+      .list()
+      .filter((p) => p.available !== false)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        category: p.category ?? '',
+        aliases: catalogue.aliasesOf(p.id),
+      }))
+  }
+
   /** Heute in Berlin (`YYYY-MM-DD`). */
   today(): string {
     return shopOrders.berlinToday(this.now())

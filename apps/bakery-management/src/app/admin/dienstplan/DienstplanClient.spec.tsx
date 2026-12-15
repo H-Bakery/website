@@ -2578,7 +2578,9 @@ describe('Dienstplan - Kalender (Monat und Jahr)', () => {
       { scroll: false }
     )
     expect(await screen.findByTestId('shift-21')).toBeInTheDocument()
-  })
+    // Rendert Woche, Monat und Jahr nacheinander: lokal ~9 s, auf dem
+    // CI-Runner über dem Standard von 15 s.
+  }, 60_000)
 
   it('Jahr: zwölf Monate je Person mit Urlaubsbalken, daneben das Konto (offen statt 0)', async () => {
     renderCalendar({ view: 'jahr', year: '2026' })

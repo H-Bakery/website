@@ -384,6 +384,39 @@ Die Verwaltung erklärt dann am Eintrag, warum nichts gesendet wird. Aus- und Ei
 möglich; Aufträge, die beim Ausschalten noch warteten, gehen erst wieder hinaus, wenn der Schalter an ist
 (und der Chat in den letzten 7 Tagen geschrieben hat).
 
+**KI-Vorschläge für Freitext (TASK-095, Standard aus).** Ein lokales, OpenAI-kompatibles Sprachmodell liest
+Freitext-Nachrichten des WhatsApp-Eingangs und schlägt Einträge vor (Vertrag: `docs/api/eingang.md`). In
+`/etc/bakery/bakery.env`:
+
+```bash
+LLM_BASE_URL=http://<Adresse des Modell-Rechners>:8080/v1   # Tailnet o. ä.; leer = aus
+LLM_MODEL=<Modellname>
+LLM_API_KEY_FILE=/etc/bakery/llm-api-key
+# optional: LLM_TIMEOUT_MS=60000  LLM_REASONING_EFFORT=none  SHOP_NAME="<Name der Bäckerei>"
+```
+
+Der **Schlüssel steht in einer Datei, nie in der Umgebung**: `/etc/bakery/llm-api-key`, Modus 600, Eigentümer
+der Benutzer der API (`install -m 600 -o bakery -g bakery /dev/null /etc/bakery/llm-api-key`, dann den
+Schlüssel hineinschreiben - nicht per Kommandozeile, sie landet sonst im Shell-Verlauf). Danach
+`sudo systemctl restart bakery-api`.
+
+- **Ausschalten:** `LLM_BASE_URL` leeren (oder die Zeile auskommentieren) und `bakery-api` neu starten. Der
+  Endpunkt antwortet wieder 204; bestehende KI-Einträge bleiben und werden wie alle anonymisiert. Ist der
+  Rechner nur nicht erreichbar, antwortet die API 503 `llm_unavailable` und der Empfänger wiederholt bis 6 h
+  - kein Handeln nötig.
+- **Datenschutz:** Kundentexte gehen nur an dieses Modell im eigenen Netz. Die API hält jede Anfrage unter
+  6000 Token (geschätzt, Verlauf und Katalog werden gekürzt, sonst abgelehnt) und sendet **keine** Sitzungs-
+  oder Gesprächs-ID. Der Modell-Server schreibt seinen Gesprächs-Cache erst ab 8192 Token auf die Platte -
+  die Anfragen der Bäckerei bleiben darunter und landen dort nie. Im Journal der API steht nie Text, Nummer
+  oder Name, nur `KI: ergebnis=… dauer_ms=…`. Der Schlüssel ist nur für die Bäckerei gedacht (eigener
+  Schlüssel, kein geteilter), und der Port des Modells sollte im Netz nur für die Box erreichbar sein.
+- **Großer Katalog:** wird die Anfrage zu lang, fällt zuerst der Verlauf (Kontext) weg, dann der nicht erwähnte Teil des Katalogs; passt es dann nicht, wird die Nachricht abgelehnt (`zu_lang`). Die API fragt höchstens 2 Aufrufe gleichzeitig, bis zu 10 warten; ist die Schlange voll, antwortet sie 503 und der Empfänger wiederholt. Eine Schlüsseldatei mit weiteren Rechten als 0640 meldet die API einmal im Journal.
+- **Auswertung:** der Inhaber sieht unter Vorbestellungen → WhatsApp-Eingang die Zähler der letzten 30 Tage
+  (vorgeschlagen / übernommen / verworfen / „Kein Bestellwunsch“ / Modellfehler / zu lang).
+- **Spitznamen:** `auch_genannt: [Wecke, Semmeln]` im Frontmatter der hq-Produktdatei (in hq, nicht hier).
+- **Prüfen gegen das echte Modell** (nicht in CI, erfundene Nachrichten): `node tools/llm-probe/probe.js
+--base-url … --model … --key-file …`, siehe `tools/llm-probe/README.md`.
+
 **Öffnungszeiten für 💤 / 👀** stellt der **Inhaber** in der Verwaltung ein (Vorbestellungen →
 WhatsApp-Eingang, ganz unten; „Ladenzeiten übernehmen“ füllt die Zeiten der App ein). Ruhetage und
 Feiertage aus dem Bäckereikalender zählen immer als geschlossen. **Ohne gespeicherte Einstellung gibt es
