@@ -1,11 +1,14 @@
 # Landing page (`apps/bakery-landing`)
 
-Public website, static export to GitHub Pages (xn--bckerei-heusser-0kb.de) on every push to
-`main` (`deploy-to-github-pages.yml`). Not part of the pilot box. The same workflow builds the
-Digitale Bäckerei and copies it into this export as `out/digitale-baeckerei/`
-([digitale-baeckerei.md](./digitale-baeckerei.md#deploy)); the landing app itself must not get a
-route of that name. The home page links to it (`components/home/DigitaleBaeckereiTeaser.tsx`, a
-plain `<a href="/digitale-baeckerei/">`, not `next/link`) and the sitemap lists it.
+Bei jedem Push auf `main` veröffentlicht `deploy-to-github-pages.yml` die Website als
+statischen Export auf GitHub Pages (xn--bckerei-heusser-0kb.de). Sie gehört nicht zur
+Pilotbox. Derselbe Workflow baut die [Digitale Bäckerei](./digitale-baeckerei.md#deploy)
+und kopiert sie nach `out/digitale-baeckerei/`. Die Landingpage darf deshalb keine eigene
+Route mit diesem Namen anlegen.
+
+Unter „Über uns“ führt der Abschnitt „Ein Blick in unsere Bäckerei“
+(`components/home/DigitaleBaeckereiTeaser.tsx`) über einen normalen Link zur separaten
+App unter `/digitale-baeckerei/`. Die Sitemap führt die App weiterhin auf.
 
 - **Build:** `build-static-standalone` → `apps/bakery-landing/out/` (not `dist/`); delete
   `apps/bakery-landing/.next` first - a stale dev cache breaks the export. Details in
@@ -35,35 +38,155 @@ plain `<a href="/digitale-baeckerei/">`, not `next/link`) and the sitemap lists 
 - Shared brand claims (`REVIEW_SUMMARY` etc.) live in `libs/shared/utils/src/lib/brand.ts`; the
   shop's rules for them (nothing invented, snapshot values) are in [shop.md](./shop.md).
 
+## Startseite und vegane Backwaren
+
+Das Siegel „Bäckerhandwerk seit 1933“ (`components/BakerySeal.tsx`) rahmt das
+unveränderte Ofenwappen (`public/assets/images/brand/wappen.svg`) mit Ähren ein.
+Es führt im Titelbild zu „Über uns“ und in der Fußzeile zur Startseite. Auf dem
+historischen Foto ist es ein Schmuckelement. Jede Instanz erhält eigene SVG-IDs.
+Die Statusanzeige
+nennt unter dem aktuellen Öffnungsstatus die heutigen Zeiten oder die nächste bekannte
+Öffnung. Sie aktualisiert sich jede Minute und verlinkt den Wochenplan der Öffnungszeiten.
+Im Schnellzugriff führen Links zum aufklappbaren Brotplan,
+zur Anfahrt, zum Telefon und zu WhatsApp. Die Titelbilder wechseln per Tastendruck,
+Klick oder seitlichem Wischen. Beim vertikalen Scrollen, Zoomen und auf Links oder
+Knöpfen wird keine Wischgeste ausgewertet. Bei reduzierter Bewegung entfallen die Animation des Siegels
+sowie die Scroll- und Zoomeffekte.
+Die fünf Titelbilder zeigen drei KI-generierte Symbolbilder (Brotlaib, Croissants und
+Brezeln) und zwei Originalfotos (Ladentheke und Brotregal). Das historische Foto
+der Backstube von 1933 steht auf „Über uns“.
+Der Brotlaib eröffnet die Bildfolge. Im DOM stehen nur das aktuelle Bild und seine
+beiden Nachbarn. Für die Ladentheke und das Brotregal nutzt `<picture>` auf kleinen
+Bildschirmen die vorhandenen kleineren WebP-Dateien. Die Bildausschnitte steuert CSS.
+Auch das Zutatenmotiv im veganen Bereich ist ein KI-generiertes Symbolbild.
+Für die Produktkarten gelten weiterhin die Bildregeln des Katalogs.
+
+Ein grünes Blatt kennzeichnet vegane Backwaren. Die [Vorgaben zur Prüfung der Zutaten](../domains/produkte.md#angabe-vegan-task-080)
+gelten auch für die Website. Der gemeinsame Leser übernimmt nur boolesche Werte.
+`loadVeganProducts()` wählt aus dem angebotenen Sortiment ausschließlich Artikel mit
+`vegan: true`. Die Startseite verlinkt bis zu drei Beispiele aus dieser Liste. Die Seite
+`/vegan` zeigt die ganze Liste mit Produktlinks und Vorbestellung. Fehlen
+bestätigte Artikel, bieten beide Seiten eine Rückfrage an. Auch die gebündelte Liste
+erhält keine Vegan-Kennzeichnung. Änderungen werden mit dem nächsten Build sichtbar.
+
+- Die Suche im Sortiment erkennt „vegan“ und gebeugte Formen wie „vegane Brötchen“.
+- Die Startseite verweist in der Beschreibung auf vegane Backwaren. `/vegan` hat einen
+  eigenen Eintrag in der Sitemap, eine kanonische URL und eigene Metadaten für die Suche
+  und geteilte Links. Bei vorhandenen Produkten enthält das HTML eine JSON-LD-`ItemList`
+  mit denselben Produkten und in derselben Reihenfolge wie die sichtbare Liste.
+- Auf der Produktseite erscheint „vegan“ auch im Seitentitel. Die statisch erzeugten
+  Produktseiten verzichten auf `products/loading.tsx`, damit beim Aufruf ohne JavaScript
+  die Produktdaten sichtbar bleiben.
+- `landing-smoke.spec.ts` prüft Bildwechsel, Brotplan sowie den Weg von der Startseite
+  über die vegane Auswahl zum Produkt mit deaktiviertem JavaScript.
+
+## Brotplan
+
+Der Wochenplan auf der Startseite und im Beitrag „Wann gibt’s Holzluken?“ kommt
+aus `src/components/home/wochenanfebote/offers.ts`. Dort stehen das Gültigkeitsdatum
+und die Brote je Backtag in der Reihenfolge des Aushangs. Bei einem neuen Plan
+auch den Kurztext und die Beispiele in `content/news/brotplan-kirrberg.md` abgleichen.
+Die Sorten sind direkt sichtbar. Die Beschreibungen lassen sich über den jeweiligen
+Backtag auch ohne JavaScript öffnen. Auf kleinen Bildschirmen stehen die Brote
+untereinander, die Wochentage sind für Screenreader ausgeschrieben.
+
+Mit `brotplan: true` im Kopf einer Meldung erscheint der aktuelle Wochenplan
+mit Link zur Vorbestellung unter dem Text. Archivierte Meldungen zeigen ihn nicht.
+
+## Unterseiten und Navigation
+
+Die öffentlichen Unterseiten verwenden `components/subpage.module.css` für Schrift,
+Farben, Seitenbreite, Links und Sprungziele. `components/Hero.tsx` liefert den
+Seitenkopf mit Bild oder Ofenwappen und den Seitenpfad. Auf einer Produkt- oder
+Beitragsseite bleibt der zugehörige Bereich im Menü hervorgehoben. Der Seitenpfad
+führt zurück zur Übersicht und kennzeichnet die aktuelle Seite.
+
+- Auf `/about` steht das historische Foto direkt am Anfang. Der Link zur Geschichte
+  führt zur Zeitleiste unterhalb des Rundgangs.
+- Auf `/contact` nutzt der Öffnungsstatus dieselbe Komponente wie auf der Startseite
+  (`components/home/hero/OpeningStatus.tsx`). Er führt zur Wochentabelle, die
+  Adresszeile zur Anfahrt. Das Laden der Karte erfordert weiterhin die Einwilligung.
+- Die Bestellseite erklärt die Schritte bis zum Absenden der Nachricht. Der Korb
+  und die telefonische Vorbestellung sind von dort direkt erreichbar.
+- Auf `/news` steht die jüngste aktuelle Meldung mit Bild und Kurztext vor den
+  weiteren Beiträgen. Pro Beitrag gibt es eine Datei `content/news/<slug>.md`.
+  Der Dateiname entspricht dem Feld `slug`. Bei gleichem Veröffentlichungsdatum
+  (`published` im Format `TT.MM.JJJJ`) steht die höhere `id` zuerst.
+  `archived: true` kennzeichnet ältere Meldungen. Diese stehen in der Übersicht
+  im Archiv unterhalb des Instagram-Bereichs. Sind alle Beiträge archiviert,
+  beginnt die Seite mit Instagram. Fehlen Beiträge ganz, erscheint ein Hinweis. Übersicht und Artikel zeigen dasselbe Datum mit
+  ausgeschriebenem Monat und maschinenlesbarem Datum. Auf `/news/[slug]`
+  kennzeichnen Seitentitel und Hinweis vor dem Originaltext archivierte Meldungen.
+  Unter dem Text stehen Links zur Übersicht, zum Kontakt und zu bis zu zwei
+  weiteren Beiträgen.
+- `components/home/InstagramSection.tsx` zeigt auf `/news#instagram` und in
+  kompakter Form auf `/#instagram` drei lokale WebP-Aufnahmen von Brotregal,
+  Theke und Torte. Bei reduzierter Bewegung bleiben die Bilder ruhig.
+  Die Fotos sind eine feste Auswahl. Die Website ruft keine Instagram-Beiträge
+  ab. Erst der Klick auf die verlinkte Fläche öffnet das Profil. Die Adresse
+  stammt wie in der Fußzeile und in den strukturierten Daten aus
+  `LEGAL.social.instagram` in `libs/shared/utils/src/lib/legal.ts`.
+- Auf `/imprint` und `/datenschutz` führt „Auf dieser Seite“ zu wichtigen Abschnitten.
+  Die Schlüssel der Links in `LegalPage` müssen den IDs der jeweiligen
+  `LegalSection` entsprechen. `landing-smoke.spec.ts` prüft die Ziele im Export.
+- Die eigenständige `public/offline.html` verwendet nur eingebettetes CSS und
+  Systemschriften. Sie lädt beim Wechsel zurück in den Onlinebetrieb die Seite neu.
+  Ihre statischen Kontaktangaben und Zeiten sind bei Änderungen mitzuprüfen.
+
 ## Sortiment (`/products`)
 
-One component holds the whole listing: `components/home/products/index.tsx` (`Products` with
-`showCategoryFilter` and `syncUrl`, rendered by `app/products/ProductsPageClient.tsx`). It owns
-category, search, sort and page together, so a search inside a category knows whether other
-categories would match.
+Die Komponente `components/home/products/index.tsx` fasst Kategorie, Suche,
+Vegan-Filter, Sortierung und Seitenauswahl zusammen.
 
-- **Category tiles** (`components/products/Filter.tsx`) are toggle buttons (`aria-pressed`) in a
-  group „Kategorie“: reachable with Tab, Enter/Space selects. The value is the label as it stands
-  on the product (`Brot`, `Brötchen`, …).
+- Die acht Kategorien in `components/products/Filter.tsx` sind Schaltflächen
+  mit `aria-pressed`. Alle sind mit der Tabulatortaste erreichbar. Die Auswahl
+  funktioniert mit Eingabe- und Leertaste. Die Aquarelle stammen aus einer
+  KI-generierten Bildtafel mit vier Spalten und zwei Reihen
+  (`public/assets/images/bakery/sortiment.webp`). Ihre Position folgt der
+  Reihenfolge in `components/products/CategoryArt.tsx`.
+- Die Suche grenzt die Auswahl beim Tippen ein. Die Eingabetaste führt zu
+  den Treffern, Escape löscht die Suche. Auf schmalen Geräten öffnet das
+  Sortiersymbol die Auswahlliste des Geräts. Der Vegan-Filter ist bei
+  bestätigten Produkten sichtbar. Ein alter Link mit `vegan=1` zeigt auch bei
+  fehlender Bestätigung nur den Hinweis und die Möglichkeit, den Filter zu entfernen.
+- Sortiment, vegane Auswahl und verwandte Produkte nutzen dasselbe Raster. Es zeigt
+  unter 360 Pixeln eine Spalte, ab 360 zwei, ab 900 drei und ab 1200 vier.
+  Bei einer Kartenbreite bis 244 Pixeln bleibt der Produktname vollständig sichtbar.
+  Der Bildrahmen ist dann 144 statt 200 Pixel hoch, die Beschreibung steht auf der
+  Detailseite. Die Mengenknöpfe behalten mindestens 44 × 44 Pixel.
+- Die Karten nutzen, falls vorhanden, den Kurztext aus `short_description`.
+  Die Detailseite zeigt die vollständige Beschreibung, die Bestellmöglichkeit neben
+  dem Preis sowie Links zu Telefon, Anfahrt und Wochenplan. Die Kategorie führt
+  ins gefilterte Sortiment, das Vegan-Kennzeichen zur veganen Auswahl.
+- `ProductVisual` zeigt für die allgemeinen Kategorie-SVGs die entsprechenden
+  Aquarelle. Andere Illustrationen behalten ihr eigenes Motiv. Auf der Detailseite
+  sind sie als „Symbolbild“ beschriftet. Fehlt selbst eine Kategorieillustration,
+  erscheint ein neutrales Symbol. Fotos und gerenderte Bilder lassen sich hier
+  per Klick oder Tastatur vergrößern. Die Großansicht zeigt bei gerenderten
+  Bildern ebenfalls den Hinweis „Digitale Darstellung – kein Foto“.
+  Escape oder die Schließen-Taste führen zur Abbildung zurück.
 - **Search** (`searchProducts`, `normalizeSearch`): every word must appear in the name or the
   category; case, umlauts and ß don't matter (`broetchen` = `Brötchen`, `weissbrot` = `Weißbrot`),
   hyphens in names don't count (`kirschtorte`). Only if that finds nothing does the bare vowel
   count for the umlaut (`brotchen`, `kase`) - otherwise „Brot“ would bring all Brötchen.
   No hit in the chosen category but hits elsewhere → „In „Brot“ nichts zu „…“ gefunden“ with
   „In allen Kategorien suchen“.
-- **Address:** category, search and page are mirrored as `?kategorie=Brot&search=…&seite=2`
-  (`history.replaceState`, defaults left out, other parameters kept) and read back once after
-  hydration from `window.location` - so browser Back from a product page restores the view and
-  `/products?search=…` (the `SearchAction` in `app/layout.tsx`) searches right away. Deliberately
-  no `useSearchParams`: in the static export it needs a Suspense boundary whose fallback would
-  drop the page-1 cards from the HTML. The HTML therefore always shows page 1 of „Alle“; the
-  address applies a moment later.
-- **Page change** scrolls the list heading („Alle Produkte“ / the category, count and page) into
-  view below the fixed header - smooth only without `prefers-reduced-motion` - and moves the
-  focus there. Pagination labels are German („Seite 2“, „Nächste Seite“ …), items at least
-  44 px; below `sm` without first/last buttons, neighbours and gaps, so it fits on one line from
-  360 px width. A visually
-  hidden status line („12 Produkte gefunden“) announces changes; the grid has no `aria-live`.
+- **Adresse** – Kategorie, Suche, Vegan-Filter, Sortierung und Seite werden nach
+  dem Laden aus der URL übernommen und per `history.replaceState` aktualisiert.
+  Beispiel für eine Auswahl ist
+  `?kategorie=Brot&search=…&vegan=1&sortierung=price-asc&seite=2`.
+  Standardwerte fallen weg, fremde Parameter bleiben bestehen. Die Zurück-Taste
+  stellt die vorherige Auswahl wieder her. Beim statischen Export stehen die
+  Karten von Seite 1 der Kategorie „Alle“ direkt im HTML. Die Adresse wird erst
+  nach der Hydrierung ausgewertet, damit eine Suspense-Grenze für
+  `useSearchParams` die Karten nicht aus dem HTML entfernt.
+- **Seitenwechsel** – Die Überschrift der Produktliste erhält sofort den Fokus.
+  Erst nach dem Austausch der Karten scrollt die Seite dorthin, damit WebKit
+  das Scrollen nicht vorzeitig abbricht. Die Überschrift steht unter der festen
+  Kopfzeile. Bei reduzierter Bewegung entfällt die Animation. Die deutschen
+  Seitenknöpfe („Seite 2“, „Nächste Seite“ …) haben mindestens 44 Pixel große
+  Tippflächen. Die kompakte Variante passt ab 360 Pixeln in eine Zeile.
+  Eine für Screenreader zugängliche Statuszeile meldet die Trefferzahl.
 - **E2E:** `apps/bakery-landing-e2e/src/sortiment.spec.ts` (keyboard, page 2 on the phone,
   `?search=`, Back); data-driven, so it runs against the bundled fallback in CI and the fixture
   locally.
@@ -72,14 +195,15 @@ categories would match.
 
 - **Header** (`components/header/`): a `<header>` (banner); the links sit in a
   `<nav aria-label="Hauptnavigation">` (one on desktop, one inside the mobile dialog).
-  - desktop: Sortiment, Neuigkeiten, Über uns, Kontakt in the middle, Bestellen as CTA. Logo and CTA
+  - Auf dem Desktop stehen Sortiment, Vegan, Neuigkeiten, Über uns und Kontakt in der Mitte. Bestellen bleibt auch auf dem Handy sichtbar. Logo and CTA
     sit in equally wide side slots (`SIDE_SLOT`), so the menu is centred in normal flow and cannot
     overlap them (checked at 900 and 1440 px). The current page gets `aria-current="page"`.
-  - mobile: the hamburger (44x44 hit area) opens a MUI `Modal` whose panel is
-    `role="dialog" aria-modal aria-label="Hauptmenü"`, with the same links in its own
-    „Hauptnavigation“, a phone link (`LEGAL.phoneHref`) and a „Menü schließen“ button. The
-    hamburger's X stays visible but is `aria-hidden` while the dialog is open, so the dialog needs
-    its own button; Escape and a tap beside the menu close it too.
+  - Auf dem Handy öffnet „Menü öffnen“ einen modalen Dialog über der Kopfzeile und dem
+    Warenkorb. Er enthält die Hauptnavigation, Telefon, Anfahrt und den Öffnungsstatus
+    mit Link zum Wochenplan. Im Querformat mit geringer Höhe stehen die Links in zwei
+    Spalten. Die Schaltfläche „Menü schließen“, Escape, ein Tipp außerhalb oder die
+    Auswahl eines Ziels schließen ihn. Beim Wechsel auf Desktopbreite gibt er den
+    Tastaturfokus wieder frei.
 - **Skip link** „Zum Inhalt springen“ (`app/layout.tsx`): the first focusable element, visible only
   on focus, targets `<main id="inhalt" tabIndex={-1}>`.
 - **Featured products carousel** (`components/home/FeaturedProducts.tsx`, WCAG 2.2.2): advances
@@ -87,7 +211,7 @@ categories would match.
   stops for good on pointerdown/touch, sideways scrolling (trackpad, shift + wheel) or any key
   inside it; a vertical wheel that scrolls the page past it does not stop it. A pause/play button next
   to the dots stops or (deliberately) restarts it. The dots are buttons „Produkt N von M“ with
-  `aria-current`, 44 px hit area (narrowing to 32 px wide on very small screens).
+  `aria-current`, 44 px hit area (narrowing to 28 px wide on very small screens).
 - **404** (`app/not-found.tsx`): Next 16 reads `metadata` from `not-found.tsx` as the last level
   after the layout, also for the export's `404.html`. It sets its own title and `robots: null`,
   which drops the layout's `index, follow`; Next writes `<meta name="robots" content="noindex">`
@@ -201,12 +325,13 @@ per WhatsApp macht die Vorbestellung fest. [Nachrichtenformat](../domains/vorbes
   on white, cream `#FFF3E6` and soft beige `#F5EDE4`. Use the token, never a hex value; macchiato
   `#928168` is only for decorative backgrounds (3.45:1 on cream is too weak for text). The theme
   also carries MUI's German locale `deDE` (Pagination, Rating, Breadcrumbs labels).
-- **Footer** (`components/LocalFooter.tsx`, a server component, `<footer>` = landmark
-  `contentinfo`): dark brown with opaque text colours (`FOOTER_COLORS`), every link at least 44 px
-  high, column titles are paragraphs, not headings. The crest is the static
-  `public/assets/images/brand/wappen.svg` (cream fill baked in), loaded lazily as `<img alt="">` -
-  inline it was 55 KB of path data in every page. `icons/brand/Wappen.tsx` stays for the hero.
-  `src/theme/theme.spec.ts` computes every contrast.
+- **Fußzeile** (`components/LocalFooter.tsx`, Serverkomponente): Auf dem Handy stehen
+  die gruppierten Zeiten aus `getFooterHours()` direkt unter dem Siegel. Darunter
+  folgen die Kontaktwege, die Fußnavigation und der Seitenanfang. Die Adresse führt
+  zu `/contact#anfahrt`. Die Links sind mindestens 44 Pixel hoch und breit.
+  Die Spaltentitel sind Absätze. Das Ofenwappen wird als dekoratives Bild nachgeladen,
+  damit die SVG-Pfade nicht in jedem HTML-Dokument stehen. `theme.spec.ts` prüft
+  die Kontraste der Farben aus `FOOTER_COLORS`.
 - **Map consent** (`components/home/map/MapConsent.tsx`, two-click solution for OpenStreetMap): its
   `height` is the height of the loaded map (Leaflet needs a fixed one); before consent the notice
   is only _at least_ that high and grows with its content, so on a phone nothing is cut off. The

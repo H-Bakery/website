@@ -1,4 +1,6 @@
-import { getAllNews, parsePublishedDate } from './newsService'
+import { existsSync } from 'fs'
+import { join } from 'path'
+import { getAllNews, getAllSlugs, parsePublishedDate } from './newsService'
 
 describe('newsService', () => {
   describe('parsePublishedDate', () => {
@@ -14,22 +16,50 @@ describe('newsService', () => {
     })
   })
 
+  it('behält bei ISO-Kalendertagen das Datum in der lokalen Zeitzone bei', () => {
+    expect(parsePublishedDate('2025-03-01')).toEqual(new Date(2025, 2, 1))
+  })
+
   describe('getAllNews', () => {
-    it('returns the published posts sorted newest first', () => {
+    it('sortiert nach Datum und am selben Tag nach absteigender ID', () => {
       const news = getAllNews()
-      expect(news.map((n) => n.slug)).toEqual([
-        'verkaufspartner-gesucht',
-        'neue-abholstation',
-        'aushilfe-gesucht',
-      ])
-      expect(news.map((n) => n.published)).toEqual([
-        '25.07.2022',
-        '24.07.2022',
-        '15.06.2022',
-      ])
-      news.forEach((n) => {
-        expect(n.image).toMatch(/^\/assets\/images\/news\/.+\.jpg$/)
-      })
+      expect(news.map((item) => item.slug)).toEqual(
+        expect.arrayContaining([
+          'brotplan-kirrberg',
+          'laden-in-3d',
+          'veganes-gebaeck',
+        ])
+      )
+      expect(
+        news.filter((item) => item.archived).map((item) => item.slug)
+      ).toEqual(
+        expect.arrayContaining([
+          'verkaufspartner-gesucht',
+          'neue-abholstation',
+          'aushilfe-gesucht',
+        ])
+      )
+      for (let i = 1; i < news.length; i++) {
+        const previous = parsePublishedDate(news[i - 1].published).getTime()
+        const next = parsePublishedDate(news[i].published).getTime()
+        expect(previous).toBeGreaterThanOrEqual(next)
+        if (previous === next)
+          expect(news[i - 1].id).toBeGreaterThan(news[i].id)
+      }
+    })
+
+    it('liest jede Datei unter ihrem eigenen Slug mit eindeutigem Eintrag und lokalem Titelbild', () => {
+      const news = getAllNews()
+      expect(news.map((item) => item.slug).sort()).toEqual(getAllSlugs().sort())
+      expect(new Set(news.map((item) => item.id)).size).toBe(news.length)
+      for (const item of news) {
+        expect(item.shortDescription.trim()).not.toBe('')
+        expect(item.text.trim()).not.toBe('')
+        expect(item.image).toMatch(/^\/assets\/images\/.+\.(jpg|webp)$/)
+        expect(existsSync(join(__dirname, '../../public', item.image))).toBe(
+          true
+        )
+      }
     })
   })
 })

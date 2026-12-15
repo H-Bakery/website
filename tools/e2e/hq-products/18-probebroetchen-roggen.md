@@ -11,6 +11,7 @@ short_description: "Kräftiges Roggenbrötchen."
 allergens: [gluten, roggen, weizen]
 allergens_source: rezept
 allergen_recipe: Probebrötchen Roggen
+vegan: true
 ---
 
 # Probebrötchen Roggen

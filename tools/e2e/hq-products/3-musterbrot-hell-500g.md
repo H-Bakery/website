@@ -11,6 +11,7 @@ short_description: "Helles Musterbrot mit milder Krume."
 allergens: [gluten, weizen]
 allergens_source: rezept
 allergen_recipe: Musterbrot Hell
+vegan: true
 ---
 
 # Musterbrot Hell 500g

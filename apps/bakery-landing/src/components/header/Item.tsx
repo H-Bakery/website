@@ -1,7 +1,9 @@
 import React from 'react'
 import Link from 'next/link'
-import { Box, Typography } from '@mui/material'
+import { Box } from '@mui/material'
 import { usePathname } from 'next/navigation'
+import ShoppingBagOutlined from '@mui/icons-material/ShoppingBagOutlined'
+import Leaf from '../icons/Leaf'
 
 interface Props {
   label: string
@@ -9,58 +11,52 @@ interface Props {
   cta?: boolean
 }
 
-const Item: React.FC<Props> = (props) => {
-  const { label, path, cta = false } = props
+export default function Item({ label, path, cta }: Props) {
   const pathname = usePathname()
-
-  const isActive = pathname === path
-
+  const active = pathname === path
   return (
-    <Link
-      style={{ textDecoration: 'none' }}
+    <Box
+      component={Link}
       href={path}
-      aria-current={isActive ? 'page' : undefined}
+      aria-current={active ? 'page' : undefined}
+      className={[
+        'menu-item',
+        cta && 'cta',
+        (active || pathname?.startsWith(`${path}/`)) && 'active',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      sx={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 0.7,
+        minHeight: 44,
+        font: {
+          xs: '600 14px var(--bakery-sans)',
+          lg: '600 16px var(--bakery-sans)',
+        },
+        whiteSpace: 'nowrap',
+        color: path === '/vegan' ? 'var(--bakery-leaf)' : 'var(--bakery-ink)',
+        '&:hover, &.active': {
+          textDecoration: 'underline',
+          textUnderlineOffset: '6px',
+        },
+        '&.cta': {
+          textDecoration: 'none',
+          px: { xs: 1.75, md: 2.75 },
+          gap: 1,
+          minHeight: { xs: 44, md: 48 },
+          borderRadius: 999,
+          bgcolor: 'primary.main',
+          color: 'primary.contrastText',
+          transition: 'background-color 200ms',
+          '&:hover, &.active': { bgcolor: 'primary.dark' },
+        },
+      }}
     >
-      <Box
-        sx={styles}
-        className={['menu-item', cta && 'cta', isActive && 'active']
-          .filter(Boolean)
-          .join(' ')}
-      >
-        <Typography variant="button">{label}</Typography>
-      </Box>
-    </Link>
+      {cta && <ShoppingBagOutlined fontSize="small" />}
+      {path === '/vegan' && <Leaf fontSize="small" />}
+      {label}
+    </Box>
   )
 }
-
-const styles = {
-  bgcolor: 'grey.200',
-  px: '12px',
-  py: '8px',
-  borderRadius: '8px',
-  fontSize: '16px',
-  boxShadow: 1,
-  cursor: 'pointer',
-  whiteSpace: 'nowrap',
-  transition: 'all ease-in-out 200ms',
-
-  '&:hover': {
-    bgcolor: 'grey.300',
-  },
-
-  '&.active': {
-    bgcolor: 'primary.main',
-    color: 'primary.contrastText',
-  },
-
-  '&.cta': {
-    color: 'primary.contrastText',
-    bgcolor: 'primary.main',
-
-    '&:hover': {
-      bgcolor: 'primary.dark',
-    },
-  },
-}
-
-export default Item

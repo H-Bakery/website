@@ -1,5 +1,3 @@
-import { DailyOffer } from './Card'
-
 /** Gültig ab dem 11.08.2026 */
 export const BROTPLAN_GUELTIG_AB = '11.08.2026'
 
@@ -9,7 +7,7 @@ const bread = (name: string, description: string) => ({
   description,
 })
 
-export const ANGEBOTE: DailyOffer[] = [
+export const ANGEBOTE = [
   {
     name: 'Dienstag',
     date: 'Di.',

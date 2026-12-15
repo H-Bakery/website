@@ -1,14 +1,12 @@
 'use client'
-import { AddToCartButton } from '../order/AddToCartButton'
+import EnhancedProductCard from './products/EnhancedProductCard'
 import React, { useRef, useState, useEffect, useCallback } from 'react'
 import { Box, Container, Typography, IconButton, Button } from '@mui/material'
 import ArrowBackIosNewIcon from '@mui/icons-material/ArrowBackIosNew'
 import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos'
 import PauseIcon from '@mui/icons-material/Pause'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
-import NextLink from 'next/link'
 import { Product } from '../../types/product'
-import RenderedImage from '../products/RenderedImage'
 
 interface FeaturedProductsProps {
   products: Product[]
@@ -120,9 +118,11 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({ products }) => {
     }
   }
 
+  if (!totalProducts) return null
+
   return (
     <Box
-      sx={{ py: { xs: 5, md: 7 }, backgroundColor: '#FFF3E6' }}
+      sx={{ py: { xs: 5, md: 8 }, backgroundColor: 'var(--bakery-paper)' }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onFocus={() => setHasFocus(true)}
@@ -136,31 +136,22 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({ products }) => {
       onKeyDown={stopAutoplay}
     >
       <Container maxWidth="lg">
-        {/* Section Heading */}
         <Typography
-          variant="h3"
+          variant="inherit"
           component="h2"
           sx={{
             textAlign: 'center',
-            fontFamily: '"Cinzel", serif',
-            fontWeight: 700,
-            color: '#3B2B28',
-            mb: 1,
-            fontSize: { xs: '1.6rem', sm: '2rem', md: '2.25rem' },
+            fontFamily: 'var(--bakery-display)',
+            letterSpacing: '-.04em',
+            textWrap: 'balance',
+            fontWeight: 400,
+            color: 'var(--bakery-ink)',
+            lineHeight: 1.1,
+            mb: 3,
+            fontSize: 'clamp(2.4rem, 3.8vw, 4.5rem)',
           }}
         >
           Frisch aus der Backstube
-        </Typography>
-        <Typography
-          variant="body1"
-          sx={{
-            textAlign: 'center',
-            color: 'text.secondary',
-            mb: { xs: 3, md: 4 },
-            fontSize: { xs: '1rem', md: '1.1rem' },
-          }}
-        >
-          Entdecken Sie unser Sortiment — täglich frisch für Sie gebacken
         </Typography>
 
         {/* Carousel */}
@@ -179,7 +170,7 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({ products }) => {
               [`@media ${REDUCED_MOTION}`]: { scrollBehavior: 'auto' },
               WebkitOverflowScrolling: 'touch',
               px: { xs: 1, md: 0 },
-              pb: 1,
+              py: 1,
               /* Hide scrollbar */
               scrollbarWidth: 'none',
               '&::-webkit-scrollbar': { display: 'none' },
@@ -195,93 +186,10 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({ products }) => {
                     md: '0 0 calc(33.333% - 16px)',
                   },
                   scrollSnapAlign: 'start',
-                  borderRadius: '16px',
-                  backgroundColor: '#FFFFFF',
-                  overflow: 'hidden',
-                  boxShadow: '0 2px 12px rgba(90, 46, 42, 0.08)',
-                  transition: 'box-shadow 0.2s ease, transform 0.2s ease',
-                  textDecoration: 'none',
-                  color: 'inherit',
-                  '&:hover': {
-                    boxShadow: '0 6px 20px rgba(90, 46, 42, 0.14)',
-                    transform: 'translateY(-3px)',
-                  },
+                  minWidth: 0,
                 }}
               >
-                <Box
-                  component={NextLink}
-                  href={`/products/${product.id}`}
-                  sx={{
-                    display: 'block',
-                    textDecoration: 'none',
-                    color: 'inherit',
-                  }}
-                >
-                  {/* Product Image */}
-                  <Box
-                    sx={{
-                      aspectRatio: '4 / 3',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: '#FFF3E6',
-                      p: 3,
-                    }}
-                  >
-                    {product.renderedImage ? (
-                      // Aus dem 3D-Modell gerendert; das Bild bringt seinen Rand
-                      // mit und füllt darum den Rahmen (dessen Innenabstand
-                      // bleibt).
-                      <RenderedImage
-                        image={product.renderedImage}
-                        alt={product.name}
-                        sizes="(max-width: 600px) 45vw, 230px"
-                        style={{ minWidth: 0, minHeight: 0 }}
-                      />
-                    ) : (
-                      <Box
-                        component="img"
-                        src={product.image || product.imageUrl || ''}
-                        alt={product.name}
-                        sx={{
-                          maxWidth: '70%',
-                          maxHeight: '70%',
-                          objectFit: 'contain',
-                        }}
-                      />
-                    )}
-                  </Box>
-                  {/* Product Info */}
-                  <Box sx={{ p: { xs: 2, md: 2.5 }, textAlign: 'center' }}>
-                    <Typography
-                      variant="h6"
-                      sx={{
-                        fontFamily: '"Cinzel", serif',
-                        fontWeight: 700,
-                        color: '#3B2B28',
-                        fontSize: { xs: '1.05rem', md: '1.15rem' },
-                        mb: 0.5,
-                      }}
-                    >
-                      {product.name}
-                    </Typography>
-                    <Typography
-                      variant="body2"
-                      sx={{
-                        color: 'text.secondary',
-                        fontSize: { xs: '0.9rem', md: '0.95rem' },
-                        lineHeight: 1.5,
-                      }}
-                    >
-                      {product.description || product.category}
-                    </Typography>
-                  </Box>
-                </Box>
-                {product.available !== false && product.orderId && (
-                  <Box sx={{ px: 2, pb: 2 }}>
-                    <AddToCartButton id={product.orderId} />
-                  </Box>
-                )}
+                <EnhancedProductCard {...product} />
               </Box>
             ))}
           </Box>
@@ -297,8 +205,8 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({ products }) => {
               transform: 'translateY(-50%)',
               backgroundColor: '#FFFFFF',
               boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
-              width: { xs: 40, md: 48 },
-              height: { xs: 40, md: 48 },
+              width: 48,
+              height: 48,
               '&:hover': { backgroundColor: '#F5EDE4' },
               display: { xs: 'none', sm: 'flex' },
             }}
@@ -315,8 +223,8 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({ products }) => {
               transform: 'translateY(-50%)',
               backgroundColor: '#FFFFFF',
               boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
-              width: { xs: 40, md: 48 },
-              height: { xs: 40, md: 48 },
+              width: 48,
+              height: 48,
               '&:hover': { backgroundColor: '#F5EDE4' },
               display: { xs: 'none', sm: 'flex' },
             }}
@@ -374,10 +282,10 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({ products }) => {
                   aria-current={isActive ? 'true' : undefined}
                   sx={{
                     // Trefferfläche 44x44 (auf sehr schmalen Bildschirmen
-                    // nicht unter 32 breit), der sichtbare Punkt bleibt klein.
+                    // nicht unter 28 breit), der sichtbare Punkt bleibt klein.
                     width: 44,
                     flexShrink: 1,
-                    minWidth: 32,
+                    minWidth: 28,
                     height: 44,
                     p: 0,
                     border: 0,
@@ -416,15 +324,17 @@ const FeaturedProducts: React.FC<FeaturedProductsProps> = ({ products }) => {
               px: 4,
               py: 1.5,
               fontSize: { xs: '1rem', md: '1.05rem' },
-              fontWeight: 700,
+              fontWeight: 600,
+              textTransform: 'none',
               borderColor: '#5A2E2A',
               color: '#5A2E2A',
-              borderWidth: 2,
-              borderRadius: '8px',
+              borderWidth: 1,
+              borderRadius: 999,
+              fontFamily: 'var(--bakery-sans)',
               '&:hover': {
                 borderColor: '#3B2B28',
                 backgroundColor: 'rgba(90, 46, 42, 0.05)',
-                borderWidth: 2,
+                borderWidth: 1,
               },
             }}
           >

@@ -1,0 +1,153 @@
+.banner {
+  scroll-margin-top: 84px;
+  animation: none;
+  background: #d7ddc6 url('/assets/images/bakery/zutaten.webp') center 53% /
+    cover no-repeat;
+  color: #233b26;
+  padding: clamp(62px, 5vw, 104px) max(7%, (100% - 1300px)/2);
+  font: 1.1rem/1.6 var(--bakery-sans);
+}
+.copy {
+  width: 52%;
+  max-width: 580px;
+}
+.copy > span {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+}
+.copy h1,
+.copy h2 {
+  font: normal clamp(2.6rem, 4.3vw, 4.5rem) / 1.05 var(--bakery-display);
+  letter-spacing: -0.045em;
+  margin: 18px 0;
+  text-wrap: balance;
+}
+.copy p {
+  max-width: 46ch;
+}
+.copy ul {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 22px;
+}
+.copy li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 1rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.copy li a:hover {
+  text-decoration-thickness: 2px;
+}
+.copy a::after {
+  display: none;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 24px;
+  border-radius: 999px;
+  background: var(--bakery-leaf);
+  color: var(--bakery-paper);
+  font-weight: 600;
+  font-size: 1rem;
+  margin-top: 22px;
+  transition: background 0.3s;
+}
+.button:hover {
+  background: #233b26;
+}
+.catalogue {
+  background: var(--bakery-paper);
+  padding: clamp(36px, 4vw, 64px) max(6%, (100% - 1250px)/2);
+  color: var(--bakery-ink);
+}
+.catalogue h2 {
+  font: normal clamp(2rem, 3vw, 3rem) / 1.15 var(--bakery-display);
+  letter-spacing: -0.03em;
+  margin: 0 0 22px;
+}
+.grid {
+  margin-bottom: 42px;
+}
+.grid > * {
+  max-width: 470px;
+}
+.info p {
+  max-width: 68ch;
+  margin-bottom: 14px;
+  font: 1.125rem/1.6 var(--bakery-sans);
+}
+.banner:has(nav) {
+  padding-block: 12px clamp(36px, 4vw, 64px);
+  padding-inline: max(6%, (100% - 1250px)/2);
+}
+.banner nav {
+  color: #233b26;
+}
+.banner nav + .copy h1 {
+  margin-top: 12px;
+}
+.info {
+  font-family: var(--bakery-sans);
+  color: #233b26;
+  padding: clamp(24px, 4vw, 48px);
+  background: #e8efdf;
+  border-radius: 22px;
+}
+.info a {
+  color: var(--bakery-leaf);
+}
+@media (max-width: 1040px) {
+  .banner {
+    background-position: 30% center;
+  }
+  .copy {
+    width: 57%;
+  }
+}
+@media (max-width: 740px) {
+  .banner {
+    padding-block: 40px;
+  }
+  .banner .copy h1 {
+    font-size: clamp(2rem, 9.5vw, 2.6rem);
+  }
+  .info p {
+    font-size: 1rem;
+  }
+
+  .banner {
+    background-image: linear-gradient(
+        90deg,
+        #d7ddc6fa,
+        #d7ddc6ee 65%,
+        #d7ddc64d
+      ),
+      url('/assets/images/bakery/zutaten.webp');
+    background-position: 65% center;
+    font-size: 1rem;
+    padding-inline: 6%;
+  }
+  .copy {
+    width: 90%;
+  }
+  .button {
+    gap: 8px;
+    padding: 12px 18px;
+    font-size: 0.95rem;
+  }
+}

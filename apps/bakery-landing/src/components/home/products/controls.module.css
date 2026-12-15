@@ -1,0 +1,174 @@
+.bar,
+.search,
+.sort,
+.vegan,
+.search button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bar {
+  gap: 14px;
+  margin-bottom: clamp(20px, 2.4vw, 36px);
+  color: var(--dark-brown);
+}
+.search,
+.sort,
+.vegan {
+  min-height: 50px;
+  border: 1px solid #aa8f73;
+  border-radius: 999px;
+  background: #fffdf9;
+  padding-inline: 18px;
+}
+.search {
+  flex: 1;
+  min-width: 0;
+  padding-right: 6px;
+}
+.search input,
+.sort select,
+.bar button {
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: 500 1rem/1.3 var(--bakery-sans);
+}
+.search input {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  cursor: text;
+  color: var(--bakery-ink);
+}
+.search input::placeholder {
+  color: #6b5d50;
+  opacity: 1;
+}
+.search input:focus,
+.sort select:focus {
+  outline: none;
+}
+.search:focus-within,
+.sort:focus-within,
+.vegan:focus-visible {
+  outline: 3px solid var(--dark-brown);
+  outline-offset: 2px;
+}
+.search button {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  justify-content: center;
+}
+.sort {
+  position: relative;
+  overflow: hidden;
+  padding-right: 20px;
+  min-width: 236px;
+  font: 500 1rem/1.3 var(--bakery-sans);
+}
+.sort::before {
+  content: '';
+  order: 1;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+  margin-left: auto;
+}
+/* Auch in WebKit bleibt das native Auswahlfeld so groß wie die Schaltfläche. */
+.sort select {
+  appearance: none;
+  -webkit-appearance: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.bar .vegan {
+  font-weight: 600;
+  color: var(--bakery-leaf);
+  border-color: #819373;
+  padding-inline: 22px;
+}
+.sort[data-active='true'] {
+  background: #f6e5ca;
+  border-color: #87461d;
+}
+@media (hover: hover) {
+  .bar .vegan:hover {
+    background: #e5eedc;
+  }
+  .search button:hover,
+  .sort:hover {
+    background: #f6e5ca;
+  }
+}
+.bar .vegan[aria-pressed='true'] {
+  color: var(--bakery-paper);
+  background: var(--bakery-leaf);
+  border-color: var(--bakery-leaf);
+}
+@media (max-width: 740px) {
+  .bar {
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .sort,
+  .search,
+  .vegan {
+    min-height: 46px;
+    gap: 4px;
+  }
+  .bar .vegan {
+    padding-inline: 12px;
+    font-size: 0.95rem;
+  }
+  .search {
+    padding-inline: 12px 1px;
+  }
+  .search input {
+    letter-spacing: -0.02em;
+  }
+  .sort {
+    min-width: 46px;
+    padding: 0;
+    justify-content: center;
+  }
+  .sort::before,
+  .sort span {
+    display: none;
+  }
+  .sort[data-active='true']::after {
+    content: '';
+    position: absolute;
+    right: 5px;
+    top: 5px;
+    border-radius: 50%;
+    width: 7px;
+    height: 7px;
+    background: var(--dark-brown);
+    pointer-events: none;
+  }
+}
+@media (max-width: 379px) {
+  .bar {
+    gap: 6px;
+  }
+  .search {
+    padding-left: 8px;
+    gap: 2px;
+  }
+  .search > svg {
+    font-size: 1.2rem;
+  }
+  .bar .vegan {
+    padding-inline: 8px;
+    gap: 2px;
+  }
+}

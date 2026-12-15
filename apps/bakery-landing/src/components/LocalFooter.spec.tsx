@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react'
 import { renderWithTheme } from '@bakery/shared/test-utils'
 import { FOOTER_WAPPEN_SRC, LocalFooter } from './LocalFooter'
+import { getFooterHours } from '../utils/openingHours'
 import { LEGAL } from '../config/legal'
 import { createWhatsAppLink } from '../config/contact'
 
@@ -18,7 +19,7 @@ describe('LocalFooter', () => {
       screen.getByRole('link', { name: `Tel: ${LEGAL.phone}` })
     ).toHaveAttribute('href', LEGAL.phoneHref)
     expect(
-      screen.getByRole('link', { name: `Mobil / WhatsApp: ${LEGAL.mobile}` })
+      screen.getByRole('link', { name: `Mobil: ${LEGAL.mobile}` })
     ).toHaveAttribute('href', LEGAL.mobileHref)
     expect(screen.getByRole('link', { name: LEGAL.email })).toHaveAttribute(
       'href',
@@ -34,6 +35,10 @@ describe('LocalFooter', () => {
       expect(link).toHaveAttribute('target', '_blank')
       expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     }
+    expect(screen.getByRole('link', { name: 'Instagram' })).toHaveAttribute(
+      'href',
+      LEGAL.social.instagram
+    )
     expect(screen.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute(
       'href',
       createWhatsAppLink(null)
@@ -47,25 +52,33 @@ describe('LocalFooter', () => {
     expect(footer.tagName).toBe('FOOTER')
   })
 
-  it('addresses customers with "Sie"', () => {
+  it('verlinkt Siegel, Anfahrt und Seitenanfang', () => {
     renderWithTheme(<LocalFooter />)
-
+    const home = screen.getByRole('link', { name: /Bäckerhandwerk seit 1933/ })
+    expect(home).toHaveAttribute('href', '/')
+    expect(home).toHaveTextContent('BÄCKERHANDWERK')
     expect(
-      screen.getByText('Wir backen mit Herz, nach Tradition und nur für Sie.')
-    ).toBeInTheDocument()
-    expect(screen.getByRole('contentinfo')).not.toHaveTextContent(/euch/)
+      screen.getByRole('link', { name: 'Zum Seitenanfang' })
+    ).toHaveAttribute('href', '#inhalt')
+    expect(
+      screen.getByText(LEGAL.address.street, { exact: false }).closest('a')
+    ).toHaveAttribute('href', '/contact#anfahrt')
+  })
+
+  it('gibt jedem Wochentag die Zeiten aus dem gemeinsamen Plan', () => {
+    renderWithTheme(<LocalFooter />)
+    for (const { label, value } of getFooterHours()) {
+      expect(screen.getByText(label).nextElementSibling).toHaveTextContent(
+        value
+      )
+    }
   })
 
   it('adds no headings to the page outline', () => {
     renderWithTheme(<LocalFooter />)
 
     expect(screen.queryAllByRole('heading')).toHaveLength(0)
-    for (const title of [
-      'Bäckerei Heusser',
-      'Navigation',
-      'Kontakt',
-      'Öffnungszeiten',
-    ]) {
+    for (const title of ['Entdecken', 'Kontakt', 'Öffnungszeiten']) {
       expect(screen.getByText(title, { selector: 'p' })).toBeInTheDocument()
     }
   })
@@ -75,6 +88,8 @@ describe('LocalFooter', () => {
 
     for (const [name, href] of [
       ['Sortiment', '/products'],
+      ['Vegane Backwaren', '/vegan'],
+      ['Bestellen', '/bestellen'],
       ['Neuigkeiten', '/news'],
       ['Über uns', '/about'],
       ['Kontakt', '/contact'],
@@ -98,6 +113,8 @@ describe('LocalFooter', () => {
 
     // The first path of the crest - it must not be in the HTML any more.
     expect(container.innerHTML).not.toContain('M322.147 236.334')
-    expect(container.querySelectorAll('path').length).toBeLessThan(10)
+    expect(
+      crest?.closest('span')?.querySelectorAll('path').length
+    ).toBeLessThan(10)
   })
 })

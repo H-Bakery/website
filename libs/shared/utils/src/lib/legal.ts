@@ -63,7 +63,7 @@ export const LEGAL = {
   },
   /** Offizielle Social-Media-Profile (einzige Quelle, siehe Socials.tsx) */
   social: {
-    instagram: 'https://www.instagram.com/backereiheusser',
+    instagram: 'https://www.instagram.com/baeckereiheusser/',
     facebook: 'https://www.facebook.com/profile.php?id=100068876322773',
   },
 } as const

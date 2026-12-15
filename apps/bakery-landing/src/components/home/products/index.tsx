@@ -4,17 +4,8 @@ import {
   Box,
   BoxProps,
   Button,
-  Container,
-  Grid,
   Typography,
   Pagination,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  IconButton,
-  InputAdornment,
-  TextField,
   Divider,
   useMediaQuery,
   useTheme,
@@ -22,8 +13,12 @@ import {
 import ClearIcon from '@mui/icons-material/Clear'
 import SearchIcon from '@mui/icons-material/Search'
 import SortIcon from '@mui/icons-material/Sort'
+import Leaf from '../../icons/Leaf'
+import controls from './controls.module.css'
 import EnhancedProductCard from './EnhancedProductCard'
-import Filter, { ALL_CATEGORIES, FILTERS } from '../../products/Filter'
+import pageStyles from '../../subpage.module.css'
+import Filter from '../../products/Filter'
+import { ALL_CATEGORIES, CATEGORIES } from '../../products/CategoryArt'
 import { HEADER_SPACE } from '../../header'
 import { Product } from '../../../types/product'
 
@@ -71,11 +66,15 @@ export function normalizeSearch(query: string): string[] {
  * für den Umlaut („brotchen“, „kase“). Nur dann - sonst brächte „Brot“ alle
  * Brötchen mit.
  */
-export function searchProducts<T extends Pick<Product, 'name' | 'category'>>(
-  items: T[],
-  query: string
-): T[] {
-  const words = normalizeSearch(query)
+export function searchProducts<
+  T extends Pick<Product, 'name' | 'category' | 'isVegan'>
+>(items: T[], query: string): T[] {
+  const terms = normalizeSearch(query)
+  // „vegan“ ist eine geprüfte Eigenschaft, auch bei Treffern im Artikelnamen.
+  const vegan = /^vegan(e|er|es|en|em)?$/
+  const words = terms.filter((word) => !vegan.test(word))
+  if (terms.length !== words.length)
+    items = items.filter((item) => item.isVegan === true)
   if (words.length === 0) return items
 
   const fields = items.map((item) =>
@@ -99,10 +98,18 @@ export interface SortimentView {
   category: string
   search: string
   page: number
+  vegan: boolean
+  sortBy: string
 }
 
 // `search` ist auch der Parameter der SearchAction in app/layout.tsx.
-const PARAM = { category: 'kategorie', search: 'search', page: 'seite' }
+const PARAM = {
+  category: 'kategorie',
+  search: 'search',
+  page: 'seite',
+  vegan: 'vegan',
+  sortBy: 'sortierung',
+}
 
 /**
  * Liest Kategorie, Suche und Seite aus einem Query-String. Unbekannte
@@ -115,11 +122,16 @@ export function readViewFromUrl(query: string): Partial<SortimentView> {
 
   const category = params.get(PARAM.category)?.trim()
   const known =
-    category && FILTERS.find((f) => spellOut(f.label) === spellOut(category))
-  if (known) view.category = known.label
+    category &&
+    CATEGORIES.find((label) => spellOut(label) === spellOut(category))
+  if (known) view.category = known
 
   const search = params.get(PARAM.search)
   if (search?.trim()) view.search = search
+
+  if (params.get(PARAM.vegan) === '1') view.vegan = true
+  const sortBy = params.get(PARAM.sortBy)
+  if (sortBy && Object.hasOwn(SORT_LABELS, sortBy)) view.sortBy = sortBy
 
   const page = Number(params.get(PARAM.page))
   if (Number.isInteger(page) && page > 1) view.page = page
@@ -138,6 +150,8 @@ export function writeViewToUrl(query: string, view: SortimentView): string {
 
   set(PARAM.category, view.category === ALL_CATEGORIES ? null : view.category)
   set(PARAM.search, view.search.trim() ? view.search : null)
+  set(PARAM.vegan, view.vegan ? '1' : null)
+  set(PARAM.sortBy, view.sortBy)
   set(PARAM.page, view.page > 1 ? String(view.page) : null)
 
   const next = params.toString()
@@ -183,28 +197,15 @@ function prefersReducedMotion(): boolean {
   )
 }
 
-/** Nur für Screenreader sichtbar. */
-const visuallyHidden = {
-  border: 0,
-  clip: 'rect(0 0 0 0)',
-  height: '1px',
-  margin: '-1px',
-  overflow: 'hidden',
-  padding: 0,
-  position: 'absolute',
-  whiteSpace: 'nowrap',
-  width: '1px',
-} as const
-
 function countLabel(count: number): string {
   return count === 1 ? '1 Produkt' : `${count} Produkte`
 }
 
 const SORT_LABELS: Record<string, string> = {
-  '': 'Standard',
+  '': 'Standardsortierung',
   'price-asc': 'Preis aufsteigend',
   'price-desc': 'Preis absteigend',
-  name: 'Name',
+  name: 'Name A–Z',
 }
 
 // ---------------------------------------------------------------------------
@@ -242,6 +243,8 @@ const Products: React.FC<Props> = (props) => {
   const [searchTerm, setSearchTerm] = React.useState('')
   const [page, setPage] = React.useState(1)
   const [sortBy, setSortBy] = React.useState('')
+  const [vegan, setVegan] = React.useState(false)
+  const hasVegan = items.some((item) => item.isVegan === true)
   const searchInputRef = React.useRef<HTMLInputElement>(null)
   const resultsHeadingRef = React.useRef<HTMLHeadingElement>(null)
 
@@ -265,6 +268,10 @@ const Products: React.FC<Props> = (props) => {
     setSearchTerm(next)
     setPage(1)
   }
+  const toggleVegan = () => {
+    setVegan(!vegan)
+    setPage(1)
+  }
   const changeSort = (next: string) => {
     setSortBy(next)
     setPage(1)
@@ -280,8 +287,12 @@ const Products: React.FC<Props> = (props) => {
   // Suche über alle Kategorien; die Kategorie grenzt danach ein. So weiß die
   // Liste, ob es außerhalb der gewählten Kategorie Treffer gäbe.
   const searchHits = React.useMemo(
-    () => searchProducts(items, searchTerm),
-    [items, searchTerm]
+    () =>
+      searchProducts(
+        vegan ? items.filter((item) => item.isVegan === true) : items,
+        searchTerm
+      ),
+    [items, searchTerm, vegan]
   )
 
   const filteredItems = React.useMemo(() => {
@@ -306,7 +317,9 @@ const Products: React.FC<Props> = (props) => {
 
   const hasSearch = searchTerm.trim().length > 0
   const hitsElsewhere =
-    hasSearch && category !== ALL_CATEGORIES && filteredItems.length === 0
+    (hasSearch || vegan) &&
+    category !== ALL_CATEGORIES &&
+    filteredItems.length === 0
       ? searchHits.length
       : 0
 
@@ -326,11 +339,16 @@ const Products: React.FC<Props> = (props) => {
     setPage(next)
     const heading = resultsHeadingRef.current
     if (!heading) return
-    heading.scrollIntoView({
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-      block: 'start',
-    })
     heading.focus({ preventScroll: true })
+    // Beim Austausch der Karten kann WebKit eine laufende Scrollbewegung
+    // abbrechen. Erst mit dem neuen Raster zur Überschrift scrollen.
+    requestAnimationFrame(() => {
+      if (document.activeElement !== heading) return
+      heading.scrollIntoView({
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        block: 'start',
+      })
+    })
   }
 
   // Adresse -> Ansicht, erst nach der Hydrierung: Der statische Export
@@ -343,6 +361,8 @@ const Products: React.FC<Props> = (props) => {
     if (view.category) setCategory(view.category)
     if (view.search) setSearchTerm(view.search)
     if (view.page) setPage(view.page)
+    if (view.vegan) setVegan(true)
+    if (view.sortBy) setSortBy(view.sortBy)
     setRestored(true)
   }, [syncUrl])
 
@@ -354,6 +374,8 @@ const Products: React.FC<Props> = (props) => {
       category,
       search: searchTerm,
       page: safePage,
+      vegan,
+      sortBy,
     })
     if (next === search) return
     try {
@@ -366,7 +388,7 @@ const Products: React.FC<Props> = (props) => {
       // Safari wirft bei sehr vielen Aufrufen in kurzer Zeit; die Adresse
       // ist Komfort, die Liste stimmt trotzdem.
     }
-  }, [syncUrl, restored, category, searchTerm, safePage])
+  }, [syncUrl, restored, category, searchTerm, safePage, vegan, sortBy])
 
   const statusText =
     filteredItems.length === 0
@@ -376,13 +398,14 @@ const Products: React.FC<Props> = (props) => {
   return (
     <Box
       sx={{
-        py: 4,
+        pt: showCategoryFilter ? 0 : { xs: 2.5, md: 4 },
+        pb: { xs: 5, md: 9 },
         ...sx,
       }}
       component="section"
       aria-label="Produkt Liste"
     >
-      <Container>
+      <div className={pageStyles.width}>
         {header ||
           (title && (
             <Box sx={{ mb: 3 }}>
@@ -402,79 +425,72 @@ const Products: React.FC<Props> = (props) => {
           <Filter value={category} onChange={changeCategory} />
         )}
 
-        {/* Search and Filter Controls - bleiben auch ohne Treffer stehen,
-            sonst kann der Kunde den Suchbegriff nicht mehr korrigieren */}
         {showControls && (
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: { xs: 'column', sm: 'row' },
-              justifyContent: 'space-between',
-              alignItems: { xs: 'stretch', sm: 'center' },
-              mb: 3,
-              gap: 2,
-            }}
-          >
-            <TextField
-              label="Produkte suchen"
-              variant="outlined"
-              size="small"
-              value={searchTerm}
-              inputRef={searchInputRef}
-              onChange={(e) => changeSearch(e.target.value)}
-              sx={{ flexGrow: 1, maxWidth: { sm: 300 } }}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon />
-                  </InputAdornment>
-                ),
-                endAdornment: searchTerm ? (
-                  <InputAdornment position="end">
-                    <IconButton
-                      aria-label="Suche löschen"
-                      size="small"
-                      edge="end"
-                      onClick={clearSearch}
-                    >
-                      <ClearIcon fontSize="small" />
-                    </IconButton>
-                  </InputAdornment>
-                ) : undefined,
-              }}
-            />
-
-            <FormControl size="small" sx={{ minWidth: 200 }}>
-              <InputLabel id="sort-select-label" shrink>
-                Sortieren nach
-              </InputLabel>
-              <Select
-                labelId="sort-select-label"
+          <div className={controls.bar}>
+            <div className={controls.search}>
+              <SearchIcon />
+              <input
+                aria-label="Produkte suchen"
+                placeholder="Suchen"
+                enterKeyHint="search"
+                value={searchTerm}
+                ref={searchInputRef}
+                onChange={(e) => changeSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') clearSearch()
+                  if (
+                    e.key === 'Enter' &&
+                    !e.nativeEvent.isComposing &&
+                    displayedItems.length
+                  )
+                    goToPage(1)
+                }}
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  aria-label="Suche löschen"
+                  onClick={clearSearch}
+                >
+                  <ClearIcon fontSize="small" />
+                </button>
+              )}
+            </div>
+            {(hasVegan || vegan) && (
+              <button
+                type="button"
+                className={controls.vegan}
+                aria-pressed={vegan}
+                onClick={toggleVegan}
+              >
+                <Leaf fontSize="small" /> Vegan
+              </button>
+            )}
+            <div
+              className={controls.sort}
+              data-active={!!sortBy}
+              title={sortBy ? SORT_LABELS[sortBy] : 'Sortieren nach'}
+            >
+              <SortIcon />
+              <span aria-hidden="true">{SORT_LABELS[sortBy]}</span>
+              <select
+                aria-label="Sortieren nach"
                 value={sortBy}
-                label="Sortieren nach"
-                notched
-                displayEmpty
-                renderValue={(value) => SORT_LABELS[value] ?? SORT_LABELS['']}
                 onChange={(e) => changeSort(e.target.value)}
-                startAdornment={
-                  <InputAdornment position="start">
-                    <SortIcon />
-                  </InputAdornment>
-                }
               >
                 {Object.entries(SORT_LABELS).map(([value, label]) => (
-                  <MenuItem key={value} value={value}>
+                  <option key={value} value={value}>
                     {label}
-                  </MenuItem>
+                  </option>
                 ))}
-              </Select>
-            </FormControl>
-          </Box>
+              </select>
+            </div>
+          </div>
         )}
 
         {/* Für Screenreader: meldet jede Änderung der Trefferzahl. Ersetzt
             aria-live auf dem Raster, das jede Karte einzeln vorlas. */}
-        <Box component="p" role="status" sx={visuallyHidden}>
+        <Box component="p" role="status" className={pageStyles.visuallyHidden}>
           {statusText}
         </Box>
 
@@ -485,13 +501,17 @@ const Products: React.FC<Props> = (props) => {
               <Typography
                 ref={resultsHeadingRef}
                 component="h2"
-                variant="h6"
+                variant="inherit"
                 tabIndex={-1}
                 sx={styles.resultsHeading}
               >
-                {category === ALL_CATEGORIES ? 'Alle Produkte' : category}
+                {category === ALL_CATEGORIES
+                  ? vegan
+                    ? 'Vegane Auswahl'
+                    : 'Alle Produkte'
+                  : category}
                 {totalPages > 1 && (
-                  <Box component="span" sx={visuallyHidden}>
+                  <Box component="span" className={pageStyles.visuallyHidden}>
                     {`, Seite ${safePage} von ${totalPages}`}
                   </Box>
                 )}
@@ -500,18 +520,24 @@ const Products: React.FC<Props> = (props) => {
                 variant="body2"
                 color="text.secondary"
                 aria-hidden="true"
+                sx={{
+                  font: {
+                    xs: '.88rem var(--bakery-sans)',
+                    sm: '1rem var(--bakery-sans)',
+                  },
+                }}
               >
                 {countLabel(filteredItems.length)}
                 {totalPages > 1 && ` · Seite ${safePage} von ${totalPages}`}
               </Typography>
             </Box>
-            <Grid container spacing={3}>
+            <ul className={pageStyles.productGrid} aria-label="Produkte">
               {displayedItems.map((item) => (
-                <Grid key={item.id} item xs={12} sm={6} md={4} lg={3}>
+                <li key={item.id}>
                   <EnhancedProductCard {...item} />
-                </Grid>
+                </li>
               ))}
-            </Grid>
+            </ul>
           </>
         ) : (
           <Box
@@ -523,7 +549,9 @@ const Products: React.FC<Props> = (props) => {
             {hitsElsewhere > 0 ? (
               <>
                 <Typography variant="h6" component="p" color="text.secondary">
-                  In „{category}“ nichts zu „{searchTerm.trim()}“ gefunden
+                  {hasSearch
+                    ? `In „${category}“ nichts zu „${searchTerm.trim()}“ gefunden`
+                    : `In „${category}“ ist kein Produkt als vegan gekennzeichnet.`}
                 </Typography>
                 <Typography color="text.secondary" sx={{ mt: 1 }}>
                   In anderen Kategorien gibt es {hitsElsewhere} Treffer.
@@ -536,19 +564,23 @@ const Products: React.FC<Props> = (props) => {
                   >
                     In allen Kategorien suchen
                   </Button>
-                  <Button
-                    variant="outlined"
-                    startIcon={<ClearIcon />}
-                    onClick={clearSearch}
-                  >
-                    Suche zurücksetzen
-                  </Button>
+                  {hasSearch && (
+                    <Button
+                      variant="outlined"
+                      startIcon={<ClearIcon />}
+                      onClick={clearSearch}
+                    >
+                      Suche zurücksetzen
+                    </Button>
+                  )}
                 </Box>
               </>
             ) : (
               <>
                 <Typography variant="h6" color="text.secondary">
-                  Keine Produkte gefunden
+                  {vegan && !hasVegan
+                    ? 'Zurzeit ist kein Produkt als vegan gekennzeichnet.'
+                    : 'Keine Produkte gefunden'}
                 </Typography>
                 {hasSearch && (
                   <>
@@ -567,6 +599,11 @@ const Products: React.FC<Props> = (props) => {
                   </>
                 )}
               </>
+            )}
+            {vegan && (
+              <Button variant="outlined" sx={{ mt: 2 }} onClick={toggleVegan}>
+                Vegan-Filter entfernen
+              </Button>
             )}
           </Box>
         )}
@@ -595,7 +632,7 @@ const Products: React.FC<Props> = (props) => {
             />
           </Box>
         )}
-      </Container>
+      </div>
     </Box>
   )
 }
@@ -605,11 +642,22 @@ const styles = {
     display: 'flex',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    alignItems: 'baseline',
-    columnGap: 2,
+    alignItems: 'center',
+    columnGap: 1,
+    '&::after': {
+      content: '""',
+      height: '1px',
+      flex: 1,
+      bgcolor: '#dfcbb1',
+      mx: 1,
+      display: { xs: 'none', sm: 'block' },
+    },
+    '& > p': { order: 1 },
     mb: 2,
   },
   resultsHeading: {
+    font: 'normal clamp(1.55rem, 3vw, 2.55rem)/1.15 var(--bakery-display)',
+    letterSpacing: '-.035em',
     // Ziel nach einem Seitenwechsel (Scrollen und Fokus, tabIndex -1). Der
     // Header ist fixiert: beim Hochscrollen nicht darunter verschwinden.
     scrollMarginTop: {

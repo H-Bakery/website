@@ -2,6 +2,8 @@ import { screen, within } from '@testing-library/react'
 import { renderWithTheme } from '@bakery/shared/test-utils'
 import AboutPage from './page'
 
+jest.mock('next/image', () => 'img')
+
 describe('About Page', () => {
   it('renders page title and subtitle', () => {
     renderWithTheme(<AboutPage />)
@@ -10,14 +12,14 @@ describe('About Page', () => {
       screen.getByRole('heading', { name: 'Über uns' })
     ).toBeInTheDocument()
     expect(
-      screen.getByText('Über 90 Jahre Bäckerhandwerk und Familientradition')
+      screen.getByText('Drei Generationen in der Kirrberger Backstube')
     ).toBeInTheDocument()
   })
 
   it('renders breadcrumb navigation with link to home', () => {
     renderWithTheme(<AboutPage />)
 
-    const breadcrumbs = screen.getByLabelText('breadcrumb')
+    const breadcrumbs = screen.getByRole('navigation', { name: 'Seitenpfad' })
     const homeLink = within(breadcrumbs).getByRole('link', {
       name: /Startseite/,
     })
@@ -28,7 +30,7 @@ describe('About Page', () => {
   it('renders family business story section', () => {
     renderWithTheme(<AboutPage />)
 
-    expect(screen.getByText('Familienbetrieb seit 1933')).toBeInTheDocument()
+    expect(screen.getByText('Bäckerhandwerk seit 1933')).toBeInTheDocument()
     expect(screen.getByText(/über neun Jahrzehnten/)).toBeInTheDocument()
     expect(screen.getAllByText(/Heinrich Heusser/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Karl-Heinrich Heusser/).length).toBeGreaterThan(
@@ -40,7 +42,18 @@ describe('About Page', () => {
     renderWithTheme(<AboutPage />)
 
     expect(screen.getByText('Für Sie vor Ort')).toBeInTheDocument()
-    expect(screen.getByText(/Tante Emma Laden/)).toBeInTheDocument()
+    expect(screen.getByText(/Tante-Emma-Laden/)).toBeInTheDocument()
+  })
+
+  it('links to the Digitale Bäckerei with a plain link to the sub-path', () => {
+    renderWithTheme(<AboutPage />)
+
+    expect(
+      screen.getByRole('heading', { name: 'Ein Blick in unsere Bäckerei' })
+    ).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Digitale Bäckerei öffnen' })
+    // Trailing slash: without it GitHub Pages redirects first.
+    expect(link).toHaveAttribute('href', '/digitale-baeckerei/')
   })
 
   it('renders vision and mission sections', () => {
@@ -114,15 +127,13 @@ describe('About Page', () => {
     expect(productsLink).toHaveAttribute('href', '/products')
   })
 
-  it('lazy-loads below-the-fold images', () => {
+  it('lädt das historische Titelbild sofort und das Foto des Rundgangs später', () => {
     renderWithTheme(<AboutPage />)
-
-    const images = screen.getAllByRole('img')
-    expect(images.length).toBeGreaterThanOrEqual(2)
-    images.forEach((img) => {
-      expect(img).toHaveAttribute('loading', 'lazy')
-      expect(img).toHaveAttribute('decoding', 'async')
-    })
+    const photo = screen.getByRole('img', { name: /Backofen/ })
+    expect(photo).toHaveAttribute('loading', 'eager')
+    const tour = screen.getByRole('img', { name: /Verkaufstheke/ })
+    expect(tour).toHaveAttribute('loading', 'lazy')
+    expect(tour).toHaveAttribute('decoding', 'async')
   })
 
   it('has proper semantic heading structure', () => {

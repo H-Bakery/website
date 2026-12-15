@@ -1,0 +1,45 @@
+.visual {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  container-type: size;
+  isolation: isolate;
+}
+.visual:has(.drawing) {
+  mix-blend-mode: multiply;
+}
+.visual > svg {
+  font-size: 5rem;
+  color: #966744;
+}
+.visual[data-illustration='true']::before {
+  content: '';
+  width: min(90cqw, 88cqh);
+  aspect-ratio: 1;
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid #99572225;
+  outline: 1px dashed #99572238;
+  outline-offset: 6px;
+  background: #fffaf240;
+  z-index: -1;
+}
+.visual[data-size='detail']::before {
+  width: min(94cqh, 98cqw);
+  outline-offset: 8px;
+}
+.drawing {
+  height: min(78cqh, 86cqw);
+  aspect-ratio: 1;
+  display: flex;
+  justify-content: center;
+}
+.visual[data-size='card'] img[src$='.svg'] {
+  padding: 10%;
+}
+.visual[data-size='zoom']::before {
+  display: none;
+}

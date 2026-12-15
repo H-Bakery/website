@@ -47,21 +47,27 @@ async function openSortiment(page: Page, query = '') {
 test.describe('Sortiment-Bedienung', () => {
   test('Kategorien sind per Tab erreichbar und mit der Tastatur wählbar', async ({
     page,
+    browserName,
   }) => {
     await openSortiment(page)
+    // WebKit auf dem Mac überspringt Schaltflächen bei einfachem Tab.
+    const tab =
+      browserName === 'webkit' && process.platform === 'darwin'
+        ? 'Alt+Tab'
+        : 'Tab'
 
     // Vom Element vor der Kategorieleiste (Seitenpfad „Startseite“) aus.
     await page
       .getByRole('navigation', { name: 'Seitenpfad' })
       .getByRole('link', { name: 'Startseite' })
       .focus()
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tab)
     await expect(categoryButton(page, 'Alle')).toBeFocused()
     await expect(categoryButton(page, 'Alle')).toHaveAttribute(
       'aria-pressed',
       'true'
     )
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tab)
     await expect(categoryButton(page, 'Brot')).toBeFocused()
 
     await page.keyboard.press('Enter')
@@ -77,10 +83,51 @@ test.describe('Sortiment-Bedienung', () => {
     await expect(productCards(page).filter({ hasNot: brotChip })).toHaveCount(0)
 
     // Nach den acht Kacheln kommt das Suchfeld.
-    for (let i = 0; i < 6; i++) await page.keyboard.press('Tab')
+    for (let i = 0; i < 6; i++) await page.keyboard.press(tab)
     await expect(categoryButton(page, 'Torten')).toBeFocused()
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tab)
     await expect(page.getByLabel('Produkte suchen')).toBeFocused()
+  })
+
+  test('vegane Auswahl und Sortierung bleiben beim Zurückgehen erhalten', async ({
+    page,
+  }) => {
+    await openSortiment(page)
+    const toggle = page.getByRole('button', { name: 'Vegan', exact: true })
+    test.skip(!(await toggle.count()), 'Katalog ohne bestätigte vegane Artikel')
+    await toggle.click()
+    const select = page.getByRole('combobox', { name: 'Sortieren nach' })
+    const area = await select.boundingBox()
+    expect(area?.width).toBeGreaterThanOrEqual(44)
+    expect(area?.height).toBeGreaterThanOrEqual(44)
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth
+      )
+    ).toBe(true)
+    await select.selectOption('name')
+    await expect(page).toHaveURL(/vegan=1&sortierung=name/)
+    const cards = productCards(page)
+    await expect(cards.first()).toBeVisible()
+    await expect(
+      cards.filter({ hasNot: page.getByText('Vegan', { exact: true }) })
+    ).toHaveCount(0)
+    const name = await cardName(page)
+    await cards.first().click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+    await page.goBack()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(select).toHaveValue('name')
+    await expect(cards.first()).toContainText(name)
+    await toggle.click()
+    const search = page.getByLabel('Produkte suchen')
+    await search.fill(name)
+    await search.press('Enter')
+    await expect(
+      page
+        .getByRole('region', { name: 'Produkt Liste' })
+        .getByRole('heading', { level: 2 })
+    ).toBeFocused()
   })
 
   test('nach dem Klick auf Seite 2 ist die erste neue Karte zu sehen', async ({
@@ -106,11 +153,11 @@ test.describe('Sortiment-Bedienung', () => {
     await expect(page).toHaveURL(/[?&]seite=2(&|$)/)
     await expect(productCards(page).first()).toBeInViewport()
     // Der Fokus steht auf der Überschrift der Liste, nicht mehr unten.
-    await expect(
-      page
-        .getByRole('region', { name: 'Produkt Liste' })
-        .getByRole('heading', { level: 2 })
-    ).toBeFocused()
+    const heading = page
+      .getByRole('region', { name: 'Produkt Liste' })
+      .getByRole('heading', { level: 2 })
+    await expect(heading).toBeFocused()
+    await expect(heading).toBeInViewport({ ratio: 1 })
   })
 
   test.describe('schmales Handy (360 px)', () => {

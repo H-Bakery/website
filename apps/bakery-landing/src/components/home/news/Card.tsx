@@ -1,91 +1,56 @@
-import React from 'react'
-import { Box, Chip, Typography } from '@mui/material'
 import Link from 'next/link'
+import Image from 'next/image'
+import ArrowForward from '@mui/icons-material/ArrowForward'
+import type { NewsItem } from '../../../services/newsService'
+import Publication from './Publication'
+import styles from './news.module.css'
 
-export interface NewsType {
-  id: number
-  name: string
-  category: string
-  image: string
-  text: string
-  shortDescription: string
-  slug: string
-  published?: string
-}
-
-const Card: React.FC<NewsType> = (props) => {
-  const { id, name, category, image, shortDescription, slug, published } = props
-
+export default function Card({
+  item,
+  variant,
+}: {
+  item: NewsItem
+  variant: 'lead' | 'secondary' | 'archive' | 'related'
+}) {
+  const { name, image, shortDescription, slug } = item
+  const lead = variant === 'lead'
+  const archive = variant === 'archive'
+  const Heading = archive || variant === 'related' ? 'h3' : 'h2'
   return (
-    <Link href={`/news/${slug}`} style={{ textDecoration: 'none' }}>
-      <Box key={id} sx={styles.card} className="news-card">
-        <Box
-          sx={{
-            ...styles.image,
-            backgroundImage: `url(${image})`,
-          }}
-          className="image"
-        ></Box>
-        <Typography sx={styles.name}>{name}</Typography>
-        <Typography variant="body2" color="text.secondary">
-          {shortDescription}
-        </Typography>
-        <Box sx={styles.footer}>
-          <Chip size="small" label={category} />
-          {published && (
-            <Typography variant="caption" color="text.secondary">
-              {published}
-            </Typography>
+    <article
+      className={
+        lead ? styles.lead : archive ? styles.archive : styles.secondary
+      }
+    >
+      <Link href={`/news/${slug}`} className={styles.card}>
+        {image && (
+          <div className={styles.image}>
+            <Image
+              src={image}
+              alt=""
+              fill
+              sizes={
+                lead
+                  ? '(max-width: 760px) 90vw, 48vw'
+                  : archive
+                  ? '(max-width: 599px) 90vw, (max-width: 959px) 32vw, 28vw'
+                  : '(max-width: 1100px) 30vw, 16vw'
+              }
+              priority={lead}
+            />
+          </div>
+        )}
+        <div className={styles.copy}>
+          <Publication item={item} />
+          <Heading>{name}</Heading>
+          {(lead || archive) && shortDescription && (
+            <p className={styles.intro}>{shortDescription}</p>
           )}
-        </Box>
-      </Box>
-    </Link>
+          <span className={styles.read}>
+            Beitrag lesen <ArrowForward />
+          </span>
+        </div>
+      </Link>
+    </article>
   )
 }
-
-const styles = {
-  card: {
-    bgcolor: 'background.paper',
-    borderRadius: '8px',
-    boxShadow: 1,
-    display: 'flex',
-    flexDirection: 'column',
-    p: 1,
-    transition: 'all ease-in-out 200ms',
-    cursor: 'pointer',
-
-    '&:hover': {
-      transform: 'translateY(-4px)',
-      bgcolor: 'grey.300',
-      '& .image': {
-        bgcolor: 'grey.50',
-      },
-    },
-  },
-  image: {
-    mb: 1,
-    minHeight: 160,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    bgcolor: 'grey.200',
-    backgroundPosition: 'center',
-    backgroundSize: 'cover',
-    borderRadius: '8px',
-    transition: 'all ease-in-out 300ms',
-    '& img': {
-      maxHeight: 120,
-    },
-  },
-  name: {
-    fontWeight: 'bold',
-  },
-  footer: {
-    mt: 1,
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-}
-
-export default Card

@@ -15,33 +15,34 @@ describe('Hero Component', () => {
     title: 'Willkommen bei Bäckerei Heusser',
   }
 
-  it('renders title', () => {
-    renderWithTheme(<Hero {...defaultProps} />)
+  it('zeigt die ergänzende Information unter dem Seitentitel', () => {
+    renderWithTheme(
+      <Hero {...defaultProps} current="Start">
+        Unser Laden
+      </Hero>
+    )
 
-    expect(
-      screen.getByText('Willkommen bei Bäckerei Heusser')
-    ).toBeInTheDocument()
+    expect(screen.getByText('Unser Laden')).toBeInTheDocument()
   })
 
   it('renders title as h1 element (page heading)', () => {
-    renderWithTheme(<Hero {...defaultProps} />)
+    renderWithTheme(<Hero {...defaultProps} current="Start" />)
 
     const title = screen.getByRole('heading', { level: 1 })
     expect(title).toHaveTextContent('Willkommen bei Bäckerei Heusser')
   })
 
-  it('renders divider', () => {
-    const { container } = renderWithTheme(<Hero {...defaultProps} />)
-
-    // Divider is a brand SVG ornament, not an <hr>
-    const divider = container.querySelector('svg')
-    expect(divider).toBeInTheDocument()
-  })
-
-  it('has proper container structure', () => {
-    const { container } = renderWithTheme(<Hero {...defaultProps} />)
-
-    const heroBox = container.firstChild
-    expect(heroBox).toBeInTheDocument()
+  it('verlinkt vom Seitenpfad zur Startseite und kennzeichnet die aktuelle Seite', () => {
+    renderWithTheme(
+      <Hero {...defaultProps} current="Sortiment" image="brezeln" />
+    )
+    const nav = screen.getByRole('navigation', { name: 'Seitenpfad' })
+    expect(nav.querySelector('[aria-current="page"]')).toHaveTextContent(
+      'Sortiment'
+    )
+    expect(screen.getByRole('link', { name: 'Startseite' })).toHaveAttribute(
+      'href',
+      '/'
+    )
   })
 })

@@ -57,6 +57,17 @@ describe('EnhancedProductCard', () => {
     expect(props.alt).toBe('Bild von Kornbrot')
   })
 
+  it('nutzt den kurzen Katalogtext, wenn neben der Beschreibung ein Kurztext vorliegt', () => {
+    renderWithTheme(
+      <EnhancedProductCard
+        {...kornbrot}
+        shortDescription="Ein kräftiges Musterbrot."
+      />
+    )
+    expect(screen.getByText('Ein kräftiges Musterbrot.')).toBeInTheDocument()
+    expect(screen.queryByText(kornbrot.description)).toBeNull()
+  })
+
   it('setzt kein quality - mit images.unoptimized wirkt es nicht', () => {
     renderWithTheme(<EnhancedProductCard {...kornbrot} />)
 

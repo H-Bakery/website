@@ -100,6 +100,10 @@ die Anzahl der Produkte aus `/api/products` (freigegebener Stand).
 - Die Verwaltung sendet das Feld bei Änderungen. Die Auswahl „offen“ entfernt einen zuvor
   gespeicherten Wert. Ein unverändertes Speichern lässt die Datei bytegleich. Die Produktliste
   zeigt den Chip „vegan“ ausschließlich bei `true`.
+- Auf der [Website](../apps/landing.md#startseite-und-vegane-backwaren) erscheinen nur
+  angebotene Artikel mit `vegan: true` in der veganen Auswahl, der Suche nach „vegan“
+  und den zugehörigen Suchmaschinendaten. Die Kennzeichnung trifft keine Aussage über
+  Allergenspuren.
 - Für die hq-Prüfung wird `vegan` in einem separaten hq-PR als optionaler Schlüssel ergänzt.
 
 ## Produktinfo für den Verkauf (TASK-081)

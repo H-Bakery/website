@@ -2,6 +2,12 @@
 
 /* Brand Color Variables */
 :root {
+  --bakery-sans: 'Helvetica Neue', Arial, sans-serif;
+  --bakery-display: Georgia, 'Times New Roman', serif;
+  --bakery-paper: #fdf9f1;
+  --bakery-ink: #3a241c;
+  --bakery-leaf: #375336;
+
   /* New brand palette */
   --brand-highlight: #d038ba;
   --brand-base-macchiato: #928168;
@@ -470,41 +476,10 @@ summary svg {
   }
 }
 
-/* Smooth page transitions */
-body {
-  animation: pageLoad 0.6s ease-out;
-}
-
-@keyframes pageLoad {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 /* Link hover effects */
 a {
   position: relative;
   transition: color 0.3s ease;
-}
-
-a:not(.MuiButton-root):not(.MuiIconButton-root)::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 0;
-  width: 0;
-  height: 2px;
-  background-color: var(--color-secondary);
-  transition: width 0.3s ease;
-}
-
-a:not(.MuiButton-root):not(.MuiIconButton-root):hover::after {
-  width: 100%;
 }
 
 /* Image loading animation */
@@ -626,22 +601,6 @@ img {
   transition: opacity 0.3s ease !important;
 }
 
-/* Section fade-in on scroll */
-section {
-  animation: sectionFadeIn 0.8s ease-out;
-}
-
-@keyframes sectionFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(30px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 /* Smooth form field transitions */
 .MuiTextField-root .MuiOutlinedInput-root {
   transition: all 0.3s ease !important;
@@ -664,13 +623,10 @@ section {
 /* Mobile-specific optimizations */
 @media (max-width: 600px) {
   /* Reduce motion for better mobile performance */
-  * {
-    animation-duration: 0.3s !important;
-  }
-
-  /* Simpler transitions on mobile */
-  .MuiCard-root:active {
-    transform: scale(0.98);
+  @media (prefers-reduced-motion: no-preference) {
+    * {
+      animation-duration: 0.3s !important;
+    }
   }
 
   /* Disable expensive effects on mobile */
@@ -703,12 +659,6 @@ section {
     padding-right: 16px !important;
   }
 
-  /* Consistent section spacing on mobile */
-  section {
-    padding-top: 2.5rem !important;
-    padding-bottom: 2.5rem !important;
-  }
-
   /* Improved body text line-height on mobile */
   .MuiTypography-body1,
   .MuiTypography-body2 {
@@ -728,7 +678,7 @@ section {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--color-secondary);
+  background: var(--brand-base-macchiato);
   border-radius: 10px;
   transition: background 0.3s ease;
 }
@@ -740,7 +690,7 @@ section {
 /* Firefox scrollbar */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--color-secondary) var(--color-surface);
+  scrollbar-color: var(--brand-base-macchiato) var(--color-surface);
 }
 
 /* Responsive typography utilities */

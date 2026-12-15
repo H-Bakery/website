@@ -2,6 +2,9 @@
 import React from 'react'
 import { Box } from '@mui/material'
 import PhoneIcon from '@mui/icons-material/Phone'
+import PlaceOutlined from '@mui/icons-material/PlaceOutlined'
+import mobile from './mobile.module.css'
+import OpeningStatus from '../home/hero/OpeningStatus'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { HeusserLogo } from '../icons'
@@ -19,6 +22,7 @@ interface MenuItem {
 
 const items: MenuItem[] = [
   { label: 'Sortiment', path: '/products' },
+  { label: 'Vegan', path: '/vegan' },
   { label: 'Neuigkeiten', path: '/news' },
   { label: 'Über uns', path: '/about' },
   { label: 'Kontakt', path: '/contact' },
@@ -28,23 +32,28 @@ const ctaItems: MenuItem[] = [
   { label: 'Bestellen', path: '/bestellen', cta: true },
 ]
 
-/**
- * Platz, den der fixierte Header im Seitenfluss belegt: Abstand oben + Leiste +
- * Abstand unten (siehe `styles.header`). Der Wrapper in `Header` reserviert ihn,
- * damit Seiteninhalt - etwa die Breadcrumbs - nicht unter der Leiste beginnt.
- * Der vollflächige Hero der Startseite zieht sich per negativem Rand wieder
- * darunter (`EnhancedHero`).
- */
-export const HEADER_SPACE = { xs: 72, sm: 102 }
+// Gleicher Abstand für die fixierte Kopfzeile und Sprungziele.
+export const HEADER_SPACE = { xs: 68, sm: 84 }
 
 const Header = () => {
   const [open, setOpen] = React.useState(false)
   const pathname = usePathname()
 
+  // Beim Drehen auf Desktopbreite auch die modale Fokussperre aufheben.
+  React.useEffect(() => {
+    if (!open) return
+    const desktop = window.matchMedia('(min-width: 900px)')
+    const close = () => setOpen(false)
+    desktop.addEventListener('change', close)
+    return () => desktop.removeEventListener('change', close)
+  }, [open])
+
   // Close mobile nav when route changes
   React.useEffect(() => {
     setOpen(false)
   }, [pathname])
+
+  const closeMenu = () => setOpen(false)
 
   return (
     <Box
@@ -80,27 +89,36 @@ const Header = () => {
           </Box>
         </Box>
         {/* Mobile hamburger */}
-        <Box sx={{ display: { xs: 'flex', md: 'none' } }}>
+        <Box
+          sx={{
+            display: { xs: 'flex', md: 'none' },
+            alignItems: 'center',
+            gap: 1.5,
+          }}
+        >
+          <Item {...ctaItems[0]} />
           <Hamburger setOpen={setOpen} open={open} />
         </Box>
       </Box>
       <Modal setOpen={setOpen} open={open}>
-        <Box
-          component="nav"
-          aria-label="Hauptnavigation"
-          sx={styles.mobileMenu}
-        >
-          {items.map((item) => (
-            <MobileItem key={item.label} {...item} />
+        <nav aria-label="Hauptnavigation" className={mobile.menu}>
+          {[...items, ...ctaItems].map((item) => (
+            <MobileItem key={item.label} {...item} onNavigate={closeMenu} />
           ))}
-          {ctaItems.map((item) => (
-            <MobileItem key={item.label} {...item} />
-          ))}
-        </Box>
-        <Box component="a" href={LEGAL.phoneHref} sx={styles.mobilePhone}>
-          <PhoneIcon fontSize="small" aria-hidden="true" />
-          Anrufen: {LEGAL.phone}
-        </Box>
+        </nav>
+        <div className={mobile.tools}>
+          <a
+            href={LEGAL.phoneHref}
+            aria-label={`Anrufen: ${LEGAL.phone}`}
+            onClick={closeMenu}
+          >
+            <PhoneIcon fontSize="small" /> Anrufen
+          </a>
+          <Link href="/contact#anfahrt" onNavigate={closeMenu}>
+            <PlaceOutlined fontSize="small" /> Anfahrt
+          </Link>
+        </div>
+        <OpeningStatus href="/contact#wochenplan" onClick={closeMenu} />
       </Modal>
     </Box>
   )
@@ -112,35 +130,33 @@ const Header = () => {
  * der Mitte der Leiste steht - und es kann sie nicht überdecken, weil es im
  * normalen Fluss liegt statt absolut darüber.
  */
-const SIDE_SLOT = 140
+const SIDE_SLOT = 150
 
 const styles = {
   header: {
     position: 'fixed' as const,
     zIndex: 10001,
-    top: { xs: 8, sm: 16 },
-    left: { xs: 8, sm: 16 },
-    height: { xs: 56, sm: 70 },
-    width: { xs: 'calc(100% - 16px)', sm: 'calc(100% - 32px)' },
+    inset: '0 0 auto',
+    height: HEADER_SPACE,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    bgcolor: 'rgba(255, 255, 255, 0.95)',
-    backdropFilter: 'blur(8px)',
-    boxShadow: '0 2px 12px rgba(90, 46, 42, 0.08)',
-    borderRadius: '8px',
-    p: { xs: 1, sm: 2 },
+    backgroundColor: '#fdf9f1',
+    borderBottom: '1px solid #48271118',
+    px: { xs: '5%', md: 'max(6%, (100% - 1344px) / 2)' },
+    '& a::after': { display: 'none' },
   },
   logoSlot: {
     display: 'flex',
     flexShrink: 0,
     minWidth: { md: SIDE_SLOT },
+    '& a': { display: 'flex', alignItems: 'center', minHeight: 44 },
   },
   logo: {
     cursor: 'pointer',
     '& svg': {
       display: 'block',
-      maxHeight: 40,
+      height: { xs: 31, sm: 42 },
       width: 'auto',
     },
   },
@@ -153,29 +169,8 @@ const styles = {
     display: 'flex',
     flex: 1,
     justifyContent: 'center',
+    gap: { md: '2vw', lg: '2.8vw' },
     px: 1,
-
-    '& .menu-item': {
-      mx: { md: 0.5, lg: 1 },
-      fontFamily: '"Merriweather", serif',
-      fontSize: '0.95rem',
-    },
-  },
-  mobileMenu: {
-    display: 'flex',
-    flexDirection: 'column' as const,
-    gap: 1,
-  },
-  mobilePhone: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    alignSelf: 'flex-end',
-    gap: 1,
-    minHeight: 44,
-    mt: 2,
-    color: 'text.primary',
-    textDecoration: 'underline',
-    textUnderlineOffset: '4px',
   },
   ctas: {
     display: 'flex',

@@ -1,8 +1,9 @@
 'use client'
 import React, { useEffect, useState } from 'react'
-import { Box, Button, Typography, Link } from '@mui/material'
+import { Box, Button } from '@mui/material'
 import type { ResponsiveStyleValue } from '@mui/system'
-import MapIcon from '@mui/icons-material/Map'
+import MapIcon from '@mui/icons-material/MapOutlined'
+import styles from './visit.module.css'
 
 export const MAP_CONSENT_KEY = 'osm-map-consent'
 
@@ -50,39 +51,33 @@ export function MapConsent({ children, height = '100%' }: MapConsentProps) {
     <Box
       role="region"
       aria-label="Kartenhinweis"
-      sx={{
-        minHeight: height,
-        width: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        textAlign: 'center',
-        gap: 2,
-        p: 3,
-        bgcolor: '#F5EDE4',
-        color: '#3B2B28',
-      }}
+      className={styles.consent}
+      sx={{ minHeight: height }}
     >
-      <MapIcon sx={{ fontSize: 48, color: 'text.secondary' }} />
-      <Typography variant="h6" component="p" sx={{ fontWeight: 700 }}>
-        Karte anzeigen
-      </Typography>
-      <Typography variant="body2" sx={{ maxWidth: 420 }}>
+      <MapIcon sx={{ fontSize: 38 }} />
+      <p className={styles.title}>Karte anzeigen</p>
+      <p>
         Mit dem Laden der Karte wird eine Verbindung zu OpenStreetMap
         (OpenStreetMap Foundation, Vereinigtes Königreich) hergestellt und dabei
         Ihre IP-Adresse übertragen. Weitere Informationen finden Sie in unserer{' '}
-        <Link href="/datenschutz" color="inherit" sx={{ fontWeight: 600 }}>
-          Datenschutzerklärung
-        </Link>
-        .
-      </Typography>
-      <Button variant="contained" onClick={accept} startIcon={<MapIcon />}>
+        <a href="/datenschutz">Datenschutzerklärung</a>.
+      </p>
+      <Button
+        sx={{
+          minHeight: 46,
+          borderRadius: 999,
+          textTransform: 'none',
+          font: '600 1rem var(--bakery-sans)',
+          px: 3,
+          boxShadow: 'none',
+        }}
+        variant="contained"
+        onClick={accept}
+        startIcon={<MapIcon />}
+      >
         Karte laden
       </Button>
-      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-        Ihre Entscheidung wird lokal in Ihrem Browser gespeichert.
-      </Typography>
+      <small>Ihre Entscheidung wird lokal in Ihrem Browser gespeichert.</small>
     </Box>
   )
 }

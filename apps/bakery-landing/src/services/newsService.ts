@@ -7,6 +7,8 @@ export interface NewsItem {
   slug: string
   name: string
   published: string
+  archived?: boolean
+  brotplan?: boolean
   category: string
   image: string
   shortDescription: string
@@ -42,6 +44,13 @@ const newsDirectory = getNewsDirectory()
  * ISO strings are accepted as a fallback.
  */
 export function parsePublishedDate(published: string): Date {
+  const isoDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(published)
+  if (isoDate)
+    return new Date(
+      Number(isoDate[1]),
+      Number(isoDate[2]) - 1,
+      Number(isoDate[3])
+    )
   const match = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(published.trim())
   if (match) {
     const [, day, month, year] = match
@@ -52,73 +61,17 @@ export function parsePublishedDate(published: string): Date {
 
 export function getAllNews(): NewsItem[] {
   try {
-    // Check if directory exists
-    if (!fs.existsSync(newsDirectory)) {
-      console.warn('News directory does not exist:', newsDirectory)
-      return []
-    }
-
-    const filenames = fs.readdirSync(newsDirectory)
-    const markdownFiles = filenames.filter((filename) =>
-      filename.endsWith('.md')
-    )
-
-    if (markdownFiles.length === 0) {
-      console.warn('No markdown files found in news directory')
-      return []
-    }
-
-    const allNews = (
-      markdownFiles
-        .map((filename) => {
-          try {
-            const filePath = path.join(newsDirectory, filename)
-            const fileContents = fs.readFileSync(filePath, 'utf8')
-            const { data, content } = matter(fileContents)
-
-            // Provide default values for required fields
-            return {
-              id: data.id || Date.now(),
-              slug: data.slug || filename.replace('.md', ''),
-              name: data.name || 'Untitled',
-              published: data.published || new Date().toISOString(),
-              category: data.category || 'Allgemein',
-              image: data.image || '/images/default-news.jpg',
-              shortDescription:
-                data.shortDescription || 'Keine Beschreibung verfügbar',
-              text: content || '',
-              content: content || undefined,
-            }
-          } catch (fileError) {
-            console.error(`Error reading file ${filename}:`, fileError)
-            return null
-          }
-        })
-        .filter((item) => item !== null) as NewsItem[]
-    ).sort(
-      (a, b) =>
-        parsePublishedDate(b.published).getTime() -
-        parsePublishedDate(a.published).getTime()
-    )
-
-    return allNews
+    return getAllSlugs()
+      .map(getNewsBySlug)
+      .filter((item): item is NewsItem => item !== null)
+      .sort(
+        (a, b) =>
+          parsePublishedDate(b.published).getTime() -
+            parsePublishedDate(a.published).getTime() || b.id - a.id
+      )
   } catch (error) {
     console.error('Error reading news files:', error)
-    // Return fallback news items if content directory doesn't work
-    return [
-      {
-        id: 1,
-        slug: 'willkommen',
-        name: 'Willkommen bei Bäckerei Heusser',
-        published: new Date().toISOString(),
-        category: 'Allgemein',
-        image: '/images/bakery-welcome.jpg',
-        shortDescription: 'Entdecken Sie unsere traditionellen Backwaren',
-        text: 'Herzlich willkommen bei der Bäckerei Heusser. Wir freuen uns, Sie mit unseren frischen Backwaren zu verwöhnen.',
-        content:
-          'Herzlich willkommen bei der Bäckerei Heusser. Wir freuen uns, Sie mit unseren frischen Backwaren zu verwöhnen.',
-      },
-    ]
+    return []
   }
 }
 
@@ -130,12 +83,17 @@ export function getNewsBySlug(slug: string): NewsItem | null {
 
     return {
       id: data.id,
-      slug: data.slug,
+      slug: data.slug || slug,
+      archived: data.archived === true,
+      brotplan: data.brotplan === true,
       name: data.name,
-      published: data.published,
+      published:
+        data.published instanceof Date
+          ? data.published.toISOString().slice(0, 10)
+          : String(data.published || ''),
       category: data.category,
       image: data.image,
-      shortDescription: data.shortDescription,
+      shortDescription: data.shortDescription || '',
       text: content,
       content,
     }

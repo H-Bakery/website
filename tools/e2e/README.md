@@ -113,7 +113,7 @@ zwei Wiederholungen, `test.only` verboten.
 Synthetische Produkte, die von Hand pflegbar sind wie `hq/products/*.md`:
 gleiche Frontmatter-Felder (`id`, `numeric_id`, `name`, `category`, `price`,
 `available`, `seasonal`, `image`, `short_description`, optional `allergens`,
-`allergens_source`, `allergen_recipe`), gleicher Dateiname `{numeric_id}-{id}.md`.
+`allergens_source`, `allergen_recipe`, `vegan`), gleicher Dateiname `{numeric_id}-{id}.md`.
 Namen und Preise sind erfunden (`Musterbrot`, `Probekruste`, `Testtorte` …) - mit
 drei Ausnahmen, die die Shop-Suite beim Namen nennt: `kornbrot-500g`,
 `kaesekuchen-1-stueck` und `schwarzwaelder-kirsch-torte`.
@@ -128,6 +128,9 @@ Was die Suiten voraussetzen, wenn jemand den Katalog ändert:
   in den Korb und bestellt für morgen - eine Torte hätte zwei Tage Vorlauf.
 - `kornbrot-500g` mit `allergens` und `allergens_source: rezept`; die Torte ohne
   Allergene (undeklariert), `kaesekuchen-1-stueck` als Theken-Stück ohne Frist.
+- Die Website prüft die vegane Auswahl mit den Artikeln 3, 18 und 24.
+  Der Musterweck (13) muss ohne `vegan` bleiben. Die API prüft an dieser Datei
+  das erstmalige Setzen der Angabe und vergleicht den Dateiinhalt nach Änderungen.
 - Bildpfade zeigen auf SVGs, die in `apps/bakery-shop/public/assets/images/products`
   liegen.
 

@@ -5,7 +5,8 @@ name: Verkaufspartner gesucht!
 published: 25.07.2022
 category: Internes
 image: /assets/images/news/verkaufspartner-gesucht.jpg
-shortDescription: Wir suchen in der Vorstadt Homburg, Bereich ...
+archived: true
+shortDescription: Wir suchten jemanden mit eigenem Verkaufsplatz, der unsere Backwaren in der Homburger Vorstadt anbieten wollte.
 ---
 
 # Verkaufspartner gesucht!

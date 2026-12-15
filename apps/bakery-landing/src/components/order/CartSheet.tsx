@@ -202,6 +202,25 @@ export function CartSheet({
       PaperProps={{
         sx: {
           m: 0,
+          bgcolor: 'var(--bakery-paper)',
+          '& .MuiTypography-root, & .MuiButton-root, & .MuiInputBase-root, & .MuiInputLabel-root':
+            { fontFamily: 'var(--bakery-sans)' },
+          '& .MuiButton-root': { borderRadius: 999, boxShadow: 'none' },
+          '& .MuiOutlinedInput-root': {
+            borderRadius: '14px',
+            bgcolor: '#fffcf6',
+          },
+          '& .MuiTypography-root:is(h2,h3)': {
+            fontFamily: 'var(--bakery-display)',
+            lineHeight: 1.2,
+            letterSpacing: '-.025em',
+          },
+          '& h2.MuiDialogTitle-root': {
+            fontSize: '1.85rem !important',
+            fontWeight: 400,
+          },
+          '& h3.MuiTypography-root': { fontSize: '1.35rem !important', py: 1 },
+
           width: { xs: '100%', md: 480 },
           maxWidth: '100%',
           maxHeight: { xs: '94dvh', md: '100dvh' },
@@ -218,7 +237,8 @@ export function CartSheet({
         component="h2"
         id="order-sheet-title"
         sx={{
-          p: '6px 12px 6px 16px',
+          p: '10px 12px 10px 20px',
+          bgcolor: '#f5ebdb',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -281,6 +301,10 @@ export function CartSheet({
                 display: 'grid',
                 gridTemplateColumns: 'repeat(3, 1fr)',
                 gap: 0.5,
+                bgcolor: '#f5ebdb',
+                borderRadius: '24px',
+                p: 0.5,
+                '& .MuiButton-root': { px: 0.5, lineHeight: 1.25 },
               }}
             >
               {STEPS.map((label, index) => (

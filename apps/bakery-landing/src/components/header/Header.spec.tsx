@@ -13,6 +13,7 @@ const mockUsePathname = usePathname as jest.MockedFunction<typeof usePathname>
 
 const LINKS = [
   ['Sortiment', '/products'],
+  ['Vegan', '/vegan'],
   ['Neuigkeiten', '/news'],
   ['Über uns', '/about'],
   ['Kontakt', '/contact'],
@@ -79,6 +80,23 @@ describe('Header', () => {
     )
   })
 
+  it.each([
+    ['/news/musterbeitrag', 'Neuigkeiten'],
+    ['/products/1', 'Sortiment'],
+  ])(
+    'hebt für %s den Bereich hervor und belässt aria-current auf der tatsächlichen Seite',
+    (path, label) => {
+      mockUsePathname.mockReturnValue(path)
+      renderWithTheme(<Header />)
+      const link = within(desktopNav()).getByRole('link', {
+        name: label,
+        hidden: true,
+      })
+      expect(link).toHaveClass('active')
+      expect(link).not.toHaveAttribute('aria-current')
+    }
+  )
+
   it('hat einen Hamburger mit mindestens 44x44 Trefferfläche', () => {
     renderWithTheme(<Header />)
 
@@ -95,6 +113,11 @@ describe('Header', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Hauptmenü' })
     expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(
+      within(dialog).getByRole('link', {
+        name: 'Bäckerei Heusser – Startseite',
+      })
+    ).toHaveAttribute('href', '/')
 
     const nav = within(dialog).getByRole('navigation', {
       name: 'Hauptnavigation',
@@ -116,6 +139,12 @@ describe('Header', () => {
       within(dialog).getByRole('link', { name: `Anrufen: ${LEGAL.phone}` })
     ).toHaveAttribute('href', LEGAL.phoneHref)
 
+    expect(
+      within(dialog).getByRole('link', { name: 'Anfahrt' })
+    ).toHaveAttribute('href', '/contact#anfahrt')
+    expect(
+      within(dialog).getByRole('link', { name: /Zu den Öffnungszeiten/ })
+    ).toHaveAttribute('href', '/contact#wochenplan')
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'Menü schließen' })
     )

@@ -41,6 +41,52 @@ test.describe('Startseite', () => {
     ).toBeGreaterThan(0)
   })
 
+  test('Öffnungsstatus führt zum Wochenplan und Ofenwappen zum Rundgang auf „Über uns“', async ({
+    page,
+    isMobile,
+  }) => {
+    // Auch im schmalen Desktop-Layout muss Platz für Siegel und Status sein.
+    if (!isMobile) await page.setViewportSize({ width: 961, height: 800 })
+    await page.clock.setFixedTime(new Date('2026-12-15T17:00:00Z'))
+    await page.goto('/')
+
+    await expect(
+      page.getByRole('heading', { name: 'Ein Blick in unsere Bäckerei' })
+    ).toHaveCount(0)
+    const hours = page.getByRole('link', {
+      name: /Jetzt geschlossen Öffnet Mittwoch/,
+    })
+    const seal = page.getByRole('link', {
+      name: /Über uns – Bäckerhandwerk seit 1933/,
+    })
+    await expect(hours).toBeInViewport()
+    await expect
+      .poll(() =>
+        seal.evaluate((link) => link.querySelector('img')?.naturalWidth ?? 0)
+      )
+      .toBeGreaterThan(0)
+    const statusBox = await hours.boundingBox()
+    const sealBox = await seal.boundingBox()
+    if (!statusBox || !sealBox) throw new Error('Status oder Siegel fehlt')
+    expect(
+      sealBox.y + sealBox.height <= statusBox.y ||
+        sealBox.x >= statusBox.x + statusBox.width
+    ).toBe(true)
+
+    await hours.click()
+    await expect(page).toHaveURL(/#location-hours$/)
+    await expect(page.locator('#location-hours table')).toBeInViewport()
+
+    await seal.click()
+    await expect(page).toHaveURL(/\/about$/)
+    const tour = page.getByRole('region', {
+      name: 'Ein Blick in unsere Bäckerei',
+    })
+    await expect(
+      tour.getByRole('link', { name: 'Digitale Bäckerei öffnen' })
+    ).toHaveAttribute('href', '/digitale-baeckerei/')
+  })
+
   test('Kopfzeile führt zu Sortiment, Neuigkeiten, Über uns, Kontakt und Bestellen', async ({
     page,
     isMobile,
@@ -193,7 +239,113 @@ test.describe('Sortiment', () => {
 })
 
 test.describe('Seiten', () => {
+  test('Startseite und Neuigkeiten verlinken das Instagram-Profil mit lokalen Bildern', async ({
+    page,
+  }) => {
+    const profile = 'https://www.instagram.com/baeckereiheusser/'
+    const requests: string[] = []
+    page.on('request', (request) => {
+      if (/(^|\.)instagram\.com$/.test(new URL(request.url()).hostname))
+        requests.push(request.url())
+    })
+    for (const path of ['/', '/news']) {
+      await page.goto(path)
+      const section = page.getByRole('region', {
+        name: 'Heusser auf Instagram',
+      })
+      const profileLink = section.getByRole('link', {
+        name: /@baeckereiheusser/,
+      })
+      await expect(profileLink).toBeVisible()
+      await expect(profileLink).toHaveAttribute('href', profile)
+      await expect(profileLink).toHaveAttribute('rel', 'noopener noreferrer')
+      await expect(profileLink).toHaveAttribute('target', '_blank')
+      await expect(
+        page.getByRole('contentinfo').getByRole('link', { name: 'Instagram' })
+      ).toHaveAttribute('href', profile)
+      await section.scrollIntoViewIfNeeded()
+      const photos = section.locator('img')
+      await expect(photos).toHaveCount(3)
+      await expect
+        .poll(() =>
+          photos.evaluateAll((images: HTMLImageElement[]) =>
+            images.every(
+              (img) =>
+                img.naturalWidth > 0 &&
+                new URL(img.currentSrc).origin === location.origin
+            )
+          )
+        )
+        .toBe(true)
+    }
+    expect(requests).toEqual([])
+  })
+
+  for (const archived of [false, true]) {
+    const section = archived ? 'Archiv' : 'Neuigkeiten'
+    test(`${section} – zum Beitrag mit Seitenpfad und zurück`, async ({
+      page,
+    }) => {
+      await page.goto('/news')
+      const articles = page.getByRole('main').getByRole('article')
+      const badge = page.getByText('Archiv', { exact: true })
+      const first = archived
+        ? articles.filter({ has: badge }).first()
+        : articles.filter({ hasNot: badge }).first()
+      const title = await first.getByRole('heading').innerText()
+      const date = (await first.locator('time').getAttribute('datetime')) ?? ''
+      expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      await first.getByRole('link').click()
+      await expect(page).toHaveURL(/\/news\/[^/]+$/)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Seitenpfad' })
+          .getByRole('link', { name: 'Neuigkeiten' })
+      ).toHaveAttribute('href', '/news')
+      const article = page.getByRole('main').getByRole('article').first()
+      await expect(article.locator('time')).toHaveAttribute('datetime', date)
+      await expect(article.getByText('Archiv', { exact: true })).toHaveCount(
+        archived ? 1 : 0
+      )
+      if (archived) {
+        await expect(
+          article.getByText(/Dieser Beitrag stammt aus dem Archiv/)
+        ).toBeVisible()
+        await expect(page).toHaveTitle(/Archiv/)
+      }
+      const path = new URL(page.url()).pathname
+      await expect(
+        page.getByRole('main').locator(`a[href="${path}"]`)
+      ).toHaveCount(0)
+      await page.getByRole('link', { name: 'Alle Neuigkeiten' }).click()
+      await expect(page).toHaveURL(/\/news$/)
+    })
+  }
+
+  for (const path of ['/datenschutz', '/imprint']) {
+    test(`Sprunglinks auf ${path} führen zu sichtbaren Abschnitten`, async ({
+      page,
+    }) => {
+      await page.goto(path)
+      const links = page
+        .getByRole('navigation', { name: 'Auf dieser Seite' })
+        .getByRole('link')
+      for (const href of await links.evaluateAll((items) =>
+        items.map((item) => item.getAttribute('href'))
+      )) {
+        if (!href?.startsWith('#')) throw new Error('Sprungziel fehlt')
+        await expect(page.locator(href).locator('h2')).toHaveCount(1)
+      }
+      await links.last().click()
+      await expect(page.locator('section:target h2')).toBeInViewport()
+      await page.getByRole('link', { name: /Nach oben/ }).click()
+      await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
+    })
+  }
+
   test('Kontakt nennt Öffnungszeiten', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-15T17:00:00Z'))
     await page.goto('/contact')
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'Kontakt'
@@ -202,6 +354,32 @@ test.describe('Seiten', () => {
     await expect(main).toContainText('Öffnungszeiten')
     await expect(main).toContainText('Montag')
     await expect(main).toContainText('Samstag')
+    await main
+      .getByRole('link', { name: /Jetzt geschlossen Öffnet Mittwoch/ })
+      .click()
+    await expect(
+      main.getByRole('table', { name: 'Öffnungszeiten der Woche' })
+    ).toBeInViewport()
+    await main.getByRole('link', { name: /^Adresse/ }).click()
+    await expect(
+      main.getByRole('heading', { name: 'So finden Sie uns' })
+    ).toBeInViewport()
+  })
+
+  test('Offline-Seite zeigt Öffnungszeiten und Kontakt ohne weitere Downloads', async ({
+    page,
+  }) => {
+    await page.goto('/offline.html')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Sie sind offline'
+    )
+    await expect(page.getByRole('table')).toContainText('Telefon')
+    await expect(
+      page.locator('link[rel="stylesheet"], script[src], img')
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Seite neu laden' })
+    ).toBeVisible()
   })
 
   test('unbekannte Adresse liefert die 404-Seite mit Weg zurück', async ({
@@ -226,7 +404,142 @@ test.describe('Seiten', () => {
       page.getByRole('link', { name: 'Zum Sortiment' })
     ).toHaveAttribute('href', '/products')
 
-    await page.getByRole('link', { name: 'Zur Startseite' }).click()
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: 'Zur Startseite' })
+      .click()
     await expect(page).toHaveURL(/\/$/)
   })
+})
+
+test('Bilder wechseln per Tastatur, der Brotplan zeigt Details', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const next = page.getByRole('button', { name: 'Nächstes Bild' })
+  await expect(page.getByRole('img', { name: /Runder Brotlaib/ })).toBeVisible()
+  await expect(async () => {
+    await next.press('Enter')
+    await expect(page.getByRole('img', { name: /Ladentheke/ })).toBeVisible({
+      timeout: 2000,
+    })
+  }).toPass()
+  const previous = page.getByRole('button', { name: 'Vorheriges Bild' })
+  await previous.click()
+  for (const name of [
+    /Runder Brotlaib/,
+    /Laugenbrezeln/,
+    /Brotregal/,
+    /Croissants/,
+    /Ladentheke/,
+  ]) {
+    const image = page.getByRole('img', { name })
+    await expect(image).toBeVisible()
+    await expect
+      .poll(() =>
+        image.evaluate(
+          (img: HTMLImageElement) => img.complete && img.naturalWidth > 0
+        )
+      )
+      .toBe(true)
+    await previous.click()
+  }
+  await expect(page.getByRole('img', { name: /Runder Brotlaib/ })).toBeVisible()
+  await page.getByRole('link', { name: /Brotplan Was/ }).click()
+  const day = page.locator('#brotplan details').first()
+  await day.locator('summary').click()
+  await expect(day.locator('p').first()).toBeVisible()
+})
+
+test.describe('Brotplan ohne JavaScript', () => {
+  test.use({ javaScriptEnabled: false })
+
+  test('Startseite und Beitrag zeigen dieselben Backtage, Brote und Beschreibungen', async ({
+    page,
+  }) => {
+    const plan = page.getByRole('region', { name: 'Unser Brotplan' })
+    await page.goto('/#brotplan')
+    const days = plan.locator('details')
+    await expect(days.locator('summary')).toContainText([
+      'Dienstag',
+      'Mittwoch',
+      'Donnerstag',
+      'Freitag',
+      'Samstag',
+    ])
+    const week = await plan.allTextContents()
+    await page.goto('/news/brotplan-kirrberg')
+    await expect(plan).toHaveText(week)
+    await expect(
+      plan.getByRole('link', { name: 'Brot vorbestellen' })
+    ).toHaveAttribute('href', '/bestellen')
+
+    const counts = [2, 2, 2, 2, 4]
+    for (let index = 0; index < counts.length; index++) {
+      const day = days.nth(index)
+      const summary = day.locator('summary')
+      const names = day.locator('p b')
+      await expect(names).toHaveCount(counts[index])
+      await expect(names.first()).toBeHidden()
+      await summary.press('Enter')
+      for (const name of await names.all()) {
+        await expect(name).toBeVisible()
+        await expect(
+          summary.getByText(await name.innerText(), { exact: true })
+        ).toBeVisible()
+      }
+    }
+  })
+})
+
+test('Vegane Auswahl und Suchmaschinendaten sind im statischen HTML verlinkt', async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ javaScriptEnabled: false, baseURL })
+  await page.goto('/')
+  await expect(page.locator('meta[name=description]')).toHaveAttribute(
+    'content',
+    /vegan/i
+  )
+  const section = page.getByRole('region', { name: 'Vegane Backwaren' })
+  await expect(section).toBeVisible()
+  const target = section.locator('a[href="/vegan"]')
+  await target.click()
+  await expect(page).toHaveTitle(/Vegane Backwaren.*Homburg-Kirrberg/)
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
+    'href',
+    /\/vegan$/
+  )
+  const links = await page
+    .locator('main a[href^="/products/"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('href')))
+  const list = (
+    await page.locator('script[type="application/ld+json"]').allTextContents()
+  )
+    .map((text) => JSON.parse(text))
+    .find((data) => data['@type'] === 'ItemList')
+  if (process.env['LANDING_PRODUKTBILDER_FIXTURE'] === '1') {
+    expect(links).toEqual(['/products/3', '/products/18', '/products/24'])
+  }
+  if (links.length) {
+    expect(
+      list.itemListElement.map(
+        (item: { url: string }) => new URL(item.url).pathname
+      )
+    ).toEqual(links)
+
+    await page.locator('main a[href^="/products/"]').first().click()
+    await expect(
+      page
+        .getByRole('article')
+        .getByRole('link', { name: 'Vegan', exact: true })
+    ).toBeVisible()
+  } else {
+    expect(list).toBeUndefined()
+    await expect(
+      page.getByText(/kein Artikel als vegan bestätigt/)
+    ).toBeVisible()
+  }
+  await page.close()
 })

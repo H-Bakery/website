@@ -33,6 +33,20 @@ Zweiter Absatz.
 `
 
 describe('parseHqProduct', () => {
+  it.each([
+    ['true', true],
+    ['false', false],
+    ['"true"', undefined],
+    ['1', undefined],
+    ['null', undefined],
+  ])('liest nur boolesche Vegan-Angaben (%s)', (value, expected) => {
+    const raw = TESTBROT.replace(
+      'id: testbrot',
+      `vegan: ${value}\nid: testbrot`
+    )
+    expect(parseHqProduct(raw)?.vegan).toBe(expected)
+  })
+
   it('liest das Frontmatter und den Text ohne die erste Überschrift', () => {
     expect(parseHqProduct(TESTBROT, '2-testbrot-500g.md')).toEqual({
       file: '2-testbrot-500g.md',

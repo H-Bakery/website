@@ -36,6 +36,7 @@ const TODAY = new Date().toISOString().split('T')[0]
 const STATIC_ROUTES = [
   { path: '/', changefreq: 'weekly', priority: 1.0 },
   { path: '/products', changefreq: 'weekly', priority: 0.9 },
+  { path: '/vegan', changefreq: 'weekly', priority: 0.9 },
   { path: '/bestellen', changefreq: 'weekly', priority: 0.9 },
   // Not a route of this app: the Digitale Bäckerei, which the deploy workflow
   // copies into the export under this path (docs/apps/digitale-baeckerei.md).

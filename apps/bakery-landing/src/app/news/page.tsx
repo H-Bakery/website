@@ -1,59 +1,45 @@
-import React from 'react'
-import { Box, Container, Breadcrumbs, Link } from '@mui/material'
-import HomeIcon from '@mui/icons-material/Home'
-import NewspaperIcon from '@mui/icons-material/Newspaper'
+import page from '../../components/subpage.module.css'
 import News from '../../components/home/news'
-import Hero from '../../components/Hero'
+import { Breadcrumbs } from '../../components/Hero'
+import Wheat from '../../components/icons/Wheat'
 import { getAllNews } from '../../services/newsService'
+import { SITE_URL } from '../../config/legal'
+import { pageOpenGraph } from '../../lib/seo/pageMetadata'
 import { Metadata } from 'next'
+import styles from '../../components/home/news/news.module.css'
+
+const title = 'Neuigkeiten aus der Backstube – Bäckerei Heusser'
+const description =
+  'Neues aus der Bäckerei Heusser in Homburg-Kirrberg. Entdecken Sie unsere Backstube auf Instagram und stöbern Sie in früheren Meldungen im Archiv.'
 
 export const metadata: Metadata = {
   alternates: { canonical: '/news' },
-  title: 'Neuigkeiten - Bäckerei Heusser',
-  description:
-    'Aktuelle Neuigkeiten und Angebote aus der Bäckerei Heusser. Erfahren Sie mehr über unsere neuesten Produkte und Aktionen.',
-  keywords: 'Neuigkeiten, Angebote, Aktionen, News, Bäckerei',
+  title,
+  description,
+  openGraph: pageOpenGraph({ url: `${SITE_URL}/news`, title, description }),
+  twitter: {
+    card: 'summary_large_image',
+    title,
+    description,
+    images: ['/og-image.jpg'],
+  },
 }
 
 export default function NewsPage() {
   const news = getAllNews()
-
   return (
-    <>
-      <Container maxWidth="lg" sx={{ py: 4 }}>
-        {/* Breadcrumb Navigation */}
-        <Box sx={{ mb: 4 }}>
-          <Breadcrumbs aria-label="breadcrumb">
-            <Link
-              underline="hover"
-              color="inherit"
-              href="/"
-              sx={{ display: 'flex', alignItems: 'center' }}
-            >
-              <HomeIcon sx={{ mr: 0.5 }} fontSize="small" />
-              Startseite
-            </Link>
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                color: 'text.primary',
-              }}
-            >
-              <NewspaperIcon sx={{ mr: 0.5 }} fontSize="small" />
-              Neuigkeiten
-            </Box>
-          </Breadcrumbs>
-        </Box>
-      </Container>
-
-      <Hero title="Neuigkeiten" />
-
-      <Container maxWidth="lg" sx={{ py: 4 }}>
-        <Box mb={6}>
-          <News news={news} />
-        </Box>
-      </Container>
-    </>
+    <div className={page.page}>
+      <div className={page.width}>
+        <Breadcrumbs current="Neuigkeiten" />
+        <div className={styles.masthead}>
+          <Wheat className={styles.wheat} />
+          <h1 className={page.title}>
+            Neuigkeiten <em>aus der Backstube</em>
+          </h1>
+          <Wheat className={styles.wheat} />
+        </div>
+        <News news={news} />
+      </div>
+    </div>
   )
 }

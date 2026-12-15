@@ -1,54 +1,70 @@
-'use client'
-
 import Link from 'next/link'
-import { Button, Container, Paper, Stack, Typography } from '@mui/material'
+import ArrowForward from '@mui/icons-material/ArrowForward'
+import PhoneOutlined from '@mui/icons-material/PhoneOutlined'
+import WhatsApp from '@mui/icons-material/WhatsApp'
 import Hero from '../../components/Hero'
 import { OpenCartButton } from '../../components/order/OpenCartButton'
 import { createPhoneLink, contactConfig } from '../../config/contact'
 import { getCompactHoursSummary } from '../../utils/openingHours'
+import page from '../../components/subpage.module.css'
+import styles from './order.module.css'
 
 export default function BestellenPage() {
   return (
-    <>
-      <Hero title="Bestellen" />
-      <Container maxWidth="sm" sx={{ py: 4 }}>
-        <Paper sx={{ p: { xs: 2, sm: 3 } }}>
-          <Stack spacing={2}>
-            <Typography component="h2" variant="h5">
-              Per WhatsApp vorbestellen
-            </Typography>
-            <Typography>
-              Wählen Sie im Sortiment Ihre Backwaren und im Korb einen
-              Abholtermin. Senden Sie uns dann die vorbereitete
-              WhatsApp-Nachricht.
-            </Typography>
-            <Typography>
-              Wir bestätigen Ihre Vorbestellung per WhatsApp. Erst dann ist sie
-              fest.
-            </Typography>
-            <Stack direction="row" gap={1} flexWrap="wrap">
-              <Button
-                component={Link}
-                href="/products"
-                variant="contained"
-                sx={{ minHeight: 44 }}
-              >
-                Zum Sortiment
-              </Button>
-              <OpenCartButton />
-            </Stack>
-            <Typography>
-              Telefonisch erreichen Sie uns {getCompactHoursSummary()}.
-            </Typography>
-            <Button
-              href={createPhoneLink()}
-              sx={{ minHeight: 44, alignSelf: 'flex-start' }}
-            >
-              Jetzt anrufen · {contactConfig.store.phone}
-            </Button>
-          </Stack>
-        </Paper>
-      </Container>
-    </>
+    <div className={page.page}>
+      <Hero title="Bestellen" image="brezeln" />
+      <div className={`${page.width} ${page.block}`}>
+        <div className={styles.top}>
+          <div>
+            <p className={page.kicker}>Abholung im Laden</p>
+            <h2 className={page.heading}>Per WhatsApp vorbestellen</h2>
+          </div>
+          <div className={page.actions}>
+            <Link href="/products" className={page.button}>
+              Zum Sortiment <ArrowForward />
+            </Link>
+            <OpenCartButton />
+          </div>
+        </div>
+        <ol className={styles.steps}>
+          <li>
+            <h3>Backwaren auswählen</h3>
+            <p>
+              Legen Sie Ihre Auswahl in den Korb. Dort können Sie Mengen ändern
+              und Wünsche zu einzelnen Artikeln ergänzen.
+            </p>
+          </li>
+          <li>
+            <h3>Abholung planen</h3>
+            <p>
+              Wählen Sie einen freien Tag und die Uhrzeit für Ihre Abholung.
+              Bezahlt wird vor Ort.
+            </p>
+          </li>
+          <li>
+            <h3>Nachricht senden</h3>
+            <p>
+              Geben Sie Ihren Namen ein, prüfen Sie die Nachricht und senden Sie
+              sie selbst in WhatsApp ab.
+            </p>
+          </li>
+        </ol>
+        <p className={styles.notice}>
+          <WhatsApp />
+          Wir bestätigen Ihre Vorbestellung per WhatsApp. Erst dann ist sie
+          fest.
+        </p>
+        <div className={styles.phone}>
+          <div>
+            <h2 className={page.heading}>Lieber anrufen?</h2>
+            <p>Telefonisch erreichen Sie uns {getCompactHoursSummary()}.</p>
+          </div>
+          <a className={page.secondary} href={createPhoneLink()}>
+            <PhoneOutlined />
+            Jetzt anrufen · {contactConfig.store.phone}
+          </a>
+        </div>
+      </div>
+    </div>
   )
 }

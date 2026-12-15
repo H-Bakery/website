@@ -6,6 +6,7 @@ import {
   getHQProducts,
   isListed,
   loadListedProducts,
+  loadVeganProducts,
   loadProducts,
   relatedProducts,
   renderedImageFor,
@@ -210,6 +211,31 @@ describe('nicht angebotene Produkte (available: false)', () => {
 
   it('loadListedProducts lässt es weg, das Produkt ohne Feld bleibt', () => {
     expect(loadListedProducts().map((p) => p.id)).toEqual([1, 3])
+  })
+
+  it('nimmt nur bestätigte, angebotene Produkte in die vegane Auswahl auf', () => {
+    const dir = path.join(tmp, 'products')
+    for (const [file, value] of [
+      ['1-testbrot.md', 'true'],
+      ['2-probebrot-alt.md', 'true'],
+      ['3-musterbrot.md', '"true"'],
+    ]) {
+      const target = path.join(dir, file)
+      fs.writeFileSync(
+        target,
+        fs
+          .readFileSync(target, 'utf8')
+          .replace('seasonal:', `vegan: ${value}\nseasonal:`)
+      )
+    }
+    expect(loadVeganProducts().map((p) => p.id)).toEqual([1])
+    expect(loadVeganProducts(loadListedProducts()).map((p) => p.id)).toEqual([
+      1,
+    ])
+  })
+
+  it('ohne bestätigte Angabe bleibt die vegane Liste leer', () => {
+    expect(loadVeganProducts()).toEqual([])
   })
 
   it('isListed folgt der einen Regel', () => {

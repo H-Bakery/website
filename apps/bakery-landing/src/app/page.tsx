@@ -1,26 +1,35 @@
 import React from 'react'
 import { Box } from '@mui/material'
-import PhoneIcon from '@mui/icons-material/Phone'
+import VeganSection from '../components/home/VeganSection'
 
 // Import components
 import EnhancedHero from '../components/home/hero/EnhancedHero'
 import QuickInfoBar from '../components/home/QuickInfoBar'
 import FeaturedProducts from '../components/home/FeaturedProducts'
-import DigitaleBaeckereiTeaser from '../components/home/DigitaleBaeckereiTeaser'
 import Brotplan from '../components/home/wochenanfebote'
 import EnhancedTestimonial from '../components/home/testimonial/EnhancedTestimonial'
-import CallToAction from '../components/CallToAction'
+import InstagramSection from '../components/home/InstagramSection'
 import MapComponent from '../components/home/map'
-import { loadListedProducts } from '../lib/products'
+import { loadListedProducts, loadVeganProducts } from '../lib/products'
 import { pageOpenGraph } from '../lib/seo/pageMetadata'
 import { Metadata } from 'next'
-import { LEGAL, SITE_URL } from '../config/legal'
+import { SITE_URL } from '../config/legal'
+
+const title = 'Bäckerei Heusser in Homburg-Kirrberg | Seit 1933'
+const description =
+  'Brot, Brötchen und Feingebäck aus der Bäckerei Heusser in Homburg-Kirrberg. Entdecken Sie unseren Brotplan, Öffnungszeiten und Infos zu veganen Backwaren.'
 
 export const metadata: Metadata = {
-  alternates: {
-    canonical: '/',
+  title,
+  description,
+  alternates: { canonical: '/' },
+  openGraph: pageOpenGraph({ url: SITE_URL, title, description }),
+  twitter: {
+    card: 'summary_large_image',
+    title,
+    description,
+    images: ['/og-image.jpg'],
   },
-  openGraph: pageOpenGraph({ url: SITE_URL }),
 }
 
 const FEATURED_CATEGORIES = [
@@ -56,31 +65,10 @@ export default function HomePage() {
 
       <FeaturedProducts products={featured} />
 
-      <DigitaleBaeckereiTeaser />
-
-      <Box id="brotplan">
-        <Brotplan />
-      </Box>
-
+      <VeganSection products={loadVeganProducts(listedProducts)} />
+      <Brotplan />
       <EnhancedTestimonial />
-
-      <CallToAction
-        position="bottom"
-        subtitle="Wir freuen uns auf Sie"
-        title="Frisch bestellen — direkt vom Bäcker"
-        description="Rufen Sie uns an und bestellen Sie frisches Brot, Brötchen und Feingebäck. Gerne nehmen wir auch Vorbestellungen für Feiern und besondere Anlässe entgegen."
-        primaryAction={{
-          label: 'Jetzt anrufen',
-          icon: <PhoneIcon />,
-          href: LEGAL.phoneHref,
-          variant: 'contained',
-        }}
-        secondaryAction={{
-          label: 'Kontakt aufnehmen',
-          href: '/contact',
-          variant: 'outlined',
-        }}
-      />
+      <InstagramSection compact />
 
       <Box id="map-section">
         <MapComponent />

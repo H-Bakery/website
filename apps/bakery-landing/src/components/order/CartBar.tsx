@@ -71,7 +71,7 @@ export function CartBar({
         px: 2,
         pt: 1,
         pb: 'calc(8px + env(safe-area-inset-bottom, 0px))',
-        backgroundColor: 'background.paper',
+        backgroundColor: 'var(--bakery-paper)',
         boxShadow: '0 -2px 12px rgba(50, 30, 14, .14)',
         display: 'flex',
         justifyContent: 'center',
@@ -83,7 +83,9 @@ export function CartBar({
         onClick={onOpen}
         aria-haspopup="dialog"
         sx={{
-          minHeight: 44,
+          minHeight: 48,
+          borderRadius: 999,
+          font: '600 1rem var(--bakery-sans)',
           width: '100%',
           maxWidth: 480,
           textTransform: 'none',

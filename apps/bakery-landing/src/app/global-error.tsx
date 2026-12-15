@@ -1,7 +1,6 @@
 'use client'
 
 export default function GlobalError({
-  error,
   reset,
 }: {
   error: Error & { digest?: string }
@@ -9,8 +8,8 @@ export default function GlobalError({
 }) {
   // Global error boundaries in Next.js App Router must include html and body tags
   return (
-    <html>
-      <body>
+    <html lang="de">
+      <body style={{ margin: 0, background: '#fdf9f1' }}>
         <div
           style={{
             display: 'flex',
@@ -18,6 +17,7 @@ export default function GlobalError({
             alignItems: 'center',
             justifyContent: 'center',
             minHeight: '100vh',
+            boxSizing: 'border-box',
             padding: '2rem',
             textAlign: 'center',
             fontFamily: 'system-ui, -apple-system, sans-serif',
@@ -27,7 +27,8 @@ export default function GlobalError({
             style={{
               fontSize: '2rem',
               marginBottom: '1rem',
-              color: '#dc2626',
+              color: '#3a241c',
+              fontFamily: 'Georgia, serif',
             }}
           >
             Ein Fehler ist aufgetreten
@@ -35,7 +36,7 @@ export default function GlobalError({
           <p
             style={{
               marginBottom: '2rem',
-              color: '#6b7280',
+              color: '#5a4336',
               maxWidth: '400px',
             }}
           >
@@ -45,10 +46,10 @@ export default function GlobalError({
           <button
             onClick={() => reset()}
             style={{
-              backgroundColor: '#3b82f6',
-              color: 'white',
+              backgroundColor: '#5a2e2a',
+              color: '#fdf9f1',
               padding: '0.75rem 1.5rem',
-              borderRadius: '0.5rem',
+              borderRadius: '2rem',
               border: 'none',
               cursor: 'pointer',
               fontSize: '1rem',

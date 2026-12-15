@@ -1,8 +1,9 @@
 import { screen } from '@testing-library/react'
 import { renderWithTheme } from '@bakery/shared/test-utils'
 import LandingPage from './page'
+import { LEGAL } from '../config/legal'
 
-// Mock the openingHours utils. Hero and QuickInfoBar read the live status
+// Mock the openingHours utils. The hero reads the live status
 // only through getOpenStatus - a fixed status keeps this spec independent of
 // the real date (a holiday or a Monday would otherwise turn it red).
 jest.mock('../utils/openingHours', () => ({
@@ -42,7 +43,9 @@ describe('Landing Page', () => {
   it('renders the hero with bakery name', () => {
     renderWithTheme(<LandingPage />)
 
-    expect(screen.getByText('Bäckerei Heusser')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Bäckerei Heusser' })
+    ).toBeInTheDocument()
   })
 
   it('displays opening status', () => {
@@ -55,7 +58,7 @@ describe('Landing Page', () => {
   it('shows phone number', () => {
     renderWithTheme(<LandingPage />)
 
-    const phoneElements = screen.getAllByText('06841 2229')
+    const phoneElements = screen.getAllByText(LEGAL.phone)
     expect(phoneElements.length).toBeGreaterThan(0)
   })
 
@@ -66,15 +69,12 @@ describe('Landing Page', () => {
     expect(screen.getByText('Alle Produkte ansehen')).toBeInTheDocument()
   })
 
-  it('links to the Digitale Bäckerei with a plain link to the sub-path', () => {
+  it('lässt den Rundgang auf der kürzeren Startseite weg', () => {
     renderWithTheme(<LandingPage />)
 
     expect(
-      screen.getByRole('heading', { name: 'Ein Blick in unsere Bäckerei' })
-    ).toBeInTheDocument()
-    const link = screen.getByRole('link', { name: 'Digitale Bäckerei öffnen' })
-    // Trailing slash: without it GitHub Pages redirects first.
-    expect(link).toHaveAttribute('href', '/digitale-baeckerei/')
+      screen.queryByRole('heading', { name: 'Ein Blick in unsere Bäckerei' })
+    ).not.toBeInTheDocument()
   })
 
   it('renders testimonials section', () => {
@@ -87,7 +87,7 @@ describe('Landing Page', () => {
     renderWithTheme(<LandingPage />)
 
     expect(screen.getByText('Besuchen Sie uns')).toBeInTheDocument()
-    expect(screen.getByText('Eckstraße 3')).toBeInTheDocument()
+    expect(screen.getByText(LEGAL.address.street)).toBeInTheDocument()
   })
 
   it('has proper heading structure', () => {
@@ -107,7 +107,9 @@ describe('Landing Page', () => {
     const openingElements = screen.getAllByText('Öffnungszeiten')
     expect(openingElements.length).toBeGreaterThan(0)
     expect(screen.getByText('Telefon')).toBeInTheDocument()
-    expect(screen.getByText('Bestellen')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /Brot vorbestellen/ })
+    ).toHaveAttribute('href', '/bestellen')
     const addressElements = screen.getAllByText(/Adresse/)
     expect(addressElements.length).toBeGreaterThan(0)
   })

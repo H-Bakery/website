@@ -35,6 +35,15 @@ export default function DatenschutzPage() {
   return (
     <LegalPage
       title="Datenschutzerklärung"
+      links={{
+        ueberblick: 'Überblick',
+        verantwortung: 'Verantwortung',
+        hosting: 'Hosting',
+        kontakt: 'Kontakt',
+        karte: 'Karte',
+        speicherung: 'Speicherung',
+        rechte: 'Ihre Rechte',
+      }}
       icon={<PrivacyTipIcon sx={{ mr: 0.5 }} fontSize="small" />}
     >
       <Typography variant="body2" color="text.secondary">
@@ -42,7 +51,7 @@ export default function DatenschutzPage() {
       </Typography>
 
       {/* 1 */}
-      <LegalSection title="1. Datenschutz auf einen Blick">
+      <LegalSection id="ueberblick" title="1. Datenschutz auf einen Blick">
         <P>
           Der Schutz Ihrer persönlichen Daten ist uns wichtig. Wir behandeln
           Ihre personenbezogenen Daten vertraulich und entsprechend der
@@ -60,7 +69,7 @@ export default function DatenschutzPage() {
       </LegalSection>
 
       {/* 2 */}
-      <LegalSection title="2. Verantwortliche Stelle">
+      <LegalSection id="verantwortung" title="2. Verantwortliche Stelle">
         <P>
           Verantwortlich für die Datenverarbeitung auf dieser Website im Sinne
           von Art. 4 Nr. 7 DSGVO ist:
@@ -86,7 +95,7 @@ export default function DatenschutzPage() {
       </LegalSection>
 
       {/* 3 */}
-      <LegalSection title="3. Hosting und Server-Logfiles">
+      <LegalSection id="hosting" title="3. Hosting und Server-Logfiles">
         <LegalSection title="GitHub Pages" level="h3">
           <P>
             Diese Website wird als statische Website bei GitHub Pages gehostet.
@@ -152,7 +161,7 @@ export default function DatenschutzPage() {
       </LegalSection>
 
       {/* 4 */}
-      <LegalSection title="4. Kontaktaufnahme">
+      <LegalSection id="kontakt" title="4. Kontaktaufnahme">
         <LegalSection title="Telefon und E-Mail" level="h3">
           <P>
             Wenn Sie uns per Telefon oder E-Mail kontaktieren – zum Beispiel um
@@ -235,7 +244,7 @@ export default function DatenschutzPage() {
       </LegalSection>
 
       {/* 5 */}
-      <LegalSection title="5. Kartendienst OpenStreetMap">
+      <LegalSection id="karte" title="5. Kartendienst OpenStreetMap">
         <P>
           Auf unserer Website binden wir zur Anfahrtsbeschreibung eine Karte des
           Kartendienstes OpenStreetMap ein. Anbieter ist die OpenStreetMap
@@ -275,7 +284,10 @@ export default function DatenschutzPage() {
       </LegalSection>
 
       {/* 6 */}
-      <LegalSection title="6. Lokale Speicherung im Browser, Schriftarten und Cookies">
+      <LegalSection
+        id="speicherung"
+        title="6. Lokale Speicherung im Browser, Schriftarten und Cookies"
+      >
         <P>
           Diese Website verwendet <strong>keine Cookies</strong>. Um bestimmte
           Funktionen bereitzustellen, werden folgende Informationen
@@ -317,7 +329,7 @@ export default function DatenschutzPage() {
       </LegalSection>
 
       {/* 8 */}
-      <LegalSection title="8. Ihre Rechte als betroffene Person">
+      <LegalSection id="rechte" title="8. Ihre Rechte als betroffene Person">
         <P>
           Ihnen stehen hinsichtlich Ihrer personenbezogenen Daten folgende
           Rechte zu:
