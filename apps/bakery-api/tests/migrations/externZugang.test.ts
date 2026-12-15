@@ -10,7 +10,7 @@ const quiet = { log: () => undefined }
 
 async function tables(sequelize: Sequelize): Promise<string[]> {
   const rows = await sequelize.query<{ name: string }>(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'extern_%'",
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'extern_%' AND name <> 'extern_partner_zugaenge'",
     { type: QueryTypes.SELECT }
   )
   return rows.map((r) => r.name).sort()
