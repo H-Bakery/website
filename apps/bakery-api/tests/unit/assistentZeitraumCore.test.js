@@ -127,3 +127,103 @@ describe('Eingabeprüfung', () => {
     expect(() => r({ zeitraum: 'heute' }, 'gestern')).toThrow()
   })
 })
+
+describe('Richtung für Daten ohne Jahr (tag_monat)', () => {
+  const core = require('../../src/services/assistent-zeitraum.core')
+  const day = (text, today, direction) =>
+    core.resolveZeitraum({ tag_monat: text }, today, direction)
+
+  it('past: das jüngste Datum nicht nach heute, auch über den Jahreswechsel', () => {
+    expect(day('10.01.', '2026-12-15', 'past').von).toBe('2026-01-10')
+    expect(day('28.12.', '2027-01-05', 'past').von).toBe('2026-12-28')
+    expect(day('15.12.', '2026-12-15', 'past').von).toBe('2026-12-15')
+    expect(day('29.02.', '2026-03-01', 'past').von).toBe('2024-02-29')
+  })
+
+  it('future: das nächste Datum ab heute, höchstens 60 Tage voraus', () => {
+    expect(day('10.01.', '2026-12-15', 'future').von).toBe('2027-01-10')
+    expect(day('28.12.', '2027-01-05', 'future').von).toBe('2026-12-28')
+    expect(day('15.12.', '2026-12-15', 'future').von).toBe('2026-12-15')
+    // weiter als 60 Tage voraus: das jüngste vergangene
+    expect(day('10.03.', '2026-12-15', 'future').von).toBe('2026-03-10')
+  })
+
+  it('ohne Richtung bleibt es beim nächstliegenden Datum', () => {
+    expect(day('24.12.', '2026-03-12').von).toBe('2025-12-24')
+  })
+})
+
+describe('shiftRange', () => {
+  const core = require('../../src/services/assistent-zeitraum.core')
+  const month = (von, bis) => ({ art: 'monat', von, bis })
+
+  it('Monate: Kalendermonat davor und Vorjahresmonat mit vollen Grenzen', () => {
+    expect(
+      core.shiftRange(month('2026-11-01', '2026-11-30'), 'vorperiode')
+    ).toEqual({
+      von: '2026-10-01',
+      bis: '2026-10-31',
+    })
+    expect(
+      core.shiftRange(month('2026-12-01', '2026-12-31'), 'ein_jahr_frueher')
+    ).toEqual({
+      von: '2025-12-01',
+      bis: '2025-12-31',
+    })
+  })
+
+  it('Jahreswechsel, Februar und Schaltjahr', () => {
+    expect(
+      core.shiftRange(month('2027-01-01', '2027-01-31'), 'vorperiode')
+    ).toEqual({
+      von: '2026-12-01',
+      bis: '2026-12-31',
+    })
+    expect(
+      core.shiftRange(month('2028-03-01', '2028-03-31'), 'vorperiode')
+    ).toEqual({
+      von: '2028-02-01',
+      bis: '2028-02-29',
+    })
+    expect(
+      core.shiftRange(month('2028-02-01', '2028-02-29'), 'ein_jahr_frueher')
+    ).toEqual({
+      von: '2027-02-01',
+      bis: '2027-02-28',
+    })
+    expect(
+      core.shiftRange(month('2027-02-01', '2027-02-28'), 'ein_jahr_frueher')
+    ).toEqual({
+      von: '2026-02-01',
+      bis: '2026-02-28',
+    })
+  })
+
+  it('Tage und Wochen: 7 Tage, 364 Tage, gleich lange Vorperiode', () => {
+    const week = { art: 'woche', von: '2026-12-14', bis: '2026-12-20' }
+    expect(core.shiftRange(week, 'eine_woche_frueher')).toEqual({
+      von: '2026-12-07',
+      bis: '2026-12-13',
+    })
+    expect(core.shiftRange(week, 'vorperiode')).toEqual({
+      von: '2026-12-07',
+      bis: '2026-12-13',
+    })
+    expect(core.shiftRange(week, 'ein_jahr_frueher')).toEqual({
+      von: '2025-12-15',
+      bis: '2025-12-21',
+    })
+    expect(
+      core.shiftRange({ art: 'tag', von: '2026-12-15', bis: '2026-12-15' }, 'x')
+    ).toBeNull()
+  })
+
+  it('ein Monat um eine Woche verschoben bleibt eine Tagesverschiebung', () => {
+    expect(
+      core.shiftRange(month('2026-11-01', '2026-11-30'), 'eine_woche_frueher')
+    ).toEqual({
+      von: '2026-10-25',
+      bis: '2026-11-23',
+    })
+  })
+})

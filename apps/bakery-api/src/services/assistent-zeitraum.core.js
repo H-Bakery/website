@@ -115,37 +115,89 @@ function result(art, von, bis, extra = {}) {
   }
 }
 
+/** Wie weit nach vorn ein Datum ohne Jahr bei vorausschauenden Fragen reichen darf. */
+const MAX_FUTURE_DAYS = 60
+
 /**
- * Das Datum zu „TT.MM.“ / „TT.MM“: das Jahr, in dem es `today` am nächsten
- * liegt. `null` bei einem Datum, das es nie gibt (31.04.).
+ * Das Datum zu „TT.MM.“ / „TT.MM“. `null` bei einem Datum, das es nie gibt
+ * (31.04.). Die Richtung bestimmt das Jahr:
+ *   `past` (Standard für alles, was schon passiert ist: Kasse, Backzettel, Rest,
+ *     Abgleich): das jüngste Datum **nicht nach heute** - am 15.12. ist „10.01.“
+ *     der 10.01. dieses Jahres, am 05.01. ist „28.12.“ der des Vorjahres.
+ *   `future` (Vorbestellungen, Dienstplan): das nächste Datum **ab heute**, aber
+ *     nur bis `MAX_FUTURE_DAYS` voraus; liegt es weiter weg, gilt das jüngste
+ *     vergangene.
+ *   `nearest`: das Jahr, in dem es heute am nächsten liegt.
  */
-function resolveDayMonth(text, today) {
+function resolveDayMonth(text, today, direction = 'nearest') {
   const match = /^\s*(\d{1,2})\.\s*(\d{1,2})\.?\s*$/.exec(String(text))
   if (!match) return null
   const day = Number(match[1])
   const month = Number(match[2])
   const year = Number(today.slice(0, 4))
-  let best = null
-  for (const y of [year - 1, year, year + 1]) {
+  const candidates = []
+  for (const y of [year - 4, year - 3, year - 2, year - 1, year, year + 1]) {
     const iso = `${y}-${String(month).padStart(2, '0')}-${String(day).padStart(
       2,
       '0'
     )}`
-    if (!isRealDate(iso)) continue
-    const distance = Math.abs(diffDays(iso, today))
-    if (!best || distance < best.distance) best = { iso, distance }
+    if (isRealDate(iso)) candidates.push({ iso, delta: diffDays(iso, today) })
   }
-  return best ? best.iso : null
+  if (candidates.length === 0) return null
+  const lastPast = () =>
+    candidates.filter((c) => c.delta <= 0).sort((x, y) => y.delta - x.delta)[0]
+  if (direction === 'past') return (lastPast() || candidates[0]).iso
+  if (direction === 'future') {
+    const next = candidates
+      .filter((c) => c.delta >= 0)
+      .sort((x, y) => x.delta - y.delta)[0]
+    if (next && next.delta <= MAX_FUTURE_DAYS) return next.iso
+    return (lastPast() || next).iso
+  }
+  return candidates.sort((x, y) => Math.abs(x.delta) - Math.abs(y.delta))[0].iso
+}
+
+/** Der Monat von `iso`, um `months` Monate verschoben, mit vollen Monatsgrenzen. */
+function shiftMonth(iso, months) {
+  const total = Number(iso.slice(0, 4)) * 12 + (Number(iso.slice(5, 7)) - 1)
+  const moved = total + months
+  return monthBounds(Math.floor(moved / 12), (moved % 12) + 1)
+}
+
+/**
+ * Der Vergleichszeitraum `b` zu `a` (`{ art, von, bis }`):
+ *   `eine_woche_frueher` - 7 Tage früher (jeder Zeitraum);
+ *   `vorperiode`         - Monat: der Kalendermonat davor; sonst gleich lang davor;
+ *   `ein_jahr_frueher`   - Monat: derselbe Monat im Vorjahr (volle Grenzen, auch
+ *                          Februar im Schaltjahr); sonst 364 Tage (gleicher Wochentag).
+ * `null` bei unbekannter Verschiebung.
+ */
+function shiftRange(a, verschiebung) {
+  if (verschiebung === 'eine_woche_frueher')
+    return { von: addDays(a.von, -7), bis: addDays(a.bis, -7) }
+  if (a.art === 'monat') {
+    if (verschiebung === 'vorperiode') return shiftMonth(a.von, -1)
+    if (verschiebung === 'ein_jahr_frueher') return shiftMonth(a.von, -12)
+    return null
+  }
+  if (verschiebung === 'ein_jahr_frueher')
+    return { von: addDays(a.von, -364), bis: addDays(a.bis, -364) }
+  if (verschiebung === 'vorperiode') {
+    const length = diffDays(a.bis, a.von) + 1
+    return { von: addDays(a.von, -length), bis: addDays(a.von, -1) }
+  }
+  return null
 }
 
 /**
  * Löst eine Zeitangabe auf. `spec`: genau eines von
  *   `zeitraum` (Alias aus `ALIASES`), `datum` (JJJJ-MM-TT, höchstens
- *   `MAX_DISTANCE_DAYS` von heute), `tag_monat` („24.12.“).
+ *   `MAX_DISTANCE_DAYS` von heute), `tag_monat` („24.12.“; Jahr nach `direction`,
+ * siehe `resolveDayMonth`).
  * `{ ok: true, art, von, bis, tage, wochentag, beschreibung, alias? }` oder
  * `{ ok: false, reason, message }` (deutsche Meldung für das Modell).
  */
-function resolveZeitraum(spec, today) {
+function resolveZeitraum(spec, today, direction = 'nearest') {
   if (!isRealDate(today)) throw new Error('today muss JJJJ-MM-TT sein')
   const given = [spec?.zeitraum, spec?.datum, spec?.tag_monat].filter(
     (value) => value !== undefined && value !== null && value !== ''
@@ -240,7 +292,7 @@ function resolveZeitraum(spec, today) {
     return result('tag', spec.datum, spec.datum)
   }
 
-  const iso = resolveDayMonth(spec.tag_monat, today)
+  const iso = resolveDayMonth(spec.tag_monat, today, direction)
   if (!iso)
     return {
       ok: false,
@@ -254,12 +306,17 @@ module.exports = {
   ALIASES,
   WEEKDAYS,
   MAX_DISTANCE_DAYS,
+  MAX_FUTURE_DAYS,
   isRealDate,
   addDays,
   diffDays,
   weekdayName,
   weekStart,
   germanDate,
+  describe,
+  monthBounds,
+  shiftMonth,
+  shiftRange,
   resolveDayMonth,
   resolveZeitraum,
 }

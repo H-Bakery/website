@@ -12,8 +12,10 @@ export interface VerlaufEintrag {
   /** Statuszeilen und Quellen, nur Anzeige. */
   quellen?: string[]
   vorschlaege?: Array<{ id: string; label: string; url: string }>
-  /** Antwort mit Fehler beendet: der Text bleibt stehen. */
+  /** Antwort mit Fehler beendet: der Text bleibt stehen, geht aber nie wieder an das Modell. */
   fehler?: string
+  /** Zahlen-Wächter: eine Zahl der Antwort ist nicht aus den App-Daten belegt. */
+  hinweis?: string
 }
 
 function storage(): Storage | null {
@@ -67,7 +69,10 @@ export function toApiMessages(
   entries: VerlaufEintrag[]
 ): Array<{ role: 'user' | 'assistant'; content: string }> {
   const messages = entries
-    .filter((e) => e.content.trim() !== '')
+    // abgebrochene oder fehlerhafte Antworten (Teiltext) nie als Verlauf an das Modell
+    .filter(
+      (e) => e.content.trim() !== '' && !(e.role === 'assistant' && e.fehler)
+    )
     .map((e) => ({ role: e.role, content: e.content }))
   // Höchstens 12 Nachrichten und 12000 Zeichen (die API erlaubt 24 / 16000).
   let total = 0

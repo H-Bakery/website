@@ -171,6 +171,26 @@ describe('AssistentDrawer', () => {
     expect(await screen.findByText('Das dauert zu lange.')).toBeInTheDocument()
   })
 
+  it('Zahlen-Hinweis der API steht sichtbar unter der Antwort', async () => {
+    mockStream.mockImplementation(async (_m, onEvent) => {
+      onEvent({ type: 'text', delta: 'Es waren 4711 Bons.' })
+      onEvent({
+        type: 'hinweis',
+        text: 'Hinweis: Eine Zahl in dieser Antwort ist nicht aus den App-Daten belegt.',
+      })
+      onEvent({ type: 'ende' })
+    })
+    drawer()
+    await userEvent.type(
+      screen.getByLabelText('Frage an den Assistenten'),
+      'x{Enter}'
+    )
+    expect(
+      await screen.findByText(/nicht aus den App-Daten belegt/)
+    ).toBeInTheDocument()
+    expect(screen.getByText('Es waren 4711 Bons.')).toBeInTheDocument()
+  })
+
   it('Modell nicht erreichbar: deutscher Hinweis und Seitensuche ohne Modell', async () => {
     drawer({ status: { aktiv: true, erreichbar: false } })
     const search = screen.getByLabelText('Seite suchen')

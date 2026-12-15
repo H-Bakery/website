@@ -1,6 +1,7 @@
 import { TextDecoder, TextEncoder } from 'util'
 
-import { readSse } from './assistentApi'
+import { apiClient } from '@bakery/shared/data-access'
+import { readSse, streamChat, UNTERBROCHEN_TEXT } from './assistentApi'
 
 // jsdom bringt TextEncoder/TextDecoder nicht mit.
 Object.assign(globalThis, { TextDecoder, TextEncoder })
@@ -41,5 +42,56 @@ describe('readSse', () => {
 
   it('ein unvollständiges Ende wird nicht ausgegeben', async () => {
     expect(await all(['event: text\ndata: {"delta":"a"}'])).toEqual([])
+  })
+})
+
+describe('streamChat: Strom ohne Abschluss', () => {
+  const frame = (event: string, data: object) =>
+    `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+  const run = async (
+    parts: string[],
+    signal = new AbortController().signal
+  ) => {
+    jest.spyOn(apiClient, 'get').mockResolvedValue({} as never)
+    jest.spyOn(apiClient, 'getBaseUrl').mockReturnValue('http://api')
+    jest.spyOn(apiClient, 'getAuthHeader').mockReturnValue({})
+    globalThis.fetch = jest
+      .fn()
+      .mockResolvedValue({ ok: true, body: bodyOf(parts) }) as never
+    const events: Array<{ type: string }> = []
+    await streamChat(
+      [{ role: 'user', content: 'x' }],
+      (e) => events.push(e),
+      signal
+    )
+    return events
+  }
+
+  it('mit „ende“: keine zusätzliche Meldung', async () => {
+    const events = await run([
+      frame('text', { delta: 'Hallo' }),
+      frame('ende', {}),
+    ])
+    expect(events.map((e) => e.type)).toEqual(['text', 'ende'])
+  })
+
+  it('ohne „ende“ und ohne „fehler“: „Die Antwort wurde unterbrochen.“', async () => {
+    const events = await run([frame('text', { delta: 'Hal' })])
+    expect(events[events.length - 1]).toEqual({
+      type: 'fehler',
+      code: 'unterbrochen',
+      message: UNTERBROCHEN_TEXT,
+    })
+    expect(UNTERBROCHEN_TEXT).toBe('Die Antwort wurde unterbrochen.')
+  })
+
+  it('vom Nutzer abgebrochen: keine Meldung', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const events = await run(
+      [frame('text', { delta: 'Hal' })],
+      controller.signal
+    )
+    expect(events.map((e) => e.type)).toEqual(['text'])
   })
 })

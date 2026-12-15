@@ -11,6 +11,7 @@ import * as os from 'os'
 import * as path from 'path'
 import request from 'supertest'
 
+import { ZAHLEN_HINWEIS } from '../../src/services/assistent.service'
 import { LlmClient } from '../../src/services/llm'
 import type { LlmConfig } from '../../src/services/llm'
 import { bearer, createUser, login, sessionFor } from '../helpers/auth'
@@ -24,6 +25,7 @@ const { startMockLlm } = require('../../../../tools/e2e/mock-llm') as {
     port: number
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     requests: Array<{ authorization: string | null; body: Record<string, any> }>
+    aborted: string[]
     close: () => Promise<void>
   }>
 }
@@ -45,6 +47,7 @@ let owner: Record<string, string>
 let ownerStation: Record<string, string>
 const others: Record<string, Record<string, string>> = {}
 const logs: string[] = []
+let breakToday = false
 
 const config = (): LlmConfig => ({
   baseUrl: mock.url,
@@ -66,7 +69,10 @@ beforeAll(async () => {
       hq: { reportsDir: hq.reportsDir, financeDir: hq.financeDir },
       assistent: {
         llm: new LlmClient({ config: () => llmConfig }),
-        today: TODAY,
+        today: () => {
+          if (breakToday) throw new Error('kaputte Uhr')
+          return TODAY
+        },
         log: (line) => logs.push(line),
       },
     },
@@ -102,6 +108,7 @@ afterAll(async () => {
 })
 
 beforeEach(() => {
+  breakToday = false
   llmConfig = config()
   mock.requests.length = 0
   logs.length = 0
@@ -364,6 +371,141 @@ describe('Chat', () => {
     expect(after.fragen).toBe(before.fragen + 1)
     expect(after.ok).toBe(before.ok + 1)
     expect(after.gesprungen).toBe(before.gesprungen + 1)
+  })
+})
+
+describe('Text nur aus der letzten Runde, Zahlen-Wächter, Abbruch', () => {
+  it('Text vor einem Werkzeugaufruf (geratene Zahl) erreicht den Nutzer nie', async () => {
+    const { events } = await ask('[mock:vorab-text] Umsatz gestern')
+    const text = answerText(events)
+    expect(text).not.toContain('9999')
+    expect(text).not.toContain('bestimmt')
+    expect(text).toContain('Das Mock-Modell hat kasse gefragt')
+    // das Modell hat den Vorab-Text in dieser Runde tatsächlich gesendet
+    expect(mock.requests).toHaveLength(2)
+  })
+
+  it('belegte Zahlen: kein Hinweis', async () => {
+    const { events } = await ask('Wie war der Umsatz gestern?')
+    expect(of(events, 'hinweis')).toHaveLength(0)
+  })
+
+  it('nicht belegte Zahl: sichtbarer Hinweis, Antwort bleibt, Zähler und Log ohne Inhalt', async () => {
+    const before = (
+      await request(server).get('/api/assistent/status').set(owner)
+    ).body.data.zaehler
+    const { events } = await ask('[mock:zahl] Umsatz gestern')
+    expect(answerText(events)).toContain('4711')
+    const hint = of(events, 'hinweis')
+    expect(hint).toHaveLength(1)
+    expect(hint[0].data['text']).toBe(ZAHLEN_HINWEIS)
+    expect(of(events, 'ende')).toHaveLength(1)
+    expect(logs[0]).toMatch(/unbelegt=1/)
+    expect(logs[0]).not.toContain('4711')
+    const after = (
+      await request(server).get('/api/assistent/status').set(owner)
+    ).body.data.zaehler
+    expect(after.zahlenhinweise).toBe(before.zahlenhinweise + 1)
+  })
+
+  it('abgerissener Strom (ohne Abschluss): bad_response statt einer „normalen“ Antwort', async () => {
+    const { events } = await ask('[mock:abgerissen] [mock:kein-tool] Hallo')
+    const fehler = of(events, 'fehler')
+    expect(fehler).toHaveLength(1)
+    expect(fehler[0].data['code']).toBe('bad_response')
+  })
+
+  it('Verbindung weg mitten im Lauf: Abbruch, Platz frei, Modellaufruf abgebrochen, Log „abgebrochen“', async () => {
+    const abortedBefore = mock.aborted.length
+    await new Promise<void>((resolve, reject) => {
+      const port = (server.address() as { port: number }).port
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          method: 'POST',
+          path: '/api/assistent/chat',
+          headers: { ...owner, 'Content-Type': 'application/json' },
+        },
+        (res) => {
+          expect(res.statusCode).toBe(200)
+          // der Lauf läuft (Modell antwortet erst nach 5 s): jetzt trennen
+          setTimeout(() => {
+            req.destroy()
+            resolve()
+          }, 300)
+        }
+      )
+      req.on('error', () => undefined)
+      req.write(
+        JSON.stringify({
+          messages: [
+            { role: 'user', content: '[mock:sehr-langsam] Umsatz gestern' },
+          ],
+        })
+      )
+      req.end()
+      setTimeout(() => reject(new Error('keine Antwort')), 5000)
+    })
+    let busy = true
+    for (let i = 0; i < 100 && busy; i += 1) {
+      await new Promise((r) => setTimeout(r, 50))
+      busy = (await request(server).get('/api/assistent/status').set(owner))
+        .body.data.beschaeftigt
+    }
+    expect(busy).toBe(false)
+    for (let i = 0; i < 40 && logs.length === 0; i += 1)
+      await new Promise((r) => setTimeout(r, 50))
+    expect(logs[0]).toMatch(/ausgang=abgebrochen/)
+    for (let i = 0; i < 40 && mock.aborted.length === abortedBefore; i += 1)
+      await new Promise((r) => setTimeout(r, 50))
+    expect(mock.aborted.length).toBe(abortedBefore + 1)
+    // und der Assistent antwortet danach wieder
+    expect((await ask('Umsatz gestern')).status).toBe(200)
+  })
+
+  it('Fehler außerhalb der Schleife: fehler (internal) und ende, kein Absturz', async () => {
+    breakToday = true
+    const res = await request(server)
+      .post('/api/assistent/chat')
+      .set(owner)
+      .send({ messages: [{ role: 'user', content: 'Hallo' }] })
+      .buffer(true)
+      .parse((r, cb) => {
+        let data = ''
+        r.setEncoding('utf8')
+        r.on('data', (c) => (data += c))
+        r.on('end', () => cb(null, data))
+      })
+    breakToday = false
+    expect(res.status).toBe(200)
+    const events = parseSse(res.body as unknown as string)
+    expect(of(events, 'fehler')[0].data['code']).toBe('internal')
+    expect(events[events.length - 1].event).toBe('ende')
+  })
+
+  it('Verlauf: zu lange Antwort des Assistenten wird gekürzt, zu lange Frage abgelehnt', async () => {
+    const long = 'x'.repeat(5000)
+    const ok = await request(server)
+      .post('/api/assistent/chat')
+      .set(owner)
+      .send({
+        messages: [
+          { role: 'user', content: 'Hallo' },
+          { role: 'assistant', content: long },
+          { role: 'user', content: '[mock:kein-tool] Und?' },
+        ],
+      })
+    expect(ok.status).toBe(200)
+    const sent = mock.requests[mock.requests.length - 1].body['messages']
+    expect(
+      sent.find((m: { role: string }) => m.role === 'assistant').content.length
+    ).toBeLessThanOrEqual(4000)
+    const tooLong = await request(server)
+      .post('/api/assistent/chat')
+      .set(owner)
+      .send({ messages: [{ role: 'user', content: long }] })
+    expect(tooLong.status).toBe(400)
   })
 })
 

@@ -238,10 +238,18 @@ type ZeitResult = {
   beschreibung: string
 }
 
+/**
+ * Richtung für Daten ohne Jahr: vergangene Auskünfte (Kasse, Backzettel, Rest …)
+ * nehmen das jüngste Datum bis heute, vorausschauende (Vorbestellungen,
+ * Dienstplan) das nächste bis etwa 60 Tage voraus.
+ */
+type Richtung = 'past' | 'future'
+
 function zeit(
   args: Record<string, unknown>,
   ctx: ToolContext,
-  fallback?: string
+  fallback?: string,
+  richtung: Richtung = 'past'
 ): ZeitResult | { ok: false; message: string } {
   const none =
     !args['zeitraum'] && !args['datum'] && !args['tag_monat'] && fallback
@@ -251,7 +259,8 @@ function zeit(
       datum: args['datum'],
       tag_monat: args['tag_monat'],
     },
-    ctx.today
+    ctx.today,
+    richtung
   )
 }
 
@@ -259,9 +268,10 @@ function zeit(
 function einTag(
   args: Record<string, unknown>,
   ctx: ToolContext,
-  fallback?: string
+  fallback?: string,
+  richtung: Richtung = 'past'
 ): { ok: true; zeit: ZeitResult } | { ok: false; antwort: unknown } {
-  const z = zeit(args, ctx, fallback)
+  const z = zeit(args, ctx, fallback, richtung)
   if (z.ok === false) return { ok: false, antwort: { fehler: z.message } }
   if (z.tage !== 1)
     return {
@@ -540,21 +550,15 @@ export async function vergleichBerechnen(
   }
 }
 
-/** `b` aus einer Verschiebung von `a`. */
+/**
+ * `b` aus einer Verschiebung von `a` (Kalenderlogik: `assistent-zeitraum.core.js`;
+ * Monate verschieben sich um ganze Kalendermonate, sonst um 7 / 364 Tage).
+ */
 export function verschiebe(
-  a: { von: string; bis: string },
+  a: { art?: string; von: string; bis: string },
   verschiebung: string
 ): { von: string; bis: string } | null {
-  const { addDays, diffDays } = zeitraumCore
-  if (verschiebung === 'eine_woche_frueher')
-    return { von: addDays(a.von, -7), bis: addDays(a.bis, -7) }
-  if (verschiebung === 'ein_jahr_frueher')
-    return { von: addDays(a.von, -364), bis: addDays(a.bis, -364) }
-  if (verschiebung === 'vorperiode') {
-    const length = diffDays(a.bis, a.von) + 1
-    return { von: addDays(a.von, -length), bis: addDays(a.von, -1) }
-  }
-  return null
+  return zeitraumCore.shiftRange(a, verschiebung)
 }
 
 /* ----------------------------------------------------- Werkzeug-Hilfen */
@@ -684,14 +688,7 @@ export function buildTools(): AssistentTool[] {
             return { antwort: { fehler: 'b: unbekannte Verschiebung.' } }
           zb = {
             ...moved,
-            beschreibung:
-              moved.von === moved.bis
-                ? `${zeitraumCore.weekdayName(
-                    moved.von
-                  )}, ${zeitraumCore.germanDate(moved.von)}`
-                : `${zeitraumCore.germanDate(
-                    moved.von
-                  )} bis ${zeitraumCore.germanDate(moved.bis)}`,
+            beschreibung: zeitraumCore.describe(moved.von, moved.bis),
           }
         } else {
           const r = zeit(bArgs, ctx)
@@ -725,7 +722,7 @@ export function buildTools(): AssistentTool[] {
       endpoints: ['/api/preorders/sums'],
       statusText: () => 'Sehe bei den Vorbestellungen nach …',
       async run(args, ctx) {
-        const z = zeit(args, ctx)
+        const z = zeit(args, ctx, undefined, 'future')
         if (z.ok === false) return { antwort: { fehler: z.message } }
         if (z.tage > 7)
           return { antwort: { fehler: 'Höchstens 7 Tage auf einmal.' } }
@@ -867,7 +864,7 @@ export function buildTools(): AssistentTool[] {
       endpoints: ['/api/dienstplan'],
       statusText: () => 'Sehe im Dienstplan nach …',
       async run(args, ctx) {
-        const z = zeit(args, ctx)
+        const z = zeit(args, ctx, undefined, 'future')
         if (z.ok === false) return { antwort: { fehler: z.message } }
         if (z.tage > 14)
           return { antwort: { fehler: 'Höchstens 14 Tage auf einmal.' } }
@@ -926,7 +923,7 @@ export function buildTools(): AssistentTool[] {
         )
         if (res.ok === false) return { antwort: res.antwort }
         return {
-          antwort: listenAuswertung(z.beschreibung, unwrap(res.body)),
+          antwort: restAuswertung(z.beschreibung, unwrap(res.body)),
           quelle: `Rest-Auswertung ${z.beschreibung}`,
           ziele: [sug('rest_auswertung')],
         }
@@ -951,7 +948,7 @@ export function buildTools(): AssistentTool[] {
         )
         if (res.ok === false) return { antwort: res.antwort }
         return {
-          antwort: listenAuswertung(z.beschreibung, unwrap(res.body)),
+          antwort: abgleichAuswertung(z.beschreibung, unwrap(res.body)),
           quelle: `Abgleich ${z.beschreibung}`,
           ziele: [sug('abgleich')],
         }
@@ -1195,7 +1192,8 @@ function dienstplan(data: Record<string, unknown>): Record<string, unknown> {
     })),
     abwesenheiten: absences.items.map((a) => ({
       name: who(a['employeeId']),
-      art: clean(a['type'], 30),
+      // Gesundheit/Gründe gehen nie an das Modell: nur „Urlaub“, sonst „abwesend“
+      art: a['type'] === 'urlaub' ? 'Urlaub' : 'abwesend',
       von: a['startDate'],
       bis: a['endDate'],
       halberTag: Boolean(a['halfDay']),
@@ -1237,12 +1235,49 @@ function kennzahlen(data: Record<string, unknown>): Record<string, unknown> {
   }
 }
 
-/** Rest und Abgleich: Zähler, Summen und die ersten Posten, sonst nichts. */
-function listenAuswertung(
-  zeitraum: string,
-  data: Record<string, unknown>
+/** Nur diese Felder aus `source`; Zahlen als Zahlen, Text gekürzt. */
+function pick(
+  source: Record<string, unknown>,
+  numbers: readonly string[],
+  texts: readonly string[] = []
 ): Record<string, unknown> {
-  const items = limited<unknown>(data['items'], 12)
+  const out: Record<string, unknown> = {}
+  for (const key of numbers) out[key] = num(source[key])
+  for (const key of texts)
+    out[key] = source[key] == null ? null : clean(source[key], 60)
+  return out
+}
+
+/** Die Zähler (nur Zahlenfelder, feste Liste). */
+const REST_ZAEHLER = [
+  'days',
+  'counted',
+  'partial',
+  'notCounted',
+  'noBackzettel',
+  'ruhetag',
+  'geschlossen',
+  'future',
+] as const
+const ABGLEICH_ZAEHLER = [
+  'days',
+  'bakeDays',
+  'confirmed',
+  'planned',
+  'noReport',
+  'restCounted',
+  'restPartial',
+  'restNotCounted',
+  'ruhetag',
+  'geschlossen',
+] as const
+const SIGNALE = ['pruefen', 'auffaellig', 'ok', 'ohneAmpel'] as const
+
+function auswertungKopf(
+  zeitraum: string,
+  data: Record<string, unknown>,
+  gesamt: number
+) {
   const configStatus = data['configStatus']
   return {
     zeitraum,
@@ -1250,13 +1285,73 @@ function listenAuswertung(
     hinweis:
       configStatus === 'no-config'
         ? 'Die Backzettel-Stammdaten fehlen; es gibt keine Auswertung.'
-        : items.gesamt === 0
+        : gesamt === 0
         ? 'Für diesen Zeitraum liegt keine Auswertung vor.'
         : undefined,
-    zaehler: redact(data['counts']),
-    signale: redact(data['signals']),
-    summen: redact(limited(data['totals'], 12).items),
-    posten: redact(items.items),
+  }
+}
+
+/** Rest am Abend: Zähler, Summen je Einheit und die ersten Posten. */
+function restAuswertung(
+  zeitraum: string,
+  data: Record<string, unknown>
+): Record<string, unknown> {
+  const items = limited<Record<string, unknown>>(data['items'], 12)
+  const totals = limited<Record<string, unknown>>(data['totals'], 6)
+  return {
+    ...auswertungKopf(zeitraum, data, items.gesamt),
+    tage: pick(obj(data['counts']), REST_ZAEHLER),
+    summen: totals.items.map((t) =>
+      pick(t, ['items', 'baked', 'cap', 'shopBaked', 'rest', 'rate'], ['unit'])
+    ),
+    posten: items.items.map((i) =>
+      pick(
+        i,
+        [
+          'days',
+          'baked',
+          'cap',
+          'shopBaked',
+          'rest',
+          'rate',
+          'sold',
+          'uncountedDays',
+        ],
+        ['name', 'sectionLabel', 'unit']
+      )
+    ),
+    postenGesamt: items.gesamt,
+  }
+}
+
+/** Abgleich Produktion und Kasse: Zähler, Ampeln und die ersten Posten. */
+function abgleichAuswertung(
+  zeitraum: string,
+  data: Record<string, unknown>
+): Record<string, unknown> {
+  const items = limited<Record<string, unknown>>(data['items'], 12)
+  return {
+    ...auswertungKopf(zeitraum, data, items.gesamt),
+    tage: pick(obj(data['counts']), ABGLEICH_ZAEHLER),
+    ampeln: pick(obj(data['signals']), SIGNALE),
+    posten: items.items.map((i) => ({
+      ...pick(
+        i,
+        [
+          'days',
+          'comparableDays',
+          'baked',
+          'cap',
+          'shopBaked',
+          'sold',
+          'rest',
+          'unexplained',
+          'rate',
+        ],
+        ['name', 'sizeLabel', 'unit', 'status', 'ampel', 'direction']
+      ),
+      zuViel: i['overproduction'] === true ? true : undefined,
+    })),
     postenGesamt: items.gesamt,
   }
 }

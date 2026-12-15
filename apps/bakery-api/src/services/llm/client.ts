@@ -179,7 +179,10 @@ const MAX_SSE_LINE = 256 * 1024
  * Zerlegt einen SSE-Strom in die `data:`-Zeilen. Ein Ereignis kann über
  * mehrere Brocken laufen; `[DONE]` beendet den Strom.
  */
-export async function* sseData(body: ByteStream): AsyncGenerator<string> {
+export async function* sseData(
+  body: ByteStream,
+  state: { done: boolean } = { done: false }
+): AsyncGenerator<string> {
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
@@ -196,14 +199,18 @@ export async function* sseData(body: ByteStream): AsyncGenerator<string> {
         if (line.length > MAX_SSE_LINE) throw new LlmError('bad_response')
         if (!line.startsWith('data:')) continue
         const data = line.slice(5).trim()
-        if (data === '[DONE]') return
+        if (data === '[DONE]') {
+          state.done = true
+          return
+        }
         if (data) yield data
       }
     }
     const rest = buffer.trim()
     if (rest.startsWith('data:')) {
       const data = rest.slice(5).trim()
-      if (data && data !== '[DONE]') yield data
+      if (data === '[DONE]') state.done = true
+      else if (data) yield data
     }
   } finally {
     reader.cancel().catch(() => undefined)
@@ -397,8 +404,9 @@ export class LlmClient {
       let promptTokens: number | null = null
       let completionTokens: number | null = null
       let sawChoice = false
+      const streamState = { done: false }
       try {
-        for await (const data of sseData(response.body)) {
+        for await (const data of sseData(response.body, streamState)) {
           let chunk: {
             choices?: Array<{
               delta?: {
@@ -453,7 +461,9 @@ export class LlmClient {
         throw fail('unavailable')
       }
       if (timedOut || request.signal?.aborted) throw fail('unavailable')
-      if (!sawChoice) throw new LlmError('bad_response')
+      // Ein Strom ohne Abschluss (weder finish_reason noch [DONE]) ist abgerissen.
+      if (!sawChoice || (finishReason === null && !streamState.done))
+        throw new LlmError('bad_response')
       const toolCalls = [...calls.entries()]
         .sort((a, b) => a[0] - b[0])
         .map(([index, call]) => ({ ...call, id: call.id || `call_${index}` }))

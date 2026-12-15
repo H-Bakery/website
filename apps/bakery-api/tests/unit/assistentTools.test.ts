@@ -219,6 +219,28 @@ describe('Rechnen im Code', () => {
     expect(differenz(null, 1, 'euro').differenz).toBeNull()
   })
 
+  it('verschiebe: Monate um ganze Kalendermonate, Februar und Jahreswechsel', () => {
+    const month = (von: string, bis: string) => ({ art: 'monat', von, bis })
+    expect(verschiebe(month('2026-11-01', '2026-11-30'), 'vorperiode')).toEqual(
+      {
+        von: '2026-10-01',
+        bis: '2026-10-31',
+      }
+    )
+    expect(
+      verschiebe(month('2026-12-01', '2026-12-31'), 'ein_jahr_frueher')
+    ).toEqual({ von: '2025-12-01', bis: '2025-12-31' })
+    expect(verschiebe(month('2028-03-01', '2028-03-31'), 'vorperiode')).toEqual(
+      {
+        von: '2028-02-01',
+        bis: '2028-02-29',
+      }
+    )
+    expect(
+      verschiebe(month('2028-02-01', '2028-02-29'), 'ein_jahr_frueher')
+    ).toEqual({ von: '2027-02-01', bis: '2027-02-28' })
+  })
+
   it('verschiebe: Woche, Jahr (364 Tage, gleicher Wochentag) und Vorperiode', () => {
     expect(
       verschiebe({ von: '2026-03-11', bis: '2026-03-11' }, 'eine_woche_frueher')
@@ -351,5 +373,173 @@ describe('Werkzeugkasten', () => {
       '{"frage":"Wo sind die Vorbestellungen?"}'
     )
     expect(res.ziele?.[0]?.id).toMatch(/vorbestellungen/)
+  })
+})
+
+describe('Richtung bei Daten ohne Jahr', () => {
+  const paths = async (tool: string, args: object, today: string) => {
+    const seen: string[] = []
+    const box = createToolbox({ data: source({}, seen), today })
+    await box.run(tool, JSON.stringify(args))
+    return seen
+  }
+
+  it('Kasse (vergangen): am 15.12. ist „10.01.“ der 10.01. dieses Jahres', async () => {
+    const seen = await paths('kasse', { tag_monat: '10.01.' }, '2026-12-15')
+    expect(seen[0]).toContain('from=2026-01-10&to=2026-01-10')
+  })
+
+  it('Kasse (vergangen): am 05.01. ist „28.12.“ der des Vorjahres', async () => {
+    const seen = await paths('kasse', { tag_monat: '28.12.' }, '2027-01-05')
+    expect(seen[0]).toContain('from=2026-12-28')
+  })
+
+  it.each(['backzettel', 'backliste'])(
+    '%s zählt als vergangen',
+    async (tool) => {
+      const seen = await paths(tool, { tag_monat: '28.12.' }, '2027-01-05')
+      expect(seen[0]).toContain('2026-12-28')
+    }
+  )
+
+  it('Vorbestellungen und Dienstplan (voraus): am 15.12. ist „10.01.“ der 10.01. nächsten Jahres', async () => {
+    expect(
+      (await paths('vorbestellungen', { tag_monat: '10.01.' }, '2026-12-15'))[0]
+    ).toContain('date=2027-01-10')
+    expect(
+      (await paths('dienstplan', { tag_monat: '10.01.' }, '2026-12-15'))[0]
+    ).toContain('from=2027-01-10')
+  })
+
+  it('Vorbestellungen: weiter als 60 Tage voraus gilt das vergangene Datum', async () => {
+    expect(
+      (await paths('vorbestellungen', { tag_monat: '10.03.' }, '2026-12-15'))[0]
+    ).toContain('date=2026-03-10')
+  })
+})
+
+describe('Ergebnisformen', () => {
+  it('Dienstplan: Abwesenheit nur „Urlaub“ oder „abwesend“, nie krank oder Grund', async () => {
+    const data = {
+      '/api/dienstplan?': {
+        success: true,
+        data: {
+          employees: [{ id: 1, displayName: 'Erika Muster' }],
+          shifts: [],
+          absences: [
+            {
+              employeeId: 1,
+              type: 'urlaub',
+              startDate: '2026-12-21',
+              endDate: '2026-12-23',
+            },
+            {
+              employeeId: 1,
+              type: 'krank',
+              startDate: '2026-12-24',
+              endDate: '2026-12-24',
+            },
+            {
+              employeeId: 1,
+              type: 'frei',
+              startDate: '2026-12-27',
+              endDate: '2026-12-27',
+            },
+            {
+              employeeId: 1,
+              type: 'abwesend',
+              startDate: '2026-12-28',
+              endDate: '2026-12-28',
+            },
+          ],
+          days: [],
+        },
+      },
+    }
+    const b = createToolbox({ data: source(data), today: TODAY })
+    const res = await b.run('dienstplan', '{"zeitraum":"naechste_woche"}')
+    const arten = (
+      res.antwort as { abwesenheiten: Array<{ art: string }> }
+    ).abwesenheiten.map((a) => a.art)
+    expect(arten).toEqual(['Urlaub', 'abwesend', 'abwesend', 'abwesend'])
+    expect(JSON.stringify(res.antwort)).not.toMatch(/krank|frei/)
+  })
+
+  it('Rest und Abgleich: nur ausdrücklich gewählte Felder, keine Unterobjekte', async () => {
+    const secret = 'GEHEIM-NICHT-WEITERGEBEN'
+    const rest = {
+      '/api/rest/summary': {
+        success: true,
+        data: {
+          configStatus: 'ok',
+          counts: { days: 7, counted: 5, internal: secret },
+          totals: [
+            {
+              unit: 'Stück',
+              items: 3,
+              baked: 100,
+              cap: 10,
+              shopBaked: 90,
+              rest: 9,
+              rate: 0.1,
+              extra: secret,
+            },
+          ],
+          items: [
+            {
+              name: 'Musterbrot',
+              unit: 'Stück',
+              days: 5,
+              baked: 20,
+              rest: 2,
+              rate: 0.1,
+              weeks: [{ x: secret }],
+              variants: [{ y: secret }],
+              restExceedsDates: ['2026-12-01'],
+            },
+          ],
+          days: [{ z: secret }],
+        },
+      },
+      '/api/abgleich': {
+        success: true,
+        data: {
+          configStatus: 'ok',
+          counts: { days: 7, bakeDays: 6, hidden: secret },
+          signals: { pruefen: 1, auffaellig: 2, ok: 3, ohneAmpel: 0 },
+          items: [
+            {
+              name: 'Musterbrot',
+              unit: 'Stück',
+              baked: 20,
+              sold: 18,
+              rest: 2,
+              unexplained: 0,
+              ampel: 'ok',
+              plu: [1, 2],
+              gaps: { noReport: [secret] },
+              overproduction: true,
+            },
+          ],
+          euro: { total: 99999, secret },
+          unmatched: [{ name: secret }],
+        },
+      },
+    }
+    const b = createToolbox({ data: source(rest), today: TODAY })
+    const r = await b.run('rest_auswertung', '{"zeitraum":"letzte_woche"}')
+    const a = await b.run('abgleich', '{"zeitraum":"letzte_woche"}')
+    const text = JSON.stringify([r.antwort, a.antwort])
+    expect(text).not.toContain(secret)
+    expect(text).not.toContain('99999')
+    expect(text).not.toContain('plu')
+    expect(r.antwort).toMatchObject({
+      tage: { days: 7, counted: 5 },
+      posten: [{ name: 'Musterbrot', baked: 20, rest: 2 }],
+    })
+    expect(a.antwort).toMatchObject({
+      ampeln: { pruefen: 1, auffaellig: 2 },
+      posten: [{ name: 'Musterbrot', sold: 18, zuViel: true }],
+    })
   })
 })

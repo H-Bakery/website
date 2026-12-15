@@ -32,6 +32,8 @@ import type {
 const ziele = require('./assistent-ziele.core')
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const zeitraum = require('./assistent-zeitraum.core')
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const zahlen = require('./assistent-zahlen.core')
 
 export const LIMITS = Object.freeze({
   maxRounds: 5,
@@ -69,6 +71,7 @@ export type AssistentEvent =
         anker: string | null
       }>
     }
+  | { type: 'hinweis'; text: string }
   | { type: 'fehler'; code: AssistentErrorCode; message: string }
   | { type: 'ende' }
 
@@ -93,9 +96,18 @@ export interface Counters {
   fehler: number
   abgebrochen: number
   gesprungen: number
+  /** Antworten mit mindestens einer nicht belegten Zahl. */
+  zahlenhinweise: number
   /** Letzter Lauf (ISO), ohne Nutzerbezug. */
   letzterLauf: string | null
 }
+
+/** Hinweis unter einer Antwort mit nicht belegter Zahl. */
+export const ZAHLEN_HINWEIS =
+  'Hinweis: Eine Zahl in dieser Antwort ist nicht aus den App-Daten belegt.'
+
+/** Der Text einer fertigen Runde geht in Stücken an den Browser. */
+const TEXT_CHUNK = 60
 
 export const ERROR_TEXTS: Record<AssistentErrorCode, string> = {
   llm_unavailable:
@@ -133,10 +145,16 @@ export function validateHistory(raw: unknown): {
       /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,
       ''
     )
-    if (content.length > LIMITS.maxMessageChars)
-      return { message: 'Eine Nachricht ist zu lang.' }
-    total += content.length
-    messages.push({ role: entry.role, content })
+    let text = content
+    if (text.length > LIMITS.maxMessageChars) {
+      // Lange Antworten des Assistenten kürzen (sie kommen aus dem Browser-Verlauf),
+      // zu lange Fragen des Nutzers ablehnen.
+      if (entry.role === 'user')
+        return { message: 'Eine Nachricht ist zu lang.' }
+      text = `${text.slice(0, LIMITS.maxMessageChars - 1)}…`
+    }
+    total += text.length
+    messages.push({ role: entry.role, content: text })
   }
   if (total > LIMITS.maxHistoryChars)
     return { message: 'Das Gespräch ist zu lang. Bitte beginne ein neues.' }
@@ -214,6 +232,7 @@ export class AssistentService {
     fehler: 0,
     abgebrochen: 0,
     gesprungen: 0,
+    zahlenhinweise: 0,
     letzterLauf: null,
   }
   private healthCache: { at: number; ok: boolean } | null = null
@@ -298,6 +317,7 @@ export class AssistentService {
     let rounds = 0
     let promptTokens = 0
     let completionTokens = 0
+    let unbackedCount = 0
     let outcome: RunOutcome = 'ok'
 
     const deadline = new AbortController()
@@ -322,6 +342,9 @@ export class AssistentService {
       ]
       const sources: string[] = []
       const suggestions: ToolSuggestion[] = []
+      // Alle Werkzeugergebnisse im Wortlaut (vor dem Kürzen): die Belege für den Zahlen-Wächter.
+      const evidence: string[] = []
+      let finalText = ''
 
       for (;;) {
         rounds += 1
@@ -336,9 +359,11 @@ export class AssistentService {
             maxTokens: LIMITS.maxTokensPerRound,
             signal: deadline.signal,
           })) {
+            // Der Text einer Runde wird erst ausgegeben, wenn feststeht, dass sie
+            // keine Werkzeuge ruft: Text vor einem Werkzeugaufruf (geratene
+            // Zahlen) sieht der Nutzer nie.
             if (event.type === 'text') {
               text += event.delta
-              input.emit({ type: 'text', delta: event.delta })
             } else if (event.type === 'tool_calls') {
               calls = event.toolCalls
             } else if (event.type === 'done') {
@@ -388,6 +413,9 @@ export class AssistentService {
             })
             return outcome
           }
+          finalText = text
+          for (let at = 0; at < text.length; at += TEXT_CHUNK)
+            input.emit({ type: 'text', delta: text.slice(at, at + TEXT_CHUNK) })
           break
         }
         if (completionTokens > LIMITS.maxCompletionTokens) {
@@ -437,6 +465,7 @@ export class AssistentService {
               sources.push(result.quelle)
             for (const s of result.ziele ?? []) suggestions.push(s)
             content = JSON.stringify(result.antwort)
+            evidence.push(content)
           }
           const room = Math.max(0, Math.min(LIMITS.maxToolResultChars, budget))
           if (content.length > room) {
@@ -457,6 +486,29 @@ export class AssistentService {
         }
       }
 
+      // Zahlen-Wächter: nicht belegte Zahlen blockieren nichts, die Antwort bekommt einen Hinweis.
+      try {
+        const unbacked: string[] = zahlen.unsupportedNumbers(
+          finalText,
+          zahlen.buildSupport({
+            sources: evidence,
+            questions: input.history
+              .filter((m) => m.role === 'user')
+              .map((m) => m.content),
+            today,
+          })
+        )
+        if (unbacked.length > 0) {
+          unbackedCount = unbacked.length
+          this.stats.zahlenhinweise += 1
+          input.emit({
+            type: 'hinweis',
+            text: ZAHLEN_HINWEIS,
+          })
+        }
+      } catch {
+        // Der Wächter darf eine Antwort nie verhindern.
+      }
       if (sources.length > 0) input.emit({ type: 'quellen', items: sources })
       const picked = pickSuggestions(suggestions)
       if (picked.length > 0) input.emit({ type: 'vorschlaege', items: picked })
@@ -482,7 +534,7 @@ export class AssistentService {
           this.nowFn() - started
         }ms runden=${rounds} werkzeuge=${
           used.join(',') || '-'
-        } token=${promptTokens}/${completionTokens} ausgang=${outcome}`
+        } token=${promptTokens}/${completionTokens} unbelegt=${unbackedCount} ausgang=${outcome}`
       )
     }
   }

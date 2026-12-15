@@ -155,6 +155,8 @@ export default function AssistentDrawer({
                 isShowableTarget(item.url, role, sessionKind)
               ),
             }))
+          else if (event.type === 'hinweis')
+            patchLast((e) => ({ ...e, hinweis: event.text }))
           else if (event.type === 'fehler')
             patchLast((e) => ({ ...e, fehler: event.message }))
         },
@@ -454,6 +456,16 @@ function Message({
       {entry.fehler && (
         <Alert severity="warning" sx={{ mt: entry.content ? 1 : 0 }}>
           {entry.fehler}
+        </Alert>
+      )}
+      {entry.hinweis && (
+        <Alert
+          severity="info"
+          variant="outlined"
+          sx={{ mt: 1 }}
+          data-testid="assistent-zahlenhinweis"
+        >
+          {entry.hinweis}
         </Alert>
       )}
       {entry.vorschlaege && entry.vorschlaege.length > 0 && (

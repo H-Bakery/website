@@ -26,6 +26,7 @@ import { requirePersonalSession, requireRole } from '../auth/middleware'
 import {
   AssistentEvent,
   AssistentService,
+  ERROR_TEXTS,
   validateHistory,
 } from '../services/assistent.service'
 import {
@@ -341,6 +342,11 @@ export function createAssistentRouter(
         signal: controller.signal,
         emit,
       })
+      emit({ type: 'ende' })
+    } catch {
+      // `service.run` wirft nicht; das hier fängt alles andere (Werkzeugkasten …),
+      // damit nie eine unbehandelte Ablehnung entsteht und der Strom sauber endet.
+      emit({ type: 'fehler', code: 'internal', message: ERROR_TEXTS.internal })
       emit({ type: 'ende' })
     } finally {
       clearInterval(heartbeat)

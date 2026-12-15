@@ -25,6 +25,7 @@ export type AssistentStreamEvent =
         anker: string | null
       }>
     }
+  | { type: 'hinweis'; text: string }
   | { type: 'fehler'; code: string; message: string }
   | { type: 'ende' }
 
@@ -32,6 +33,9 @@ export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
 }
+
+/** Text, wenn der Strom ohne Abschluss endet. */
+export const UNTERBROCHEN_TEXT = 'Die Antwort wurde unterbrochen.'
 
 export class AssistentRequestError extends Error {
   constructor(
@@ -133,6 +137,7 @@ export async function streamChat(
     }
     throw new AssistentRequestError(message, response.status, code)
   }
+  let finished = false
   for await (const { event, data } of readSse(response.body)) {
     let payload: Record<string, unknown>
     try {
@@ -140,9 +145,28 @@ export async function streamChat(
     } catch {
       continue
     }
-    const known = ['status', 'text', 'quellen', 'vorschlaege', 'fehler', 'ende']
+    const known = [
+      'status',
+      'text',
+      'quellen',
+      'vorschlaege',
+      'hinweis',
+      'fehler',
+      'ende',
+    ]
     if (!known.includes(event)) continue
     onEvent({ type: event, ...payload } as AssistentStreamEvent)
-    if (event === 'ende') return
+    if (event === 'ende') {
+      finished = true
+      return
+    }
   }
+  // Der Strom ist ohne „ende“ zu Ende gegangen (Verbindung abgerissen, Proxy):
+  // die Antwort ist abgeschnitten und wird so gekennzeichnet.
+  if (!finished && !signal.aborted)
+    onEvent({
+      type: 'fehler',
+      code: 'unterbrochen',
+      message: UNTERBROCHEN_TEXT,
+    })
 }

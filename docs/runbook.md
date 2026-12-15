@@ -431,11 +431,12 @@ Vertrag, Werkzeuge und Grenzen: [docs/api/assistent.md](api/assistent.md).
   Schlüssel der Bäckerei am Modell-Rechner sperren - dann meldet der Assistent „nicht erreichbar“ und die Verwaltung
   bietet nur die Seitensuche ohne Modell an.
 - **Last:** höchstens eine Frage zugleich (die zweite bekommt „beschäftigt“), 20 Fragen je Stunde und Nutzer, 90 s je
-  Frage; der Modell-Rechner wird geteilt.
+  Frage; der Modell-Rechner wird geteilt. Der Assistent (1 Lauf) und die WhatsApp-Freitexte (TASK-095, höchstens 2
+  zugleich) teilen sich denselben Modell-Rechner: zusammen **höchstens 3 gleichzeitige Anfragen** der Bäckerei.
 - **Datenschutz:** nie an das Modell gehen Löhne, Steuern, Bankdaten, IBANs, Passwörter, Telefonnummern, Anschriften
   und Notizen (feste Werkzeugliste, Pfad-Allowlist und Schlüssel-Sperrliste in `assistent-tools.ts`). Dienstplan-Namen
   und -zeiten gehen mit (Entscheidung des Inhabers 2026-12-15). Im Journal steht je Frage eine Zeile ohne Inhalt:
-  `[assistent] nutzer=… dauer=…ms runden=… werkzeuge=… token=… ausgang=…`.
+  `[assistent] nutzer=… dauer=…ms runden=… werkzeuge=… token=… unbelegt=… ausgang=…` (`unbelegt` = Zahl der Zahlen in der Antwort, die in keinem Ergebnis stehen).
 - **Prüfen gegen das echte Modell** (nicht in CI, erfundene Daten): `node tools/assistent-probe/probe.js --base-url … --model … --key-file …`.
 
 **Öffnungszeiten für 💤 / 👀** stellt der **Inhaber** in der Verwaltung ein (Vorbestellungen →

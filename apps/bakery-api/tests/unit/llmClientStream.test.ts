@@ -188,6 +188,27 @@ describe('stream', () => {
     })
   })
 
+  it('Strom ohne finish_reason und ohne [DONE] ist abgerissen (bad_response)', async () => {
+    const truncated = new LlmClient({
+      config: () => CONFIG,
+      fetch: streamFetch([
+        frame({ choices: [{ delta: { content: 'Guten' } }] }),
+      ]),
+    })
+    await expect(collect(truncated)).rejects.toMatchObject({
+      code: 'bad_response',
+    })
+    // [DONE] allein genügt (manche Server senden kein finish_reason)
+    const done = new LlmClient({
+      config: () => CONFIG,
+      fetch: streamFetch([
+        frame({ choices: [{ delta: { content: 'Ok' } }] }),
+        frame('[DONE]'),
+      ]),
+    })
+    expect((await collect(done)).some((e) => e.type === 'done')).toBe(true)
+  })
+
   it('Abbruch von außen: Code aborted', async () => {
     const controller = new AbortController()
     const fetchFn: FetchLike = async (_url, init) =>

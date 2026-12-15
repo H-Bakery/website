@@ -22,7 +22,7 @@ deutsche `message`. Ohne `LLM_BASE_URL`/`LLM_MODEL` ist der Assistent aus: `stat
 Die drei deterministischen Endpunkte laufen **ohne Modell**; dieselbe Logik benutzen die Werkzeuge des
 Assistenten. Zeitaliasse: `heute`, `gestern`, `vorgestern`, `morgen`, `uebermorgen`, `diese_woche`, `letzte_woche`,
 `naechste_woche`, `dieser_monat`, `letzter_monat`, `naechster_monat`, `letzte_7_tage`, `letzte_30_tage`. Die Jahreszahl
-legt die API fest: `tag_monat` wählt das nächstliegende Datum, ein explizites Datum, das mehr als 200 Tage von
+legt die API fest: `tag_monat` wählt bei Auskünften über Vergangenes (Kasse, Backzettel, Rest, Abgleich, Vergleich, Tagesübersicht) das jüngste Datum bis heute (am 15.12. ist „10.01.“ der 10.01. dieses Jahres, am 05.01. ist „28.12.“ der des Vorjahres), bei Vorausschauendem (Vorbestellungen, Dienstplan) das nächste Datum ab heute, höchstens 60 Tage voraus; Vergleiche mit `vorperiode` / `ein_jahr_frueher` verschieben Monate um ganze Kalendermonate (sonst 7 / 364 Tage); ein explizites Datum, das mehr als 200 Tage von
 heute entfernt ist, wird abgelehnt (das Modell rät Jahre falsch). Quelle der Regeln:
 `src/services/assistent-zeitraum.core.js`.
 
@@ -33,16 +33,28 @@ Vor dem Strom antworten gewöhnliche JSON-Fehler: 400 `invalid_body`, 404 `assis
 Rechner mit dem Modell wird geteilt), 429 `rate_limited` (20 Fragen je Stunde und Nutzer). Danach
 `200 text/event-stream` (`Cache-Control: no-store`, `X-Accel-Buffering: no`, alle 10 s ein `: ping`):
 
-| Ereignis      | Daten                                                                                                      |
-| ------------- | ---------------------------------------------------------------------------------------------------------- |
-| `status`      | `{ text }` - „Sehe im Backzettel nach …“, während ein Werkzeug läuft                                       |
-| `text`        | `{ delta }` - Antworttext, in Stücken                                                                      |
-| `quellen`     | `{ items: string[] }` - woher die Zahlen stammen („Kasse Mittwoch, 11.03.2026“)                            |
-| `vorschlaege` | `{ items: [{ id, label, url, anker }] }` - höchstens 3 Sprungziele, **nur aus der festen Zieltabelle**     |
-| `fehler`      | `{ code, message }` - `llm_unavailable`, `timeout`, `limit`, `bad_response`, `internal` (deutsche Meldung) |
-| `ende`        | `{}` - immer das letzte Ereignis                                                                           |
+| Ereignis      | Daten                                                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `status`      | `{ text }` - „Sehe im Backzettel nach …“, während ein Werkzeug läuft                                                                             |
+| `text`        | `{ delta }` - Antworttext, in Stücken                                                                                                            |
+| `quellen`     | `{ items: string[] }` - woher die Zahlen stammen („Kasse Mittwoch, 11.03.2026“)                                                                  |
+| `vorschlaege` | `{ items: [{ id, label, url, anker }] }` - höchstens 3 Sprungziele, **nur aus der festen Zieltabelle**                                           |
+| `hinweis`     | `{ text }` - „Hinweis: Eine Zahl in dieser Antwort ist nicht aus den App-Daten belegt.“ (Zahlen-Wächter, siehe unten); die Antwort bleibt stehen |
+| `fehler`      | `{ code, message }` - `llm_unavailable`, `timeout`, `limit`, `bad_response`, `internal` (deutsche Meldung)                                       |
+| `ende`        | `{}` - immer das letzte Ereignis                                                                                                                 |
 
-Bricht der Browser die Verbindung ab, bricht die API den Modellaufruf ab.
+Bricht der Browser die Verbindung ab, bricht die API den Modellaufruf ab. Endet der Strom ohne `ende`/`fehler`, zeigt die
+Verwaltung „Die Antwort wurde unterbrochen.“ und schickt diese Teilantwort nie wieder als Verlauf an das Modell. Ein
+Modellstrom ohne Abschluss (weder `finish_reason` noch `[DONE]`) gilt als `bad_response`.
+
+**Nur der Text der letzten Runde.** Der Text einer Runde, die Werkzeuge aufruft, wird auf dem Server verworfen
+(geratene Zahlen vor dem Aufruf); ausgegeben wird nur die Antwort ohne Werkzeugaufruf.
+
+**Zahlen-Wächter** (`assistent-zahlen.core.js`, ohne Modell): jede Zahl der fertigen Antwort muss in den
+Werkzeugergebnissen, in den Fragen des Nutzers oder im heutigen Datum stehen (deutsche und englische Schreibweise,
+Euro/Prozent, auf die Stellen der Antwort gerundet). Sonst kommt das Ereignis `hinweis`; die Antwort wird nicht
+blockiert. Ausgenommen: ganze Zahlen 0 bis 10 (Zählwörter, Aufzählungen) und Uhrzeiten (UTC/Ortszeit). Daten werden
+getrennt geprüft (Ergebnisse, Tage dazwischen, heute, Frage). Im Journal steht nur `unbelegt=<Anzahl>`.
 
 ## Werkzeuge (nur lesen, feste Tabelle)
 
@@ -52,20 +64,20 @@ Browser. Pfade bestehen aus einer Allowlist verankerter Ausdrücke (`ALLOWED_PAT
 `src/services/assistent-tools.ts`, mit Test); alles andere (Schreib-Endpunkte, Pfade mit Freitext) wird nie
 abgefragt.
 
-| Werkzeug                      | Liest                                    | Hinweis                                                                        |
-| ----------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
-| `tagesuebersicht`             | mehrere Quellen eines Tages              | wie `GET /tagesuebersicht`                                                     |
-| `kasse`                       | `/api/reports/daily?from&to`             | Umsatz, Bons, Durchschnittsbon, Zahlarten, Top-Artikel; bis 62 Tage            |
-| `vergleich`                   | `/api/reports/daily`                     | zwei Zeiträume; Differenz/Prozent aus dem Code, fehlt ein Tag → kein Vergleich |
-| `vorbestellungen`             | `/api/preorders/sums?date`               | Summen je Produkt, **keine** Kundennamen oder Nummern; bis 7 Tage              |
-| `whatsapp_eingang`            | `/api/eingang?status=neu`                | Anzahl und Eckdaten, **kein** Nachrichtentext, keine Nummern                   |
-| `backzettel`, `backliste`     | `/api/backzettel/:date[/bake-list]`      | Posten und Mengen; ohne Stammdaten `no-config`                                 |
-| `wer_ist_da`                  | `/api/dienstplan/zeiterfassung/anwesend` | Namen und Zeiten der Eingestempelten                                           |
-| `dienstplan`                  | `/api/dienstplan?from&to`                | Namen, Schichten, Abwesenheiten; Lohnfelder werden entfernt; bis 14 Tage       |
-| `kennzahlen_woche`            | `/api/kennzahlen/woche?week`             | Kacheln mit Vorwoche                                                           |
-| `rest_auswertung`, `abgleich` | `/api/rest/summary`, `/api/abgleich`     | Zähler, Summen, die ersten 12 Posten; bis 31 Tage                              |
-| `produkte_suchen`             | `/api/products`                          | filtert lokal, höchstens 8 Treffer                                             |
-| `seite_suchen`                | keine API                                | Suche über die Zieltabelle                                                     |
+| Werkzeug                      | Liest                                    | Hinweis                                                                                                                        |
+| ----------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `tagesuebersicht`             | mehrere Quellen eines Tages              | wie `GET /tagesuebersicht`                                                                                                     |
+| `kasse`                       | `/api/reports/daily?from&to`             | Umsatz, Bons, Durchschnittsbon, Zahlarten, Top-Artikel; bis 62 Tage                                                            |
+| `vergleich`                   | `/api/reports/daily`                     | zwei Zeiträume; Differenz/Prozent aus dem Code, fehlt ein Tag → kein Vergleich                                                 |
+| `vorbestellungen`             | `/api/preorders/sums?date`               | Summen je Produkt, **keine** Kundennamen oder Nummern; bis 7 Tage                                                              |
+| `whatsapp_eingang`            | `/api/eingang?status=neu`                | Anzahl und Eckdaten, **kein** Nachrichtentext, keine Nummern                                                                   |
+| `backzettel`, `backliste`     | `/api/backzettel/:date[/bake-list]`      | Posten und Mengen; ohne Stammdaten `no-config`                                                                                 |
+| `wer_ist_da`                  | `/api/dienstplan/zeiterfassung/anwesend` | Namen und Zeiten der Eingestempelten                                                                                           |
+| `dienstplan`                  | `/api/dienstplan?from&to`                | Namen, Schichten, Abwesenheiten (nur „Urlaub“ oder „abwesend“, nie ein anderer Grund); Lohnfelder werden entfernt; bis 14 Tage |
+| `kennzahlen_woche`            | `/api/kennzahlen/woche?week`             | Kacheln mit Vorwoche                                                                                                           |
+| `rest_auswertung`, `abgleich` | `/api/rest/summary`, `/api/abgleich`     | Zähler, Summen, die ersten 12 Posten; bis 31 Tage                                                                              |
+| `produkte_suchen`             | `/api/products`                          | filtert lokal, höchstens 8 Treffer                                                                                             |
+| `seite_suchen`                | keine API                                | Suche über die Zieltabelle                                                                                                     |
 
 **Nie an das Modell** (Entscheidung des Inhabers 2026-12-15): Löhne, Gehälter, Steuern, Bankdaten und
 Buchungen, IBANs, Passwörter, Telefonnummern, Anschriften, Notizen. Dafür gibt es kein Werkzeug und keinen

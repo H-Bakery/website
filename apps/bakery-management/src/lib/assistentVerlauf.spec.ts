@@ -66,6 +66,23 @@ describe('Verlauf des Assistenten', () => {
     expect(loaded[39].id).toBe('e59')
   })
 
+  it('toApiMessages: abgebrochene oder fehlerhafte Antworten gehen nie an das Modell', () => {
+    const entries = [
+      { id: '1', role: 'user', content: 'Frage 1' },
+      {
+        id: '2',
+        role: 'assistant',
+        content: 'Halbe Ant',
+        fehler: 'Die Antwort wurde unterbrochen.',
+      },
+      { id: '3', role: 'user', content: 'Frage 2' },
+    ] as never
+    expect(toApiMessages(entries)).toEqual([
+      { role: 'user', content: 'Frage 1' },
+      { role: 'user', content: 'Frage 2' },
+    ])
+  })
+
   it('toApiMessages: nur Text, nur die letzten Nachrichten, nichts Leeres', () => {
     const many = Array.from({ length: 30 }, (_, i) => entry(i))
     many.push({ ...entry(99, 'assistant'), content: '  ' })

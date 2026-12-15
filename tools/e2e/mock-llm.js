@@ -28,6 +28,8 @@
  *   [mock:kein-tool]   Text ohne Werkzeug      [mock:schleife]  ruft immer wieder ein Werkzeug auf
  *   [mock:fremdes-tool] ein Werkzeug, das es nicht gibt   [mock:kaputte-args] kein JSON als Argumente
  *   [mock:abbruch] bricht den Strom mitten im Text ab
+ *   [mock:abgerissen] beendet den Strom mitten im Text ohne Abschluss (kein finish_reason, kein [DONE])
+ *   [mock:vorab-text] Text mit einer geratenen Zahl VOR dem Werkzeugaufruf   [mock:zahl] Antwort mit einer Zahl, die in keinem Ergebnis steht
  * Schalter im Text (nur für Tests):
  *   [mock:ausfall]       HTTP 500        [mock:kaputt]   Antwort ist kein JSON
  *   [mock:http400] / [mock:http429] / [mock:leer]  HTTP 400, HTTP 429, 200 ohne Text
@@ -302,9 +304,14 @@ function assistantPlan(body) {
     const results = messages.filter((m) => m.role === 'tool')
     const calls = messages.flatMap((m) => m.tool_calls ?? [])
     const tools = calls.map((c) => c.function?.name).join(', ')
-    const first = String(results[0]?.content ?? '').slice(0, 100)
+    // bis zur letzten vollständigen Zahl kürzen (keine halbe Zahl im Text)
+    const first = String(results[0]?.content ?? '')
+      .slice(0, 100)
+      .replace(/[\d.,-]*$/, '')
     return {
-      text: `Das Mock-Modell hat ${tools} gefragt. Antwort: ${first}`,
+      text: `Das Mock-Modell hat ${tools} gefragt. Antwort: ${first}${
+        lower.includes('[mock:zahl]') ? ' Es waren 4711 Bons.' : ''
+      }`,
     }
   }
   if (lower.includes('[mock:kein-tool]'))
@@ -318,7 +325,12 @@ function assistantPlan(body) {
   }
   for (const [pattern, name, args] of ASSISTANT_RULES) {
     if (pattern.test(lower) && names.has(name) && toolRounds === 0) {
-      return { toolCalls: [{ name, arguments: JSON.stringify(args(lower)) }] }
+      return {
+        toolCalls: [{ name, arguments: JSON.stringify(args(lower)) }],
+        ...(lower.includes('[mock:vorab-text]')
+          ? { preText: 'Das waren bestimmt 9999 Euro. ' }
+          : {}),
+      }
     }
   }
   return {
@@ -345,6 +357,10 @@ function sse(res, chunks, delayMs = 0) {
       res.destroy()
       return
     }
+    if (chunk === 'ENDE_OHNE_ABSCHLUSS') {
+      res.end()
+      return
+    }
     res.write(`data: ${JSON.stringify(chunk)}\n\n`)
     setTimeout(next, delayMs)
   }
@@ -359,6 +375,13 @@ function assistantStream(res, plan, userText) {
   }
   const chunks = []
   if (plan.toolCalls) {
+    if (plan.preText)
+      chunks.push({
+        ...base,
+        choices: [
+          { index: 0, delta: { role: 'assistant', content: plan.preText } },
+        ],
+      })
     plan.toolCalls.forEach((call, index) => {
       chunks.push({
         ...base,
@@ -414,6 +437,8 @@ function assistantStream(res, plan, userText) {
         ],
       })
       if (userText.includes('[mock:abbruch]') && i === 2) chunks.push('ABBRUCH')
+      if (userText.includes('[mock:abgerissen]') && i === 2)
+        chunks.push('ENDE_OHNE_ABSCHLUSS')
     })
     chunks.push({
       ...base,
@@ -430,6 +455,8 @@ function assistantStream(res, plan, userText) {
 
 function startMockLlm({ port = 0, key = null, host = '127.0.0.1' } = {}) {
   const requests = []
+  /** Anfragen, bei denen der Aufrufer die Verbindung vor der Antwort schloss. */
+  const aborted = []
   const server = http.createServer((req, res) => {
     if (
       req.method === 'GET' &&
@@ -476,6 +503,9 @@ function startMockLlm({ port = 0, key = null, host = '127.0.0.1' } = {}) {
           return
         }
         const plan = assistantPlan(body)
+        res.on('close', () => {
+          if (!res.writableFinished) aborted.push(userText)
+        })
         setTimeout(() => {
           if (body.stream) {
             assistantStream(res, plan, userText)
@@ -484,7 +514,7 @@ function startMockLlm({ port = 0, key = null, host = '127.0.0.1' } = {}) {
           const message = plan.toolCalls
             ? {
                 role: 'assistant',
-                content: null,
+                content: plan.preText ?? null,
                 tool_calls: plan.toolCalls.map((c, i) => ({
                   id: `call_${i}`,
                   type: 'function',
@@ -553,6 +583,7 @@ function startMockLlm({ port = 0, key = null, host = '127.0.0.1' } = {}) {
         port: actual,
         url: `http://${host}:${actual}/v1`,
         requests,
+        aborted,
         close: () =>
           new Promise((done) => {
             server.closeAllConnections?.()
