@@ -1,0 +1,15 @@
+{
+  "titel": "Heute frisch",
+  "untertitel": "ab 6 Uhr im Laden",
+  "produkte": [
+    { "name": "Beispiel-Landbrot", "preis": "4,20 €" },
+    { "name": "Test-Brötchen", "preis": "0,60 €" },
+    { "name": "Probe-Croissant", "preis": "1,90 €" },
+    { "name": "Muster-Laugenstange", "preis": "1,20 €" }
+  ],
+  "medien": [
+    { "datei": "medien/testclip-1.mp4" },
+    { "datei": "medien/testbild.jpg" },
+    { "datei": "medien/testclip-2.mp4", "von": 1 }
+  ]
+}

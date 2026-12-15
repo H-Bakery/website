@@ -1,0 +1,12 @@
+{
+  "titel": "Ausverkauf",
+  "frist": "Nur noch heute bis 13 Uhr",
+  "rabatt": "-30 %",
+  "reste": [
+    { "name": "Beispiel-Landbrot", "rest": "noch 4 Stück" },
+    { "name": "Test-Vollkornbrot", "rest": "noch 2 Stück" },
+    { "name": "Probe-Zopf", "rest": "noch 3 Stück" }
+  ],
+  "hinweis": "Solange der Vorrat reicht.",
+  "medien": [{ "datei": "medien/testclip-3.mp4" }]
+}
