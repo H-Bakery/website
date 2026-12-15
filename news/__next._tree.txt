@@ -4,4 +4,4 @@
 :HL["/fonts/cinzel-latin.woff2","font",{"crossOrigin":"anonymous","type":"font/woff2"}]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"news","h":64,"c":"$Q2"}]]
-0:{"b":"EYmWB9Q11Z3a1K2ofvgI9","t":{"t":{"s":"","h":16,"c":"$Q1"}}}
+0:{"b":"BvcDuOwXYjAfq0OLfiior","t":{"t":{"s":"","h":16,"c":"$Q1"}}}
