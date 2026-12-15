@@ -520,7 +520,7 @@ test('Vegane Auswahl und Suchmaschinendaten sind im statischen HTML verlinkt', a
     .map((text) => JSON.parse(text))
     .find((data) => data['@type'] === 'ItemList')
   if (process.env['LANDING_PRODUKTBILDER_FIXTURE'] === '1') {
-    expect(links).toEqual(['/products/3', '/products/13', '/products/21'])
+    expect(links).toEqual(['/products/3', '/products/18', '/products/24'])
   }
   if (links.length) {
     expect(
