@@ -7,6 +7,7 @@ import page from '../../../components/subpage.module.css'
 import styles from './article.module.css'
 import Publication from '../../../components/home/news/Publication'
 import News from '../../../components/home/news'
+import Brotplan from '../../../components/home/wochenanfebote'
 import {
   getNewsBySlug,
   getAllSlugs,
@@ -124,6 +125,7 @@ export default async function NewsArticlePage({
             <MarkdownDisplay
               content={stripLeadingH1(news.content || news.text)}
             />
+            {news.brotplan && !news.archived && <Brotplan compact />}
             <div className={`${page.actions} ${styles.links}`}>
               <Link className={page.link} href="/news">
                 <ArrowBack />

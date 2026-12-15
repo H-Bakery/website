@@ -80,6 +80,19 @@ erhält keine Vegan-Kennzeichnung. Änderungen werden mit dem nächsten Build si
 - `landing-smoke.spec.ts` prüft Bildwechsel, Brotplan sowie den Weg von der Startseite
   über die vegane Auswahl zum Produkt mit deaktiviertem JavaScript.
 
+## Brotplan
+
+Der Wochenplan auf der Startseite und im Beitrag „Wann gibt’s Holzluken?“ kommt
+aus `src/components/home/wochenanfebote/offers.ts`. Dort stehen das Gültigkeitsdatum
+und die Brote je Backtag in der Reihenfolge des Aushangs. Bei einem neuen Plan
+auch den Kurztext und die Beispiele in `content/news/brotplan-kirrberg.md` abgleichen.
+Die Sorten sind direkt sichtbar. Die Beschreibungen lassen sich über den jeweiligen
+Backtag auch ohne JavaScript öffnen. Auf kleinen Bildschirmen stehen die Brote
+untereinander, die Wochentage sind für Screenreader ausgeschrieben.
+
+Mit `brotplan: true` im Kopf einer Meldung erscheint der aktuelle Wochenplan
+mit Link zur Vorbestellung unter dem Text. Archivierte Meldungen zeigen ihn nicht.
+
 ## Unterseiten und Navigation
 
 Die öffentlichen Unterseiten verwenden `components/subpage.module.css` für Schrift,

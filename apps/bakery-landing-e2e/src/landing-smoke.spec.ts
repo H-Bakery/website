@@ -451,6 +451,47 @@ test('Bilder wechseln per Tastatur, der Brotplan zeigt Details', async ({
   await expect(day.locator('p').first()).toBeVisible()
 })
 
+test.describe('Brotplan ohne JavaScript', () => {
+  test.use({ javaScriptEnabled: false })
+
+  test('Startseite und Beitrag zeigen dieselben Backtage, Brote und Beschreibungen', async ({
+    page,
+  }) => {
+    const plan = page.getByRole('region', { name: 'Unser Brotplan' })
+    await page.goto('/#brotplan')
+    const days = plan.locator('details')
+    await expect(days.locator('summary')).toContainText([
+      'Dienstag',
+      'Mittwoch',
+      'Donnerstag',
+      'Freitag',
+      'Samstag',
+    ])
+    const week = await plan.allTextContents()
+    await page.goto('/news/brotplan-kirrberg')
+    await expect(plan).toHaveText(week)
+    await expect(
+      plan.getByRole('link', { name: 'Brot vorbestellen' })
+    ).toHaveAttribute('href', '/bestellen')
+
+    const counts = [2, 2, 2, 2, 4]
+    for (let index = 0; index < counts.length; index++) {
+      const day = days.nth(index)
+      const summary = day.locator('summary')
+      const names = day.locator('p b')
+      await expect(names).toHaveCount(counts[index])
+      await expect(names.first()).toBeHidden()
+      await summary.press('Enter')
+      for (const name of await names.all()) {
+        await expect(name).toBeVisible()
+        await expect(
+          summary.getByText(await name.innerText(), { exact: true })
+        ).toBeVisible()
+      }
+    }
+  })
+})
+
 test('Vegane Auswahl und Suchmaschinendaten sind im statischen HTML verlinkt', async ({
   browser,
   baseURL,

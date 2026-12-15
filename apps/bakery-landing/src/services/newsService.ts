@@ -8,6 +8,7 @@ export interface NewsItem {
   name: string
   published: string
   archived?: boolean
+  brotplan?: boolean
   category: string
   image: string
   shortDescription: string
@@ -84,6 +85,7 @@ export function getNewsBySlug(slug: string): NewsItem | null {
       id: data.id,
       slug: data.slug || slug,
       archived: data.archived === true,
+      brotplan: data.brotplan === true,
       name: data.name,
       published:
         data.published instanceof Date

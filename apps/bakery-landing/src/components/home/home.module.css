@@ -81,18 +81,34 @@
   animation: none;
 }
 .plan {
-  grid-template-columns: 2fr 3fr;
+  grid-template-columns: 2fr 3.5fr;
+  row-gap: 24px;
   scroll-margin-top: 84px;
+}
+.intro {
+  align-self: end;
+  text-wrap: pretty;
+}
+.validFrom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  font: 700 0.83rem/1.4 var(--bakery-sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #854820;
+}
+.wheat svg {
+  display: block;
+  width: 52px;
+  color: #a76b31;
 }
 .plan h2,
 .tour h2 {
   font: normal clamp(2.4rem, 3.8vw, 4.5rem) / 1.07 var(--bakery-display);
   letter-spacing: -0.04em;
   margin-bottom: 20px;
-}
-.plan p + p {
-  margin-top: 12px;
-  font-size: 0.95rem;
 }
 .plan a,
 .tour a {
@@ -107,53 +123,156 @@
   font-size: 1rem;
   font-weight: 600;
 }
+.plan a {
+  justify-self: start;
+  align-self: start;
+  margin-top: 0;
+}
 .plan a:hover {
   background: var(--bakery-ink);
   color: var(--bakery-paper);
 }
-.plan details {
+.days {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  container-type: inline-size;
+  background: #fcf4e7;
+  border: 1px solid #e1cfb5;
+  border-radius: 18px;
+  font: 1rem/1.45 var(--bakery-sans);
+  hyphens: manual;
+  overflow-wrap: anywhere;
+}
+.days details {
   display: block;
   margin: 0;
   padding: 0;
+}
+.days details + details {
   border-top: 1px solid #d5c6b3;
 }
-.plan details:last-child {
-  border-bottom: 1px solid #d5c6b3;
-}
-.plan details p {
-  font-size: 1rem;
-  margin-bottom: 16px;
-}
-.plan summary {
+.days summary {
   display: grid;
-  grid-template-columns: minmax(8.5rem, 26%) 1fr auto;
+  grid-template-columns: 9.5rem 1fr auto;
   list-style: none;
   align-items: center;
-  gap: 16px;
-  padding: 22px 4px;
-  cursor: pointer;
-  font-size: 1rem;
+  gap: 1rem;
+  padding: 0 1rem 0 0;
+  scroll-margin-top: 90px;
+  border-radius: 0;
 }
-.plan summary::-webkit-details-marker {
+.days details:first-child summary {
+  border-radius: 17px 17px 0 0;
+}
+.days details:last-child:not([open]) summary {
+  border-radius: 0 0 17px 17px;
+}
+.days summary::-webkit-details-marker {
   display: none;
 }
-.plan summary::after {
-  content: '+';
-  font-size: 1.75rem;
-  line-height: 1;
+.days strong {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  min-height: 4.5rem;
+  background: #50291f;
+  color: var(--bakery-paper);
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+  font: bold 1.18rem/1.3 var(--bakery-display);
 }
-.plan details[open] summary::after {
+.days i {
+  display: none;
+}
+.breads,
+.descriptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: baseline;
+}
+.breads {
+  gap: 6px 12px;
+  padding: 16px 0;
+}
+.days summary::after {
+  content: '+';
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  border: 1px solid #ceac82;
+  color: #713e21;
+  font: 1.35rem/1 var(--bakery-sans);
+}
+.days details[open] summary::after {
   content: '−';
 }
-.plan summary:hover {
-  background: #eee2cf5e;
+.days summary:hover,
+.days details[open] summary {
+  background: #f3e3cb;
 }
-.plan summary:hover strong {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.days :is(summary:hover, details[open] summary)::after {
+  color: var(--bakery-paper);
+  background: #713e21;
+  border-color: #713e21;
 }
-.plan strong {
-  font: bold 1.3rem var(--bakery-display);
+.descriptions {
+  gap: 20px 28px;
+  padding: 22px;
+}
+.days .descriptions p {
+  margin: 0;
+}
+.descriptions b {
+  display: block;
+  color: #79401f;
+  margin-bottom: 4px;
+}
+.plan.compact {
+  grid-template-columns: 1fr;
+  padding: 0;
+  margin-top: 36px;
+  font-size: 1rem;
+}
+.plan.compact h2 {
+  font-size: 2rem;
+  margin: 0 0 12px;
+}
+.compact .days {
+  grid-area: auto;
+}
+@container (max-width: 37rem) {
+  .breads,
+  .descriptions {
+    grid-template-columns: 1fr;
+  }
+  .breads {
+    padding: 12px 0;
+    gap: 3px;
+  }
+}
+@container (max-width: 26rem) {
+  .days summary {
+    grid-template-columns: 3.75rem 1fr auto;
+    gap: 10px;
+    padding-right: 10px;
+  }
+  .days strong span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .days i {
+    display: block;
+    font: italic 1.5rem var(--bakery-display);
+    color: #ffce83;
+  }
+  .descriptions {
+    padding: 16px;
+  }
 }
 .tour {
   grid-template-columns: 1fr 1fr;
@@ -184,22 +303,19 @@
     grid-template-columns: 1fr;
     gap: 30px;
   }
+  .days {
+    grid-area: auto;
+  }
   .tour img {
     aspect-ratio: 2;
     object-fit: cover;
   }
 }
 @media (max-width: 620px) {
-  .plan summary {
-    grid-template-columns: 1fr auto;
-    gap: 6px;
-  }
-  .plan summary span {
-    grid-row: 2;
-  }
-  .plan summary::after {
-    grid-row: 1 / 3;
-    grid-column: 2;
+  .plan {
+    gap: 22px;
+    padding-block: 40px;
+    font-size: 1rem;
   }
   .tour a {
     padding-inline: 16px;
