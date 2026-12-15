@@ -75,6 +75,9 @@
 .image img {
   object-fit: cover;
 }
+.image img[src$='/zutaten.webp'] {
+  object-position: 82% center;
+}
 .lead .image {
   border-radius: 0;
   min-height: clamp(310px, 28vw, 440px);

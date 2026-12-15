@@ -281,43 +281,47 @@ test.describe('Seiten', () => {
     expect(requests).toEqual([])
   })
 
-  test('Neuigkeiten führen zu einem Beitrag mit Seitenpfad und zurück', async ({
-    page,
-  }) => {
-    await page.goto('/news')
-    const first = page.getByRole('main').getByRole('article').first()
-    const title = await first.getByRole('heading').innerText()
-    const date = (await first.locator('time').getAttribute('datetime')) ?? ''
-    expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    const archived = await first
-      .getByText('Archiv', { exact: true })
-      .isVisible()
-    await first.getByRole('link').click()
-    await expect(page).toHaveURL(/\/news\/[^/]+$/)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
-    await expect(
-      page
-        .getByRole('navigation', { name: 'Seitenpfad' })
-        .getByRole('link', { name: 'Neuigkeiten' })
-    ).toHaveAttribute('href', '/news')
-    const article = page.getByRole('main').getByRole('article').first()
-    await expect(article.locator('time')).toHaveAttribute('datetime', date)
-    await expect(article.getByText('Archiv', { exact: true })).toHaveCount(
-      archived ? 1 : 0
-    )
-    if (archived) {
+  for (const archived of [false, true]) {
+    const section = archived ? 'Archiv' : 'Neuigkeiten'
+    test(`${section} – zum Beitrag mit Seitenpfad und zurück`, async ({
+      page,
+    }) => {
+      await page.goto('/news')
+      const articles = page.getByRole('main').getByRole('article')
+      const badge = page.getByText('Archiv', { exact: true })
+      const first = archived
+        ? articles.filter({ has: badge }).first()
+        : articles.filter({ hasNot: badge }).first()
+      const title = await first.getByRole('heading').innerText()
+      const date = (await first.locator('time').getAttribute('datetime')) ?? ''
+      expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      await first.getByRole('link').click()
+      await expect(page).toHaveURL(/\/news\/[^/]+$/)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
       await expect(
-        article.getByText(/Dieser Beitrag stammt aus dem Archiv/)
-      ).toBeVisible()
-      await expect(page).toHaveTitle(/Archiv/)
-    }
-    const path = new URL(page.url()).pathname
-    await expect(
-      page.getByRole('main').locator(`a[href="${path}"]`)
-    ).toHaveCount(0)
-    await page.getByRole('link', { name: 'Alle Neuigkeiten' }).click()
-    await expect(page).toHaveURL(/\/news$/)
-  })
+        page
+          .getByRole('navigation', { name: 'Seitenpfad' })
+          .getByRole('link', { name: 'Neuigkeiten' })
+      ).toHaveAttribute('href', '/news')
+      const article = page.getByRole('main').getByRole('article').first()
+      await expect(article.locator('time')).toHaveAttribute('datetime', date)
+      await expect(article.getByText('Archiv', { exact: true })).toHaveCount(
+        archived ? 1 : 0
+      )
+      if (archived) {
+        await expect(
+          article.getByText(/Dieser Beitrag stammt aus dem Archiv/)
+        ).toBeVisible()
+        await expect(page).toHaveTitle(/Archiv/)
+      }
+      const path = new URL(page.url()).pathname
+      await expect(
+        page.getByRole('main').locator(`a[href="${path}"]`)
+      ).toHaveCount(0)
+      await page.getByRole('link', { name: 'Alle Neuigkeiten' }).click()
+      await expect(page).toHaveURL(/\/news$/)
+    })
+  }
 
   for (const path of ['/datenschutz', '/imprint']) {
     test(`Sprunglinks auf ${path} führen zu sichtbaren Abschnitten`, async ({

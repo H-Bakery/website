@@ -96,11 +96,12 @@ führt zurück zur Übersicht und kennzeichnet die aktuelle Seite.
 - Die Bestellseite erklärt die Schritte bis zum Absenden der Nachricht. Der Korb
   und die telefonische Vorbestellung sind von dort direkt erreichbar.
 - Auf `/news` steht die jüngste aktuelle Meldung mit Bild und Kurztext vor den
-  weiteren Beiträgen. In `content/news/*.md` kennzeichnet `archived: true`
-  ältere Meldungen. Diese erscheinen ausschließlich im Archiv unterhalb des
-  Instagram-Bereichs. Sind alle Beiträge archiviert, wie bei den drei Meldungen
-  von 2022, beginnt die Seite mit Instagram. Fehlen Beiträge ganz, erscheint
-  außerdem ein Hinweis. Übersicht und Artikel zeigen dasselbe Datum mit
+  weiteren Beiträgen. Pro Beitrag gibt es eine Datei `content/news/<slug>.md`.
+  Der Dateiname entspricht dem Feld `slug`. Bei gleichem Veröffentlichungsdatum
+  (`published` im Format `TT.MM.JJJJ`) steht die höhere `id` zuerst.
+  `archived: true` kennzeichnet ältere Meldungen. Diese stehen in der Übersicht
+  im Archiv unterhalb des Instagram-Bereichs. Sind alle Beiträge archiviert,
+  beginnt die Seite mit Instagram. Fehlen Beiträge ganz, erscheint ein Hinweis. Übersicht und Artikel zeigen dasselbe Datum mit
   ausgeschriebenem Monat und maschinenlesbarem Datum. Auf `/news/[slug]`
   kennzeichnen Seitentitel und Hinweis vor dem Originaltext archivierte Meldungen.
   Unter dem Text stehen Links zur Übersicht, zum Kontakt und zu bis zu zwei

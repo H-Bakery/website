@@ -66,7 +66,7 @@ export function getAllNews(): NewsItem[] {
       .sort(
         (a, b) =>
           parsePublishedDate(b.published).getTime() -
-          parsePublishedDate(a.published).getTime()
+            parsePublishedDate(a.published).getTime() || b.id - a.id
       )
   } catch (error) {
     console.error('Error reading news files:', error)
