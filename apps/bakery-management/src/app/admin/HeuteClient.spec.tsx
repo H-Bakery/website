@@ -36,6 +36,8 @@ const ownerCards = [...shopCards, 'Kasse', 'Rest & Abgleich']
 
 /** Offene Einträge des WhatsApp-Eingangs (nur die Anzahl zählt). */
 let openInbox: unknown[] = []
+/** Antworten zu übernommenen Einträgen (TASK-094). */
+let inboxReplies: unknown[] = []
 
 function renderHeute(
   overrides: Parameters<typeof fakeSession>[0],
@@ -65,6 +67,7 @@ function loadFixture(url: string) {
     return answer({ summary: { count: 0 }, preorders: [] })
   }
   if (url === '/api/eingang?status=neu') return answer(openInbox)
+  if (url === '/api/eingang/antworten') return answer(inboxReplies)
   if (url === '/api/partners') return answer([])
   if (url === '/api/rest')
     return answer({ status: 'ok', summary: { countedRows: 0, rows: 4 } })
@@ -83,6 +86,7 @@ function loadFixture(url: string) {
 beforeEach(() => {
   jest.useFakeTimers({ now: new Date(2026, 0, 6, 12) })
   openInbox = []
+  inboxReplies = []
   mockGet.mockReset().mockImplementation(async (url) => loadFixture(url))
 })
 afterEach(() => {
@@ -410,6 +414,13 @@ it('zeigt auf der Kachel „WhatsApp-Eingang“, wie viele Bestellungen offen si
   expect(
     card(inbox).getByRole('link', { name: 'Eingang öffnen' })
   ).toHaveAttribute('href', '/admin/preorders/eingang')
+})
+
+it('zeigt auf der Kachel „Antwort da“, auch für übernommene Bestellungen', async () => {
+  openInbox = [{ id: 1, whatsapp: { replyUnseen: true } }, { id: 2 }]
+  inboxReplies = [{ id: 9 }]
+  renderHeute({ role: 'verkauf', sessionKind: 'station' }, syntheticReport)
+  expect(await screen.findByText('2 neu · 2 Antworten da')).toBeVisible()
 })
 
 it('zeigt „Nichts offen.“, wenn der Eingang leer ist', async () => {

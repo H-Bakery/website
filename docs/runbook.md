@@ -375,6 +375,28 @@ sudo systemctl reload caddy          # (restart tut es auch)
 curl -s -o /dev/null -w '%{http_code}\n' -X POST http://<Adresse der Box>/api/eingang/whatsapp   # 404 über Caddy
 ```
 
+**WhatsApp-Antworten (TASK-094, Standard aus).** Mit `WHATSAPP_ANTWORTEN=an` in `/etc/bakery/bakery.env`
+(und `sudo systemctl restart bakery-api`) legt die API Aufträge für den Empfänger an: eine Reaktion
+👀 / 💤 auf jede neue Warenkorb-Bestellung, ✅ nach dem Speichern, dazu die Texte, die die Verkäuferin in
+der Verwaltung freigibt (Bestätigung, Rückfrage). Der Empfänger hat einen **zweiten, eigenen Schalter**
+(`SENDEN=1`); beide müssen an sein. Ohne `an` entsteht nichts, und der Ausgang liefert eine leere Liste.
+Die Verwaltung erklärt dann am Eintrag, warum nichts gesendet wird. Aus- und Einschalten ist jederzeit
+möglich; Aufträge, die beim Ausschalten noch warteten, gehen erst wieder hinaus, wenn der Schalter an ist
+(und der Chat in den letzten 7 Tagen geschrieben hat).
+
+**Öffnungszeiten für 💤 / 👀** stellt der **Inhaber** in der Verwaltung ein (Vorbestellungen →
+WhatsApp-Eingang, ganz unten; „Ladenzeiten übernehmen“ füllt die Zeiten der App ein). Ruhetage und
+Feiertage aus dem Bäckereikalender zählen immer als geschlossen. **Ohne gespeicherte Einstellung gibt es
+immer 👀.** „Zurücksetzen“ löscht die Einstellung. Jede Minute stellt die API offene Einträge mit 💤 auf
+👀 um, sobald geöffnet ist (bedingtes UPDATE, mit mehreren Prozessen sicher). Die Einstellung steht in
+`app_settings` (`whatsapp_oeffnungszeiten`).
+
+Mengenbremsen (in der API, aus der Datenbank gezählt): je Chat 5 Texte pro 24 Stunden, 20 Texte pro Stunde
+und 60 pro 24 Stunden insgesamt, 100 Reaktionen pro 24 Stunden. Ein Text hat höchstens 1000 Zeichen und
+keine Links. Ein Auftrag, der 5-mal ausgegeben wurde, ohne „gesendet“ zu melden, bleibt `fehler` - die
+Verwaltung zeigt „Senden fehlgeschlagen“ am Eintrag. Nach der Anonymisierung (14/30 Tage) sind Chat-Kennung,
+Schlüssel und alle Texte gelöscht.
+
 Prüfen: `curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:5000/api/eingang/whatsapp`
 antwortet `401` (Token eingerichtet, keiner mitgeschickt), `503` heißt „nicht eingerichtet“ (oder Token
 zu kurz). Von außen über Caddy kommt `404`. Token

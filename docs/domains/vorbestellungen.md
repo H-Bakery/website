@@ -80,12 +80,39 @@ Kundennachrichten; Freitext („2 Weck für Samstag“) wird nicht gedeutet und 
   Ist ein verknüpfter Eintrag inzwischen anderswo erledigt (409 `inbox_already_handled`), sagt die Maske
   es und bietet „Ohne Verknüpfung speichern“ an; ein wiederhergestellter Entwurf mit erledigtem
   Eintrag löst die Verknüpfung selbst.
-- **Bestätigung** an die Kundschaft schreibt das Team weiter von Hand im WhatsApp; das System
-  schreibt nie zurück.
+- **Antworten an die Kundschaft (TASK-094, Schalter `WHATSAPP_ANTWORTEN`, Standard aus).** Jede
+  Bestellung wird **immer von einem Menschen** bearbeitet; die App unterstützt nur das Quittieren:
+  - _Reaktionen_ an der Kundennachricht (eine neue ersetzt die alte): 💤 eingegangen **außerhalb** der
+    Öffnungszeiten, 👀 eingegangen während der Öffnungszeiten (oder 💤 → 👀, sobald geöffnet wird),
+    ✅ eine Verkäuferin hat die Bestellung gespeichert. Automatisch nur für Warenkorb-Bestellungen mit
+    Chat-Kennung (alte Einträge ohne sie bekommen nichts); ✅ gilt auch für spätere KI-Einträge.
+  - _Öffnungszeiten_ (nur der Inhaber stellt sie ein, `app_settings`): Wochentag → Zeitfenster; Ruhetage
+    und Feiertage aus dem Bäckereikalender sind immer zu. **Ohne Einstellung immer 👀.**
+  - _Bestätigung:_ nach „Vorbestellung speichern“ aus dem Eingang fragt die Maske „Bestätigung an den
+    Kunden senden?“ mit vorbereitetem Text (Sie-Form, Bestell-Nr., Abholtag mit Wochentag, Uhrzeit falls
+    angegeben, Positionen, Name des Ladens aus `LEGAL`), bearbeitbar, „Senden“ / „Nicht senden“.
+  - _Rückfrage:_ am Eintrag „Rückfrage stellen“ (Textfeld, Schnellvorlagen); der Eintrag steht dann als
+    „Rückfrage offen“. Antwortet die Kundschaft (`POST /api/eingang/whatsapp/nachricht`, nur an einen
+    Eintrag desselben Chats, höchstens 7 Tage alt), erscheint „Antwort da“ am Eintrag, auf der Kachel
+    „Heute“ und - bei schon übernommenen Bestellungen - als Karte „Antworten der Kundschaft“. Der
+    **Verlauf** am Eintrag zeigt Ursprungsnachricht, Antworten, gesendete Texte und Reaktionen mit
+    Zustand (wartet / gesendet / Fehler); Aufmachen des Verlaufs gilt als „gesehen“.
+  - _Schutzregeln_ (API und Empfänger unabhängig voneinander): nur Chats, die selbst geschrieben haben
+    (in den letzten 7 Tagen); je Chat 5 Texte/Tag, 20/Stunde, 60/Tag insgesamt, 100 Reaktionen/Tag; Text
+    höchstens 1000 Zeichen, **keine Links** („Bitte keine Links oder Web-Adressen; nach einem Punkt bitte
+    ein Leerzeichen.“), keine Anhänge; nie Online-Status, Lesebestätigung, Gruppen.
+  - Ist der Versand aus oder hat der Eintrag keine Chat-Kennung (kam vor dieser Funktion an), blendet die
+    Verwaltung die Knöpfe aus und erklärt den Grund. Ein Auftrag, den der Empfänger mit `chat_unbekannt`
+    zurückgibt (der Chat schrieb, bevor das Senden eingeschaltet war), steht im Verlauf als „Nicht
+    gesendet: Chat dem Empfänger noch unbekannt“.
+  - Folgenachrichten, Rückfragen und Ausgangstexte gehören zum Eintrag und werden mit ihm anonymisiert;
+    nicht zugeordnete Nachrichten (204) hinterlassen keine Spur außer einem Zähler.
+    [Endpunkte und Vertrag](../api/eingang.md#antworten-an-die-kundschaft-task-094)
 - **Datenschutz:** Rohtext, Nummer, WhatsApp-Name und gelesene Bestellung werden 14 Tage nach
   „übernommen/verworfen“ gelöscht, offene Einträge nach 30 Tagen (dann gelten sie als verworfen) -
   im nächtlichen `anonymize-preorders`. Bestell-Nr. und `messageId` bleiben, damit eine erneut
-  zugestellte Nachricht keinen neuen Eintrag anlegt. Keine Kundendaten in Logs und im Audit.
+  zugestellte Nachricht keinen neuen Eintrag anlegt. Auch Chat-Kennung, Nachrichtenschlüssel,
+  Folgenachrichten und Ausgangstexte (TASK-094) werden dann gelöscht. Keine Kundendaten in Logs und im Audit.
   [Warenkorb auf der Landing-Page](../apps/landing.md#warenkorb-und-whatsapp-vorbestellung)
 
 ## Regeln (API)

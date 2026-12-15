@@ -20,10 +20,21 @@
  *   POST /api/eingang/:id/uebernommen  { preorderId }      { success, data }
  *   (Übernehmen im Alltag: `POST /api/preorders` mit `inboxId`, eine Transaktion.)
  *
+ * TASK-094 (Antworten an Kunden), alle mit demselben Token, vor dem Guard:
+ *   POST /api/eingang/whatsapp/nachricht      Folgenachricht → 201 { entryId } | 204
+ *   GET  /api/eingang/whatsapp/ausgang        fällige Aufträge (Lease 2 Minuten)
+ *   POST /api/eingang/whatsapp/ausgang/:id    { ergebnis: 'gesendet'|'fehler', … }
+ * Hinter der Anmeldung (verkauf, inhaber passes):
+ *   POST /api/eingang/:id/senden              { kind, text } → Text-Auftrag
+ *   POST /api/eingang/:id/gesehen             „Antwort da“ löschen
+ *   GET  /api/eingang/antworten               Antworten zu erledigten Einträgen
+ *   GET  /api/eingang/einstellungen           Schalter + Öffnungszeiten
+ *   PUT  /api/eingang/einstellungen           Öffnungszeiten (nur inhaber)
+ *
  * Fehler immer über `sendError` (`error` + deutsche `message`).
  */
 import { createHash, timingSafeEqual } from 'crypto'
-import { Request, Response, Router } from 'express'
+import { NextFunction, Request, Response, Router } from 'express'
 
 import { asyncHandler, bearerToken, requireRole } from '../auth/middleware'
 import { EingangService } from '../services/eingang.service'
@@ -39,6 +50,8 @@ export interface EingangRouterOptions {
    * jeder Anfrage neu gelesen. Leer / `null` = nicht eingerichtet (503).
    */
   token?: string | null
+  /** TASK-094: Schalter `WHATSAPP_ANTWORTEN` (Tests); sonst die Umgebung. */
+  antworten?: boolean | (() => boolean)
 }
 
 export interface EingangRouters {
@@ -89,29 +102,65 @@ export function createEingangRouters(
   options: EingangRouterOptions = {}
 ): EingangRouters {
   const ingest = Router()
+  /** Token des Empfängers: gilt für jeden Pfad dieses Routers. */
+  const requireReceiver = (req: Request, res: Response, next: NextFunction) => {
+    const expected = configuredToken(options)
+    if (!expected) {
+      sendError(
+        res,
+        503,
+        'not_configured',
+        'Der WhatsApp-Eingang ist nicht eingerichtet (WHATSAPP_EINGANG_TOKEN fehlt oder ist zu kurz).'
+      )
+      return
+    }
+    const given = bearerToken(req)
+    if (!given || !tokenMatches(given, expected)) {
+      sendError(res, 401, 'unauthorized', 'Das Token ist ungültig.')
+      return
+    }
+    next()
+  }
   ingest.post(
     '/',
+    requireReceiver,
     asyncHandler(async (req: Request, res: Response) => {
-      const expected = configuredToken(options)
-      if (!expected) {
-        sendError(
-          res,
-          503,
-          'not_configured',
-          'Der WhatsApp-Eingang ist nicht eingerichtet (WHATSAPP_EINGANG_TOKEN fehlt oder ist zu kurz).'
-        )
-        return
-      }
-      const given = bearerToken(req)
-      if (!given || !tokenMatches(given, expected)) {
-        sendError(res, 401, 'unauthorized', 'Das Token ist ungültig.')
-        return
-      }
       const result = await service.ingest(req.body)
       if (fail(res, result) || !result.ok) return
       res
         .status(result.status === 201 ? 201 : 200)
         .json({ success: true, data: result.data })
+    })
+  )
+  ingest.post(
+    '/nachricht',
+    requireReceiver,
+    asyncHandler(async (req: Request, res: Response) => {
+      const result = await service.nachricht(req.body)
+      if (fail(res, result) || !result.ok) return
+      if (result.status === 204 || !result.data) {
+        res.status(204).end()
+        return
+      }
+      res.status(201).json({ success: true, data: result.data })
+    })
+  )
+  ingest.get(
+    '/ausgang',
+    requireReceiver,
+    asyncHandler(async (_req: Request, res: Response) => {
+      const result = await service.ausgang()
+      if (fail(res, result) || !result.ok) return
+      res.json({ success: true, data: result.data })
+    })
+  )
+  ingest.post(
+    '/ausgang/:id',
+    requireReceiver,
+    asyncHandler(async (req: Request, res: Response) => {
+      const result = await service.ausgangErgebnis(req.params['id'], req.body)
+      if (fail(res, result) || !result.ok) return
+      res.json({ success: true, data: result.data })
     })
   )
 
@@ -123,6 +172,33 @@ export function createEingangRouters(
       const result = await service.list(req.query)
       if (fail(res, result) || !result.ok) return
       res.json({ success: true, data: result.data, count: result.data.length })
+    })
+  )
+  inbox.get(
+    '/antworten',
+    requireRole(...READ_ROLES),
+    asyncHandler(async (_req, res) => {
+      const result = await service.listReplies()
+      if (fail(res, result) || !result.ok) return
+      res.json({ success: true, data: result.data, count: result.data.length })
+    })
+  )
+  inbox.get(
+    '/einstellungen',
+    requireRole(...READ_ROLES),
+    asyncHandler(async (_req, res) => {
+      const result = await service.settings()
+      if (fail(res, result) || !result.ok) return
+      res.json({ success: true, data: result.data })
+    })
+  )
+  inbox.put(
+    '/einstellungen',
+    requireRole('inhaber'),
+    asyncHandler(async (req, res) => {
+      const result = await service.saveOpeningHours(req.body, req)
+      if (fail(res, result) || !result.ok) return
+      res.json({ success: true, data: result.data })
     })
   )
   inbox.get(
@@ -148,6 +224,26 @@ export function createEingangRouters(
     requireRole(...READ_ROLES),
     asyncHandler(async (req, res) => {
       const result = await service.markAdopted(req.params['id'], req.body, req)
+      if (fail(res, result) || !result.ok) return
+      res.json({ success: true, data: result.data })
+    })
+  )
+  inbox.post(
+    '/:id/senden',
+    requireRole(...READ_ROLES),
+    asyncHandler(async (req, res) => {
+      const result = await service.senden(req.params['id'], req.body, req)
+      if (fail(res, result) || !result.ok) return
+      res
+        .status(result.status === 201 ? 201 : 200)
+        .json({ success: true, data: result.data })
+    })
+  )
+  inbox.post(
+    '/:id/gesehen',
+    requireRole(...READ_ROLES),
+    asyncHandler(async (req, res) => {
+      const result = await service.gesehen(req.params['id'], req)
       if (fail(res, result) || !result.ok) return
       res.json({ success: true, data: result.data })
     })

@@ -74,6 +74,8 @@ import { createAbgleichService } from './services/abgleich.service'
 import { createKennzahlenRouter } from './routes/kennzahlen.routes'
 import { createKennzahlenWocheService } from './services/kennzahlen-woche.service'
 import { DienstplanService } from './services/dienstplan.service'
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const vacationCore = require('./services/vacation.core')
 import {
   createAbgleichRouter,
   AbgleichRouterOptions,
@@ -259,11 +261,17 @@ export function createApp(options: CreateAppOptions = {}): Application {
   // `/api/eingang` hängt unten hinter dem Guard. Bis zum „Übernehmen“
   // (`POST /api/preorders` mit `inboxId`) zählt ein Eintrag nirgends.
   const eingang = createEingangRouters(
-    new EingangService({
-      products: () => preorders.service.catalogueProducts(),
-      variants: () => preorders.service.variantsByProduct().products,
-      now: () => preorders.service.now(),
-    }),
+    new EingangService(
+      {
+        products: () => preorders.service.catalogueProducts(),
+        variants: () => preorders.service.variantsByProduct().products,
+        now: () => preorders.service.now(),
+      },
+      {
+        // TASK-094: Schalter WHATSAPP_ANTWORTEN (Standard aus); Tests setzen ihn
+        antworten: options.eingang?.antworten,
+      }
+    ),
     options.eingang
   )
   app.use('/api/eingang/whatsapp', eingang.ingest)
@@ -410,6 +418,25 @@ export function createApp(options: CreateAppOptions = {}): Application {
   // no master data could be loaded, or by the CLI import.
   app.locals['reconcileBackzettelDeltas'] = (reconcile?: { from?: string }) =>
     backzettel.service.reconcileConfirmedDays(reconcile)
+  // TASK-094: Öffnungszeiten der WhatsApp-Reaktionen (💤 / 👀) beachten die
+  // Ruhetage und Feiertage aus dem Bäckereikalender (wie Dienstplan).
+  const eingangDays = new DienstplanService({
+    ...dienstplanConfig,
+    calendar: () => {
+      const loaded = backzettel.source.load()
+      return loaded.ok ? loaded.config.calendar : null
+    },
+  })
+  eingang.service.useDayClosed(
+    (date) =>
+      vacationCore.dayInfo(
+        date,
+        eingangDays.closedWeekdays().weekdays,
+        eingangDays.calendarData()
+      ).closed as boolean
+  )
+  // `server.ts` ruft das jede Minute auf (💤 → 👀, sobald geöffnet ist).
+  app.locals['eingangSweep'] = () => eingang.service.sweepOpening()
   // Tests: wait for the background catch-ups a GET started.
   app.locals['backzettelIdle'] = () => backzettel.service.idle()
   // TASK-042 Dienstplan: employees, shifts, absences, vacation balance;

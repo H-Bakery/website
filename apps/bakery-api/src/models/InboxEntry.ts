@@ -38,6 +38,15 @@ export class InboxEntry extends Model<
   declare handledAt: CreationOptional<Date | null>
   declare handledBy: CreationOptional<number | null>
   declare anonymizedAt: CreationOptional<Date | null>
+  /** TASK-094: rohe `remoteJid` des Einzelchats (Personendaten). */
+  declare chatJid: CreationOptional<string | null>
+  /** TASK-094: `{ id, remoteJid, participant? }` als JSON (Personendaten). */
+  declare messageKey: CreationOptional<string | null>
+  /** TASK-094: zuletzt gewünschte Reaktion (💤, 👀, ✅). */
+  declare reaction: CreationOptional<string | null>
+  declare lastIncomingAt: CreationOptional<Date | null>
+  declare questionOpenAt: CreationOptional<Date | null>
+  declare replyUnseenAt: CreationOptional<Date | null>
   declare createdAt: CreationOptional<Date>
   declare updatedAt: CreationOptional<Date>
 
@@ -70,6 +79,12 @@ export class InboxEntry extends Model<
         handledAt: { type: DataTypes.DATE, allowNull: true },
         handledBy: { type: DataTypes.INTEGER, allowNull: true },
         anonymizedAt: { type: DataTypes.DATE, allowNull: true },
+        chatJid: { type: DataTypes.STRING(128), allowNull: true },
+        messageKey: { type: DataTypes.TEXT, allowNull: true },
+        reaction: { type: DataTypes.STRING(16), allowNull: true },
+        lastIncomingAt: { type: DataTypes.DATE, allowNull: true },
+        questionOpenAt: { type: DataTypes.DATE, allowNull: true },
+        replyUnseenAt: { type: DataTypes.DATE, allowNull: true },
         createdAt: DataTypes.DATE,
         updatedAt: DataTypes.DATE,
       },

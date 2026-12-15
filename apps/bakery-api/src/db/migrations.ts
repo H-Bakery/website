@@ -188,4 +188,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270901000000-eingang.js',
     module: require('../../migrations/20270901000000-eingang.js'),
   },
+  {
+    // TASK-094: WhatsApp-Antworten - Chat-Felder an eingang_entries, Folge-
+    // nachrichten, Ausgang (Reaktionen/Texte) und app_settings, additive
+    name: '20270910000000-whatsapp-antworten.js',
+    module: require('../../migrations/20270910000000-whatsapp-antworten.js'),
+  },
 ]

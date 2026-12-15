@@ -28,7 +28,7 @@ import {
 } from '../../lib/reportFormat'
 import { shiftDate, toBusinessDate } from '../../lib/partnerTypes'
 import { isPilotPathAllowed } from '../../lib/pilotMode'
-import { countOpenInbox } from '../../lib/eingangApi'
+import { countInboxAttention } from '../../lib/eingangApi'
 import { fetchPreorderDay } from '../../lib/preordersApi'
 import { fetchExpensesWithoutReceipt } from '../../lib/receiptsApi'
 import { fetchRestDay } from '../../lib/restApi'
@@ -214,8 +214,14 @@ async function loadPreorders(today: string): Promise<React.ReactNode> {
 }
 
 async function loadInbox(): Promise<React.ReactNode> {
-  const open = await countOpenInbox()
-  return open > 0 ? `${open} neu` : 'Nichts offen.'
+  const { open, replies } = await countInboxAttention()
+  if (open === 0 && replies === 0) return 'Nichts offen.'
+  const parts = []
+  if (open > 0) parts.push(`${open} neu`)
+  if (replies > 0) {
+    parts.push(replies === 1 ? '1 Antwort da' : `${replies} Antworten da`)
+  }
+  return parts.join(' · ')
 }
 
 const VISIT_LOOKBACK_DAYS = 60

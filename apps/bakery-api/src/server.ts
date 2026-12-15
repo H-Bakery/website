@@ -176,6 +176,31 @@ export async function startServer(
   edits.start()
   snapshots.start()
   zeiterfassung.start()
+  // TASK-094: jede Minute 💤 → 👀, sobald geöffnet ist (nur mit
+  // WHATSAPP_ANTWORTEN=an). Idempotent über ein bedingtes UPDATE, also auch
+  // mit mehreren Prozessen sicher; unref'd, wird beim Schließen gestoppt.
+  const eingangSweep = app.locals['eingangSweep'] as
+    | (() => Promise<number>)
+    | undefined
+  let sweeping = false
+  const eingangTimer = eingangSweep
+    ? setInterval(() => {
+        if (sweeping) return
+        sweeping = true
+        eingangSweep()
+          .catch((error) =>
+            // Nie Daten aus dem Eintrag ins Journal: nur die Art des Fehlers.
+            console.warn(
+              '[WARN] WhatsApp-Eingang: Öffnungszeit-Prüfung fehlgeschlagen:',
+              error instanceof Error ? error.name : 'Error'
+            )
+          )
+          .finally(() => {
+            sweeping = false
+          })
+      }, 60_000)
+    : null
+  eingangTimer?.unref()
   // W4: catch up Backzettel deltas missed while no master data was loadable
   // (or written by the CLI import) - in the background, never fatal.
   const reconcile = app.locals['reconcileBackzettelDeltas'] as
@@ -220,6 +245,7 @@ export async function startServer(
           edits.stop()
           snapshots.stop()
           zeiterfassung.stop()
+          if (eingangTimer) clearInterval(eingangTimer)
           return zeiterfassung.idle()
         })
         .then(() => sequelize.close())

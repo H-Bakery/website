@@ -1262,7 +1262,7 @@ export class PreordersService {
         { transaction }
       )
       if (inboxId !== null)
-        await adoptEntry(inboxId, record.id, req, transaction)
+        await adoptEntry(inboxId, record.id, req, transaction, this.now())
       await this.notifyWrite([record.pickupDate], transaction, req, 'create')
       return { ok: true as const, status: 201, data: record }
     })
