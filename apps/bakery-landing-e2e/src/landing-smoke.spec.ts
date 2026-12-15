@@ -368,11 +368,31 @@ test('Bilder wechseln per Tastatur, der Brotplan zeigt Details', async ({
   await expect(page.getByRole('img', { name: /Runder Brotlaib/ })).toBeVisible()
   await expect(async () => {
     await next.press('Enter')
-    await expect(page.getByRole('img', { name: /Croissants/ })).toBeVisible({
+    await expect(page.getByRole('img', { name: /Ladentheke/ })).toBeVisible({
       timeout: 2000,
     })
   }).toPass()
-  await page.getByRole('button', { name: 'Vorheriges Bild' }).click()
+  const previous = page.getByRole('button', { name: 'Vorheriges Bild' })
+  await previous.click()
+  for (const name of [
+    /Runder Brotlaib/,
+    /Backofen im Jahr 1933/,
+    /Laugenbrezeln/,
+    /Brotregal/,
+    /Croissants/,
+    /Ladentheke/,
+  ]) {
+    const image = page.getByRole('img', { name })
+    await expect(image).toBeVisible()
+    await expect
+      .poll(() =>
+        image.evaluate(
+          (img: HTMLImageElement) => img.complete && img.naturalWidth > 0
+        )
+      )
+      .toBe(true)
+    await previous.click()
+  }
   await expect(page.getByRole('img', { name: /Runder Brotlaib/ })).toBeVisible()
   await page.getByRole('link', { name: /Brotplan Was/ }).click()
   const day = page.locator('#brotplan details').first()

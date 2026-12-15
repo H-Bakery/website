@@ -11,9 +11,50 @@ import OpeningStatus from './OpeningStatus'
 import styles from './hero.module.css'
 
 const scenes = [
-  { file: 'brot', alt: 'Runder Brotlaib mit Ährenmuster in der Kruste' },
-  { file: 'croissants', alt: 'Goldbraune Croissants auf einem Holztisch' },
-  { file: 'brezeln', alt: 'Drei Laugenbrezeln mit grobem Salz' },
+  {
+    src: '/assets/images/bakery/brot.webp',
+    alt: 'Runder Brotlaib mit Ährenmuster in der Kruste',
+    width: 1774,
+    height: 887,
+  },
+  {
+    photo: 'theke',
+    src: '/assets/images/optimized/bakery/artisan-croissants-original.webp',
+    mobile: '/assets/images/optimized/bakery/artisan-croissants-medium.webp',
+    alt: 'Ladentheke mit Gebäck und Brotregal in Kirrberg',
+    caption: 'Bei uns im Laden in Kirrberg.',
+    width: 1536,
+    height: 1152,
+  },
+  {
+    src: '/assets/images/bakery/croissants.webp',
+    alt: 'Goldbraune Croissants auf einem Holztisch',
+    width: 1774,
+    height: 887,
+  },
+  {
+    photo: 'regal',
+    src: '/assets/images/optimized/bakery/fresh-bread-hero-original.webp',
+    mobile: '/assets/images/optimized/bakery/fresh-bread-hero-medium.webp',
+    alt: 'Reihen frisch gebackener Laibe in unserem Brotregal',
+    caption: 'Ein Blick ins Brotregal.',
+    width: 1152,
+    height: 1536,
+  },
+  {
+    src: '/assets/images/bakery/brezeln.webp',
+    alt: 'Drei Laugenbrezeln mit grobem Salz',
+    width: 1774,
+    height: 887,
+  },
+  {
+    photo: 'backstube',
+    src: '/assets/images/bakery/1933.jpg',
+    alt: 'Bäcker mit frischen Broten vor dem Backofen im Jahr 1933',
+    caption: 'Unsere Backstube im Jahr 1933.',
+    width: 1000,
+    height: 999,
+  },
 ]
 
 export default function EnhancedHero() {
@@ -49,18 +90,27 @@ export default function EnhancedHero() {
       }}
     >
       <div className={styles.backdrop}>
-        {scenes.map(({ file, alt }, i) => (
-          <Image
-            key={file}
-            src={`/assets/images/bakery/${file}.webp`}
-            alt={alt}
-            aria-hidden={active !== i}
-            loading="eager"
-            fetchPriority={i === 0 ? 'high' : 'low'}
-            width="1774"
-            height="887"
-          />
-        ))}
+        {/* Nur das sichtbare Motiv und seine beiden Nachbarn laden. */}
+        {scenes.map(({ src, mobile, alt, photo, width, height }, i) => {
+          const distance = Math.abs(i - active)
+          if (distance > 1 && distance !== scenes.length - 1) return null
+          return (
+            <picture key={src}>
+              {mobile && <source media="(max-width: 600px)" srcSet={mobile} />}
+              <Image
+                src={src}
+                alt={alt}
+                className={i === 0 ? styles.intro : undefined}
+                data-photo={photo}
+                aria-hidden={active !== i}
+                loading="eager"
+                fetchPriority={active === i ? 'high' : 'low'}
+                width={width}
+                height={height}
+              />
+            </picture>
+          )
+        })}
       </div>
       <div className={styles.content}>
         <div className={styles.kicker}>
@@ -87,7 +137,7 @@ export default function EnhancedHero() {
             <BakerySeal eager />
           </Link>
         </div>
-        <p>Täglich frisch aus der Backstube.</p>
+        <p>{scenes[active].caption ?? 'Täglich frisch aus der Backstube.'}</p>
         <div className={styles.choices}>
           <div className={styles.actions}>
             <Link href="/products">
@@ -106,12 +156,18 @@ export default function EnhancedHero() {
         aria-label="Bilder aus dem Bäckerhandwerk"
       >
         <span aria-live="polite" aria-atomic="true">
-          <span className={styles.srOnly}>{scenes[active].alt}, Bild </span>0
-          {active + 1}
+          <span className={styles.srOnly}>{scenes[active].alt}, Bild </span>
+          {String(active + 1).padStart(2, '0')}
           <span className={styles.line} aria-hidden="true">
-            <span style={{ transform: `translateX(${active * 100}%)` }} />
+            <span
+              style={{
+                width: `${100 / scenes.length}%`,
+                transform: `translateX(${active * 100}%)`,
+              }}
+            />
           </span>
-          <span className={styles.srOnly}> von </span>0{scenes.length}
+          <span className={styles.srOnly}> von </span>
+          {String(scenes.length).padStart(2, '0')}
         </span>
         <button
           type="button"

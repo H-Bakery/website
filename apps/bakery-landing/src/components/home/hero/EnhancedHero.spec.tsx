@@ -72,11 +72,11 @@ describe('EnhancedHero Component', () => {
       })
     }
     swipe(-75, 5)
-    expect(screen.getByRole('img')).toHaveAccessibleName(/Croissants/)
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Ladentheke/)
     swipe(15, 0)
     swipe(-80, 180)
     swipe(-100, 0, screen.getByRole('link', { name: 'Sortiment entdecken' }))
-    expect(screen.getByRole('img')).toHaveAccessibleName(/Croissants/)
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Ladentheke/)
     swipe(90, 2)
     expect(screen.getByRole('img')).toHaveAccessibleName(/Brotlaib/)
   })
@@ -212,6 +212,29 @@ describe('EnhancedHero Component', () => {
     expect(screen.getByText(/Heute Ruhetag/)).toBeInTheDocument()
   })
 
+  it('zeigt abwechselnd Titelmotive und Originalfotos und lädt nur die benachbarten Bilder vor', () => {
+    const { container } = renderWithTheme(<EnhancedHero />)
+    const next = screen.getByRole('button', { name: 'Nächstes Bild' })
+    const controls = screen.getByRole('group', {
+      name: 'Bilder aus dem Bäckerhandwerk',
+    })
+    const names = [
+      /Brotlaib/,
+      /Ladentheke/,
+      /Croissants/,
+      /Brotregal/,
+      /Laugenbrezeln/,
+      /Backofen im Jahr 1933/,
+    ]
+    names.forEach((name, index) => {
+      expect(container.querySelectorAll('picture img')).toHaveLength(3)
+      expect(screen.getByRole('img')).toHaveAccessibleName(name)
+      expect(controls).toHaveTextContent(`Bild 0${index + 1} von 06`)
+      fireEvent.click(next)
+    })
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Brotlaib/)
+  })
+
   it('blättert nur auf Wunsch, in beide Richtungen auch über das Ende hinaus', () => {
     jest.useFakeTimers()
     renderWithTheme(<EnhancedHero />)
@@ -220,7 +243,9 @@ describe('EnhancedHero Component', () => {
     })
     expect(screen.getByRole('img')).toHaveAccessibleName(/Brotlaib/)
     fireEvent.click(screen.getByRole('button', { name: 'Vorheriges Bild' }))
-    expect(screen.getByRole('img')).toHaveAccessibleName(/Laugenbrezeln/)
+    expect(screen.getByRole('img')).toHaveAccessibleName(
+      /Backofen im Jahr 1933/
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Nächstes Bild' }))
     expect(screen.getByRole('img')).toHaveAccessibleName(/Brotlaib/)
   })

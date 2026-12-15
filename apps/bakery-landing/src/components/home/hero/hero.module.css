@@ -42,6 +42,23 @@
   transition: opacity 650ms, transform 1.4s cubic-bezier(0.15, 0.55, 0.3, 1);
 }
 
+/* Die Originalfotos sind schmaler als die breiten Titelmotive. */
+.backdrop img[data-photo] {
+  left: auto;
+  width: 78%;
+  mask-image: linear-gradient(90deg, transparent, #0003 20%, #000 53%);
+}
+.backdrop img[data-photo='theke'] {
+  object-position: 68% 45%;
+}
+.backdrop img[data-photo='regal'] {
+  width: 68%;
+  object-position: 45% 59%;
+}
+.backdrop img[data-photo='backstube'] {
+  width: 72%;
+  object-position: 65% 45%;
+}
 .backdrop img[aria-hidden='true'] {
   transform: scale(1.075);
   opacity: 0;
@@ -50,7 +67,8 @@
 .backdrop::after {
   content: '';
   background: linear-gradient(90deg, #190f088c, #190f0866 34%, transparent 62%),
-    linear-gradient(0deg, #130904aa, transparent 26%);
+    linear-gradient(0deg, #130904bb, transparent 28%),
+    radial-gradient(ellipse 42% 23% at 88% 98%, #180a04ad, transparent);
 }
 
 .content {
@@ -208,7 +226,6 @@
 
 .line span {
   display: block;
-  width: calc(100% / 3);
   height: 100%;
   background: var(--honey);
   transition: transform 0.45s;
@@ -289,7 +306,7 @@
   .choices {
     animation: rise 0.75s ease-out;
   }
-  .backdrop img:first-child {
+  .backdrop .intro {
     animation: settle 2.8s ease-out;
   }
   @keyframes settle {
@@ -317,12 +334,14 @@
   }
 }
 
-@media (max-width: 1150px) {
+@media (min-width: 741px) and (max-width: 1150px) {
+  .content h1 {
+    width: fit-content;
+  }
   .hero .seal {
-    left: auto;
+    left: 51%;
     bottom: auto;
     top: 6%;
-    right: var(--edge);
   }
 }
 
@@ -418,6 +437,22 @@
   }
   .backdrop img {
     object-position: 89% center;
+  }
+  .backdrop img[data-photo] {
+    mask-image: none;
+    width: 100%;
+  }
+  .backdrop img[data-photo='theke'] {
+    object-position: 60% 50%;
+  }
+  .backdrop img[data-photo='regal'] {
+    object-position: 50% 30%;
+  }
+  .backdrop img[data-photo='backstube'] {
+    top: auto;
+    height: 82%;
+    object-position: 55% 18%;
+    mask-image: linear-gradient(transparent, #000 22%);
   }
   .backdrop::after {
     background: linear-gradient(

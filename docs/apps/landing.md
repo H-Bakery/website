@@ -52,8 +52,13 @@ zur Anfahrt, zum Telefon und zu WhatsApp. Die Titelbilder wechseln per Tastendru
 Klick oder seitlichem Wischen. Beim vertikalen Scrollen, Zoomen und auf Links oder
 Knöpfen wird keine Wischgeste ausgewertet. Bei reduzierter Bewegung entfallen die Animation des Siegels
 sowie die Scroll- und Zoomeffekte.
-Die vier neuen WebP-Motive in `public/assets/images/bakery/` sind KI-generierte
-Symbolbilder. Für die Produktkarten gelten weiterhin die Bildregeln des Katalogs.
+Die sechs Titelbilder wechseln zwischen KI-generierten Symbolbildern (Brotlaib,
+Croissants und Brezeln) und Originalfotos (Ladentheke, Brotregal und Backstube von 1933).
+Der Brotlaib eröffnet die Bildfolge. Im DOM stehen nur das aktuelle Bild und seine
+beiden Nachbarn. Für die Ladentheke und das Brotregal nutzt `<picture>` auf kleinen
+Bildschirmen die vorhandenen kleineren WebP-Dateien. Die Bildausschnitte steuert CSS.
+Auch das Zutatenmotiv im veganen Bereich ist ein KI-generiertes Symbolbild.
+Für die Produktkarten gelten weiterhin die Bildregeln des Katalogs.
 
 Ein grünes Blatt kennzeichnet vegane Backwaren. Die [Vorgaben zur Prüfung der Zutaten](../domains/produkte.md#angabe-vegan-task-080)
 gelten auch für die Website. Der gemeinsame Leser übernimmt nur boolesche Werte.
