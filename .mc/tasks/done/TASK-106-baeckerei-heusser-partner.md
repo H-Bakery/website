@@ -104,4 +104,3 @@ Ziel: Partnerbeziehungen besser pflegen (B2B), weniger Telefon und WhatsApp für
 - **Offen / Standardannahmen:** Zahlungsstatus aus der Rechnung (von Hand in der Verwaltung);
   Partnerpreise = Katalogpreise (keine Partner-Preislisten vorhanden); Übernehmen legt die Vorbestellung
   mit Kanal `telefon` an (kein eigener Kanal); Vorbestellungen von Hand zuordnen nur per API.
-
