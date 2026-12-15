@@ -451,7 +451,9 @@ describe('KI-Vorschläge', () => {
     await waitFor(() =>
       expect(mockDiscard).toHaveBeenCalledWith(7, 'kein_bestellwunsch')
     )
-    await waitFor(() => expect(screen.queryAllByTestId('eingang-entry')).toHaveLength(0))
+    await waitFor(() =>
+      expect(screen.queryAllByTestId('eingang-entry')).toHaveLength(0)
+    )
   })
 
   it('der Inhaber sieht die Zähler, die Verkäuferin nicht', async () => {
@@ -476,11 +478,19 @@ describe('KI-Vorschläge', () => {
     mockList.mockResolvedValue([ki()])
     renderAs('inhaber')
     const panel = within(await screen.findByTestId('eingang-ki-statistik'))
-    expect(panel.getByTestId('ki-vorgeschlagen')).toHaveTextContent('Vorgeschlagen: 12')
-    expect(panel.getByTestId('ki-uebernommen')).toHaveTextContent('Übernommen: 8')
+    expect(panel.getByTestId('ki-vorgeschlagen')).toHaveTextContent(
+      'Vorgeschlagen: 12'
+    )
+    expect(panel.getByTestId('ki-uebernommen')).toHaveTextContent(
+      'Übernommen: 8'
+    )
     expect(panel.getByTestId('ki-verworfen')).toHaveTextContent('Verworfen: 3')
-    expect(panel.getByTestId('ki-fehlalarm')).toHaveTextContent('Kein Bestellwunsch“: 2')
-    expect(panel.getByTestId('ki-modellfehler')).toHaveTextContent('Modellfehler: 1')
+    expect(panel.getByTestId('ki-fehlalarm')).toHaveTextContent(
+      'Kein Bestellwunsch“: 2'
+    )
+    expect(panel.getByTestId('ki-modellfehler')).toHaveTextContent(
+      'Modellfehler: 1'
+    )
     expect(panel.getByTestId('ki-zu-lang')).toHaveTextContent('Zu lang: 0')
   })
 

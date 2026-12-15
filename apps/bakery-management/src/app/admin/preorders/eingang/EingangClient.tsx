@@ -474,9 +474,9 @@ function EntryCard({
     <Paper
       variant="outlined"
       data-testid="eingang-entry"
-      aria-label={`${
-        entry.ki ? 'KI-Vorschlag' : 'WhatsApp-Bestellung'
-      } ${entry.reference} von ${name}`}
+      aria-label={`${entry.ki ? 'KI-Vorschlag' : 'WhatsApp-Bestellung'} ${
+        entry.reference
+      } von ${name}`}
       sx={{
         p: 2,
         ...(entry.whatsapp?.replyUnseen && {

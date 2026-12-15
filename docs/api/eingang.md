@@ -96,7 +96,8 @@ Sitzungs-Guard, nur loopback. Fehler wie oben (401, 503 `not_configured`, 400 `i
   Nachricht höchstens 7 Tage alt ist: 201 `{ entryId }`, idempotent über `messageId` (dieselbe noch einmal =
   wieder 201, kein zweiter Verlaufseintrag). Sonst (fremder Chat, Gruppe, verworfen, zu alt, die Bestellung
   selbst) **204 ohne Body: nichts gespeichert, nichts geloggt**, nur ein Zähler im Prozess. `kontext` wird
-  geprüft (Liste), aber weder gespeichert noch geloggt. Hier hängt TASK-095 die KI-Zuordnung ein.
+  geprüft (Liste). Gehört die Nachricht zu **keinem** Eintrag und ist ein Sprachmodell eingerichtet, fragt die
+  API es: siehe [KI-Vorschläge für Freitext (TASK-095)](#ki-vorschläge-für-freitext-task-095).
 - **`/ausgang`**: fällige Aufträge (`wartet`, oder `in_arbeit` mit abgelaufener Lease), höchstens 10, in
   Reihenfolge der ID; sie gelten **2 Minuten** als `in_arbeit` (Lease), danach sind sie wieder fällig (Abruf
   ohne Antwort, höchstens 5 Ausgaben, dann `fehler` `lease_abgelaufen`). Beim Ausgeben prüft die API noch
@@ -178,3 +179,76 @@ Ladenzeiten-Tabelle der App (`opening-hours.core.js`) als Vorschlag. Ohne Einste
 **Audit** (`eingang`): `message` (Anzahl), `reply` (Art, Auftrags-Nr.), `seen`; `eingang_settings` `update`. Nie Text, Nummer,
 JID oder Name. Die Anonymisierung löscht zusätzlich `chat_jid`, `message_key`, die Folgenachrichten-Texte und die
 Ausgangstexte; noch wartende Aufträge werden `fehler` (`anonymisiert`).
+
+## KI-Vorschläge für Freitext (TASK-095)
+
+Die meisten Kunden schreiben frei („2 Brezeln für Samstag um 9:30“). Ein **lokales** Sprachmodell
+(OpenAI-kompatibler Server, Kundentexte gehen nie an einen Cloud-Anbieter) schlägt dafür einen Eintrag vor;
+**eine Verkäuferin bearbeitet jeden** - die KI füllt die Maske nur vor. Standard: aus.
+
+**Schalter.** `LLM_BASE_URL` (und `LLM_MODEL`) in `/etc/bakery/bakery.env`; leer = aus, dann antwortet
+`/nachricht` wie in TASK-094 mit 204. Weitere Umgebung, alles bei jedem Aufruf neu gelesen:
+`LLM_API_KEY_FILE` (Pfad einer Datei mit dem Schlüssel; nie der Schlüssel selbst), `LLM_TIMEOUT_MS`
+(Standard 60000), `LLM_REASONING_EFFORT` (`none` Standard, `minimal|low|medium|high`, `omit` sendet das Feld
+nicht), `LLM_MAX_PROMPT_TOKENS` (nur **senken**, 500 bis 6000), `SHOP_NAME` (Name der Bäckerei im Prompt).
+
+**Ablauf von `POST /api/eingang/whatsapp/nachricht`** (Reihenfolge):
+
+1. Gruppe/Status/Unbekanntes → 204. Bestellung selbst oder Folgenachricht eines **offenen** Eintrags desselben
+   Chats → Anhängen wie in TASK-094 (201), **ohne** Modellaufruf.
+2. Sonst, mit Modell: dieselbe `messageId` schon als KI-Eintrag → 201 `{ entryId }` (idempotent, kein zweiter
+   Aufruf). Sonst fragt die API das Modell (Nachricht + `kontext`, höchstens 2 Aufrufe gleichzeitig).
+3. Ergebnis: **Bestellung** → neuer Eintrag `source = whatsapp-ki`, 201 `{ entryId }`. **Keine Bestellung** →
+   204, **nichts gespeichert, kein Text im Log**, nur ein Zähler. **Modell nicht erreichbar, Fehlerstatus oder
+   Zeitüberschreitung** (auch Schlüsseldatei unlesbar) → **503** `llm_unavailable` (der Empfänger wiederholt bis
+   6 h; jeder Versuch zählt als Modellfehler). **Kein gültiges JSON oder falsche Form** → gezählt
+   (`modellfehler`), 204, nie ein 500 und keine Wiederholung. **Anfrage zu lang** → gezählt (`zu_lang`), 204.
+
+**Die Anfrage** (`src/services/llm/`, `order-freitext.core.js`): `POST {LLM_BASE_URL}/chat/completions` mit
+System-Prompt (Regeln + Katalog `id | Name | Kategorie | auch genannt`, aus hq zur Laufzeit), Nutzer-Nachricht
+(Empfangszeit mit Wochentag, **von der API berechneter Kalender der nächsten 14 Tage**, Verlauf, aktuelle
+Nachricht in `<<<` … `>>>`), `temperature: 0`, `reasoning_effort`, `response_format: json_schema` (strikt;
+`produkt_id` ist eine **Aufzählung der echten Katalog-IDs** plus `unbekannt`). Gesendet wird **keine** Sitzungs-
+oder Gesprächs-ID, und es wird nie Text, Nummer oder Name geloggt: das Journal bekommt nur
+`KI: ergebnis=… dauer_ms=… code=…`. Die Anfrage bleibt unter **6000 Token** (geschätzt als Zeichen / 3): zuerst
+fällt der Verlauf weg (älteste zuerst), dann der Katalog bis auf die in Text/Verlauf erwähnten Produkte, passt
+es dann nicht, wird abgelehnt (`zu_lang`).
+
+**„auch genannt“.** Das Feld `auch_genannt` im Frontmatter einer hq-Produktdatei (Liste oder ein Text mit
+Kommas, z. B. `auch_genannt: [Wecke, Semmeln]`) landet in der gleichnamigen Katalogspalte. Es ist **optional**,
+wird nur gelesen (die API schreibt es nie) und vom Inhaber in hq gepflegt. Spitznamen und Dialektwörter gehören
+dorthin, nicht in den Prompt.
+
+**Der Code zweifelt am Modell** - jeder Zweifel wird ein `problem` (Code in `order.problems`) oder ein Hinweis
+(`order.hints`, die Stichworte `unsicher` des Modells), nie eine stille Annahme:
+
+| Regel                                                                                            | Folge                                                           |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| Das Jahr des Modells wird verworfen; es gilt der nächste passende Monat/Tag ab dem Empfangsdatum | Datum korrigiert                                                |
+| Datum ≥ 7 Tage voraus                                                                            | `date_check` („Datum prüfen“)                                   |
+| Datum 1 bis 31 Tage **vor** dem Empfang                                                          | `date_past`, kein Datum                                         |
+| Ruhetag/Feiertag/geschlossen laut Bäckereikalender                                               | `rest_day` (Datum bleibt)                                       |
+| Uhrzeit nur, wenn sie wörtlich in Text oder Verlauf steht („9:30“, „9.30“, „8 Uhr“, „um 8“)      | sonst `null` + `time_unconfirmed`; ohne Uhrzeit `pickup_time`   |
+| Produkt-ID außerhalb des Katalogs                                                                | Position unzugeordnet + `unknown_product`                       |
+| Menge außerhalb 1-99                                                                             | begrenzt + `quantity`; mehr als 30 Positionen: `too_many_items` |
+| Änderung/Storno                                                                                  | nur `change_or_cancel` (nichts wird geändert)                   |
+
+**Der Eintrag** hat dieselbe `order`-Form wie beim Warenkorb (`items[]` mit `match`, `problems`, `unparsed`, dazu
+`hints`); `items[].productId` ist die vom Modell gewählte ID und gilt vor dem Namen. Bestell-Nr. `KI-XXXX`
+(aus der `messageId`). `attention` ist immer `true`, die DTO trägt `ki: true`, `kontext` (die Nachrichten, die
+das Modell sah) und `handledReason`. **Keine automatische Reaktion** (ein Irrtum wäre eine falsche Quittung):
+erst nach „Übernehmen“ + Speichern kommt ✅, und der Bestätigungsdialog aus TASK-094 gilt wie beim Warenkorb.
+Rohtext, `kontext` und Vorschlag werden mit dem Eintrag anonymisiert (14/30 Tage); `handledReason` bleibt.
+
+**Verwaltung / Auswertung.**
+
+- `POST /api/eingang/:id/verwerfen` nimmt optional `{ "grund": "kein_bestellwunsch" }` („Kein Bestellwunsch“
+  am KI-Vorschlag; zählt als Fehlalarm). Andere Werte: 400 `invalid_reason`.
+- `GET /api/eingang/ki-statistik` (nur `inhaber`): `{ aktiv, tage: 30, seit, vorgeschlagen, uebernommen,
+verworfen, keinBestellwunsch, offen, modellfehler, zuLang, keineBestellung }`. Vorschläge, übernommen und
+  verworfen rechnet die API aus den Einträgen (`source = whatsapp-ki`), die Zähler `modellfehler`, `zu_lang` und
+  `keine_bestellung` stehen je Tag in `eingang_ki_counters` - **nie Inhalte**. Die Verwaltung zeigt sie dem
+  Inhaber oben im WhatsApp-Eingang. Trefferquote ≈ übernommen / (übernommen + verworfen).
+
+**Tests.** Mock-Sprachmodell `tools/e2e/mock-llm.js` (API-Tests und Playwright, synthetische Daten); manuelle
+Prüfung gegen ein echtes Modell: `tools/llm-probe/` (nicht in CI).

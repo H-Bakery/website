@@ -57,7 +57,11 @@ describe('loadLlmConfig', () => {
       reasoningEffort: 'low',
     })
     expect(
-      loadLlmConfig({ ...base, LLM_TIMEOUT_MS: 'abc', LLM_REASONING_EFFORT: 'x' })
+      loadLlmConfig({
+        ...base,
+        LLM_TIMEOUT_MS: 'abc',
+        LLM_REASONING_EFFORT: 'x',
+      })
     ).toMatchObject({ timeoutMs: 60000, reasoningEffort: 'none' })
     expect(
       loadLlmConfig({ ...base, LLM_REASONING_EFFORT: 'omit' })?.reasoningEffort
@@ -151,16 +155,19 @@ describe('LlmClient.chat', () => {
       'http',
     ],
     ['Antwort ohne Text', () => CONFIG, async () => ok(null), 'bad_response'],
-  ])('%s → LlmError ohne Inhalt in der Meldung', async (_n, config, fetch, code) => {
-    const client = new LlmClient({
-      config: config as () => never,
-      fetch: fetch as FetchLike,
-    })
-    const error = await client.chat({ messages: [] }).catch((e) => e)
-    expect(error).toBeInstanceOf(LlmError)
-    expect(error.code).toBe(code)
-    expect(error.message).not.toMatch(/geheim|gibt\/es/)
-  })
+  ])(
+    '%s → LlmError ohne Inhalt in der Meldung',
+    async (_n, config, fetch, code) => {
+      const client = new LlmClient({
+        config: config as () => never,
+        fetch: fetch as FetchLike,
+      })
+      const error = await client.chat({ messages: [] }).catch((e) => e)
+      expect(error).toBeInstanceOf(LlmError)
+      expect(error.code).toBe(code)
+      expect(error.message).not.toMatch(/geheim|gibt\/es/)
+    }
+  )
 
   it('Zeitüberschreitung → timeout', async () => {
     const fetch: FetchLike = (_url, init) =>

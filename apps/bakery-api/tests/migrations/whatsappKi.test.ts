@@ -19,7 +19,9 @@ describe('Migration WhatsApp-KI', () => {
     try {
       await runMigrations(sequelize, quiet)
       await migration.down(qi)
-      expect(await columns(sequelize, 'eingang_entries')).not.toContain('kontext')
+      expect(await columns(sequelize, 'eingang_entries')).not.toContain(
+        'kontext'
+      )
       await sequelize.query(
         `INSERT INTO eingang_entries (source, message_id, reference, raw_text, status, received_at, created_at, updated_at)
          VALUES ('whatsapp', 'ALT-1', 'W-AAAA', 'synthetisch', 'neu', '2026-12-01 08:00:00', '2026-12-01 08:00:00', '2026-12-01 08:00:00')`
@@ -37,7 +39,11 @@ describe('Migration WhatsApp-KI', () => {
         'SELECT message_id, kontext, handled_reason FROM eingang_entries',
         { type: QueryTypes.SELECT }
       )
-      expect(row).toEqual({ message_id: 'ALT-1', kontext: null, handled_reason: null })
+      expect(row).toEqual({
+        message_id: 'ALT-1',
+        kontext: null,
+        handled_reason: null,
+      })
 
       await migration.down(qi)
       await migration.down(qi)

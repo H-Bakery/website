@@ -6,8 +6,18 @@
 const core = require('../../src/services/order-freitext.core')
 
 const CATALOGUE = [
-  { id: 'musterbrot-500g', name: 'Musterbrot 500g', category: 'brot', aliases: [] },
-  { id: 'musterweck', name: 'Musterweck', category: 'broetchen', aliases: ['Wecke', 'Semmeln'] },
+  {
+    id: 'musterbrot-500g',
+    name: 'Musterbrot 500g',
+    category: 'brot',
+    aliases: [],
+  },
+  {
+    id: 'musterweck',
+    name: 'Musterweck',
+    category: 'broetchen',
+    aliases: ['Wecke', 'Semmeln'],
+  },
   { id: 'musterbrezel', name: 'Musterbrezel', category: 'laugen', aliases: [] },
 ]
 // Mittwoch 2026-12-16, 09:02 in Berlin
@@ -17,18 +27,18 @@ describe('Prompt und Schema', () => {
   it('nimmt den Namen der Bäckerei aus der Einstellung und listet den Katalog mit „auch genannt“', () => {
     const prompt = core.buildSystemPrompt('Musterbäckerei', CATALOGUE)
     expect(prompt).toContain('(Musterbäckerei)')
-    expect(prompt).toContain('musterweck | Musterweck | broetchen | Wecke, Semmeln')
+    expect(prompt).toContain(
+      'musterweck | Musterweck | broetchen | Wecke, Semmeln'
+    )
     expect(core.buildSystemPrompt('', CATALOGUE)).not.toContain('()')
     expect(prompt).not.toContain('{{')
   })
 
   it('baut die Aufzählung der Produkt-IDs zur Laufzeit (plus „unbekannt“)', () => {
     const schema = core.buildSchema(['a', 'b'])
-    expect(schema.schema.properties.positionen.items.properties.produkt_id.enum).toEqual([
-      'a',
-      'b',
-      'unbekannt',
-    ])
+    expect(
+      schema.schema.properties.positionen.items.properties.produkt_id.enum
+    ).toEqual(['a', 'b', 'unbekannt'])
     expect(schema.strict).toBe(true)
     expect(schema.schema.required).toContain('ist_bestellung')
   })
@@ -56,10 +66,9 @@ describe('Prompt und Schema', () => {
   })
 
   it('normalisiert „auch genannt“ (Liste oder Kommatext), ohne Doppelte und Trenner', () => {
-    expect(core.normalizeAliases(['Wecke', 'wecke', ' Semmel | x ', 5])).toEqual([
-      'Wecke',
-      'Semmel / x',
-    ])
+    expect(
+      core.normalizeAliases(['Wecke', 'wecke', ' Semmel | x ', 5])
+    ).toEqual(['Wecke', 'Semmel / x'])
     expect(core.normalizeAliases('a, b ,a')).toEqual(['a', 'b'])
     expect(core.normalizeAliases(undefined)).toEqual([])
   })
@@ -72,7 +81,12 @@ describe('Token-Grenze', () => {
     category: 'brot',
     aliases: [],
   }))
-  big.push({ id: 'sondermuster', name: 'Sonderkuchen', category: 'kuchen', aliases: [] })
+  big.push({
+    id: 'sondermuster',
+    name: 'Sonderkuchen',
+    category: 'kuchen',
+    aliases: [],
+  })
   const kontext = Array.from({ length: 5 }, (_, i) => ({
     text: 'x'.repeat(480) + i,
     receivedAt: `2026-12-16T08:0${i}:00.000Z`,
@@ -84,11 +98,22 @@ describe('Token-Grenze', () => {
   })
 
   it('kürzt zuerst den Verlauf (älteste zuerst), dann den Katalog (Erwähntes bleibt), dann zu_lang', () => {
-    const full = core.buildRequest({ catalogue: big, receivedAt: RECEIVED, kontext, text: 'Sonderkuchen' })
+    const full = core.buildRequest({
+      catalogue: big,
+      receivedAt: RECEIVED,
+      kontext,
+      text: 'Sonderkuchen',
+    })
     expect(full.ok).toBe(true)
     expect(full.tokens).toBeLessThanOrEqual(core.MAX_PROMPT_TOKENS)
 
-    const withAll = core.buildRequest({ catalogue: big, receivedAt: RECEIVED, kontext, text: 'x', maxTokens: 20000 })
+    const withAll = core.buildRequest({
+      catalogue: big,
+      receivedAt: RECEIVED,
+      kontext,
+      text: 'x',
+      maxTokens: 20000,
+    })
     expect(withAll.kontext).toHaveLength(5)
     // knapp darunter: weniger Verlauf, voller Katalog
     const tighter = core.buildRequest({
@@ -104,7 +129,13 @@ describe('Token-Grenze', () => {
     expect(tighter.catalogue).toHaveLength(big.length)
 
     // ohne Verlauf passt der volle Katalog nicht mehr: nur Erwähntes bleibt
-    const noKontext = core.buildRequest({ catalogue: big, receivedAt: RECEIVED, kontext: [], text: 'Sonderkuchen', maxTokens: 20000 })
+    const noKontext = core.buildRequest({
+      catalogue: big,
+      receivedAt: RECEIVED,
+      kontext: [],
+      text: 'Sonderkuchen',
+      maxTokens: 20000,
+    })
     const trimmed = core.buildRequest({
       catalogue: big,
       receivedAt: RECEIVED,
@@ -118,12 +149,19 @@ describe('Token-Grenze', () => {
     expect(trimmed.catalogue.map((p) => p.id)).toContain('sondermuster')
     expect(trimmed.catalogue.length).toBeLessThan(10)
     expect(
-      trimmed.schema.schema.properties.positionen.items.properties.produkt_id.enum
+      trimmed.schema.schema.properties.positionen.items.properties.produkt_id
+        .enum
     ).toEqual([...trimmed.catalogue.map((p) => p.id), 'unbekannt'])
 
     // auch das passt nicht: abgelehnt
     expect(
-      core.buildRequest({ catalogue: big, receivedAt: RECEIVED, kontext, text: 'y'.repeat(8000), maxTokens: 1500 })
+      core.buildRequest({
+        catalogue: big,
+        receivedAt: RECEIVED,
+        kontext,
+        text: 'y'.repeat(8000),
+        maxTokens: 1500,
+      })
     ).toEqual({ ok: false, reason: 'zu_lang' })
   })
 
@@ -134,7 +172,13 @@ describe('Token-Grenze', () => {
       category: 'brot',
       aliases: [],
     }))
-    const request = core.buildRequest({ shopName: 'Musterbäckerei', catalogue: realistic, receivedAt: RECEIVED, kontext, text: '2 Brezeln' })
+    const request = core.buildRequest({
+      shopName: 'Musterbäckerei',
+      catalogue: realistic,
+      receivedAt: RECEIVED,
+      kontext,
+      text: '2 Brezeln',
+    })
     expect(request.ok).toBe(true)
     expect(request.tokens).toBeLessThan(core.MAX_PROMPT_TOKENS)
   })
@@ -142,22 +186,47 @@ describe('Token-Grenze', () => {
 
 describe('Datum neu rechnen', () => {
   it('verwirft das Jahr des Modells: nächster passender Monat/Tag ab Empfang', () => {
-    expect(core.resolvePickupDate('2025-12-24', '2026-12-16')).toEqual({ date: '2026-12-24', status: 'korrigiert' })
-    expect(core.resolvePickupDate('2027-12-24', '2026-12-16')).toEqual({ date: '2026-12-24', status: 'korrigiert' })
-    expect(core.resolvePickupDate('2026-12-19', '2026-12-16')).toEqual({ date: '2026-12-19', status: 'ok' })
-    expect(core.resolvePickupDate('2026-12-16', '2026-12-16')).toEqual({ date: '2026-12-16', status: 'ok' })
+    expect(core.resolvePickupDate('2025-12-24', '2026-12-16')).toEqual({
+      date: '2026-12-24',
+      status: 'korrigiert',
+    })
+    expect(core.resolvePickupDate('2027-12-24', '2026-12-16')).toEqual({
+      date: '2026-12-24',
+      status: 'korrigiert',
+    })
+    expect(core.resolvePickupDate('2026-12-19', '2026-12-16')).toEqual({
+      date: '2026-12-19',
+      status: 'ok',
+    })
+    expect(core.resolvePickupDate('2026-12-16', '2026-12-16')).toEqual({
+      date: '2026-12-16',
+      status: 'ok',
+    })
   })
 
   it('rollt über den Jahreswechsel und kennt den 29.2.', () => {
-    expect(core.resolvePickupDate('2026-01-03', '2026-12-30').date).toBe('2027-01-03')
-    expect(core.resolvePickupDate('2026-02-29', '2026-12-16').status).toBe('ungueltig')
-    expect(core.resolvePickupDate('2028-02-29', '2026-12-16').date).toBe('2028-02-29')
+    expect(core.resolvePickupDate('2026-01-03', '2026-12-30').date).toBe(
+      '2027-01-03'
+    )
+    expect(core.resolvePickupDate('2026-02-29', '2026-12-16').status).toBe(
+      'ungueltig'
+    )
+    expect(core.resolvePickupDate('2028-02-29', '2026-12-16').date).toBe(
+      '2028-02-29'
+    )
   })
 
   it('ein Tag kurz vor dem Empfang ist „vergangen“, Unsinn ist ungültig', () => {
-    expect(core.resolvePickupDate('2026-12-15', '2026-12-16')).toEqual({ date: null, status: 'vergangen' })
-    expect(core.resolvePickupDate('2026-12-02', '2026-12-16').status).toBe('vergangen')
-    expect(core.resolvePickupDate('morgen', '2026-12-16').status).toBe('ungueltig')
+    expect(core.resolvePickupDate('2026-12-15', '2026-12-16')).toEqual({
+      date: null,
+      status: 'vergangen',
+    })
+    expect(core.resolvePickupDate('2026-12-02', '2026-12-16').status).toBe(
+      'vergangen'
+    )
+    expect(core.resolvePickupDate('morgen', '2026-12-16').status).toBe(
+      'ungueltig'
+    )
     expect(core.resolvePickupDate(null, '2026-12-16').status).toBe('ungueltig')
   })
 })
@@ -179,14 +248,23 @@ describe('Uhrzeit nur wörtlich', () => {
   })
 
   it('kann auch aus dem Verlauf stammen', () => {
-    expect(core.timeIsLiteral('08:00', ['Ja genau', 'Ich komme um 8 Uhr'])).toBe(true)
+    expect(
+      core.timeIsLiteral('08:00', ['Ja genau', 'Ich komme um 8 Uhr'])
+    ).toBe(true)
   })
 })
 
 describe('Antwort des Modells prüfen', () => {
   const base = {
     ist_bestellung: true,
-    positionen: [{ produkt_id: 'musterbrezel', menge: 2, sorte: null, originaltext: '2 Brezeln' }],
+    positionen: [
+      {
+        produkt_id: 'musterbrezel',
+        menge: 2,
+        sorte: null,
+        originaltext: '2 Brezeln',
+      },
+    ],
     abholdatum: '2026-12-19',
     uhrzeit: '09:30',
     name: 'Beispiel',
@@ -202,7 +280,11 @@ describe('Antwort des Modells prüfen', () => {
     reference: 'KI-TEST',
     ...extra,
   })
-  const run = (data, extra) => core.interpretModelOutput(typeof data === 'string' ? data : JSON.stringify(data), ctx(extra))
+  const run = (data, extra) =>
+    core.interpretModelOutput(
+      typeof data === 'string' ? data : JSON.stringify(data),
+      ctx(extra)
+    )
 
   it('macht aus einer Bestellung dieselbe Form wie der Warenkorb-Leser (mit Produkt-ID)', () => {
     const result = run(base)
@@ -218,29 +300,67 @@ describe('Antwort des Modells prüfen', () => {
       hints: [],
     })
     expect(result.order.items).toEqual([
-      { name: 'Musterbrezel', productId: 'musterbrezel', quantity: 2, note: null, text: '2 Brezeln' },
+      {
+        name: 'Musterbrezel',
+        productId: 'musterbrezel',
+        quantity: 2,
+        note: null,
+        text: '2 Brezeln',
+      },
     ])
   })
 
   it('keine Bestellung → keine_bestellung; kaputt oder falsche Form → ungueltig', () => {
-    expect(run({ ...base, ist_bestellung: false }).kind).toBe('keine_bestellung')
+    expect(run({ ...base, ist_bestellung: false }).kind).toBe(
+      'keine_bestellung'
+    )
     expect(run('kein json').kind).toBe('ungueltig')
     expect(run({ hallo: 1 }).kind).toBe('ungueltig')
     expect(run({ ...base, positionen: 'x' }).kind).toBe('ungueltig')
-    expect(run({ ...base, positionen: [{ produkt_id: 'musterbrezel', menge: 'zwei', sorte: null, originaltext: 'x' }] }).kind).toBe('ungueltig')
-    expect(run('```json\n' + JSON.stringify(base) + '\n```').kind).toBe('bestellung')
+    expect(
+      run({
+        ...base,
+        positionen: [
+          {
+            produkt_id: 'musterbrezel',
+            menge: 'zwei',
+            sorte: null,
+            originaltext: 'x',
+          },
+        ],
+      }).kind
+    ).toBe('ungueltig')
+    expect(run('```json\n' + JSON.stringify(base) + '\n```').kind).toBe(
+      'bestellung'
+    )
   })
 
   it('unbekannte oder fremde Produkt-ID: Position bleibt unzugeordnet, Problem', () => {
     const result = run({
       ...base,
       positionen: [
-        { produkt_id: 'gibt-es-nicht', menge: 1, sorte: null, originaltext: 'Zauberkuchen' },
-        { produkt_id: 'unbekannt', menge: 3, sorte: null, originaltext: 'Pizza' },
+        {
+          produkt_id: 'gibt-es-nicht',
+          menge: 1,
+          sorte: null,
+          originaltext: 'Zauberkuchen',
+        },
+        {
+          produkt_id: 'unbekannt',
+          menge: 3,
+          sorte: null,
+          originaltext: 'Pizza',
+        },
       ],
     })
-    expect(result.order.items.map((i) => i.productId)).toEqual([undefined, undefined])
-    expect(result.order.items.map((i) => i.name)).toEqual(['Zauberkuchen', 'Pizza'])
+    expect(result.order.items.map((i) => i.productId)).toEqual([
+      undefined,
+      undefined,
+    ])
+    expect(result.order.items.map((i) => i.name)).toEqual([
+      'Zauberkuchen',
+      'Pizza',
+    ])
     expect(result.order.problems).toContain('unknown_product')
   })
 
@@ -254,36 +374,63 @@ describe('Antwort des Modells prüfen', () => {
   })
 
   it('Ruhetag und Vergangenheit sind Probleme (Datum bleibt beim Ruhetag stehen)', () => {
-    const closed = run({ ...base, abholdatum: '2026-12-21' }, { isDayClosed: (d) => d === '2026-12-21' })
+    const closed = run(
+      { ...base, abholdatum: '2026-12-21' },
+      { isDayClosed: (d) => d === '2026-12-21' }
+    )
     expect(closed.order.pickupDate).toBe('2026-12-21')
     expect(closed.order.problems).toContain('rest_day')
     const past = run({ ...base, abholdatum: '2026-12-15' })
     expect(past.order.pickupDate).toBeNull()
     expect(past.order.problems).toContain('date_past')
-    expect(run({ ...base, abholdatum: null }).order.problems).toContain('pickup_date')
-    expect(run({ ...base, abholdatum: '2026-13-45' }).order.problems).toContain('pickup_date')
+    expect(run({ ...base, abholdatum: null }).order.problems).toContain(
+      'pickup_date'
+    )
+    expect(run({ ...base, abholdatum: '2026-13-45' }).order.problems).toContain(
+      'pickup_date'
+    )
   })
 
   it('Uhrzeit nur, wenn sie im Text steht, sonst null + Problem', () => {
     const invented = run({ ...base, uhrzeit: '11:45' }, { text: 'kurz vor 12' })
     expect(invented.order.pickupTime).toBeNull()
     expect(invented.order.problems).toContain('time_unconfirmed')
-    expect(run({ ...base, uhrzeit: null }).order.problems).toContain('pickup_time')
+    expect(run({ ...base, uhrzeit: null }).order.problems).toContain(
+      'pickup_time'
+    )
   })
 
   it('Änderung/Storno nur als Hinweis; Mengen im Rahmen; unsicher wird bereinigt', () => {
-    const change = run({ ...base, positionen: [], aenderung_oder_storno: true, unsicher: ['  will\nändern '] })
+    const change = run({
+      ...base,
+      positionen: [],
+      aenderung_oder_storno: true,
+      unsicher: ['  will\nändern '],
+    })
     expect(change.order.problems).toContain('change_or_cancel')
     expect(change.order.problems).not.toContain('no_items')
     expect(change.order.hints).toEqual(['will ändern'])
-    const qty = run({ ...base, positionen: [{ produkt_id: 'musterbrezel', menge: 500, sorte: ' Mohn ', originaltext: 'x' }] })
+    const qty = run({
+      ...base,
+      positionen: [
+        {
+          produkt_id: 'musterbrezel',
+          menge: 500,
+          sorte: ' Mohn ',
+          originaltext: 'x',
+        },
+      ],
+    })
     expect(qty.order.items[0]).toMatchObject({ quantity: 99, note: 'Mohn' })
     expect(qty.order.problems).toContain('quantity')
-    expect(run({ ...base, positionen: [] }).order.problems).toContain('no_items')
+    expect(run({ ...base, positionen: [] }).order.problems).toContain(
+      'no_items'
+    )
   })
 
   it('die Bestell-Nummer ist stabil und im Alphabet der Landing-Page', () => {
-    const hash = (v) => Buffer.from(require('crypto').createHash('sha256').update(v).digest())
+    const hash = (v) =>
+      Buffer.from(require('crypto').createHash('sha256').update(v).digest())
     const a = core.referenceFor('MSG-1', hash)
     expect(a).toMatch(/^KI-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/)
     expect(core.referenceFor('MSG-1', hash)).toBe(a)

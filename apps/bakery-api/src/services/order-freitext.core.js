@@ -176,7 +176,10 @@ function buildSchema(productIds) {
             additionalProperties: false,
             required: ['produkt_id', 'menge', 'sorte', 'originaltext'],
             properties: {
-              produkt_id: { type: 'string', enum: [...productIds, 'unbekannt'] },
+              produkt_id: {
+                type: 'string',
+                enum: [...productIds, 'unbekannt'],
+              },
               menge: { type: 'integer', minimum: 1 },
               sorte: { type: ['string', 'null'] },
               originaltext: { type: 'string' },
@@ -285,7 +288,9 @@ function timeIsLiteral(time, texts) {
   if (hour > 23 || Number(minute) > 59) return false
   const h = String(hour)
   const hh = `0?${h}`
-  const patterns = [new RegExp(`(?<![\\d:.])${hh}\\s*[:.h]\\s*${minute}(?!\\d)`)]
+  const patterns = [
+    new RegExp(`(?<![\\d:.])${hh}\\s*[:.h]\\s*${minute}(?!\\d)`),
+  ]
   if (minute === '00') {
     patterns.push(
       new RegExp(`(?<![\\d:.])${hh}\\s*(?:uhr|h)(?![a-zäöüß])`, 'i'),
@@ -300,7 +305,9 @@ function timeIsLiteral(time, texts) {
 
 function formatKontextTime(at, receivedDate) {
   const parts = waCore.berlinParts(new Date(at))
-  return parts.date === receivedDate ? parts.time : `${parts.date} ${parts.time}`
+  return parts.date === receivedDate
+    ? parts.time
+    : `${parts.date} ${parts.time}`
 }
 
 /** Die letzten Nachrichten des Chats, bereinigt (`[{ text, receivedAt }]`). */
@@ -344,7 +351,8 @@ function buildUserMessage({ receivedAt, kontext, text }) {
 function estimateTokens(...parts) {
   let chars = 0
   for (const part of parts) {
-    chars += typeof part === 'string' ? part.length : JSON.stringify(part).length
+    chars +=
+      typeof part === 'string' ? part.length : JSON.stringify(part).length
   }
   return Math.ceil(chars / CHARS_PER_TOKEN)
 }
@@ -405,7 +413,10 @@ function buildRequest(input) {
       : null
   }
   for (let keep = kontext.length; keep >= 0; keep -= 1) {
-    const result = attempt(input.catalogue, kontext.slice(kontext.length - keep))
+    const result = attempt(
+      input.catalogue,
+      kontext.slice(kontext.length - keep)
+    )
     if (result) return result
   }
   const referenced = referencedProducts(input.catalogue, [
@@ -503,7 +514,11 @@ function interpretModelOutput(raw, ctx) {
     const product =
       position.produkt_id !== 'unbekannt' ? byId.get(position.produkt_id) : null
     let quantity = position.menge
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
+    if (
+      !Number.isInteger(quantity) ||
+      quantity < 1 ||
+      quantity > MAX_QUANTITY
+    ) {
       quantity = Number.isInteger(quantity)
         ? Math.min(Math.max(quantity, 1), MAX_QUANTITY)
         : 1

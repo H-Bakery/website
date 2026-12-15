@@ -74,7 +74,8 @@ describe('Migration WhatsApp-Eingang', () => {
       expect(after).not.toContain('eingang_entries')
       expect(after).toEqual(
         before.filter(
-          (t) => !['eingang_entries', ...antworten.TABLES, ...ki.TABLES].includes(t)
+          (t) =>
+            !['eingang_entries', ...antworten.TABLES, ...ki.TABLES].includes(t)
         )
       )
     } finally {

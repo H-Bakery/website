@@ -205,7 +205,12 @@ describe('KI-Vorschlag (TASK-095)', () => {
       note: null,
       estimate: null,
       unparsed: [],
-      problems: ['date_check', 'time_unconfirmed', 'change_or_cancel', 'rest_day'],
+      problems: [
+        'date_check',
+        'time_unconfirmed',
+        'change_or_cancel',
+        'rest_day',
+      ],
       hints: ['Menge geraten'],
     }
     const fill = buildPrefill(

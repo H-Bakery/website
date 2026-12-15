@@ -179,7 +179,10 @@ describe('Bestellung → Eintrag whatsapp-ki', () => {
       {
         kontext: [
           { text: 'Hallo', receivedAt: '2026-12-16T08:00:00.000Z' },
-          { text: 'Seid ihr morgen da?', receivedAt: '2026-12-16T08:01:00.000Z' },
+          {
+            text: 'Seid ihr morgen da?',
+            receivedAt: '2026-12-16T08:01:00.000Z',
+          },
         ],
       }
     )

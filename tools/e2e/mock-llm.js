@@ -113,9 +113,14 @@ function answerFor(request) {
       const hit = forms
         .filter((f) => f.length >= 4)
         .map((f) => stem(f))
-        .find((st) => lower.includes(st))
+        .find((st) => new RegExp(`(^|[^a-zäöüß])${st}`).test(lower))
       if (!hit) continue
-      const group = groups.get(hit) ?? { index: lower.indexOf(hit), products: [] }
+      const group = groups.get(hit) ?? {
+        index:
+          lower.search(new RegExp(`(^|[^a-zäöüß])${hit}`)) +
+          (lower.startsWith(hit) ? 0 : 1),
+        products: [],
+      }
       group.products.push(product)
       groups.set(hit, group)
       break
@@ -123,9 +128,10 @@ function answerFor(request) {
   }
   const positions = []
   for (const [, group] of groups) {
-    const sized = group.products.find((p) =>
-      (/(\d{3,4})\s*g\b/.exec(p.name)?.[1] ?? '') &&
-      lower.includes(/(\d{3,4})\s*g\b/.exec(p.name)[1])
+    const sized = group.products.find(
+      (p) =>
+        (/(\d{3,4})\s*g\b/.exec(p.name)?.[1] ?? '') &&
+        lower.includes(/(\d{3,4})\s*g\b/.exec(p.name)[1])
     )
     const product = sized ?? group.products[0]
     positions.push({
@@ -133,7 +139,9 @@ function answerFor(request) {
         enumIds.size && !enumIds.has(product.id) ? 'unbekannt' : product.id,
       menge: quantityBefore(text, group.index),
       sorte: null,
-      originaltext: text.slice(Math.max(0, group.index - 4), group.index + 14).trim(),
+      originaltext: text
+        .slice(Math.max(0, group.index - 4), group.index + 14)
+        .trim(),
     })
   }
   if (lower.includes('[mock:fremde-id]')) {
@@ -165,11 +173,16 @@ function answerFor(request) {
     const day = /\bzum (\d{1,2})\.(?:\s?(\d{1,2})\.)?/.exec(lower)
     const weekday = Object.keys(WEEKDAYS).find((w) => lower.includes(w))
     if (day) {
-      const month = day[2] ? Number(day[2]) : Number((calendar[0]?.[1] ?? '2026-12-15').slice(5, 7))
+      const month = day[2]
+        ? Number(day[2])
+        : Number((calendar[0]?.[1] ?? '2026-12-15').slice(5, 7))
       // absichtlich das falsche Jahr (Fehlerbild aus dem Probelauf)
-      date = `${year - 1}-${String(month).padStart(2, '0')}-${String(Number(day[1])).padStart(2, '0')}`
+      date = `${year - 1}-${String(month).padStart(2, '0')}-${String(
+        Number(day[1])
+      ).padStart(2, '0')}`
     } else if (weekday) {
-      date = calendar.slice(1).find((c) => c[0] === WEEKDAYS[weekday])?.[1] ?? null
+      date =
+        calendar.slice(1).find((c) => c[0] === WEEKDAYS[weekday])?.[1] ?? null
     }
   }
 
@@ -183,7 +196,9 @@ function answerFor(request) {
   }
 
   const nameMatch =
-    /\b(?:ich bin|hier ist|mein name ist|name:)\s+([A-ZÄÖÜ][\wäöüß-]+)/.exec(text)
+    /\b(?:ich bin|hier ist|mein name ist|name:)\s+([A-ZÄÖÜ][\wäöüß-]+)/.exec(
+      text
+    )
   const unsicher = directive('unsicher')
 
   return {
@@ -200,7 +215,10 @@ function answerFor(request) {
 function startMockLlm({ port = 0, key = null, host = '127.0.0.1' } = {}) {
   const requests = []
   const server = http.createServer((req, res) => {
-    if (req.method === 'GET' && (req.url === '/health' || req.url === '/v1/models')) {
+    if (
+      req.method === 'GET' &&
+      (req.url === '/health' || req.url === '/v1/models')
+    ) {
       res.writeHead(200, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify({ ok: true, data: [{ id: 'mock-modell' }] }))
       return
@@ -241,7 +259,8 @@ function startMockLlm({ port = 0, key = null, host = '127.0.0.1' } = {}) {
       const delay = user.includes('[mock:langsam]') ? 600 : 0
       let content
       if (user.includes('[mock:kaputt]')) content = 'das ist kein JSON'
-      else if (user.includes('[mock:schema]')) content = JSON.stringify({ hallo: 1 })
+      else if (user.includes('[mock:schema]'))
+        content = JSON.stringify({ hallo: 1 })
       else content = JSON.stringify(answerFor(body))
       reply(
         200,

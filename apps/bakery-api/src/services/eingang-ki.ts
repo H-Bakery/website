@@ -71,7 +71,9 @@ export interface KiStats {
 function maxPromptTokens(): number {
   const wanted = Number((process.env['LLM_MAX_PROMPT_TOKENS'] ?? '').trim())
   const cap = freitext.MAX_PROMPT_TOKENS as number
-  return Number.isFinite(wanted) && wanted >= 500 && wanted <= cap ? wanted : cap
+  return Number.isFinite(wanted) && wanted >= 500 && wanted <= cap
+    ? wanted
+    : cap
 }
 
 const MAX_PARALLEL = 2
@@ -185,7 +187,11 @@ export class EingangKi {
       const code = error instanceof LlmError ? error.code : 'unavailable'
       const status = error instanceof LlmError ? error.status : undefined
       await this.count('modellfehler', input.now)
-      this.log('modell_nicht_erreichbar', started, status ? `${code}_${status}` : code)
+      this.log(
+        'modell_nicht_erreichbar',
+        started,
+        status ? `${code}_${status}` : code
+      )
       return { kind: 'modell_nicht_erreichbar', code }
     }
     const kontext = request.kontext as KiKontext[]

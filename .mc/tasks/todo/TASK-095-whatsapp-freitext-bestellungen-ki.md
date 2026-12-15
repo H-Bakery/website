@@ -114,3 +114,12 @@ Gegen das echte lokale Modell, 88 **synthetische** Nachrichten (49 zum Abstimmen
   Ausgabe außerhalb des Schemas / unbekannte Produkt-ID → `problems`, Datumsauflösung, kein Inhalt in Logs.
 - Verwaltung: E2E „KI-Vorschlag übernehmen“ und „Kein Bestellwunsch“; synthetische Daten.
 - Docs: `docs/api/eingang.md`, Runbook (LLM-Umgebung, Schlüssel als Datei, Abschalten).
+
+## Umsetzung (2026-12-15)
+
+Gebaut: LLM-Client (`src/services/llm/`), Regeln in `order-freitext.core.js`, `EingangKi`, Eintrag `whatsapp-ki`
+(immer „prüfen“, keine Reaktion), Zähler (`eingang_ki_counters`, `GET /api/eingang/ki-statistik`), Verwaltung
+(KI-Badge, Originaltext + Verlauf, „Kein Bestellwunsch“, Zähler für den Inhaber), Mock-Modell
+(`tools/e2e/mock-llm.js`), E2E, Probe `tools/llm-probe/`, Doku (`docs/api/eingang.md`, Runbook).
+Offen für den Inhaber: Spitznamen als `auch_genannt` in hq pflegen (z. B. Brezen, Wecke), Modell-Env + Schlüsseldatei
+auf der Box setzen (Runbook), echter Probelauf mit `tools/llm-probe`.

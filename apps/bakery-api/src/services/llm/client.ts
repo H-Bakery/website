@@ -96,7 +96,9 @@ export function loadLlmConfig(
     model,
     apiKeyFile: (env['LLM_API_KEY_FILE'] ?? '').trim() || null,
     timeoutMs:
-      Number.isFinite(timeout) && timeout >= 1000 ? timeout : DEFAULT_TIMEOUT_MS,
+      Number.isFinite(timeout) && timeout >= 1000
+        ? timeout
+        : DEFAULT_TIMEOUT_MS,
     reasoningEffort,
   }
 }
@@ -160,7 +162,8 @@ export class LlmClient {
       ...request.extraBody,
     }
     if (request.maxTokens) body['max_tokens'] = request.maxTokens
-    if (config.reasoningEffort) body['reasoning_effort'] = config.reasoningEffort
+    if (config.reasoningEffort)
+      body['reasoning_effort'] = config.reasoningEffort
     if (request.jsonSchema) {
       body['response_format'] = {
         type: 'json_schema',
