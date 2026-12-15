@@ -9,6 +9,8 @@ export interface VerlaufEintrag {
   id: string
   role: 'user' | 'assistant'
   content: string
+  /** Zeitpunkt (ms), nur Anzeige. */
+  zeit?: number
   /** Statuszeilen und Quellen, nur Anzeige. */
   quellen?: string[]
   vorschlaege?: Array<{ id: string; label: string; url: string }>

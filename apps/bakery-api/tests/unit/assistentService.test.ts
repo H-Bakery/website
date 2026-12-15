@@ -1,7 +1,11 @@
 /**
  * TASK-096: Verlauf aus dem Browser prüfen (`validateHistory`).
  */
-import { LIMITS, validateHistory } from '../../src/services/assistent.service'
+import {
+  buildSystemPrompt,
+  LIMITS,
+  validateHistory,
+} from '../../src/services/assistent.service'
 
 describe('validateHistory', () => {
   const user = (content: string) => ({ role: 'user', content })
@@ -43,5 +47,20 @@ describe('validateHistory', () => {
     )
     msgs.push(user('Ende'))
     expect(validateHistory(msgs).message).toMatch(/zu lang/)
+  })
+})
+
+describe('buildSystemPrompt', () => {
+  const prompt = buildSystemPrompt('2026-03-12')
+  it('verlangt kurze Antworten, Zahl zuerst, ohne Vorrede', () => {
+    expect(prompt).toContain('höchstens 2-3 kurze Sätze')
+    expect(prompt).toContain('bis zu 5 kurze Stichpunkte')
+    expect(prompt).toContain('Die Zahl oder das Ergebnis steht vorn')
+    expect(prompt).toContain('nie „Ich habe nachgesehen“')
+  })
+  it('behält die Regeln: Zahlen nur aus Werkzeugen, Du-Form, Deutsch', () => {
+    expect(prompt).toContain('nur, wenn sie in einem Werkzeugergebnis stehen')
+    expect(prompt).toContain('Duze ihn')
+    expect(prompt).toContain('auf Deutsch')
   })
 })

@@ -42,7 +42,8 @@ test('Inhaber: fragen, Antwort mit Quelle, Sprungknopf - springt erst auf Klick,
   await ask(page, 'Gibt es neue Bestellungen im WhatsApp-Eingang?')
   const answer = page.getByTestId('assistent-antwort').last()
   await expect(answer).toContainText('whatsapp_eingang')
-  await expect(answer).toContainText('Quellen: WhatsApp-Eingang')
+  await expect(answer).toContainText('Quelle:')
+  await expect(answer).toContainText('WhatsApp-Eingang')
 
   // Nichts springt von allein.
   await expect(page).toHaveURL(/\/admin$/)
@@ -81,6 +82,24 @@ test('Esc schließt die Schublade, Enter sendet, der Verlauf bleibt im Tab', asy
   // „Neues Gespräch“ leert den Verlauf
   await page.getByRole('button', { name: 'Neues Gespräch' }).click()
   await expect(page.getByTestId('assistent-antwort')).toHaveCount(0)
+})
+
+test('Antwort als Chat: Aufzählung und Fettdruck, kein Überlauf, Vorschlag-Chip', async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  await signIn(page, 'inhaber')
+  await page.goto('/admin')
+  await page.getByRole('button', { name: OPEN }).click()
+  await ask(page, '[mock:liste] Was ist für Samstag vorbestellt?')
+  const answer = page.getByTestId('assistent-antwort').last()
+  await expect(answer.getByRole('listitem')).toHaveCount(3)
+  await expect(answer.locator('strong')).toHaveText('3 Vorbestellungen')
+  // Nichts läuft über den Bildschirm (Handy 375 px).
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
 })
 
 test('Modell weg: freundlicher Hinweis statt Absturz', async ({ page }) => {

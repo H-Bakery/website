@@ -25,6 +25,7 @@
  * Nachricht, danach ein Text aus dem Werkzeugergebnis; mit `stream: true` als
  * SSE (Text in Brocken, Werkzeugaufruf in Deltas). Schalter in der Nutzer-Nachricht:
  *   [mock:ausfall] HTTP 500   [mock:langsam] 0,6 s je Antwort   [mock:sehr-langsam] 5 s
+ *   [mock:liste]       kurze Antwort mit **Fettdruck** und "- "-Aufzählung nach dem Werkzeug
  *   [mock:kein-tool]   Text ohne Werkzeug      [mock:schleife]  ruft immer wieder ein Werkzeug auf
  *   [mock:fremdes-tool] ein Werkzeug, das es nicht gibt   [mock:kaputte-args] kein JSON als Argumente
  *   [mock:abbruch] bricht den Strom mitten im Text ab
@@ -299,6 +300,11 @@ function assistantPlan(body) {
 
   if (lower.includes('[mock:schleife]') && names.size) {
     return { toolCalls: [{ name: [...names][0], arguments: '{}' }] }
+  }
+  if (last.role === 'tool' && lower.includes('[mock:liste]')) {
+    return {
+      text: '**3 Vorbestellungen** für Samstag:\n- Landbrot: 2\n- Brötchen: 6\n- Zwetschgenkuchen: 1',
+    }
   }
   if (last.role === 'tool' && !lower.includes('[mock:schleife]')) {
     const results = messages.filter((m) => m.role === 'tool')
