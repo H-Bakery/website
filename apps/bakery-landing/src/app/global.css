@@ -2,6 +2,12 @@
 
 /* Brand Color Variables */
 :root {
+  --bakery-sans: 'Helvetica Neue', Arial, sans-serif;
+  --bakery-display: Georgia, 'Times New Roman', serif;
+  --bakery-paper: #fdf9f1;
+  --bakery-ink: #3a241c;
+  --bakery-leaf: #375336;
+
   /* New brand palette */
   --brand-highlight: #d038ba;
   --brand-base-macchiato: #928168;
@@ -470,22 +476,6 @@ summary svg {
   }
 }
 
-/* Smooth page transitions */
-body {
-  animation: pageLoad 0.6s ease-out;
-}
-
-@keyframes pageLoad {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 /* Link hover effects */
 a {
   position: relative;
@@ -664,8 +654,10 @@ section {
 /* Mobile-specific optimizations */
 @media (max-width: 600px) {
   /* Reduce motion for better mobile performance */
-  * {
-    animation-duration: 0.3s !important;
+  @media (prefers-reduced-motion: no-preference) {
+    * {
+      animation-duration: 0.3s !important;
+    }
   }
 
   /* Simpler transitions on mobile */

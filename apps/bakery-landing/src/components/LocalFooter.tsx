@@ -73,6 +73,7 @@ const ColumnTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 
 const NAVIGATION = [
   { label: 'Sortiment', path: '/products' },
+  { label: 'Vegane Backwaren', path: '/vegan' },
   { label: 'Neuigkeiten', path: '/news' },
   { label: 'Über uns', path: '/about' },
   { label: 'Kontakt', path: '/contact' },

@@ -20,6 +20,7 @@ export interface HQProduct {
   price: number | null
   available: boolean
   seasonal: boolean
+  vegan?: boolean
   image: string | null
   /** Set only when `image` is an image rendered from the product's 3D model. */
   renderedImage?: RenderedProductImage
@@ -171,6 +172,7 @@ export function getHQProducts(): HQProduct[] {
             : null,
         available: p.available ?? true,
         seasonal: p.seasonal ?? false,
+        vegan: p.vegan,
         image,
         // Only present with a rendered image: without one the product has
         // exactly the fields it had before (the export stays the same).
@@ -218,14 +220,15 @@ export function getProductsByCategory(): ProductsByCategory[] {
   for (const product of products) {
     if (!isListed(product)) continue
     const cat = product.category
-    if (!grouped.has(cat)) grouped.set(cat, [])
-    grouped.get(cat)!.push(product)
+    const group = grouped.get(cat)
+    if (group) group.push(product)
+    else grouped.set(cat, [product])
   }
 
   return CATEGORY_ORDER.filter((key) => grouped.has(key)).map((key) => ({
     key,
     label: CATEGORY_LABELS[key] || key,
-    products: grouped.get(key)!,
+    products: grouped.get(key) ?? [],
   }))
 }
 
@@ -295,6 +298,7 @@ export function loadProducts(): Product[] {
     description: p.description || p.short_description || undefined,
     available: p.available,
     seasonal: p.seasonal,
+    isVegan: p.vegan,
   }))
 }
 
@@ -332,4 +336,9 @@ export function relatedProducts(
   const after = sameCategory.filter((p) => p.id > current.id)
   const before = sameCategory.filter((p) => p.id < current.id)
   return [...after, ...before].slice(0, count)
+}
+
+/** Nur angebotene, ausdrücklich als vegan bestätigte Artikel. */
+export function loadVeganProducts(listed = loadListedProducts()): Product[] {
+  return listed.filter((product) => product.isVegan === true)
 }

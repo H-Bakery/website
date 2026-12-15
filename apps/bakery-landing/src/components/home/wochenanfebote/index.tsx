@@ -1,84 +1,43 @@
-import React from 'react'
-import {
-  Box,
-  Container,
-  Grid,
-  Typography,
-  Button,
-  Divider,
-} from '@mui/material'
-import Card, { DailyOffer } from './Card'
-
+import Link from 'next/link'
+import ArrowForward from '@mui/icons-material/ArrowForward'
 import { ANGEBOTE, BROTPLAN_GUELTIG_AB } from './offers'
+import styles from '../home.module.css'
 
-const Brotplan = () => {
+export default function Brotplan() {
   return (
-    <Box
-      sx={{
-        bgcolor: 'background.paper',
-        py: 6,
-      }}
+    <section
+      className={styles.plan}
+      id="brotplan"
+      aria-labelledby="plan-heading"
     >
-      <Container>
-        <Box
-          sx={{
-            mb: 5,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-          }}
-        >
-          <Typography
-            variant="h3"
-            align="center"
-            sx={{
-              fontSize: { xs: '9vw', sm: '2.5rem' },
-              fontWeight: 'bold',
-              mb: 1,
-            }}
-          >
-            Unser Brotplan
-          </Typography>
-          <Divider
-            sx={{
-              width: '80px',
-              borderWidth: 2,
-              borderColor: 'primary.main',
-              mb: 2,
-            }}
-          />
-          <Typography
-            variant="subtitle1"
-            align="center"
-            color="text.secondary"
-            sx={{ maxWidth: '800px' }}
-          >
-            Jeden Tag eine gute Auswahl an frisch gebackenen Brotspezialitäten –
-            mit besten Zutaten und viel Handwerksqualität aus unserer Backstube.
-            Gültig ab dem {BROTPLAN_GUELTIG_AB}.
-          </Typography>
-        </Box>
-
-        <Grid container spacing={3}>
-          {ANGEBOTE.map((item) => (
-            <Grid key={item.name} item xs={12} sm={6} md={4}>
-              <Card {...item} />
-            </Grid>
-          ))}
-        </Grid>
-
-        <Box sx={{ mt: 4, textAlign: 'center' }}>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Natürlich. Regional. Handgemacht. – Die Auswahl kann nach
-            Verfügbarkeit variieren. Bitte fragen Sie bei Interesse nach.
-          </Typography>
-          <Button variant="outlined" color="primary" href="/products">
-            Unser komplettes Sortiment entdecken
-          </Button>
-        </Box>
-      </Container>
-    </Box>
+      <div>
+        <h2 id="plan-heading">Unser Brotplan</h2>
+        <p>
+          Wann kommt Ihr Lieblingsbrot aus dem Ofen? Wählen Sie einen Backtag
+          für die Details.
+        </p>
+        <p>Gültig ab dem {BROTPLAN_GUELTIG_AB}. Die Auswahl kann variieren.</p>
+        <Link href="/bestellen">
+          Brot vorbestellen <ArrowForward />
+        </Link>
+      </div>
+      <div>
+        {ANGEBOTE.map(({ name, specialOffers }) => (
+          <details key={name}>
+            <summary>
+              <strong>{name}</strong>
+              <span>
+                {specialOffers.map((offer) => offer.name).join(' · ')}
+              </span>
+            </summary>
+            {specialOffers.map((offer) => (
+              <p key={offer.name}>
+                <b>{offer.name}</b> {offer.description}
+              </p>
+            ))}
+          </details>
+        ))}
+      </div>
+    </section>
   )
 }
-
-export default Brotplan

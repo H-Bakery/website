@@ -24,7 +24,8 @@ const Modal: React.FC<Props> = (props) => {
       sx={{
         position: 'fixed',
         zIndex: '1000',
-        bgcolor: 'rgba(255,255,255,0.66)',
+        bgcolor: 'rgba(253,249,241,0.98)',
+        overflowY: 'auto',
         backdropFilter: 'blur(8px)',
         p: 2,
         pt: { xs: 10, md: 13 },

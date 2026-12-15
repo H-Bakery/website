@@ -25,7 +25,7 @@ import ScheduleIcon from '@mui/icons-material/Schedule'
 import PhoneIcon from '@mui/icons-material/Phone'
 import LocationOnIcon from '@mui/icons-material/LocationOn'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline'
+import Leaf from '../../../components/icons/Leaf'
 import GrainIcon from '@mui/icons-material/Grain'
 import Image from 'next/image'
 import {
@@ -76,6 +76,8 @@ export async function generateMetadata({
     }
   }
 
+  const vegan = product.isVegan === true && isListed(product)
+  const title = `${product.name}${vegan ? ' (vegan)' : ''} - Bäckerei Heusser`
   const baseUrl = SITE_URL
   // Social previews (og:image / twitter:image) don't support SVG – fall back
   // to the generic OG image for vector product illustrations.
@@ -90,7 +92,7 @@ export async function generateMetadata({
       : `${SITE_URL}/og-image.jpg`
 
   return {
-    title: `${product.name} - Bäckerei Heusser`,
+    title,
     // Nicht angeboten: Seite bleibt für alte Links, aber nicht im Index.
     // `robots` der Seite ersetzt das aus layout.tsx ganz - damit fällt auch
     // dessen googleBot-`index` weg.
@@ -103,7 +105,7 @@ export async function generateMetadata({
       canonical: `${baseUrl}/products/${product.id}`,
     },
     openGraph: pageOpenGraph({
-      title: `${product.name} - Bäckerei Heusser`,
+      title,
       description:
         product.description ||
         `Frische ${product.name} aus unserer traditionellen Handwerksbäckerei`,
@@ -119,7 +121,7 @@ export async function generateMetadata({
     }),
     twitter: {
       card: 'summary_large_image',
-      title: `${product.name} - Bäckerei Heusser`,
+      title,
       description:
         product.description ||
         `Frische ${product.name} aus unserer traditionellen Handwerksbäckerei`,
@@ -301,17 +303,15 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
               {/* Product Badges */}
               <Box sx={{ display: 'flex', gap: 1, mb: 3, flexWrap: 'wrap' }}>
-                {product.isVegan && (
+                {listed && product.isVegan === true && (
                   <Chip
-                    icon={<CheckCircleOutlineIcon />}
+                    icon={<Leaf />}
                     label="Vegan"
                     size="small"
                     sx={{
-                      bgcolor: 'grey.50',
-                      color: 'text.primary',
-                      border: '1px solid',
-                      borderColor: 'grey.300',
-                      '& .MuiChip-icon': { color: 'primary.main' },
+                      bgcolor: '#e5eedc',
+                      color: 'var(--bakery-leaf)',
+                      '& .MuiChip-icon': { color: 'inherit' },
                     }}
                   />
                 )}

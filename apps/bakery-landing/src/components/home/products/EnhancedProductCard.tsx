@@ -11,9 +11,7 @@ import {
   CardMedia,
   Fade,
 } from '@mui/material'
-import LocalFireDepartmentIcon from '@mui/icons-material/LocalFireDepartment'
-import NewReleasesIcon from '@mui/icons-material/NewReleases'
-import LocalFloristIcon from '@mui/icons-material/LocalFlorist'
+import Leaf from '../../icons/Leaf'
 import Image from 'next/image'
 
 import { formatPrice } from '../../../utils/formatPrice'
@@ -21,26 +19,8 @@ import { Product } from '../../../types/product'
 import RenderedImage from '../../products/RenderedImage'
 import { AddToCartButton } from '../../order/AddToCartButton'
 
-// Animation keyframes removed - using simple CSS transitions instead
-
-interface EnhancedProductCardProps extends Product {
-  isFreshToday?: boolean
-  isNew?: boolean
-  isOrganic?: boolean
-}
-
-const EnhancedProductCard: React.FC<EnhancedProductCardProps> = (props) => {
-  const {
-    isFreshToday = props.id % 2 === 0,
-    isNew = props.id % 10 === 1,
-    isOrganic = props.isVegan || false,
-    ...product
-  } = props
-
-  const imageSrc =
-    product.imageUrl ||
-    product.image ||
-    '/assets/images/products/erdbeertorte.jpg'
+const EnhancedProductCard: React.FC<Product> = (product) => {
+  const imageSrc = product.imageUrl || product.image
 
   const [isHovered, setIsHovered] = useState(false)
 
@@ -51,40 +31,35 @@ const EnhancedProductCard: React.FC<EnhancedProductCardProps> = (props) => {
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* Badges - Commented out as requested */}
-      {/* <Box sx={styles.badgeContainer}>
-        {isFreshToday && (
-          <Chip
-            icon={<LocalFireDepartmentIcon />}
-            label="Heute frisch"
-            size="small"
-            sx={styles.freshBadge}
-          />
-        )}
-        {isNew && (
-          <Chip
-            icon={<NewReleasesIcon />}
-            label="Neu"
-            size="small"
-            sx={styles.newBadge}
-          />
-        )}
-        {isOrganic && (
-          <Chip
-            icon={<LocalFloristIcon />}
-            label="Bio"
-            size="small"
-            sx={styles.organicBadge}
-          />
-        )}
-      </Box> */}
-
       <CardActionArea
         component={Link}
         href={`/products/${product.id}`}
         sx={styles.actionArea}
       >
         <CardMedia component="div" sx={styles.imageContainer}>
+          {product.isVegan === true && (
+            <Box
+              component="span"
+              sx={{
+                position: 'absolute',
+                left: 12,
+                top: 12,
+                zIndex: 1,
+                pointerEvents: 'none',
+                color: 'var(--bakery-leaf)',
+                backgroundColor: '#e5eedc',
+                font: '600 14px var(--bakery-sans)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.5,
+                px: 1.5,
+                py: 0.75,
+                borderRadius: 999,
+              }}
+            >
+              <Leaf fontSize="small" /> Vegan
+            </Box>
+          )}
           <Box sx={styles.imageWrapper}>
             {/* `fill` statt width/height: das Bild füllt den 200px-Rahmen des
                 Wrappers, und next/image warnt im Dev-Modus nicht mehr, dass
@@ -98,7 +73,7 @@ const EnhancedProductCard: React.FC<EnhancedProductCardProps> = (props) => {
                 alt={product.name}
                 sizes="200px"
               />
-            ) : (
+            ) : imageSrc ? (
               <Image
                 fill
                 src={imageSrc}
@@ -107,9 +82,10 @@ const EnhancedProductCard: React.FC<EnhancedProductCardProps> = (props) => {
                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                 style={{
                   objectFit: imageSrc.endsWith('.svg') ? 'contain' : 'cover',
+                  padding: imageSrc.endsWith('.svg') ? '22px' : 0,
                 }}
               />
-            )}
+            ) : null}
           </Box>
 
           {/* Hover-Hinweis: die ganze Karte führt zur Produktseite. Nur
@@ -172,7 +148,17 @@ const styles = {
     flexDirection: 'column',
     height: '100%',
     position: 'relative',
-    overflow: 'visible',
+    overflow: 'hidden',
+    border: '1px solid #e8dccb',
+    boxShadow: 'none',
+    borderRadius: '16px',
+    '& .MuiButton-root': {
+      fontFamily: 'var(--bakery-sans)',
+      fontSize: '1rem',
+      width: '100%',
+      borderRadius: 999,
+    },
+    '& [role="group"]': { justifyContent: 'center' },
     transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
     '&:hover': {
       transform: 'translateY(-6px)',
@@ -182,47 +168,19 @@ const styles = {
       },
     },
   },
-  badgeContainer: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    zIndex: 2,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 0.5,
-  },
-  freshBadge: {
-    backgroundColor: 'secondary.main', // Dusty rose
-    color: 'primary.dark',
-    fontWeight: 'bold',
-    '& .MuiChip-icon': {
-      color: 'primary.dark',
-    },
-  },
-  newBadge: {
-    backgroundColor: 'primary.main', // Warm brown
-    color: 'white',
-    fontWeight: 'bold',
-    '& .MuiChip-icon': {
-      color: 'white',
-    },
-  },
-  organicBadge: {
-    backgroundColor: 'success.main',
-    color: 'white',
-    fontWeight: 'bold',
-    '& .MuiChip-icon': {
-      color: 'white',
-    },
-  },
   actionArea: {
     flexGrow: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    '&::after': { display: 'none' },
+    '&:focus-visible': { outlineOffset: '-4px' },
   },
   imageContainer: {
     position: 'relative',
     height: 200,
     overflow: 'hidden',
-    backgroundColor: 'grey.50', // Warm cream background
+    backgroundColor: '#f5ecde',
   },
   imageWrapper: {
     position: 'relative', // Bezugsrahmen für das `fill`-Bild
@@ -262,7 +220,9 @@ const styles = {
   },
   name: {
     fontWeight: 700,
-    fontSize: '1.15rem',
+    fontFamily: 'var(--bakery-display)',
+    fontSize: '1.35rem',
+    overflowWrap: 'anywhere',
     lineHeight: 1.3,
     mb: 1,
     overflow: 'hidden',
@@ -272,12 +232,13 @@ const styles = {
     WebkitBoxOrient: 'vertical',
   },
   description: {
+    fontFamily: 'var(--bakery-sans)',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     display: '-webkit-box',
     WebkitLineClamp: 2,
     WebkitBoxOrient: 'vertical',
-    fontSize: '0.875rem',
+    fontSize: '1rem',
     mb: 1.5,
   },
   footer: {
@@ -287,12 +248,14 @@ const styles = {
     marginTop: 'auto',
   },
   categoryChip: {
-    backgroundColor: 'grey.100', // Soft beige background
+    backgroundColor: 'action.hover',
     color: 'primary.main', // Warm brown text
     fontWeight: 'medium',
     fontSize: '0.75rem',
   },
   price: {
+    fontFamily: 'var(--bakery-sans)',
+    fontSize: '1.1rem',
     fontWeight: 'bold',
     color: 'primary.main', // Warm brown price
   },

@@ -7,7 +7,7 @@ interface Props {
 }
 
 /**
- * Die Striche sitzen in einem 36x28 großen Rahmen (`.bars`); der Knopf legt
+ * Die Striche sitzen in einem 26x20 großen Rahmen (`.bars`); der Knopf legt
  * ringsum Innenabstand an, damit die Trefferfläche mindestens 44x44 groß ist
  * (WCAG 2.5.5), ohne dass sich das Aussehen ändert.
  */
@@ -41,15 +41,15 @@ const Hamburger: React.FC<Props> = (props) => {
 
         '& .bars': {
           display: 'block',
-          width: 36,
-          height: 28,
+          width: 26,
+          height: 20,
           position: 'relative',
         },
 
         '& .bar': {
           display: 'block',
           position: 'absolute',
-          height: 4,
+          height: 2,
           width: '100%',
           bgcolor: 'text.primary',
           borderRadius: '8px',
@@ -64,12 +64,12 @@ const Hamburger: React.FC<Props> = (props) => {
           },
 
           '&:nth-of-type(2), &:nth-of-type(3)': {
-            top: 12,
+            top: 9,
             width: '80%',
           },
 
           '&:nth-of-type(4)': {
-            top: 24,
+            top: 18,
             width: '66%',
           },
         },
@@ -83,13 +83,13 @@ const Hamburger: React.FC<Props> = (props) => {
           '&:nth-of-type(2)': {
             transform: 'rotate(45deg)',
             width: '100%',
-            right: '-5%',
+            right: 0,
           },
 
           '&:nth-of-type(3)': {
             transform: 'rotate(-45deg)',
             width: '100%',
-            right: '-5%',
+            right: 0,
           },
 
           '&:nth-of-type(4)': {

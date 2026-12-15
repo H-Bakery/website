@@ -19,6 +19,7 @@ interface MenuItem {
 
 const items: MenuItem[] = [
   { label: 'Sortiment', path: '/products' },
+  { label: 'Vegan', path: '/vegan' },
   { label: 'Neuigkeiten', path: '/news' },
   { label: 'Über uns', path: '/about' },
   { label: 'Kontakt', path: '/contact' },
@@ -28,14 +29,8 @@ const ctaItems: MenuItem[] = [
   { label: 'Bestellen', path: '/bestellen', cta: true },
 ]
 
-/**
- * Platz, den der fixierte Header im Seitenfluss belegt: Abstand oben + Leiste +
- * Abstand unten (siehe `styles.header`). Der Wrapper in `Header` reserviert ihn,
- * damit Seiteninhalt - etwa die Breadcrumbs - nicht unter der Leiste beginnt.
- * Der vollflächige Hero der Startseite zieht sich per negativem Rand wieder
- * darunter (`EnhancedHero`).
- */
-export const HEADER_SPACE = { xs: 72, sm: 102 }
+// Gleicher Abstand für die fixierte Kopfzeile und Sprungziele.
+export const HEADER_SPACE = { xs: 68, sm: 84 }
 
 const Header = () => {
   const [open, setOpen] = React.useState(false)
@@ -80,7 +75,14 @@ const Header = () => {
           </Box>
         </Box>
         {/* Mobile hamburger */}
-        <Box sx={{ display: { xs: 'flex', md: 'none' } }}>
+        <Box
+          sx={{
+            display: { xs: 'flex', md: 'none' },
+            alignItems: 'center',
+            gap: 1.5,
+          }}
+        >
+          <Item {...ctaItems[0]} />
           <Hamburger setOpen={setOpen} open={open} />
         </Box>
       </Box>
@@ -112,24 +114,21 @@ const Header = () => {
  * der Mitte der Leiste steht - und es kann sie nicht überdecken, weil es im
  * normalen Fluss liegt statt absolut darüber.
  */
-const SIDE_SLOT = 140
+const SIDE_SLOT = 150
 
 const styles = {
   header: {
     position: 'fixed' as const,
     zIndex: 10001,
-    top: { xs: 8, sm: 16 },
-    left: { xs: 8, sm: 16 },
-    height: { xs: 56, sm: 70 },
-    width: { xs: 'calc(100% - 16px)', sm: 'calc(100% - 32px)' },
+    inset: '0 0 auto',
+    height: HEADER_SPACE,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    bgcolor: 'rgba(255, 255, 255, 0.95)',
-    backdropFilter: 'blur(8px)',
-    boxShadow: '0 2px 12px rgba(90, 46, 42, 0.08)',
-    borderRadius: '8px',
-    p: { xs: 1, sm: 2 },
+    backgroundColor: '#fdf9f1',
+    borderBottom: '1px solid #48271118',
+    px: { xs: '5%', md: 'max(6%, (100% - 1344px) / 2)' },
+    '& a::after': { display: 'none' },
   },
   logoSlot: {
     display: 'flex',
@@ -140,7 +139,7 @@ const styles = {
     cursor: 'pointer',
     '& svg': {
       display: 'block',
-      maxHeight: 40,
+      height: { xs: 31, sm: 42 },
       width: 'auto',
     },
   },
@@ -153,13 +152,8 @@ const styles = {
     display: 'flex',
     flex: 1,
     justifyContent: 'center',
+    gap: { md: '2vw', lg: '2.8vw' },
     px: 1,
-
-    '& .menu-item': {
-      mx: { md: 0.5, lg: 1 },
-      fontFamily: '"Merriweather", serif',
-      fontSize: '0.95rem',
-    },
   },
   mobileMenu: {
     display: 'flex',

@@ -30,7 +30,8 @@ const MobileItem: React.FC<Props> = (props) => {
 }
 
 const styles = {
-  typography: 'button',
+  fontFamily: 'var(--bakery-sans)',
+  fontWeight: 600,
   fontSize: { xs: '1.1rem', sm: '1.3rem' },
   display: 'flex',
   alignItems: 'center',
@@ -50,7 +51,7 @@ const styles = {
     alignSelf: 'flex-end',
     mt: 1,
     px: 3,
-    borderRadius: '8px',
+    borderRadius: 999,
     bgcolor: 'primary.main',
     color: 'primary.contrastText',
     boxShadow: 1,

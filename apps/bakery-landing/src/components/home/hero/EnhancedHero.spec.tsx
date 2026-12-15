@@ -1,8 +1,9 @@
-import { screen } from '@testing-library/react'
+import { screen, fireEvent, act } from '@testing-library/react'
 import { renderWithTheme } from '@bakery/shared/test-utils'
-import { LEGAL } from '../../../config/legal'
 import type { OpenStatus } from '../../../utils/openingHours'
 import EnhancedHero from './EnhancedHero'
+
+jest.mock('next/image', () => 'img')
 
 // Each badge test picks a status (synthetic times). Without one the real
 // getOpenStatus runs against the fake clock set in the test - never against
@@ -36,7 +37,9 @@ describe('EnhancedHero Component', () => {
   it('renders bakery name as headline', () => {
     renderWithTheme(<EnhancedHero />)
 
-    expect(screen.getByText('Bäckerei Heusser')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Bäckerei Heusser' })
+    ).toBeInTheDocument()
   })
 
   it('renders tagline', () => {
@@ -143,42 +146,40 @@ describe('EnhancedHero Component', () => {
     expect(screen.getByText(/^Jetzt geöffnet — /)).toBeInTheDocument()
   })
 
-  it('displays phone number', () => {
+  it('verlinkt Sortiment, vegane Auswahl und Öffnungszeiten', () => {
     renderWithTheme(<EnhancedHero />)
-
-    expect(screen.getByText(LEGAL.phone)).toBeInTheDocument()
-  })
-
-  it('renders CTA buttons', () => {
-    renderWithTheme(<EnhancedHero />)
-
-    expect(screen.getByText('Jetzt bestellen')).toBeInTheDocument()
-    expect(screen.getByText('So finden Sie uns')).toBeInTheDocument()
-  })
-
-  it('has proper heading structure', () => {
-    renderWithTheme(<EnhancedHero />)
-
-    const mainHeading = screen.getByRole('heading', { level: 1 })
-    expect(mainHeading).toBeInTheDocument()
-    expect(mainHeading).toHaveTextContent('Bäckerei Heusser')
-  })
-
-  it('handles image loading gracefully', () => {
-    const { container } = renderWithTheme(<EnhancedHero />)
-
-    expect(container.firstChild).toBeInTheDocument()
-  })
-
-  it('phone number and order button call the shop number from LEGAL', () => {
-    renderWithTheme(<EnhancedHero />)
-
-    expect(screen.getByText(LEGAL.phone).closest('a')).toHaveAttribute(
+    expect(
+      screen.getByRole('link', { name: 'Sortiment entdecken' })
+    ).toHaveAttribute('href', '/products')
+    expect(screen.getByRole('link', { name: 'Vegan' })).toHaveAttribute(
       'href',
-      LEGAL.phoneHref
+      '#vegan'
     )
     expect(
-      screen.getByRole('link', { name: 'Jetzt bestellen' })
-    ).toHaveAttribute('href', LEGAL.phoneHref)
+      screen.getByRole('link', { name: /Jetzt geöffnet/ })
+    ).toHaveAttribute('href', '#location-hours')
+  })
+
+  it('aktualisiert den Öffnungsstatus bei längerem Besuch', () => {
+    jest.useFakeTimers()
+    renderWithTheme(<EnhancedHero />)
+    mockStatus = { kind: 'ruhetag', next: NEXT }
+    act(() => {
+      jest.advanceTimersByTime(60000)
+    })
+    expect(screen.getByText(/Heute Ruhetag/)).toBeInTheDocument()
+  })
+
+  it('blättert nur auf Wunsch, in beide Richtungen auch über das Ende hinaus', () => {
+    jest.useFakeTimers()
+    renderWithTheme(<EnhancedHero />)
+    act(() => {
+      jest.advanceTimersByTime(30000)
+    })
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Brotlaib/)
+    fireEvent.click(screen.getByRole('button', { name: 'Vorheriges Bild' }))
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Laugenbrezeln/)
+    fireEvent.click(screen.getByRole('button', { name: 'Nächstes Bild' }))
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Brotlaib/)
   })
 })

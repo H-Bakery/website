@@ -57,6 +57,7 @@ describe('generate-sitemap', () => {
 
     const { sitemap } = loadModule()
     const locs = sitemap.buildUrls().map((u) => u.loc)
+    expect(locs).toContain(`${BASE}/vegan`)
 
     expect(locs).toContain(`${BASE}/products/1`)
     expect(locs).toContain(`${BASE}/products/3`)

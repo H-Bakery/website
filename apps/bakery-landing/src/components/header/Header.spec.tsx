@@ -13,6 +13,7 @@ const mockUsePathname = usePathname as jest.MockedFunction<typeof usePathname>
 
 const LINKS = [
   ['Sortiment', '/products'],
+  ['Vegan', '/vegan'],
   ['Neuigkeiten', '/news'],
   ['Über uns', '/about'],
   ['Kontakt', '/contact'],

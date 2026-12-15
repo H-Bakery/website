@@ -35,6 +35,34 @@ plain `<a href="/digitale-baeckerei/">`, not `next/link`) and the sitemap lists 
 - Shared brand claims (`REVIEW_SUMMARY` etc.) live in `libs/shared/utils/src/lib/brand.ts`; the
   shop's rules for them (nothing invented, snapshot values) are in [shop.md](./shop.md).
 
+## Startseite und vegane Backwaren
+
+Die Startseite zeigt den Öffnungsstatus mit Sprung zu den Öffnungszeiten. Der Status
+aktualisiert sich jede Minute. Im Schnellzugriff führen Links zum aufklappbaren Brotplan,
+zur Anfahrt, zum Telefon und zu WhatsApp. Die Bildfolge im Kopf wechselt nur per
+Tastendruck oder Klick. Bei reduzierter Bewegung entfallen die Scroll- und Zoomeffekte.
+Die vier neuen WebP-Motive in `public/assets/images/bakery/` sind KI-generierte
+Symbolbilder. Für die Produktkarten gelten weiterhin die Bildregeln des Katalogs.
+
+Ein grünes Blatt kennzeichnet vegane Backwaren. Die [Vorgaben zur Prüfung der Zutaten](../domains/produkte.md#angabe-vegan-task-080)
+gelten auch für die Website. Der gemeinsame Leser übernimmt nur boolesche Werte.
+`loadVeganProducts()` wählt aus dem angebotenen Sortiment ausschließlich Artikel mit
+`vegan: true`. Die Startseite verlinkt bis zu drei Beispiele aus dieser Liste. Die Seite
+`/vegan` zeigt die ganze Liste mit Produktlinks und Vorbestellung. Fehlen
+bestätigte Artikel, bieten beide Seiten eine Rückfrage an. Auch die gebündelte Liste
+erhält keine Vegan-Kennzeichnung. Änderungen werden mit dem nächsten Build sichtbar.
+
+- Die Suche im Sortiment erkennt „vegan“ und gebeugte Formen wie „vegane Brötchen“.
+- Die Startseite verweist in der Beschreibung auf vegane Backwaren. `/vegan` hat einen
+  eigenen Eintrag in der Sitemap, eine kanonische URL und eigene Metadaten für die Suche
+  und geteilte Links. Bei vorhandenen Produkten enthält das HTML eine JSON-LD-`ItemList`
+  mit denselben Produkten und in derselben Reihenfolge wie die sichtbare Liste.
+- Auf der Produktseite erscheint „vegan“ auch im Seitentitel. Die statisch erzeugten
+  Produktseiten verzichten auf `products/loading.tsx`, damit beim Aufruf ohne JavaScript
+  die Produktdaten sichtbar bleiben.
+- `landing-smoke.spec.ts` prüft Bildwechsel, Brotplan sowie den Weg von der Startseite
+  über die vegane Auswahl zum Produkt mit deaktiviertem JavaScript.
+
 ## Sortiment (`/products`)
 
 One component holds the whole listing: `components/home/products/index.tsx` (`Products` with
@@ -72,7 +100,7 @@ categories would match.
 
 - **Header** (`components/header/`): a `<header>` (banner); the links sit in a
   `<nav aria-label="Hauptnavigation">` (one on desktop, one inside the mobile dialog).
-  - desktop: Sortiment, Neuigkeiten, Über uns, Kontakt in the middle, Bestellen as CTA. Logo and CTA
+  - Auf dem Desktop stehen Sortiment, Vegan, Neuigkeiten, Über uns und Kontakt in der Mitte. Bestellen bleibt auch auf dem Handy sichtbar. Logo and CTA
     sit in equally wide side slots (`SIDE_SLOT`), so the menu is centred in normal flow and cannot
     overlap them (checked at 900 and 1440 px). The current page gets `aria-current="page"`.
   - mobile: the hamburger (44x44 hit area) opens a MUI `Modal` whose panel is
@@ -87,7 +115,7 @@ categories would match.
   stops for good on pointerdown/touch, sideways scrolling (trackpad, shift + wheel) or any key
   inside it; a vertical wheel that scrolls the page past it does not stop it. A pause/play button next
   to the dots stops or (deliberately) restarts it. The dots are buttons „Produkt N von M“ with
-  `aria-current`, 44 px hit area (narrowing to 32 px wide on very small screens).
+  `aria-current`, 44 px hit area (narrowing to 28 px wide on very small screens).
 - **404** (`app/not-found.tsx`): Next 16 reads `metadata` from `not-found.tsx` as the last level
   after the layout, also for the export's `404.html`. It sets its own title and `robots: null`,
   which drops the layout's `index, follow`; Next writes `<meta name="robots" content="noindex">`
@@ -205,7 +233,7 @@ per WhatsApp macht die Vorbestellung fest. [Nachrichtenformat](../domains/vorbes
   `contentinfo`): dark brown with opaque text colours (`FOOTER_COLORS`), every link at least 44 px
   high, column titles are paragraphs, not headings. The crest is the static
   `public/assets/images/brand/wappen.svg` (cream fill baked in), loaded lazily as `<img alt="">` -
-  inline it was 55 KB of path data in every page. `icons/brand/Wappen.tsx` stays for the hero.
+  inline it was 55 KB of path data in every page.
   `src/theme/theme.spec.ts` computes every contrast.
 - **Map consent** (`components/home/map/MapConsent.tsx`, two-click solution for OpenStreetMap): its
   `height` is the height of the loaded map (Leaflet needs a fixed one); before consent the notice

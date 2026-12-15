@@ -11,6 +11,7 @@ short_description: "Kleines Baguette für eine Person."
 allergens: [gluten, weizen]
 allergens_source: rezept
 allergen_recipe: Musterbaguette
+vegan: true
 ---
 
 # Musterbaguette klein

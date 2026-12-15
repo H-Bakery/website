@@ -1,94 +1,30 @@
-import React from 'react'
-import { Box, Button, Container, Typography } from '@mui/material'
-import ViewInArIcon from '@mui/icons-material/ViewInAr'
+import Image from 'next/image'
+import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined'
+import styles from './home.module.css'
 
-/**
- * Wo die Digitale Bäckerei liegt: eine eigene statische App, die der
- * Deploy-Workflow unter diesem Pfad in den Export der Landingpage hängt
- * (docs/apps/digitale-baeckerei.md). Mit Schrägstrich am Ende - ohne leitet
- * GitHub Pages erst um.
- */
+// Eigene statische App im Export, deshalb ein normaler Link ohne Next-Router.
 export const DIGITALE_BAECKEREI_PFAD = '/digitale-baeckerei/'
 
-/**
- * Bescheidener Einstieg in die Digitale Bäckerei auf der Startseite.
- * Ein normaler Link (`<a href>`), kein `next/link`: Das Ziel ist keine Route
- * dieser App, der Router würde dort nichts finden.
- */
-const DigitaleBaeckereiTeaser: React.FC = () => (
-  <Box
-    component="section"
-    aria-labelledby="digitale-baeckerei-titel"
-    sx={{ py: { xs: 4, md: 5 }, backgroundColor: '#FFFFFF' }}
-  >
-    <Container maxWidth="md">
-      <Box
-        sx={{
-          display: 'flex',
-          flexDirection: { xs: 'column', sm: 'row' },
-          alignItems: 'center',
-          gap: { xs: 2, sm: 3 },
-          textAlign: { xs: 'center', sm: 'left' },
-          border: '2px solid #E6D8C3',
-          borderRadius: '16px',
-          px: { xs: 2.5, md: 4 },
-          py: { xs: 3, md: 3.5 },
-        }}
-      >
-        <ViewInArIcon
-          aria-hidden
-          sx={{ fontSize: { xs: 44, md: 52 }, color: '#5A2E2A', flexShrink: 0 }}
-        />
-        <Box sx={{ flexGrow: 1 }}>
-          <Typography
-            id="digitale-baeckerei-titel"
-            variant="h5"
-            component="h2"
-            sx={{
-              fontFamily: '"Cinzel", serif',
-              fontWeight: 700,
-              color: '#3B2B28',
-              fontSize: { xs: '1.3rem', md: '1.5rem' },
-              mb: 0.5,
-            }}
-          >
-            Ein Blick in unsere Bäckerei
-          </Typography>
-          <Typography
-            variant="body1"
-            sx={{ color: '#6B5B4B', fontSize: { xs: '1rem', md: '1.05rem' } }}
-          >
-            Theke, Brotregal und Regale in 3D – zum Umschauen am Handy oder am
-            Computer.
-          </Typography>
-        </Box>
-        <Button
-          variant="outlined"
-          href={DIGITALE_BAECKEREI_PFAD}
-          sx={{
-            flexShrink: 0,
-            minHeight: 48,
-            px: 3,
-            py: 1.25,
-            fontSize: { xs: '1rem', md: '1.05rem' },
-            fontWeight: 700,
-            borderColor: '#5A2E2A',
-            color: '#5A2E2A',
-            borderWidth: 2,
-            borderRadius: '8px',
-            whiteSpace: 'nowrap',
-            '&:hover': {
-              borderColor: '#3B2B28',
-              backgroundColor: 'rgba(90, 46, 42, 0.05)',
-              borderWidth: 2,
-            },
-          }}
-        >
-          Digitale Bäckerei öffnen
-        </Button>
-      </Box>
-    </Container>
-  </Box>
-)
-
-export default DigitaleBaeckereiTeaser
+export default function DigitaleBaeckereiTeaser() {
+  return (
+    <section className={styles.tour} aria-labelledby="tour-heading">
+      <Image
+        src="/assets/images/optimized/bakery/artisan-croissants-original.webp"
+        alt="Blick über die Verkaufstheke der Bäckerei"
+        width="1536"
+        height="1152"
+        loading="lazy"
+      />
+      <div>
+        <h2 id="tour-heading">Ein Blick in unsere Bäckerei</h2>
+        <p>
+          Schauen Sie sich vom Brotregal bis zur Kuchentheke in unserem Laden
+          um.
+        </p>
+        <a href={DIGITALE_BAECKEREI_PFAD}>
+          <ViewInArOutlined /> Digitale Bäckerei öffnen
+        </a>
+      </div>
+    </section>
+  )
+}

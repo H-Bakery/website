@@ -49,6 +49,13 @@ test('drei Artikel suchen und vorbestellen, Korb behalten und Angaben vergessen'
   const sheet = page.getByRole('dialog', { name: 'Ihr Korb' })
   await expect(sheet).toBeVisible()
 
+  // Während des Einblendens misst Axe den halbtransparenten Dialog.
+  await sheet.evaluate(async (dialog) => {
+    const animations = [dialog, dialog.parentElement].flatMap(
+      (element) => element?.getAnimations() ?? []
+    )
+    await Promise.all(animations.map((animation) => animation.finished))
+  })
   await page.addScriptTag({ content: axe.source })
   const results = await sheet.evaluate((dialog) =>
     window.axe.run(dialog, {

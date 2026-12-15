@@ -11,6 +11,7 @@ short_description: "Das klassische Musterbrötchen."
 allergens: [gluten, weizen]
 allergens_source: rezept
 allergen_recipe: Musterweck
+vegan: true
 ---
 
 # Musterweck

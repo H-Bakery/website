@@ -33,6 +33,7 @@ const matter = require('gray-matter')
  * @property {number | undefined} price
  * @property {boolean | undefined} available
  * @property {boolean | undefined} seasonal
+ * @property {boolean | undefined} vegan
  * @property {string | undefined} image
  * @property {string | number | undefined} weight Text wie `750g` oder Gramm als Zahl
  * @property {string | undefined} short_description
@@ -103,6 +104,7 @@ function parseHqProduct(raw, file = '') {
     price: data.price,
     available: data.available,
     seasonal: data.seasonal,
+    vegan: typeof data.vegan === 'boolean' ? data.vegan : undefined,
     image: data.image,
     weight: data.weight,
     short_description: data.short_description,

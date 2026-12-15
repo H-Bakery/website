@@ -230,3 +230,73 @@ test.describe('Seiten', () => {
     await expect(page).toHaveURL(/\/$/)
   })
 })
+
+test('Bilder wechseln per Tastatur, der Brotplan zeigt Details', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const next = page.getByRole('button', { name: 'Nächstes Bild' })
+  await expect(page.getByRole('img', { name: /Runder Brotlaib/ })).toBeVisible()
+  await expect(async () => {
+    await next.press('Enter')
+    await expect(page.getByRole('img', { name: /Croissants/ })).toBeVisible({
+      timeout: 2000,
+    })
+  }).toPass()
+  await page.getByRole('button', { name: 'Vorheriges Bild' }).click()
+  await expect(page.getByRole('img', { name: /Runder Brotlaib/ })).toBeVisible()
+  await page.getByRole('link', { name: /Brotplan Was/ }).click()
+  const day = page.locator('#brotplan details').first()
+  await day.locator('summary').click()
+  await expect(day.locator('p').first()).toBeVisible()
+})
+
+test('Vegane Auswahl und Suchmaschinendaten sind im statischen HTML verlinkt', async ({
+  browser,
+  baseURL,
+}) => {
+  const page = await browser.newPage({ javaScriptEnabled: false, baseURL })
+  await page.goto('/')
+  await expect(page.locator('meta[name=description]')).toHaveAttribute(
+    'content',
+    /vegan/i
+  )
+  const section = page.getByRole('region', { name: 'Vegane Backwaren' })
+  await expect(section).toBeVisible()
+  const target = section.locator('a[href="/vegan"]')
+  await target.click()
+  await expect(page).toHaveTitle(/Vegane Backwaren.*Homburg-Kirrberg/)
+  await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
+    'href',
+    /\/vegan$/
+  )
+  const links = await page
+    .locator('main a[href^="/products/"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute('href')))
+  const list = (
+    await page.locator('script[type="application/ld+json"]').allTextContents()
+  )
+    .map((text) => JSON.parse(text))
+    .find((data) => data['@type'] === 'ItemList')
+  if (process.env['LANDING_PRODUKTBILDER_FIXTURE'] === '1') {
+    expect(links).toEqual(['/products/3', '/products/13', '/products/21'])
+  }
+  if (links.length) {
+    expect(
+      list.itemListElement.map(
+        (item: { url: string }) => new URL(item.url).pathname
+      )
+    ).toEqual(links)
+
+    await page.locator('main a[href^="/products/"]').first().click()
+    await expect(
+      page.getByRole('main').getByText('Vegan', { exact: true })
+    ).toBeVisible()
+  } else {
+    expect(list).toBeUndefined()
+    await expect(
+      page.getByText(/kein Artikel als vegan bestätigt/)
+    ).toBeVisible()
+  }
+  await page.close()
+})

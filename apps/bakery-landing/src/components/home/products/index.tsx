@@ -71,11 +71,15 @@ export function normalizeSearch(query: string): string[] {
  * für den Umlaut („brotchen“, „kase“). Nur dann - sonst brächte „Brot“ alle
  * Brötchen mit.
  */
-export function searchProducts<T extends Pick<Product, 'name' | 'category'>>(
-  items: T[],
-  query: string
-): T[] {
-  const words = normalizeSearch(query)
+export function searchProducts<
+  T extends Pick<Product, 'name' | 'category' | 'isVegan'>
+>(items: T[], query: string): T[] {
+  const terms = normalizeSearch(query)
+  // „vegan“ ist eine geprüfte Eigenschaft, auch bei Treffern im Artikelnamen.
+  const vegan = /^vegan(e|er|es|en|em)?$/
+  const words = terms.filter((word) => !vegan.test(word))
+  if (terms.length !== words.length)
+    items = items.filter((item) => item.isVegan === true)
   if (words.length === 0) return items
 
   const fields = items.map((item) =>

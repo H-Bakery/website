@@ -5,8 +5,6 @@ import {
   Box,
   Typography,
   Divider,
-  useTheme,
-  useMediaQuery,
   Container,
   Button,
   Grid,
@@ -24,9 +22,6 @@ import { MapConsent } from './MapConsent'
 import { LEGAL } from '../../../config/legal'
 
 const Map: React.FC = () => {
-  const theme = useTheme()
-  const isMobile = useMediaQuery(theme.breakpoints.down('md'))
-
   const position: [number, number] = [49.301429495245586, 7.369493502873482]
   const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${position[0]},${position[1]}&travelmode=driving`
 
@@ -58,6 +53,7 @@ const Map: React.FC = () => {
     <Box
       id="location-hours"
       sx={{
+        scrollMarginTop: 84,
         py: { xs: 5, md: 7 },
         backgroundColor: '#FFFFFF',
       }}
@@ -69,11 +65,12 @@ const Map: React.FC = () => {
           component="h2"
           sx={{
             textAlign: 'center',
-            fontFamily: '"Cinzel", serif',
-            fontWeight: 700,
+            fontFamily: 'var(--bakery-display)',
+            fontWeight: 400,
             color: '#3B2B28',
             mb: { xs: 3, md: 5 },
-            fontSize: { xs: '1.6rem', sm: '2rem', md: '2.25rem' },
+            fontSize: 'clamp(2.4rem, 3.8vw, 4.5rem)',
+            letterSpacing: '-.04em',
           }}
         >
           Besuchen Sie uns
@@ -86,7 +83,7 @@ const Map: React.FC = () => {
             <Typography
               variant="h5"
               sx={{
-                fontFamily: '"Cinzel", serif',
+                fontFamily: 'var(--bakery-display)',
                 fontWeight: 700,
                 color: '#5A2E2A',
                 mb: 2,
@@ -142,7 +139,7 @@ const Map: React.FC = () => {
             <Typography
               variant="h5"
               sx={{
-                fontFamily: '"Cinzel", serif',
+                fontFamily: 'var(--bakery-display)',
                 fontWeight: 700,
                 color: '#5A2E2A',
                 mb: 1.5,
@@ -178,7 +175,7 @@ const Map: React.FC = () => {
             <Typography
               variant="h5"
               sx={{
-                fontFamily: '"Cinzel", serif',
+                fontFamily: 'var(--bakery-display)',
                 fontWeight: 700,
                 color: '#5A2E2A',
                 mb: 1.5,

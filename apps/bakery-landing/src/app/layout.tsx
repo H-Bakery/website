@@ -247,7 +247,7 @@ export default function RootLayout({
                   minHeight: 'calc(100vh - 332px)',
                   // Der Sprung landet nicht unter der fixierten Kopfzeile
                   // (Werte wie HEADER_SPACE in components/header).
-                  scrollMarginTop: { xs: '72px', sm: '102px' },
+                  scrollMarginTop: { xs: '68px', sm: '84px' },
                   '&:focus': { outline: 'none' },
                 }}
               >

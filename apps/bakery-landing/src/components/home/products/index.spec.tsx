@@ -476,3 +476,14 @@ describe('Products search', () => {
     ).not.toBeInTheDocument()
   })
 })
+
+it('kombiniert die bestätigte Vegan-Angabe mit der Suche, auch bei Umlauten', () => {
+  const items = [
+    { name: 'Testweck', category: 'Brötchen', isVegan: true },
+    { name: 'Testbrot', category: 'Brot', isVegan: true },
+    { name: 'Testweck B', category: 'Brötchen', isVegan: false },
+    { name: 'Testweck vegan', category: 'Brötchen' },
+  ]
+  expect(searchProducts(items, 'Vegane Broetchen')).toEqual([items[0]])
+  expect(searchProducts(items, 'VEGAN')).toEqual(items.slice(0, 2))
+})
