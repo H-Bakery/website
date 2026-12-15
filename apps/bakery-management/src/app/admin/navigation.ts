@@ -203,7 +203,7 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     group: 'sortiment',
     // TASK-098: was in der Kasse zu ändern ist - nur Inhaber mit persönlicher
     // Sitzung (PERSONAL_ONLY_ROUTES; API: /api/kassenpflege `inhaber`).
-    label: 'Kassenpflege',
+    label: 'Preise an der Kasse',
     href: '/admin/kassenpflege',
     icon: 'kassenpflege',
     description: 'Preise und Tasten angleichen',
