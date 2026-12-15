@@ -11,6 +11,7 @@ short_description: "Baguette mit Saatenkruste."
 allergens: [gluten, weizen, sesam]
 allergens_source: rezept
 allergen_recipe: Testbaguette Körner
+vegan: true
 ---
 
 # Testbaguette Körner
