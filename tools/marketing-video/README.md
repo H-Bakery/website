@@ -31,23 +31,28 @@ Voraussetzungen: Node ≥ 22, `ffmpeg`/`ffprobe` im PATH. Die erste Ausführung 
 | `pruefen --vorlage V --daten D.json`             | nur das JSON prüfen (klare Fehlerliste, Exit 1) |
 | `vorlagen`                                       | Vorlagen und Felder anzeigen                    |
 
-Optionen von `render`: `--format 9x16\|4x5\|beide` (Standard beide), `--qualitaet draft\|looks\|delivery`
-(Standard `looks`), `--workers <n>` (Chrome-Prozesse; auf kleinen Rechnern 2), `--klein` (ein Drittel der
-Auflösung, für den Smoke-Test), `--behalte-projekt` (das erzeugte HyperFrames-Projekt im Temp-Ordner
+Optionen von `render`: `--format 9x16|4x5|beide` (Standard beide), `--qualitaet draft|looks|delivery`
+(Standard `looks`), `--workers <n>` (Chrome-Prozesse; Standard HyperFrames, oder Umgebungsvariable `VIDEO_WORKERS`;
+auf kleinen Rechnern 2), `--medien-ordner <ordner>` (siehe Medien), `--chromium <pfad>` (siehe Pi), `--klein` (ein
+Drittel der Auflösung, für den Smoke-Test), `--behalte-projekt` (das erzeugte HyperFrames-Projekt im Temp-Ordner
 lassen, zum Ansehen in `npx hyperframes preview`). Exit-Codes: 0 ok, 1 Daten-/Renderfehler, 2 falsche Aufrufe.
+
+Gerendert wird zuerst in einen Temp-Ordner neben `--aus` (`.video-tmp-…`); erst wenn alle Formate fertig sind,
+werden die Dateien dorthin verschoben. Bei einem Fehler liegt nichts Halbes im Zielordner. Externe Programme haben
+Zeitgrenzen (Render 10 min, ffmpeg 2 min, danach hart beendet, mit deutscher Fehlermeldung).
 
 ## JSON-Schema
 
-Alle Felder sind Text („String“) mit Höchstlänge; `(optional)` darf fehlen. Unbekannte Felder sind ein
+Alle Felder sind Text („String“) mit Höchstlänge (gezählt in Zeichen, ein Emoji ist eins); Steuer- und unsichtbare Formatzeichen (z. B. Richtungsumschalter) sind ein Fehler, Zeilenumbrüche werden vereinheitlicht; `(optional)` darf fehlen. Unbekannte Felder sind ein
 Fehler (Tippfehler fallen auf). `node cli.mjs vorlagen` zeigt dieselbe Liste. Das Schema steht in
 `lib/schema.mjs`.
 
 Gemeinsam bei jeder Vorlage:
 
-| Feld                | Bedeutung                                                                                                                                                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `dauer` (optional)  | Sekunden, 8 bis 20. Standard je Vorlage                                                                                                                                                                                              |
-| `medien` (optional) | Liste von `{ "datei": "pfad", "von": 0 }` oder nur `"pfad"`. Pfade relativ zur JSON-Datei. Video (`.mp4 .mov .m4v .webm`) oder Bild (`.jpg .jpeg .png .webp`); `von` = Startsekunde im Video. Ohne Medien: ruhiger Markenhintergrund |
+| Feld                | Bedeutung                                                                                                                                                                                                                                                                                                                           |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dauer` (optional)  | Sekunden, 8 bis 20. Standard je Vorlage                                                                                                                                                                                                                                                                                             |
+| `medien` (optional) | Liste von `{ "datei": "pfad", "von": 0 }` oder nur `"pfad"`. Pfade relativ zum Medienordner (Standard: Ordner der JSON-Datei; absolute Pfade, `..` und Links nach außen sind ein Fehler). Video (`.mp4 .mov .m4v .webm`) oder Bild (`.jpg .jpeg .png .webp`); `von` = Startsekunde im Video. Ohne Medien: ruhiger Markenhintergrund |
 
 | Vorlage         | Standard | Medien               | Felder                                                                                                                        |
 | --------------- | -------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -130,14 +135,17 @@ Verwaltung und Agents trägt, sind `--workers 2` und ein Zeitfenster abseits der
 - Node ≥ 22 (Pi: 22.22.1) und `ffmpeg`/`ffprobe` (apt, arm64) sind vorhanden bzw. installierbar.
 - Chrome: HyperFrames lädt von selbst eine Chrome-Headless-Shell. Google liefert dafür kein Linux-arm64-Paket,
   deshalb auf dem Pi das System-Chromium nehmen (`/usr/bin/chromium` ist wegen der Kassen-Pipeline schon
-  installiert): `HYPERFRAMES_BROWSER_PATH=/usr/bin/chromium`. `npx hyperframes doctor` zeigt, was erkannt wird.
+  installiert): `--chromium /usr/bin/chromium` (oder `VIDEO_CHROMIUM`, intern `HYPERFRAMES_BROWSER_PATH`). Das CLI prüft
+  den Pfad beim Start und bricht auf linux-arm64 ohne Angabe mit einer klaren Meldung ab. `npx hyperframes doctor` zeigt, was erkannt wird.
 - Ohne GPU rendert Chrome per Software (langsamer als am Mac); die Zeitschätzung rechnet damit.
 - Die Pixelausgabe hängt an der Chrome-Version; mit System-Chromium kann sie minimal von der des Macs abweichen
   (Schrift-Glättung). Für diese Vorlagen unerheblich.
-- Die Schriften (Cinzel, Merriweather, Pacifico) liegen als Datei im Repo, es wird nichts aus dem Netz geladen.
-  GSAP (Animation) steht in `lib/build.mjs` als CDN-Adresse (wie in HyperFrames' eigenem Gerüst); HyperFrames bringt
-  GSAP 3.15.0 selbst mit und sollte es lokal ausliefern. Ob ein Render ganz ohne Netz läuft, ist nicht geprüft.
-- Offene Prüfung für den ersten Pi-Lauf: `render` mit `HYPERFRAMES_BROWSER_PATH`, `--workers 2`, ein 10-s-Beispiel.
+- Nichts kommt beim Rendern aus dem Netz: Schriften (Cinzel, Merriweather, Pacifico, OFL-Lizenztexte in
+  `assets/fonts/`) und GSAP 3.15.0 (`assets/vendor/gsap.min.js`, dieselbe Datei wie in HyperFrames 0.10.46) liegen im
+  Repo und werden relativ eingebunden; ein Test stellt sicher, dass die erzeugte `index.html` keine http(s)-Adresse
+  enthält. GSAP steht nicht unter MIT, sondern unter der kostenlosen GreenSock-Standard-Lizenz (Hinweis in
+  `assets/vendor/LICENSE-gsap.txt`). Nur das erste `npx` holt HyperFrames selbst aus dem Netz.
+- Offene Prüfung für den ersten Pi-Lauf: `render` mit `--chromium /usr/bin/chromium`, `--workers 2`, ein 10-s-Beispiel.
 
 Falls der Pi zu langsam oder zu voll ist: **Render-Rechner des Inhabers** als Option (derselbe Befehl,
 das MP4 wandert per Entwurf in die Verwaltung). Nicht eingerichtet.

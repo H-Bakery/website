@@ -11,7 +11,7 @@ import { ladeDaten, rendereVorlage } from './lib/render.mjs'
 const HILFE = `Video-Vorlagen der Bäckerei (HyperFrames)
 
   render   --vorlage <name> --daten <datei.json> --aus <ordner> [--format 9x16|4x5|beide]
-           [--qualitaet draft|looks|delivery] [--workers <n>] [--klein] [--behalte-projekt]
+           [--qualitaet draft|looks|delivery] [--workers <n>] [--medien-ordner <ordner>] [--chromium <pfad>] [--klein] [--behalte-projekt]
   pruefen  --vorlage <name> --daten <datei.json>     nur die Daten prüfen
   vorlagen                                           Vorlagen und Felder anzeigen
 
@@ -56,6 +56,8 @@ export function hauptprogramm(argv, ausgabe = console) {
         format: { type: 'string', default: 'beide' },
         qualitaet: { type: 'string', default: 'looks' },
         workers: { type: 'string' },
+        'medien-ordner': { type: 'string' },
+        chromium: { type: 'string' },
         klein: { type: 'boolean', default: false },
         'behalte-projekt': { type: 'boolean', default: false },
       },
@@ -94,7 +96,8 @@ export function hauptprogramm(argv, ausgabe = console) {
       const { fehler } = pruefeDaten(
         opt.vorlage,
         ladeDaten(opt.daten),
-        dirname(resolve(opt.daten))
+        dirname(resolve(opt.daten)),
+        resolve(opt['medien-ordner'] ?? dirname(resolve(opt.daten)))
       )
       if (fehler.length) {
         ausgabe.error(

@@ -1,21 +1,19 @@
 // Medien vorbereiten (TASK-103): auf das Format zuschneiden (Hochkant/4:5), kuerzen, Farbe leicht
 // angleichen, Ton entfernen. Nur ffmpeg, keine Netzabrufe. Originale bleiben unveraendert.
 
-import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { ZEIT_FFMPEG_MS, laufe } from './prozess.mjs'
 
 function ffmpeg(args) {
-  const r = spawnSync(
+  laufe(
+    'ffmpeg',
     'ffmpeg',
     ['-hide_banner', '-loglevel', 'error', '-y', ...args],
-    { encoding: 'utf8' }
+    {
+      timeoutMs: ZEIT_FFMPEG_MS,
+    }
   )
-  if (r.error)
-    throw new Error(
-      `ffmpeg nicht gefunden oder nicht startbar: ${r.error.message}`
-    )
-  if (r.status !== 0) throw new Error(`ffmpeg fehlgeschlagen:\n${r.stderr}`)
 }
 
 // Mildes Angleichen: etwas Sattheit und Kontrast, eine Spur waermer. Kein "Look", nur Einheitlichkeit.

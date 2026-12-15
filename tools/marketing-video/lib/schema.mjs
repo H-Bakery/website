@@ -2,8 +2,8 @@
 // Jede Vorlage hat Felder mit Typ, Pflicht/optional und Maximallaenge (damit nichts aus dem Bild laeuft).
 // Alle Texte und Zahlen kommen woertlich aus dem JSON: Es wird nichts berechnet oder formatiert.
 
-import { existsSync, statSync } from 'node:fs'
-import { extname, resolve } from 'node:path'
+import { realpathSync, statSync } from 'node:fs'
+import { extname, isAbsolute, resolve, sep } from 'node:path'
 
 export const FORMATE = {
   '9x16': { breite: 1080, hoehe: 1920, name: 'Story/Reel 9:16' },
@@ -73,12 +73,22 @@ export const VORLAGEN = {
 const GEMEINSAM = new Set(['medien', 'dauer'])
 export const DAUER_MIN = 8
 export const DAUER_MAX = 20
+export const VON_MAX = 3600
 
 export function medienArt(datei) {
   const e = extname(datei).toLowerCase()
   if (VIDEO_ENDUNGEN.includes(e)) return 'video'
   if (BILD_ENDUNGEN.includes(e)) return 'bild'
   return null
+}
+
+// Steuer- und Formatzeichen (auch Bidi-Umschalter und Nullbreiten-Zeichen) koennen Text im Video
+// umdrehen oder verstecken: abgelehnt. Erlaubt bleibt nur der Zeilenumbruch.
+const VERBOTEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
+const anzahlZeichen = (s) => [...s].length
+
+export function normalisiereText(s) {
+  return s.replace(/\r\n?|\u0085|\u2028|\u2029/g, '\n')
 }
 
 function pruefeText(wert, regel, pfad, fehler) {
@@ -92,11 +102,29 @@ function pruefeText(wert, regel, pfad, fehler) {
     fehler.push(`${pfad}: darf nicht leer sein.`)
     return
   }
-  if (wert.length > regel.max) {
+  if (VERBOTEN.test(wert.replace(/\n/g, ' '))) {
     fehler.push(
-      `${pfad}: zu lang (${wert.length} Zeichen, höchstens ${regel.max}).`
+      `${pfad}: enthält Steuer- oder unsichtbare Formatzeichen (z. B. Richtungsumschalter, Nullbreite); bitte entfernen.`
     )
+    return
   }
+  const n = anzahlZeichen(wert)
+  if (n > regel.max) {
+    fehler.push(`${pfad}: zu lang (${n} Zeichen, höchstens ${regel.max}).`)
+  }
+}
+
+// Kopie der Daten mit normalisierten Zeilenumbruechen (Medienpfade bleiben, wie sie sind).
+function normalisiereDaten(wert, schluessel = '') {
+  if (typeof wert === 'string')
+    return schluessel === 'datei' ? wert : normalisiereText(wert)
+  if (Array.isArray(wert))
+    return wert.map((w) => normalisiereDaten(w, schluessel))
+  if (wert && typeof wert === 'object')
+    return Object.fromEntries(
+      Object.entries(wert).map(([k, w]) => [k, normalisiereDaten(w, k)])
+    )
+  return wert
 }
 
 function pruefeObjekt(obj, felder, pfad, fehler, erlaubtZusatz = new Set()) {
@@ -146,9 +174,54 @@ function pruefeObjekt(obj, felder, pfad, fehler, erlaubtZusatz = new Set()) {
   }
 }
 
-// Prueft die Daten einer Vorlage. Gibt { fehler: [..], medien: [{pfad, art, von}], dauer } zurueck.
-// basis: Ordner der JSON-Datei, relative Medienpfade werden dagegen aufgeloest.
-export function pruefeDaten(vorlage, daten, basis = process.cwd()) {
+// Loest einen Medienpfad innerhalb von medienOrdner auf; bei Fehlern steht die Meldung in fehler.
+function medienPfad(medienOrdner, datei, p, fehler) {
+  if (isAbsolute(datei) || /^[a-zA-Z]:[\\/]/.test(datei)) {
+    fehler.push(
+      `${p}.datei: absolute Pfade sind nicht erlaubt, bitte relativ zum Medienordner angeben: ${datei}`
+    )
+    return null
+  }
+  if (datei.split(/[\\/]/).includes('..')) {
+    fehler.push(
+      `${p}.datei: ".." ist nicht erlaubt, die Datei muss im Medienordner liegen: ${datei}`
+    )
+    return null
+  }
+  const pfad = resolve(medienOrdner, datei)
+  let echt
+  let echtOrdner
+  try {
+    echtOrdner = realpathSync(medienOrdner)
+    echt = realpathSync(pfad)
+  } catch {
+    fehler.push(`${p}.datei: Datei nicht gefunden: ${datei}`)
+    return null
+  }
+  if (!echt.startsWith(echtOrdner + sep)) {
+    fehler.push(
+      `${p}.datei: liegt (über einen Link) außerhalb des Medienordners: ${datei}`
+    )
+    return null
+  }
+  if (!statSync(echt).isFile()) {
+    fehler.push(`${p}.datei: Datei nicht gefunden: ${datei}`)
+    return null
+  }
+  return echt
+}
+
+// Prueft die Daten einer Vorlage. Gibt { fehler, medien: [{pfad, art, von}], dauer, daten } zurueck
+// (daten = Kopie mit normalisierten Zeilenumbruechen).
+// Medienpfade sind relativ zu medienOrdner (Standard: Ordner der JSON-Datei); absolute Pfade, `..`
+// und Symlinks, die aus dem Ordner hinausfuehren, werden abgelehnt.
+export function pruefeDaten(
+  vorlage,
+  rohDaten,
+  basis = process.cwd(),
+  medienOrdner = basis
+) {
+  const daten = normalisiereDaten(rohDaten)
   const def = VORLAGEN[vorlage]
   if (!def) {
     return {
@@ -159,6 +232,7 @@ export function pruefeDaten(vorlage, daten, basis = process.cwd()) {
       ],
       medien: [],
       dauer: 0,
+      daten,
     }
   }
   const fehler = []
@@ -211,23 +285,24 @@ export function pruefeDaten(vorlage, daten, basis = process.cwd()) {
           )
           return
         }
-        const pfad = resolve(basis, eintrag.datei)
-        if (!existsSync(pfad) || !statSync(pfad).isFile()) {
-          fehler.push(`${p}.datei: Datei nicht gefunden: ${eintrag.datei}`)
-          return
-        }
+        const pfad = medienPfad(medienOrdner, eintrag.datei, p, fehler)
+        if (!pfad) return
         const von = eintrag.von ?? 0
         if (
           typeof von !== 'number' ||
-          !(von >= 0) ||
+          !Number.isFinite(von) ||
+          von < 0 ||
+          von > VON_MAX ||
           (art === 'bild' && von !== 0)
         ) {
-          fehler.push(`${p}.von: Sekunden ab 0, nur bei Videos.`)
+          fehler.push(
+            `${p}.von: Sekunden von 0 bis ${VON_MAX}, nur bei Videos.`
+          )
           return
         }
         medien.push({ pfad, art, von })
       })
     }
   }
-  return { fehler, medien, dauer }
+  return { fehler, medien, dauer, daten }
 }

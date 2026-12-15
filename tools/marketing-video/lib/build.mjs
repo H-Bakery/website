@@ -20,8 +20,8 @@ const FARBEN = {
   text: '#3B2B28',
 }
 
-export const GSAP_URL =
-  'https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js'
+// GSAP liegt im Repo (assets/vendor, 3.15.0 wie in HyperFrames 0.10.46): kein Netzabruf beim Rendern.
+export const GSAP_PFAD = 'assets/vendor/gsap.min.js'
 
 const esc = (s) =>
   String(s).replace(
@@ -39,6 +39,8 @@ const gr = (len, tabelle) =>
 function logoSvg(datei, farbe) {
   const svg = readFileSync(join(ASSETS, 'brand', datei), 'utf8')
     .replace(/<\?xml[^>]*\?>\s*/, '')
+    // Inline im HTML braucht das SVG keinen Namensraum; so steht keine http-Adresse im Dokument.
+    .replace(/\s+xmlns="[^"]*"/, '')
     .replace(/fill="#[0-9A-Fa-f]{3,8}"/g, `fill="${farbe}"`)
   return svg
 }
@@ -505,6 +507,8 @@ export function schreibeProjekt({
   const t = bau(c, daten, dauer)
 
   mkdirSync(join(ordner, 'assets', 'fonts'), { recursive: true })
+  mkdirSync(join(ordner, 'assets', 'vendor'), { recursive: true })
+  copyFileSync(join(ASSETS, 'vendor', 'gsap.min.js'), join(ordner, GSAP_PFAD))
   for (const f of [
     'cinzel-latin.woff2',
     'merriweather-latin.woff2',
@@ -520,7 +524,7 @@ export function schreibeProjekt({
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=${B}, height=${H}" />
-<script src="${GSAP_URL}"></script>
+<script src="${GSAP_PFAD}"></script>
 <style>${BASIS_CSS(c)}${t.css}</style>
 </head>
 <body>
