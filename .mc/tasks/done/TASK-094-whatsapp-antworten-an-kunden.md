@@ -145,5 +145,21 @@ Fertig sind API und Verwaltung (Vertrag 1a-c, Schutzregeln, Reaktionen, Öffnung
 Bestätigungsdialog, Rückfrage, Verlauf, Anonymisierung, Docs, Tests). Offen bleibt die **Pi-Seite**
 (`agent/`, eigene Sitzung): Empfänger nach Vertrag 1, eigene Schutzregeln, Tests. Dokumentiert in
 `docs/api/eingang.md` (Abschnitt „Antworten an die Kundschaft“), `docs/domains/vorbestellungen.md`,
-`docs/runbook.md` (Schalter `WHATSAPP_ANTWORTEN`, Öffnungszeiten). Abweichungen vom Vertrag: keine; strenger
-gefasst: ✅/💤/👀 und Texte gehen auch von der API aus nur an Chats mit Nachricht in den letzten 7 Tagen.
+`docs/runbook.md` (Schalter `WHATSAPP_ANTWORTEN`, Öffnungszeiten).
+
+### Abweichungen vom Vertrag
+
+- **Hülle und Auftrags-ID:** `GET /ausgang` und `POST /ausgang/:id` antworten wie die ganze API mit
+  `{ success, data }`; `id` ist eine Zahl. Der Empfänger passt sich an (Beispiel in `docs/api/eingang.md`).
+- **Nachsichtiger Eingang:** ein Einzelchat-`chatJid` ohne passenden `messageKey` (auch `messageKey.remoteJid`
+  ungleich `chatJid`), eine Gruppe oder ein unlesbarer Schlüssel macht die Bestellung nicht ungültig - sie wird
+  gespeichert und bekommt nur keine Antworten (statt 400).
+- **7-Tage-Regel auch in der API:** Texte und Reaktionen gehen nur an Chats mit Nachricht in den letzten 7 Tagen;
+  sonst Ablehnung beim Einreihen oder `fehler` `chat_inaktiv` beim Ausgeben.
+- **Gleitende 24 Stunden** für die Tageszähler (nicht Kalendertag), gezählt beim Einreihen aus der Datenbank.
+- **Fehlerbehandlung:** `fehler` vom Empfänger ist endgültig (Neuversuch = neuer Auftrag); nur `limit_*` wird
+  zurückgestellt (ohne Versuch, höchstens 48 Stunden). Nicht abgeholte Aufträge (Lease 2 min) werden höchstens
+  5-mal ausgegeben.
+- **Eine Bestätigung je Eintrag** und erst nach dem Übernehmen.
+- **Öffnungszeiten** in der neuen Tabelle `app_settings` (nur Inhaber); die Ladenzeiten der App sind nur ein Vorschlag.
+- **Text:** höchstens 1000 Zeichen, gezählt in Codepoints.

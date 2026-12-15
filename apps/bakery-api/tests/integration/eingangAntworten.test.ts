@@ -682,35 +682,109 @@ describe('Vertrag 1c: Ausgang mit Lease', () => {
         .status
     ).toBe(404)
 
-    for (let attempt = 1; attempt <= 5; attempt += 1) {
-      const out = await receiver('get', '/ausgang')
-      expect(out.body.data.map((j: { id: number }) => j.id)).toContain(job.id)
-      const res = await receiver('post', `/ausgang/${job.id}`).send({
-        ergebnis: 'fehler',
-        fehler: 'rate-overlimit',
-      })
-      expect(res.status).toBe(200)
-      expect(res.body.data.status).toBe(attempt < 5 ? 'wartet' : 'fehler')
-      // Wartezeit vor dem nächsten Versuch
-      expect(
-        (await receiver('get', '/ausgang')).body.data.map(
-          (j: { id: number }) => j.id
-        )
-      ).not.toContain(job.id)
-      clock = new Date(clock.getTime() + 10 * MINUTE)
-    }
-    const failed = await InboxOutbox.findByPk(job.id)
-    expect(failed).toMatchObject({
-      status: 'fehler',
-      errorCode: 'rate-overlimit',
+    // „fehler“ ist endgültig, auch bei send_fehler und unbekannten Codes
+    // (der Empfänger hat die Nachricht evtl. schon abgeschickt).
+    const out = await receiver('get', '/ausgang')
+    expect(out.body.data.map((j: { id: number }) => j.id)).toContain(job.id)
+    const res = await receiver('post', `/ausgang/${job.id}`).send({
+      ergebnis: 'fehler',
+      fehler: 'rate-overlimit',
     })
+    expect(res.status).toBe(200)
+    expect(res.body.data.status).toBe('fehler')
+    clock = new Date(clock.getTime() + 10 * MINUTE)
     expect(
       (await receiver('get', '/ausgang')).body.data.map(
         (j: { id: number }) => j.id
       )
     ).not.toContain(job.id)
+    expect(await InboxOutbox.findByPk(job.id)).toMatchObject({
+      status: 'fehler',
+      errorCode: 'rate-overlimit',
+    })
     // die Verwaltung zeigt es an
     expect((await get(id)).body.data.whatsapp.failed).toBe(1)
+  })
+
+  it.each([
+    'link',
+    'emoji_unzulaessig',
+    'text_zu_lang',
+    'kein_einzelchat',
+    'ungueltig',
+    'chat_unbekannt',
+    'chat_inaktiv',
+    'unsicher',
+    'zeitueberschreitung',
+    'send_fehler',
+  ])('Code %s ist endgültig: kein erneutes Ausgeben', async (fehler) => {
+    const { id } = await order()
+    const job = (await jobsOf(id))[0]
+    await receiver('get', '/ausgang')
+    await receiver('post', `/ausgang/${job.id}`).send({
+      ergebnis: 'fehler',
+      fehler,
+    })
+    clock = new Date(clock.getTime() + 3 * 60 * MINUTE)
+    expect(
+      (await receiver('get', '/ausgang')).body.data.map(
+        (j: { id: number }) => j.id
+      )
+    ).not.toContain(job.id)
+    expect(await InboxOutbox.findByPk(job.id)).toMatchObject({
+      status: 'fehler',
+      errorCode: fehler,
+    })
+  })
+
+  it('limit_*: zurückgestellt ohne Versuch (Stunde: 15 Minuten, Tag: 06:00 Berlin), nach 48 Stunden Schluss', async () => {
+    const { id } = await order()
+    const job = (await jobsOf(id))[0]
+    await receiver('get', '/ausgang')
+    await receiver('post', `/ausgang/${job.id}`).send({
+      ergebnis: 'fehler',
+      fehler: 'limit_stunde',
+    })
+    let row = await InboxOutbox.findByPk(job.id)
+    expect(row).toMatchObject({ status: 'wartet', attempts: 0 })
+    const ids = async () =>
+      (await receiver('get', '/ausgang')).body.data.map(
+        (j: { id: number }) => j.id
+      )
+    expect(await ids()).not.toContain(job.id)
+    clock = new Date(clock.getTime() + 16 * MINUTE)
+    expect(await ids()).toContain(job.id)
+
+    await receiver('post', `/ausgang/${job.id}`).send({
+      ergebnis: 'fehler',
+      fehler: 'limit_tag',
+    })
+    row = await InboxOutbox.findByPk(job.id)
+    expect(row?.status).toBe('wartet')
+    const retry = new Date(row?.leaseUntil as Date)
+    expect(
+      new Intl.DateTimeFormat('de-DE', {
+        timeZone: 'Europe/Berlin',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(retry)
+    ).toBe('06:00')
+    expect(retry.getTime()).toBeGreaterThan(clock.getTime())
+    expect(retry.getTime() - clock.getTime()).toBeLessThanOrEqual(
+      24 * 60 * MINUTE
+    )
+    clock = new Date(retry.getTime() + MINUTE)
+    expect(await ids()).toContain(job.id)
+
+    // nach 48 Stunden seit dem Einreihen gibt der Auftrag auf
+    clock = new Date(
+      new Date(row?.queuedAt as Date).getTime() + 49 * 60 * MINUTE
+    )
+    await receiver('post', `/ausgang/${job.id}`).send({
+      ergebnis: 'fehler',
+      fehler: 'limit_reaktion_tag',
+    })
+    expect((await InboxOutbox.findByPk(job.id))?.status).toBe('fehler')
   })
 
   it('gesendet meldet waMessageId; zweimal melden ändert nichts', async () => {
@@ -1043,5 +1117,110 @@ describe('Anonymisierung (nächtlicher Lauf)', () => {
         (j: { id: number }) => j.id
       )
     ).not.toContain(jobs[0].id)
+  })
+})
+
+describe('Nachbesserungen nach dem Review (TASK-094)', () => {
+  // Die Tagesbremse (100 Reaktionen) hat sich über die Datei gefüllt.
+  beforeEach(async () => {
+    await InboxOutbox.update(
+      { queuedAt: new Date('2020-01-01T00:00:00.000Z') },
+      { where: {} }
+    )
+  })
+
+  const message = (chat: string) => {
+    counter += 1
+    return {
+      messageId: `3EB0REVIEW${counter}`,
+      chatJid: chat,
+      messageKey: { id: `3EB0REVIEW${counter}`, remoteJid: chat },
+      from: '+4915100000000',
+      pushName: 'Erika B.',
+      text: 'Kann ich lieber um 10 Uhr abholen?',
+      receivedAt: clock.toISOString(),
+    }
+  }
+
+  it('S3: Reaktionen gehen nie rückwärts: 👀 mit Sendebremse zurück, ✅ danach, 👀 wird nicht mehr gesendet', async () => {
+    const { id } = await order()
+    const first = (await jobsOf(id))[0]
+    expect(first.emoji).toBe('👀')
+    // 👀 geht hinaus (in Arbeit) ...
+    const out = await receiver('get', '/ausgang')
+    expect(out.body.data.map((j: { id: number }) => j.id)).toContain(first.id)
+    // ... inzwischen wird die Bestellung gespeichert (✅ wird eingereiht) ...
+    await adopt(id)
+    // ... und der Empfänger gibt 👀 mit einer Sendebremse zurück.
+    await receiver('post', `/ausgang/${first.id}`).send({
+      ergebnis: 'fehler',
+      fehler: 'limit_stunde',
+    })
+    clock = new Date(clock.getTime() + 20 * MINUTE)
+    const sent = (await receiver('get', '/ausgang')).body.data
+    expect(sent.map((j: { emoji: string }) => j.emoji)).toEqual(['✅'])
+    expect((await InboxOutbox.findByPk(first.id))?.status).toBe('ersetzt')
+    for (const job of sent) {
+      await receiver('post', `/ausgang/${job.id}`).send({
+        ergebnis: 'gesendet',
+      })
+    }
+  })
+
+  it('S4: Verwerfen löscht „Antwort da“; verworfene Einträge stehen nicht unter den Antworten', async () => {
+    const { id, chat } = await order()
+    await adopt(id)
+    await receiver('post', '/nachricht').send(message(chat as string))
+    expect(
+      (
+        await request(server)
+          .get('/api/eingang/antworten')
+          .set(tokens['verkauf'])
+      ).body.data.map((e: { id: number }) => e.id)
+    ).toContain(id)
+    const open = await order()
+    await receiver('post', '/nachricht').send(message(open.chat as string))
+    await request(server)
+      .post(`/api/eingang/${open.id}/verwerfen`)
+      .set(tokens['verkauf'])
+    expect((await InboxEntry.findByPk(open.id))?.replyUnseenAt).toBeNull()
+    const list = await request(server)
+      .get('/api/eingang/antworten')
+      .set(tokens['verkauf'])
+    expect(list.body.data.map((e: { id: number }) => e.id)).not.toContain(
+      open.id
+    )
+  })
+
+  it('S6: „Senden fehlgeschlagen“ zählt anonymisierte Aufträge nicht', async () => {
+    const { id } = await order()
+    const job = (await jobsOf(id))[0]
+    await job.update({ status: 'fehler', errorCode: 'anonymisiert' })
+    expect((await get(id)).body.data.whatsapp.failed).toBe(0)
+    await job.update({ errorCode: 'send_fehler' })
+    expect((await get(id)).body.data.whatsapp.failed).toBe(1)
+  })
+
+  it('N4: messageKey.remoteJid passt nicht zu chatJid: Bestellung ja, Antworten nein', async () => {
+    const chat = newChat()
+    const res = await order(chat, {
+      messageKey: { id: 'X1', remoteJid: newChat() },
+    })
+    const row = await InboxEntry.findByPk(res.id)
+    expect(row?.chatJid).toBeNull()
+    expect(row?.messageKey).toBeNull()
+    expect(await jobsOf(res.id)).toHaveLength(0)
+  })
+
+  it('Text zählt in Zeichen (Codepoints), nicht in UTF-16-Einheiten', async () => {
+    const { id } = await order()
+    await adopt(id)
+    const ok = await senden(id, { kind: 'rueckfrage', text: '😀'.repeat(1000) })
+    expect(ok.status).toBe(201)
+    const tooLong = await senden(id, {
+      kind: 'rueckfrage',
+      text: '😀'.repeat(1001),
+    })
+    expect(tooLong.status).toBe(413)
   })
 })

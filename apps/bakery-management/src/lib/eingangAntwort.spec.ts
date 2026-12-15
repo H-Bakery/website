@@ -44,7 +44,7 @@ describe('buildConfirmationText', () => {
   it('Sie-Form, Bestell-Nr., Tag mit Wochentag, Uhrzeit, Positionen, Name des Ladens', () => {
     const text = buildConfirmationText(input)
     expect(text).toContain('Bestellung W-7K3F ist bestätigt')
-    expect(text).toContain('Abholung: Sa, 14.11.2026, 09:30 Uhr')
+    expect(text).toContain('Abholung: Samstag, 14.11., 09:30 Uhr')
     expect(text).toContain('• 2× Kornbrot 500g')
     expect(text).toContain('• 1× Musterbrezel (Sesam)')
     expect(text.trim().endsWith('Beispielbäckerei')).toBe(true)
@@ -54,7 +54,7 @@ describe('buildConfirmationText', () => {
 
   it('ohne Uhrzeit steht nur der Tag', () => {
     const text = buildConfirmationText({ ...input, pickupTime: null })
-    expect(text).toContain('Abholung: Sa, 14.11.2026\n')
+    expect(text).toContain('Abholung: Samstag, 14.11.\n')
     expect(text).not.toContain('Uhr')
   })
 
@@ -81,8 +81,43 @@ describe('Erklärungen', () => {
       outboxStatusText({ ...base, status: 'fehler', fehler: 'chat_unbekannt' })
     ).toBe('Nicht gesendet: Chat dem Empfänger noch unbekannt')
     expect(outboxStatusText({ ...base, status: 'fehler', fehler: 'x_y' })).toBe(
-      'Fehler beim Senden'
+      'Senden fehlgeschlagen'
     )
+    const cases: Array<[string, string]> = [
+      ['link', 'Nicht gesendet: Enthält einen Link oder eine Web-Adresse'],
+      ['emoji_unzulaessig', 'Nicht gesendet: Reaktion nicht erlaubt'],
+      ['text_zu_lang', 'Nicht gesendet: Text zu lang'],
+      [
+        'chat_inaktiv',
+        'Nicht gesendet: Kunde hat seit über 7 Tagen nicht geschrieben',
+      ],
+      [
+        'zeitueberschreitung',
+        'Nicht gesendet: Unklar, ob gesendet – bitte am Ladenhandy prüfen',
+      ],
+      [
+        'unsicher',
+        'Nicht gesendet: Unklar, ob gesendet – bitte am Ladenhandy prüfen',
+      ],
+      ['send_fehler', 'Senden fehlgeschlagen'],
+      ['kein_einzelchat', 'Nicht gesendet: Chat ungültig'],
+      ['ungueltig', 'Nicht gesendet: Chat ungültig'],
+      [
+        'outbox_state_defekt',
+        'Nicht gesendet: Empfänger-Störung (Ausgang gesperrt)',
+      ],
+    ]
+    for (const [code, text] of cases) {
+      expect(
+        outboxStatusText({ ...base, status: 'fehler', fehler: code })
+      ).toBe(text)
+    }
+    expect(
+      outboxStatusText({ ...base, status: 'wartet', fehler: 'limit_stunde' })
+    ).toBe('Sendebremse erreicht – wird später erneut versucht')
+    expect(
+      outboxStatusText({ ...base, status: 'fehler', fehler: 'limit_tag' })
+    ).toBe('Nicht gesendet: Sendebremse erreicht – wird später erneut versucht')
     expect(outboxStatusText({ ...base, status: 'wartet' })).toBe(
       'wartet auf den Versand'
     )

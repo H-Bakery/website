@@ -32,6 +32,8 @@ const LIMITS = Object.freeze({
   leaseMs: 2 * 60 * 1000,
   /** Nach so vielen Ausgaben ohne „gesendet“ bleibt der Auftrag `fehler`. */
   maxAttempts: 5,
+  /** Zurückgestellte Aufträge (limit_*) geben nach so langer Zeit auf. */
+  postponeMaxMs: 48 * 60 * 60 * 1000,
   /** Aufträge je Abruf. */
   batch: 10,
 })
@@ -214,6 +216,20 @@ function isOpenAt(hours, now, dayClosed) {
   return Boolean(window) && time >= window.opens && time < window.closes
 }
 
+/**
+ * Der nächste Zeitpunkt (nach `now`), zu dem es in Berlin `hour`:00 Uhr ist.
+ * Sommerzeit-fest: Viertelstunden-Schritte, höchstens 2 Tage.
+ */
+function nextBerlinHour(now, hour) {
+  const wanted = `${String(hour).padStart(2, '0')}:00`
+  const step = 15 * 60 * 1000
+  let t = Math.floor(now.getTime() / step) * step + step
+  for (let i = 0; i < 200; i += 1, t += step) {
+    if (berlinParts(new Date(t)).time === wanted) return new Date(t)
+  }
+  return new Date(now.getTime() + 24 * 3600 * 1000)
+}
+
 module.exports = {
   REACTION_CLOSED,
   REACTION_OPEN,
@@ -227,5 +243,6 @@ module.exports = {
   normalizeMessageKey,
   normalizeOpeningHours,
   berlinParts,
+  nextBerlinHour,
   isOpenAt,
 }

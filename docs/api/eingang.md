@@ -98,22 +98,56 @@ Sitzungs-Guard, nur loopback. Fehler wie oben (401, 503 `not_configured`, 400 `i
   selbst) **204 ohne Body: nichts gespeichert, nichts geloggt**, nur ein Zähler im Prozess. `kontext` wird
   geprüft (Liste), aber weder gespeichert noch geloggt. Hier hängt TASK-095 die KI-Zuordnung ein.
 - **`/ausgang`**: fällige Aufträge (`wartet`, oder `in_arbeit` mit abgelaufener Lease), höchstens 10, in
-  Reihenfolge der ID; sie gelten **2 Minuten** als `in_arbeit` (Lease), danach sind sie wieder fällig. Jede
-  Ausgabe zählt als Versuch; nach **5** ohne „gesendet“ bleibt der Auftrag `fehler`. Beim Ausgeben prüft die API
-  noch einmal (Schalter, Chat in den letzten 7 Tagen, Schlüssel, Text ohne Link) - sonst `fehler` mit Code
-  (`chat_inaktiv`, `chat_fehlt`, `schluessel_fehlt`, `text_unzulaessig`). Reaktion:
-  `{ id, art: 'reaktion', chatJid, messageKey, emoji }`; Text: `{ id, art: 'text', chatJid, text }`.
-- **`/ausgang/:id`**: wiederholbar. `gesendet` (auch nach `fehler`) setzt den Auftrag auf `gesendet`; `fehler`
-  (nur ein Code `[A-Za-z0-9_.:-]{1,64}`, nie ein Text) legt ihn mit Wartezeit (30 s je bisheriger Ausgabe)
-  zurück, nach der 5. Ausgabe bleibt er `fehler`. Ein Auftrag, der nicht `in_arbeit` ist, ändert sich durch ein
-  späteres `fehler` nicht. 404 `not_found`, 400 `invalid_body`.
-- **Reaktionen**: nur 👀 💤 ✅. Eine neue ersetzt die alte; eine noch **wartende** ältere wird `ersetzt` und geht
-  nie hinaus. 💤 → 👀: jede Minute (Prozess, `sweepOpening`); ✅: beim Übernehmen (`POST /api/preorders` mit
+  Reihenfolge der ID; sie gelten **2 Minuten** als `in_arbeit` (Lease), danach sind sie wieder fällig (Abruf
+  ohne Antwort, höchstens 5 Ausgaben, dann `fehler` `lease_abgelaufen`). Beim Ausgeben prüft die API noch
+  einmal (Schalter, Chat in den letzten 7 Tagen, Schlüssel, Text ohne Link) - sonst `fehler` mit Code
+  (`chat_inaktiv`, `chat_fehlt`, `schluessel_fehlt`, `text_unzulaessig`). Die Antwort **behält die
+  Standard-Hülle** `{ success, data: [...] }`; `id` ist eine **Zahl**:
+
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "id": 17,
+        "art": "reaktion",
+        "chatJid": "4915100000001@s.whatsapp.net",
+        "messageKey": {
+          "id": "3EB0EXAMPLE1",
+          "remoteJid": "4915100000001@s.whatsapp.net"
+        },
+        "emoji": "👀"
+      },
+      {
+        "id": 18,
+        "art": "text",
+        "chatJid": "4915100000001@s.whatsapp.net",
+        "text": "Guten Tag, vielen Dank für Ihre Bestellung! …"
+      }
+    ]
+  }
+  ```
+
+  Schalter aus: `{ "success": true, "data": [] }`. Zurück an `POST /ausgang/:id` geht dieselbe Zahl.
+
+- **`/ausgang/:id`**: wiederholbar, Antwort `{ success, data: { id, status } }`. `gesendet` (auch nach
+  `fehler`) setzt den Auftrag auf `gesendet`. `fehler` (nur ein Code `[A-Za-z0-9_.:-]{1,64}`, nie ein Text) ist
+  **endgültig**: der Auftrag wird `fehler` und nie wieder ausgegeben (das gilt für `link`, `emoji_unzulaessig`,
+  `text_zu_lang`, `kein_einzelchat`, `ungueltig`, `chat_unbekannt`, `chat_inaktiv`, `unsicher`,
+  `zeitueberschreitung`, `send_fehler` und jeden unbekannten Code; bei `unsicher`/`zeitueberschreitung` ging die
+  Nachricht vielleicht hinaus, deshalb nie ein zweites Mal). Ein neuer Versuch ist ein **neuer Auftrag**.
+  Ausnahme `limit_*` (Sendebremse des Empfängers): der Auftrag wird **zurückgestellt**, ohne dass der Versuch
+  zählt - `limit_stunde` in 15 Minuten, `limit_tag` / `limit_chat_tag` / `limit_reaktion_tag` am nächsten Tag
+  06:00 (Berlin) - und gibt 48 Stunden nach dem Einreihen mit `fehler` auf. Ein Auftrag, der nicht `in_arbeit` ist,
+  ändert sich durch ein späteres `fehler` nicht. 404 `not_found`, 400 `invalid_body`.
+- **Reaktionen**: nur 👀 💤 ✅. Eine neue ersetzt die alte: jede ältere Reaktion desselben Eintrags, die noch
+  `wartet` oder `in_arbeit` ist (auch eine mit Sendebremse zurückgegebene), wird `ersetzt` und geht nie hinaus -
+  eine Reaktion geht nie rückwärts (kein 👀 nach ✅). 💤 → 👀: jede Minute (Prozess, `sweepOpening`); ✅: beim Übernehmen (`POST /api/preorders` mit
   `inboxId`, `POST /:id/uebernommen`), auch für spätere KI-Einträge.
 - **Schutzregeln** (API, aus der Datenbank gezählt; der Empfänger prüft sie unabhängig noch einmal): nur Chats
   mit einem Eintrag, dessen letzte Nachricht höchstens 7 Tage her ist; je Chat 5 Texte/24 h, 20 Texte/h und 60/24 h
   insgesamt (429 `rate_limited`); 100 Reaktionen/24 h (darüber kein Auftrag, nur eine Warnung ohne Daten im
-  Journal); Text 1–1000 Zeichen, keine Steuerzeichen, **keine Links** (400 `link_not_allowed`: `http(s)://`,
+  Journal); Text 1–1000 Zeichen (gezählt in Codepoints, `[...text].length`), keine Steuerzeichen, **keine Links** (400 `link_not_allowed`: `http(s)://`,
   `www.`, `wa.me` oder ein Buchstabe/eine Ziffer/`-` direkt vor einem Punkt und danach mindestens zwei
   Buchstaben - „Danke.Es“ wird bewusst mit abgelehnt; „z.B. morgen“, „2.50 €“, „Nr. W-AB23“ gehen durch).
 - **Fehlercode `chat_unbekannt`** meldet der Empfänger, wenn der Chat schrieb, bevor er das Senden kannte; die

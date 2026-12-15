@@ -60,6 +60,7 @@ const { LIMITS } = waCore as {
     dayMs: number
     leaseMs: number
     maxAttempts: number
+    postponeMaxMs: number
     batch: number
   }
 }
@@ -352,14 +353,19 @@ function validateIngest(body: unknown): Result<{
   // TASK-094: optional und **nachsichtig** - eine Gruppe oder ein unlesbarer
   // Schlüssel darf die Bestellung nicht kosten; sie bekommt dann nur keine
   // Antworten (kein `chatJid` = kein Senden).
-  const chatJid = waCore.normalizeChatJid(raw['chatJid']) as string | null
-  const messageKey = chatJid
+  const rawJid = waCore.normalizeChatJid(raw['chatJid']) as string | null
+  const rawKey = rawJid
     ? (waCore.normalizeMessageKey(raw['messageKey']) as {
         id: string
         remoteJid: string
         participant?: string
       } | null)
     : null
+  // Der Schlüssel muss zum Chat passen, sonst reagierten wir in einem anderen
+  // Chat: dann wie ein unlesbarer Schlüssel (Bestellung ja, Antworten nein).
+  const keyMatches = rawKey !== null && rawKey.remoteJid === rawJid
+  const chatJid = keyMatches ? rawJid : null
+  const messageKey = keyMatches ? rawKey : null
   return {
     ok: true,
     status: 200,
@@ -578,7 +584,7 @@ export class EingangService {
    */
   async listReplies(): Promise<Result<InboxEntryDto[]>> {
     const rows = await InboxEntry.findAll({
-      where: { replyUnseenAt: { [Op.ne]: null }, status: { [Op.ne]: 'neu' } },
+      where: { replyUnseenAt: { [Op.ne]: null }, status: 'uebernommen' },
       order: [['replyUnseenAt', 'ASC']],
     })
     return { ok: true, status: 200, data: await this.dtos(rows) }
@@ -661,6 +667,7 @@ export class EingangService {
             handledAt: new Date(),
             handledBy: req.user?.id ?? null,
             questionOpenAt: null,
+            replyUnseenAt: null,
           },
           { transaction }
         )
@@ -1054,6 +1061,18 @@ export class EingangService {
         },
       }
     )
+    await supersedeOldReactions()
+    // Zurückgestellte Aufträge (limit_*) verfallen nach 48 Stunden.
+    await InboxOutbox.update(
+      { status: 'fehler', leaseUntil: null },
+      {
+        where: {
+          status: 'wartet',
+          errorCode: { [Op.like]: 'limit_%' },
+          queuedAt: { [Op.lt]: new Date(now.getTime() - LIMITS.postponeMaxMs) },
+        },
+      }
+    )
     const due = dueCondition(now)
     const candidates = await InboxOutbox.findAll({
       where: due,
@@ -1068,7 +1087,7 @@ export class EingangService {
           leaseUntil: new Date(now.getTime() + LIMITS.leaseMs),
           attempts: candidate.attempts + 1,
         },
-        { where: { id: candidate.id, attempts: candidate.attempts, ...due } }
+        { where: { ...due, id: candidate.id, attempts: candidate.attempts } }
       )
       if (claimed !== 1) continue // ein anderer Prozess war schneller
       const entry = await InboxEntry.findByPk(candidate.entryId)
@@ -1107,8 +1126,9 @@ export class EingangService {
 
   /**
    * `POST /ausgang/:id`: `{ ergebnis: 'gesendet' | 'fehler', waMessageId?,
-   * fehler? }`. Wiederholbar; ein Fehler (nur ein Code) legt den Auftrag mit
-   * Wartezeit zurück - nach 5 Ausgaben bleibt er `fehler`.
+   * fehler? }`. Wiederholbar; ein Fehler (nur ein Code) ist endgültig
+   * (`fehler`), nur `limit_*` stellt den Auftrag zurück (ohne Versuch,
+   * höchstens 48 Stunden). Ein neuer Versuch wäre ein neuer Auftrag.
    */
   async ausgangErgebnis(
     id: unknown,
@@ -1167,15 +1187,35 @@ export class EingangService {
         })
       }
     } else if (job.status === 'in_arbeit') {
-      const exhausted = job.attempts >= LIMITS.maxAttempts
-      await job.update({
-        status: exhausted ? 'fehler' : 'wartet',
-        errorCode: typeof fehler === 'string' ? fehler : 'unbekannt',
-        // Wartezeit vor dem nächsten Versuch: 30 s je bisheriger Ausgabe.
-        leaseUntil: exhausted
-          ? null
-          : new Date(now.getTime() + 30_000 * job.attempts),
-      })
+      const code = typeof fehler === 'string' ? fehler : 'unbekannt'
+      if (code.startsWith('limit_')) {
+        // Sendebremse des Empfängers: zurückstellen, ohne den Versuch zu
+        // zählen; nach 48 Stunden gibt der Auftrag auf.
+        const retryAt =
+          code === 'limit_stunde'
+            ? new Date(now.getTime() + 15 * 60_000)
+            : waCore.nextBerlinHour(now, 6)
+        const expired =
+          retryAt.getTime() - new Date(job.queuedAt).getTime() >
+          LIMITS.postponeMaxMs
+        await job.update({
+          status: expired ? 'fehler' : 'wartet',
+          attempts: Math.max(0, job.attempts - 1),
+          errorCode: code,
+          leaseUntil: expired ? null : retryAt,
+        })
+      } else {
+        // Alles andere ist endgültig (auch `unsicher`/`zeitueberschreitung`:
+        // vielleicht ging die Nachricht hinaus - nie ein zweites Mal senden).
+        // Ein neuer Versuch ist ein neuer Auftrag.
+        await job.update({
+          status: 'fehler',
+          errorCode: code,
+          leaseUntil: null,
+        })
+      }
+      await supersedeOldReactions(job.entryId)
+      await job.reload()
     }
     return { ok: true, status: 200, data: { id: job.id, status: job.status } }
   }
@@ -1405,7 +1445,7 @@ async function outboxCounts(
   const counts = new Map<number, OutboxCounts>()
   if (ids.length === 0) return counts
   const rows = await InboxOutbox.findAll({
-    attributes: ['entryId', 'status'],
+    attributes: ['entryId', 'status', 'errorCode'],
     where: { entryId: { [Op.in]: ids } },
     transaction,
   })
@@ -1413,7 +1453,9 @@ async function outboxCounts(
     const entry = counts.get(row.entryId) ?? { pending: 0, failed: 0 }
     if (row.status === 'wartet' || row.status === 'in_arbeit')
       entry.pending += 1
-    if (row.status === 'fehler') entry.failed += 1
+    if (row.status === 'fehler' && row.errorCode !== 'anonymisiert') {
+      entry.failed += 1
+    }
     counts.set(row.entryId, entry)
   }
   return counts
@@ -1469,6 +1511,9 @@ async function textLimit(
  * Reaktionen je 24 Stunden (darüber: stillschweigend keine, nur eine Zahl im
  * Journal).
  */
+/** Tag (Berlin), an dem die Tageslimit-Warnung schon im Journal steht. */
+let limitWarnedOn = ''
+
 async function canQueueReaction(
   entry: InboxEntry,
   now: Date,
@@ -1489,12 +1534,37 @@ async function canQueueReaction(
     transaction,
   })
   if (sent >= LIMITS.reactionsPerDay) {
-    console.warn(
-      `[WARN] [eingang] Reaktionen: Tageslimit (${LIMITS.reactionsPerDay}) erreicht - keine weitere.`
-    )
+    const day = waCore.berlinParts(now).date
+    if (limitWarnedOn !== day) {
+      limitWarnedOn = day
+      console.warn(
+        `[WARN] [eingang] Reaktionen: Tageslimit (${LIMITS.reactionsPerDay}) erreicht - keine weitere.`
+      )
+    }
     return false
   }
   return true
+}
+
+/**
+ * Eine Reaktion geht nie rückwärts: ist für denselben Eintrag eine neuere
+ * Reaktion da (nicht `ersetzt`), wird jede ältere, noch wartende oder in
+ * Arbeit befindliche `ersetzt` - auch eine, die der Empfänger mit einer
+ * Sendebremse zurückgegeben hat.
+ */
+async function supersedeOldReactions(entryId?: number): Promise<void> {
+  await getSequelize().query(
+    `UPDATE eingang_outbox SET status = 'ersetzt', lease_until = NULL
+     WHERE art = 'reaktion' AND status IN ('wartet', 'in_arbeit')
+       ${entryId === undefined ? '' : 'AND entry_id = :entryId'}
+       AND EXISTS (
+         SELECT 1 FROM eingang_outbox newer
+         WHERE newer.entry_id = eingang_outbox.entry_id
+           AND newer.art = 'reaktion'
+           AND newer.id > eingang_outbox.id
+           AND newer.status <> 'ersetzt')`,
+    { replacements: { entryId: entryId ?? null } }
+  )
 }
 
 /** Legt den Auftrag an; eine ältere, noch wartende Reaktion wird ersetzt. */

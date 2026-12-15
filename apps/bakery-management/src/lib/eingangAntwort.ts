@@ -35,12 +35,20 @@ export interface ConfirmationInput {
   >[]
 }
 
+/** „Mittwoch, 16.12.“ (Jahr entfällt, der Wochentag steht voll da). */
+function fullWeekdayDate(date: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  if (!match) return formatDateWithWeekday(date)
+  const js = new Date(`${date}T12:00:00Z`).getUTCDay()
+  return `${weekdayName(js === 0 ? 7 : js)}, ${match[3]}.${match[2]}.`
+}
+
 /** Der vorbereitete Text „Bestellung bestätigt …“ (bearbeitbar). */
 export function buildConfirmationText(input: ConfirmationInput): string {
   const lines = input.items.map(
     (item) => `• ${item.quantity}× ${itemName(item)}`
   )
-  const when = `${formatDateWithWeekday(input.pickupDate)}${
+  const when = `${fullWeekdayDate(input.pickupDate)}${
     input.pickupTime ? `, ${input.pickupTime} Uhr` : ''
   }`
   return [
@@ -74,12 +82,31 @@ export function blockReasonText(reason: SendBlockReason): string {
 
 const ERROR_CODES: Record<string, string> = {
   chat_unbekannt: 'Chat dem Empfänger noch unbekannt',
-  chat_inaktiv: 'Kundschaft hat seit mehr als 7 Tagen nicht geschrieben',
+  chat_inaktiv: 'Kunde hat seit über 7 Tagen nicht geschrieben',
   chat_fehlt: 'Chat nicht mehr bekannt',
   anonymisiert: 'Eintrag wurde anonymisiert',
   lease_abgelaufen: 'Empfänger hat nicht geantwortet',
   text_unzulaessig: 'Text nicht zulässig',
+  text_fehlt: 'Text fehlt',
   schluessel_fehlt: 'Nachrichtenschlüssel fehlt',
+  link: 'Enthält einen Link oder eine Web-Adresse',
+  emoji_unzulaessig: 'Reaktion nicht erlaubt',
+  text_zu_lang: 'Text zu lang',
+  zeitueberschreitung: 'Unklar, ob gesendet – bitte am Ladenhandy prüfen',
+  unsicher: 'Unklar, ob gesendet – bitte am Ladenhandy prüfen',
+  send_fehler: 'Senden fehlgeschlagen',
+  kein_einzelchat: 'Chat ungültig',
+  ungueltig: 'Chat ungültig',
+  outbox_state_defekt: 'Empfänger-Störung (Ausgang gesperrt)',
+}
+
+/** Deutsche Erklärung zu einem Fehlercode des Empfängers (oder `null`). */
+export function errorCodeText(code: string | null | undefined): string | null {
+  if (!code) return null
+  if (code.startsWith('limit_')) {
+    return 'Sendebremse erreicht – wird später erneut versucht'
+  }
+  return ERROR_CODES[code] ?? 'Senden fehlgeschlagen'
 }
 
 /** Zustand eines gesendeten Auftrags im Verlauf (deutsch). */
@@ -87,13 +114,18 @@ export function outboxStatusText(item: InboxVerlaufItem): string {
   switch (item.status) {
     case 'wartet':
     case 'in_arbeit':
-      return 'wartet auf den Versand'
+      return item.fehler?.startsWith('limit_')
+        ? (errorCodeText(item.fehler) as string)
+        : 'wartet auf den Versand'
     case 'gesendet':
       return 'gesendet'
-    case 'fehler':
-      return item.fehler && ERROR_CODES[item.fehler]
-        ? `Nicht gesendet: ${ERROR_CODES[item.fehler]}`
-        : 'Fehler beim Senden'
+    case 'fehler': {
+      const text = errorCodeText(item.fehler)
+      if (!text || text === 'Senden fehlgeschlagen') {
+        return 'Senden fehlgeschlagen'
+      }
+      return `Nicht gesendet: ${text}`
+    }
     default:
       return ''
   }

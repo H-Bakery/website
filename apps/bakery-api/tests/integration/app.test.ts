@@ -79,6 +79,7 @@ describe('createTestApp', () => {
       '20270810000000-kennzahlen-experimente.js',
       '20270815000000-ze-session-breaks.js',
       '20270901000000-eingang.js',
+      '20270910000000-whatsapp-antworten.js',
     ])
   })
 })

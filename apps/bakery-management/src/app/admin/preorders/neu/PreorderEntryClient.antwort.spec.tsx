@@ -243,7 +243,7 @@ describe('Bestätigung an die Kundschaft', () => {
     expect(field.value).toContain('Guten Tag')
     expect(field.value).toContain('Bestellung W-7K3F ist bestätigt')
     expect(field.value).toContain('• 2× Kornbrot 500g')
-    expect(field.value).toContain('Abholung: Sa, 14.11.2026, 09:30 Uhr')
+    expect(field.value).toContain('Abholung: Samstag, 14.11., 09:30 Uhr')
     expect(field.value).toContain('Bäckerei Heusser')
     expect(field.value).toMatch(/Wir freuen uns auf Sie/)
     expect(field.value).not.toMatch(/\bdu\b|\bdein/i)

@@ -379,7 +379,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://<Adresse der Box>/api/ei
 (und `sudo systemctl restart bakery-api`) legt die API Aufträge für den Empfänger an: eine Reaktion
 👀 / 💤 auf jede neue Warenkorb-Bestellung, ✅ nach dem Speichern, dazu die Texte, die die Verkäuferin in
 der Verwaltung freigibt (Bestätigung, Rückfrage). Der Empfänger hat einen **zweiten, eigenen Schalter**
-(`SENDEN=1`); beide müssen an sein. Ohne `an` entsteht nichts, und der Ausgang liefert eine leere Liste.
+(`SENDEN=1`); beide müssen an sein. Ohne `an` entstehen keine Reaktionen und keine Aufträge, und der Ausgang liefert eine leere Liste; Folgenachrichten des Kunden (`/nachricht`) werden trotzdem am Eintrag gespeichert (und mit ihm anonymisiert).
 Die Verwaltung erklärt dann am Eintrag, warum nichts gesendet wird. Aus- und Einschalten ist jederzeit
 möglich; Aufträge, die beim Ausschalten noch warteten, gehen erst wieder hinaus, wenn der Schalter an ist
 (und der Chat in den letzten 7 Tagen geschrieben hat).
