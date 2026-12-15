@@ -44,6 +44,7 @@ export const PILOT_ALLOWED_ROUTES: readonly string[] = [
   '/admin/reports',
   '/admin/analytics',
   '/admin/kennzahlen',
+  '/admin/kassenpflege', // TASK-098, nur Inhaber (persönliche Sitzung)
   '/admin/finance', // inkl. /admin/finance/tagesziel
   '/admin/social-media', // nur Inhaber
   '/admin/settings', // Design / Dunkelmodus

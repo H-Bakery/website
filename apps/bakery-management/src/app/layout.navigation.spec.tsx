@@ -40,7 +40,7 @@ describe('management navigation model', () => {
       ],
       ['Auswertung', ['Kasse', 'Rest & Abgleich', 'Kennzahlen']],
       ['Büro', ['Finanzen', 'Rechnungen', 'Dienstplan']],
-      ['Sortiment', ['Produkte', 'Social Media']],
+      ['Sortiment', ['Produkte', 'Kassenpflege', 'Social Media']],
       [null, ['Benutzer & Stationen', 'Einstellungen', 'Hilfe', 'Onlineladen']],
     ])
   })

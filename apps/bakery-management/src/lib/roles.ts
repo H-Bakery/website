@@ -292,6 +292,9 @@ export const PERSONAL_ONLY_ROUTES: readonly string[] = [
   // Rechnungen: Kundenanschriften und rechtsverbindliche Belege; die API
   // verlangt `requirePersonalSession` auf dem ganzen Router.
   '/admin/rechnungen',
+  // Kassenpflege (TASK-098): Haken mit Name und Zeit; die API verlangt für das
+  // Abhaken `requirePersonalSession`.
+  '/admin/kassenpflege',
 ]
 
 /** Sitzungsart, wie sie `authSession.ts` speichert (hier ohne Import-Zyklus). */
