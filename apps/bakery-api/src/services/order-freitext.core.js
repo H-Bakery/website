@@ -280,6 +280,9 @@ function resolvePickupDate(modelDate, receivedDate) {
  * „8 Uhr“, „8h“, „um 8“ (nur bei :00). Gerechnete Uhrzeiten („kurz vor 12“ →
  * 11:45, „halb 8“) zählen nicht.
  */
+const RELATIVE_WEEK =
+  /\b(?:in|nach)\s+(?:einer|einem|zwei|drei|vier|\d+)\s+wochen?\b|(?<![a-zäöüß])übernächst\w*|\b(?:nächste|kommende)\s+woche\b/i
+
 function timeIsLiteral(time, texts) {
   const match = /^(\d{2}):(\d{2})$/.exec(String(time ?? ''))
   if (!match) return false
@@ -294,10 +297,19 @@ function timeIsLiteral(time, texts) {
   if (minute === '00') {
     patterns.push(
       new RegExp(`(?<![\\d:.])${hh}\\s*(?:uhr|h)(?![a-zäöüß])`, 'i'),
-      new RegExp(`\\bum\\s*${hh}(?![\\d:])(?!\\.\\d)`, 'i')
+      // „um 7“ - aber nicht „um 12 Brötchen“ (Zahl vor einem Wort) und
+      // nicht „um 7.12.“ (Datum)
+      new RegExp(`\\bum\\s*${hh}(?![\\d:])(?!\\.\\d)(?!\\s*[a-zäöüß])`, 'i')
     )
   }
-  const haystack = texts.map((t) => String(t ?? '').toLowerCase())
+  const haystack = texts.map((t) =>
+    // Daten wie „7.12.“ oder „am 7.12“ sind keine Uhrzeit
+    String(t ?? '')
+      .toLowerCase()
+      .replace(/\d{1,2}\.\s?\d{1,2}\.?(?:\d{2,4})?/g, (m) =>
+        /^\d{1,2}\.\d{2}$/.test(m) ? m : ' '
+      )
+  )
   return haystack.some((text) => patterns.some((re) => re.test(text)))
 }
 
@@ -571,6 +583,18 @@ function interpretModelOutput(raw, ctx) {
         addProblem('date_check')
       }
     }
+  }
+
+  // „in zwei Wochen“, „nächste Woche“, „übernächste Woche“: das Datum ist
+  // grob - egal, was das Modell geraten hat, die Verkäuferin prüft es.
+  if (
+    RELATIVE_WEEK.test(
+      [ctx.text, ...(ctx.kontextTexts ?? [])]
+        .map((t) => String(t ?? ''))
+        .join('\n')
+    )
+  ) {
+    addProblem('date_check')
   }
 
   // Uhrzeit: nur, wenn sie wörtlich im Text steht (oder im Verlauf).

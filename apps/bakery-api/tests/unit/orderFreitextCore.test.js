@@ -436,3 +436,19 @@ describe('Antwort des Modells prüfen', () => {
     expect(core.referenceFor('MSG-1', hash)).toBe(a)
   })
 })
+
+describe('timeIsLiteral: Daten und Mengen sind keine Uhrzeit', () => {
+  const { timeIsLiteral } = require('../../src/services/order-freitext.core')
+  it('„am 7.12.“ ist keine Uhrzeit', () => {
+    expect(timeIsLiteral('07:12', ['am 7.12. bitte'])).toBe(false)
+    expect(timeIsLiteral('07:00', ['am 7.12.'])).toBe(false)
+  })
+  it('„um 12 Brötchen“ ist keine Uhrzeit', () => {
+    expect(timeIsLiteral('12:00', ['um 12 Brötchen'])).toBe(false)
+  })
+  it('„um 7“, „um 7 Uhr“, „9.30“ bleiben Uhrzeiten', () => {
+    expect(timeIsLiteral('07:00', ['um 7'])).toBe(true)
+    expect(timeIsLiteral('07:00', ['um 7 Uhr'])).toBe(true)
+    expect(timeIsLiteral('09:30', ['gegen 9.30 abholen'])).toBe(true)
+  })
+})

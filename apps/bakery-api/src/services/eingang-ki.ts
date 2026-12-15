@@ -77,6 +77,11 @@ function maxPromptTokens(): number {
 }
 
 const MAX_PARALLEL = 2
+/** Wartende Anfragen; ist die Schlange voll, antwortet die API 503 (der Empfänger wiederholt). */
+const MAX_WAITING = 10
+/** Pro Nachricht nur einmal als Modellfehler zählen (Wiederholungen des Empfängers). */
+const COUNTED_MS = 6 * 3600 * 1000
+const COUNTED_MAX = 2000
 const STATS_DAYS = 30
 
 export interface EingangKiOptions {
@@ -89,6 +94,7 @@ export class EingangKi {
   private readonly llm: LlmClient
   private readonly shopName: () => string
   private running = 0
+  private readonly counted = new Map<string, number>()
   private readonly waiting: Array<() => void> = []
 
   constructor(options: EingangKiOptions = {}) {
@@ -105,17 +111,65 @@ export class EingangKi {
     return this.llm.configured()
   }
 
-  private async slot<T>(work: () => Promise<T>): Promise<T> {
+  /**
+   * Höchstens `MAX_PARALLEL` Aufrufe gleichzeitig (strikt: ein frei werdender
+   * Platz geht direkt an den nächsten Wartenden), höchstens `MAX_WAITING`
+   * Wartende. `work` bekommt die Restzeit (Wartezeit zählt zum Zeitlimit).
+   */
+  private async slot<T>(work: (remainingMs: number) => Promise<T>): Promise<T> {
+    const budget = this.llm.timeoutMs()
+    const started = Date.now()
     if (this.running >= MAX_PARALLEL) {
-      await new Promise<void>((resolve) => this.waiting.push(resolve))
+      if (this.waiting.length >= MAX_WAITING) throw new LlmError('busy')
+      let wake!: () => void
+      const turn = new Promise<void>((resolve) => {
+        wake = resolve
+      })
+      this.waiting.push(wake)
+      let timer: NodeJS.Timeout | undefined
+      const expired = new Promise<'timeout'>((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), budget)
+      })
+      const result = await Promise.race([turn.then(() => 'turn'), expired])
+      clearTimeout(timer)
+      if (result === 'timeout') {
+        const at = this.waiting.indexOf(wake)
+        if (at >= 0) this.waiting.splice(at, 1)
+        else this.release() // der Platz wurde gerade vergeben: weitergeben
+        throw new LlmError('timeout')
+      }
+      // der Platz ist uns übergeben worden (`running` blieb unverändert)
+    } else {
+      this.running += 1
     }
-    this.running += 1
     try {
-      return await work()
+      return await work(Math.max(1000, budget - (Date.now() - started)))
     } finally {
-      this.running -= 1
-      this.waiting.shift()?.()
+      this.release()
     }
+  }
+
+  private release(): void {
+    const next = this.waiting.shift()
+    if (next) next()
+    else this.running -= 1
+  }
+
+  /** Pro `messageId` nur einmal als Modellfehler zählen (6 h). */
+  private countModelError(messageId: string, now: Date): Promise<void> {
+    const at = Date.now()
+    if (this.counted.size > COUNTED_MAX) {
+      for (const [id, when] of this.counted) {
+        if (at - when > COUNTED_MS) this.counted.delete(id)
+      }
+      if (this.counted.size > COUNTED_MAX) this.counted.clear()
+    }
+    const before = this.counted.get(messageId)
+    if (before !== undefined && at - before < COUNTED_MS) {
+      return Promise.resolve()
+    }
+    this.counted.set(messageId, at)
+    return this.count('modellfehler', now)
   }
 
   /** Zähler +1 (Tag in Berlin); ein Fehler hier stört nie die Annahme. */
@@ -175,24 +229,42 @@ export class EingangKi {
     }
     let content: string
     try {
-      const answer = await this.slot(() =>
-        this.llm.chat({
-          messages: request.messages,
-          jsonSchema: request.schema,
-          maxTokens: 900,
-        })
-      )
+      const answer = await this.slot((remainingMs) => {
+        const abort = new AbortController()
+        const timer = setTimeout(() => abort.abort(), remainingMs)
+        return this.llm
+          .chat({
+            messages: request.messages,
+            jsonSchema: request.schema,
+            maxTokens: 900,
+            signal: abort.signal,
+          })
+          .finally(() => clearTimeout(timer))
+      })
       content = answer.content
     } catch (error) {
       const code = error instanceof LlmError ? error.code : 'unavailable'
       const status = error instanceof LlmError ? error.status : undefined
-      await this.count('modellfehler', input.now)
-      this.log(
-        'modell_nicht_erreichbar',
-        started,
-        status ? `${code}_${status}` : code
-      )
-      return { kind: 'modell_nicht_erreichbar', code }
+      const suffix = status ? `${code}_${status}` : code
+      // Später wieder versuchen: nicht erreichbar, Zeitlimit, Server-Fehler,
+      // 429, kaputte Schlüsseldatei, Warteschlange voll. Alles andere (4xx,
+      // Antwort ohne Text) wird sich nicht ändern: zählen, kein Wiederholen.
+      const retryable =
+        code === 'unavailable' ||
+        code === 'timeout' ||
+        code === 'key_unreadable' ||
+        code === 'busy' ||
+        (code === 'http' &&
+          status !== undefined &&
+          (status >= 500 || status === 429))
+      if (code !== 'busy')
+        await this.countModelError(input.messageId, input.now)
+      if (retryable) {
+        this.log('modell_nicht_erreichbar', started, suffix)
+        return { kind: 'modell_nicht_erreichbar', code }
+      }
+      this.log('ungueltig', started, suffix)
+      return { kind: 'ungueltig' }
     }
     const kontext = request.kontext as KiKontext[]
     const reference = freitext.referenceFor(input.messageId, (value: string) =>
@@ -207,7 +279,7 @@ export class EingangKi {
       reference,
     })
     if (result.kind === 'ungueltig') {
-      await this.count('modellfehler', input.now)
+      await this.countModelError(input.messageId, input.now)
       this.log('ungueltig', started)
       return { kind: 'ungueltig' }
     }

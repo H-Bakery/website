@@ -410,6 +410,7 @@ Schlüssel hineinschreiben - nicht per Kommandozeile, sie landet sonst im Shell-
   die Anfragen der Bäckerei bleiben darunter und landen dort nie. Im Journal der API steht nie Text, Nummer
   oder Name, nur `KI: ergebnis=… dauer_ms=…`. Der Schlüssel ist nur für die Bäckerei gedacht (eigener
   Schlüssel, kein geteilter), und der Port des Modells sollte im Netz nur für die Box erreichbar sein.
+- **Großer Katalog:** wird die Anfrage zu lang, fällt zuerst der Verlauf (Kontext) weg, dann der nicht erwähnte Teil des Katalogs; passt es dann nicht, wird die Nachricht abgelehnt (`zu_lang`). Die API fragt höchstens 2 Aufrufe gleichzeitig, bis zu 10 warten; ist die Schlange voll, antwortet sie 503 und der Empfänger wiederholt. Eine Schlüsseldatei mit weiteren Rechten als 0640 meldet die API einmal im Journal.
 - **Auswertung:** der Inhaber sieht unter Vorbestellungen → WhatsApp-Eingang die Zähler der letzten 30 Tage
   (vorgeschlagen / übernommen / verworfen / „Kein Bestellwunsch“ / Modellfehler / zu lang).
 - **Spitznamen:** `auch_genannt: [Wecke, Semmeln]` im Frontmatter der hq-Produktdatei (in hq, nicht hier).

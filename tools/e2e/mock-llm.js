@@ -22,6 +22,7 @@
  *    Sonst: keine Bestellung.
  * Schalter im Text (nur für Tests):
  *   [mock:ausfall]       HTTP 500        [mock:kaputt]   Antwort ist kein JSON
+ *   [mock:http400] / [mock:http429] / [mock:leer]  HTTP 400, HTTP 429, 200 ohne Text
  *   [mock:schema]        JSON ohne Pflichtfelder          [mock:langsam]  0,6 s Pause
  *   [mock:fremde-id]     produkt_id, die nicht im Katalog steht
  *   [mock:datum=YYYY-MM-DD]  genau dieses Datum (mit diesem Jahr)
@@ -254,6 +255,18 @@ function startMockLlm({ port = 0, key = null, host = '127.0.0.1' } = {}) {
         }, delay)
       if (user.includes('[mock:ausfall]')) {
         reply(500, { error: { message: 'kaputt' } })
+        return
+      }
+      if (user.includes('[mock:http400]')) {
+        reply(400, { error: { message: 'ungueltig' } })
+        return
+      }
+      if (user.includes('[mock:http429]')) {
+        reply(429, { error: { message: 'zu viele' } })
+        return
+      }
+      if (user.includes('[mock:leer]')) {
+        reply(200, { choices: [] })
         return
       }
       const delay = user.includes('[mock:langsam]') ? 600 : 0

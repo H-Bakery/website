@@ -36,6 +36,7 @@ export type LlmErrorCode =
   | 'timeout'
   | 'http' // das Modell antwortete mit einem Fehlerstatus
   | 'bad_response' // Antwort ohne Text
+  | 'busy' // zu viele Anfragen gleichzeitig (Warteschlange voll)
 
 /** Ein Fehler ohne Inhalt: nur Code (und HTTP-Status). */
 export class LlmError extends Error {
@@ -137,9 +138,26 @@ export class LlmClient {
     return this.configFn() !== null
   }
 
+  /** Zeitlimit eines Aufrufs (ms); ohne Einrichtung der Standard. */
+  timeoutMs(): number {
+    return this.configFn()?.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  }
+
+  private keyModeWarned = false
+
   private apiKey(config: LlmConfig): string | null {
     if (!config.apiKeyFile) return null
     try {
+      if (!this.keyModeWarned) {
+        const mode = fs.statSync(config.apiKeyFile).mode & 0o777
+        // 0600/0640 sind recht; alles darüber (z. B. für alle lesbar) einmal melden
+        if (mode & ~0o640) {
+          this.keyModeWarned = true
+          console.warn(
+            '[WARN] [llm] Die Schlüsseldatei ist für mehr Benutzer zugänglich als nötig (empfohlen: chmod 600).'
+          )
+        }
+      }
       const key = fs.readFileSync(config.apiKeyFile, 'utf-8').trim()
       if (!key) throw new Error('leer')
       return key

@@ -14,6 +14,7 @@ import {
   AuditLog,
   InboxEntry,
   InboxKiCounter,
+  InboxMessage,
   InboxOutbox,
 } from '../../src/models'
 import { LlmClient } from '../../src/services/llm'
@@ -331,6 +332,42 @@ describe('Bestellung → Eintrag whatsapp-ki', () => {
     ).toBe(1)
   })
 
+  it('dieselbe KI-Nachricht dreimal: immer 201 mit demselben Eintrag, keine Folgenachricht, replyUnseenAt bleibt leer', async () => {
+    const payload = body('2 Brezeln für morgen')
+    const first = await nachricht(payload)
+    expect(first.status).toBe(201)
+    for (let i = 0; i < 2; i += 1) {
+      const again = await nachricht(payload)
+      expect(again.status).toBe(201)
+      expect(again.body.data.entryId).toBe(first.body.data.entryId)
+    }
+    const id = first.body.data.entryId as number
+    expect(await InboxMessage.count({ where: { entryId: id } })).toBe(0)
+    expect(
+      await InboxEntry.count({ where: { chatJid: payload.chatJid } })
+    ).toBe(1)
+    expect((await InboxEntry.findByPk(id))?.replyUnseenAt ?? null).toBeNull()
+    expect(mock.requests).toHaveLength(1)
+  })
+
+  it('zwei Nachrichten gleichzeitig aus demselben neuen Chat: ein Eintrag, die zweite wird Folgenachricht', async () => {
+    const first = body('2 Brezeln für morgen [mock:langsam]')
+    const second = body('3 Brezeln für Samstag [mock:langsam]', {
+      chatJid: first.chatJid,
+      messageKey: { id: 'x', remoteJid: first.chatJid },
+    })
+    const [a, b] = await Promise.all([nachricht(first), nachricht(second)])
+    expect(a.status).toBe(201)
+    expect(b.status).toBe(201)
+    expect(a.body.data.entryId).toBe(b.body.data.entryId)
+    expect(await InboxEntry.count({ where: { chatJid: first.chatJid } })).toBe(
+      1
+    )
+    expect(
+      await InboxMessage.count({ where: { entryId: a.body.data.entryId } })
+    ).toBe(1)
+  })
+
   it('hat der Chat schon einen offenen Eintrag, gilt das Anhängen aus TASK-094 - ohne Modell', async () => {
     const first = body('2 Brezeln für morgen')
     const created = await nachricht(first)
@@ -413,6 +450,38 @@ describe('Modellfehler', () => {
     expect(slow.body.error).toBe('llm_unavailable')
   })
 
+  it('HTTP 429 → 503 (später wieder), HTTP 400 und Antwort ohne Text → 204, gezählt, nichts gespeichert', async () => {
+    const before = await counterOf('modellfehler')
+    expect((await nachricht(body('2 Brezeln [mock:http429]'))).status).toBe(503)
+    for (const marker of ['[mock:http400]', '[mock:leer]']) {
+      const payload = body(`2 Brezeln ${marker}`)
+      expect((await nachricht(payload)).status).toBe(204)
+      expect(
+        await InboxEntry.count({ where: { messageId: payload.messageId } })
+      ).toBe(0)
+    }
+    expect(await counterOf('modellfehler')).toBe(before + 3)
+  })
+
+  it('Wiederholungen derselben messageId zählen nur einmal als Modellfehler', async () => {
+    const payload = body('2 Brezeln [mock:ausfall]')
+    const before = await counterOf('modellfehler')
+    for (let i = 0; i < 3; i += 1) {
+      expect((await nachricht(payload)).status).toBe(503)
+    }
+    expect(await counterOf('modellfehler')).toBe(before + 1)
+  })
+
+  it('zu viele gleichzeitige Anfragen: die Schlange ist begrenzt, der Überhang bekommt 503', async () => {
+    llmConfig = { ...baseConfig(), timeoutMs: 20000 }
+    const calls = Array.from({ length: 14 }, (_, i) =>
+      nachricht(body(`2 Brezeln für morgen [mock:langsam] ${i}`))
+    )
+    const statuses = (await Promise.all(calls)).map((r) => r.status)
+    expect(statuses.filter((s) => s === 503)).toHaveLength(2) // 2 laufen + 10 warten
+    expect(statuses.filter((s) => s === 201)).toHaveLength(12)
+  }, 30000)
+
   it('Schlüsseldatei fehlt → 503, ohne den Pfad zu nennen', async () => {
     llmConfig = { ...baseConfig(), apiKeyFile: '/gibt/es/nicht/key' }
     const res = await nachricht(body('2 Brezeln'))
@@ -489,6 +558,17 @@ describe('Datum und Uhrzeit werden nachgerechnet', () => {
     expect(dto.order.problems).toContain('time_unconfirmed')
     const literal = await proposed('2 Brezeln für morgen um 8 Uhr')
     expect(literal.order.pickupTime).toBe('08:00')
+  })
+
+  it.each([
+    'Ich brauche 2 Brezeln in zwei Wochen',
+    'Bitte 2 Brezeln nächste Woche',
+    'Bitte 2 Brezeln für die kommende Woche',
+    'Bitte 2 Brezeln für übernächste Woche',
+    'Bitte 2 Brezeln nach einer Woche',
+  ])('relative Woche („%s“) → immer „Datum prüfen“', async (text) => {
+    const dto = await proposed(`${text} [mock:datum=2026-12-18]`)
+    expect(dto.order.problems).toContain('date_check')
   })
 
   it('Hinweise des Modells („unsicher“) stehen am Eintrag', async () => {

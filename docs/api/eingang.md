@@ -200,8 +200,9 @@ nicht), `LLM_MAX_PROMPT_TOKENS` (nur **senken**, 500 bis 6000), `SHOP_NAME` (Nam
    Aufruf). Sonst fragt die API das Modell (Nachricht + `kontext`, höchstens 2 Aufrufe gleichzeitig).
 3. Ergebnis: **Bestellung** → neuer Eintrag `source = whatsapp-ki`, 201 `{ entryId }`. **Keine Bestellung** →
    204, **nichts gespeichert, kein Text im Log**, nur ein Zähler. **Modell nicht erreichbar, Fehlerstatus oder
-   Zeitüberschreitung** (auch Schlüsseldatei unlesbar) → **503** `llm_unavailable` (der Empfänger wiederholt bis
-   6 h; jeder Versuch zählt als Modellfehler). **Kein gültiges JSON oder falsche Form** → gezählt
+   Zeitüberschreitung, HTTP 5xx oder 429, Schlüsseldatei unlesbar, Warteschlange voll** → **503** `llm_unavailable` (der
+   Empfänger wiederholt bis 6 h; ein Modellfehler wird je `messageId` nur einmal gezählt, solange die API läuft).
+   **HTTP 4xx oder Antwort ohne Text** → wie „kein gültiges JSON“ (204, `modellfehler`, keine Wiederholung). **Kein gültiges JSON oder falsche Form** → gezählt
    (`modellfehler`), 204, nie ein 500 und keine Wiederholung. **Anfrage zu lang** → gezählt (`zu_lang`), 204.
 
 **Die Anfrage** (`src/services/llm/`, `order-freitext.core.js`): `POST {LLM_BASE_URL}/chat/completions` mit
@@ -225,7 +226,7 @@ dorthin, nicht in den Prompt.
 | Regel                                                                                            | Folge                                                           |
 | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
 | Das Jahr des Modells wird verworfen; es gilt der nächste passende Monat/Tag ab dem Empfangsdatum | Datum korrigiert                                                |
-| Datum ≥ 7 Tage voraus                                                                            | `date_check` („Datum prüfen“)                                   |
+| Datum ≥ 7 Tage voraus oder „in zwei Wochen“, „nächste/kommende/übernächste Woche“ im Text        | `date_check` („Datum prüfen“)                                   |
 | Datum 1 bis 31 Tage **vor** dem Empfang                                                          | `date_past`, kein Datum                                         |
 | Ruhetag/Feiertag/geschlossen laut Bäckereikalender                                               | `rest_day` (Datum bleibt)                                       |
 | Uhrzeit nur, wenn sie wörtlich in Text oder Verlauf steht („9:30“, „9.30“, „8 Uhr“, „um 8“)      | sonst `null` + `time_unconfirmed`; ohne Uhrzeit `pickup_time`   |

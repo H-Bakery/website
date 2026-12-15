@@ -644,7 +644,30 @@ export class EingangService {
   }
 
   /** TASK-095: Zähler der KI-Vorschläge (nur der Inhaber), ohne Inhalte. */
+  /** Fehler wie bei `nachricht()`: im Log nur Name und Code, nie Inhalte. */
+  private async guarded<T>(
+    label: string,
+    work: () => Promise<Result<T>>
+  ): Promise<Result<T>> {
+    try {
+      return await work()
+    } catch (error) {
+      const original = (error as { original?: { code?: unknown } } | null)
+        ?.original
+      console.error(
+        `[ERROR] [eingang] ${label} fehlgeschlagen:`,
+        error instanceof Error ? error.name : 'Error',
+        typeof original?.code === 'string' ? original.code : ''
+      )
+      return failure(500, 'internal_error', 'Interner Serverfehler.')
+    }
+  }
+
   async kiStatistik(): Promise<Result<KiStats>> {
+    return this.guarded('KI-Statistik', () => this.kiStatistikChecked())
+  }
+
+  private async kiStatistikChecked(): Promise<Result<KiStats>> {
     return {
       ok: true,
       status: 200,
@@ -716,6 +739,14 @@ export class EingangService {
    * KI-Vorschlag - zählt als Fehlalarm in der Auswertung).
    */
   async discard(
+    id: unknown,
+    req: Request,
+    body?: unknown
+  ): Promise<Result<InboxEntryDto>> {
+    return this.guarded('Verwerfen', () => this.discardChecked(id, req, body))
+  }
+
+  private async discardChecked(
     id: unknown,
     req: Request,
     body?: unknown
@@ -1065,58 +1096,24 @@ export class EingangService {
         ) {
           return noMatch()
         }
-        const since = new Date(now.getTime() - LIMITS.chatActiveMs)
-        const entry = await InboxEntry.findOne({
-          where: {
-            chatJid,
-            status: { [Op.in]: ['neu', 'uebernommen'] },
-            anonymizedAt: null,
-            lastIncomingAt: { [Op.gte]: since },
-          },
-          order: [
-            ['lastIncomingAt', 'DESC'],
-            ['id', 'DESC'],
-          ],
+        // Dieselbe KI-Nachricht noch einmal (Wiederholung des Empfängers): 201
+        // mit demselben Eintrag, kein Folgetext, `replyUnseenAt` bleibt.
+        const own = await InboxEntry.findOne({
+          where: { source: SOURCE_KI, messageId },
           transaction,
         })
+        if (own) {
+          return { ok: true as const, status: 201, data: { entryId: own.id } }
+        }
+        const entry = await this.openEntryOf(chatJid, now, transaction)
         // Kein offener Eintrag in diesem Chat: vielleicht eine neue Bestellung
         // (TASK-095, ausserhalb der Transaktion - das Modell braucht Sekunden).
         if (!entry) return null
-        const again = await InboxMessage.findOne({
-          where: { entryId: entry.id, messageId },
-          transaction,
-        })
-        if (again) {
-          return { ok: true as const, status: 201, data: { entryId: entry.id } }
-        }
-        await InboxMessage.create(
-          { entryId: entry.id, messageId, text, receivedAt },
-          { transaction }
+        return this.attachMessage(
+          entry,
+          { messageId, text, receivedAt, now },
+          transaction
         )
-        const incoming = clampToNow(receivedAt, now)
-        const last = entry.lastIncomingAt
-        await entry.update(
-          {
-            lastIncomingAt: last && last > incoming ? last : incoming,
-            replyUnseenAt: now,
-            questionOpenAt: null,
-          },
-          { transaction }
-        )
-        const count = await InboxMessage.count({
-          where: { entryId: entry.id },
-          transaction,
-        })
-        // Weder Text noch Nummer im Audit: nur Nummern.
-        await audit(
-          null,
-          'message',
-          'eingang',
-          entry.id,
-          { reference: entry.reference, messages: count },
-          { transaction, userId: null }
-        )
-        return { ok: true as const, status: 201, data: { entryId: entry.id } }
       })
       if (attached !== null) return attached
     } catch (error) {
@@ -1141,6 +1138,75 @@ export class EingangService {
       now,
       noMatch,
     })
+  }
+
+  /** Der neueste offene Eintrag des Chats (`neu`/`uebernommen`, Chat aktiv). */
+  private async openEntryOf(
+    chatJid: string,
+    now: Date,
+    transaction: Transaction
+  ): Promise<InboxEntry | null> {
+    const since = new Date(now.getTime() - LIMITS.chatActiveMs)
+    return InboxEntry.findOne({
+      where: {
+        chatJid,
+        status: { [Op.in]: ['neu', 'uebernommen'] },
+        anonymizedAt: null,
+        lastIncomingAt: { [Op.gte]: since },
+      },
+      order: [
+        ['lastIncomingAt', 'DESC'],
+        ['id', 'DESC'],
+      ],
+      transaction,
+    })
+  }
+
+  /** Eine Folgenachricht an einen offenen Eintrag hängen (idempotent). */
+  private async attachMessage(
+    entry: InboxEntry,
+    message: { messageId: string; text: string; receivedAt: Date; now: Date },
+    transaction: Transaction
+  ): Promise<{ ok: true; status: 201; data: { entryId: number } }> {
+    const { messageId, text, receivedAt, now } = message
+    const done = {
+      ok: true as const,
+      status: 201 as const,
+      data: { entryId: entry.id },
+    }
+    const again = await InboxMessage.findOne({
+      where: { entryId: entry.id, messageId },
+      transaction,
+    })
+    if (again) return done
+    await InboxMessage.create(
+      { entryId: entry.id, messageId, text, receivedAt },
+      { transaction }
+    )
+    const incoming = clampToNow(receivedAt, now)
+    const last = entry.lastIncomingAt
+    await entry.update(
+      {
+        lastIncomingAt: last && last > incoming ? last : incoming,
+        replyUnseenAt: now,
+        questionOpenAt: null,
+      },
+      { transaction }
+    )
+    const count = await InboxMessage.count({
+      where: { entryId: entry.id },
+      transaction,
+    })
+    // Weder Text noch Nummer im Audit: nur Nummern.
+    await audit(
+      null,
+      'message',
+      'eingang',
+      entry.id,
+      { reference: entry.reference, messages: count },
+      { transaction, userId: null }
+    )
+    return done
   }
 
   /**
@@ -1207,6 +1273,27 @@ export class EingangService {
 
     try {
       const entry = await getSequelize().transaction(async (transaction) => {
+        // Zwei Nachrichten aus demselben neuen Chat, beide fragten das Modell:
+        // die zweite wird Folgenachricht der ersten (ihr Vorschlag entfällt,
+        // ein Mensch sieht den Text).
+        const open = await this.openEntryOf(
+          input.chatJid,
+          input.now,
+          transaction
+        )
+        if (open) {
+          await this.attachMessage(
+            open,
+            {
+              messageId: input.messageId,
+              text: input.text,
+              receivedAt: input.receivedAt,
+              now: input.now,
+            },
+            transaction
+          )
+          return open
+        }
         const created = await InboxEntry.create(
           {
             source: SOURCE_KI,
