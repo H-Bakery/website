@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithTheme } from '@bakery/shared/test-utils'
 import Products, { normalizeSearch, searchProducts } from './index'
 import { Product } from '../../../types/product'
@@ -70,7 +70,7 @@ describe('Products pagination', () => {
     ).toHaveAttribute('aria-current', 'true')
   })
 
-  it('scrolls the list top into view and focuses the list heading on page change', () => {
+  it('fokussiert die Überschrift und scrollt nach dem Kartenwechsel zu ihr', async () => {
     const scrollIntoView = Element.prototype.scrollIntoView as jest.Mock
     scrollIntoView.mockClear()
     renderWithTheme(<Products items={catalog} showControls />)
@@ -80,7 +80,8 @@ describe('Products pagination', () => {
     const heading = screen.getByRole('heading', { level: 2 })
     expect(heading).toHaveTextContent('Alle Produkte, Seite 2 von 5')
     expect(heading).toHaveFocus()
-    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1))
     expect(scrollIntoView.mock.instances[0]).toBe(heading)
     expect(scrollIntoView).toHaveBeenCalledWith({
       behavior: 'smooth',
@@ -88,7 +89,7 @@ describe('Products pagination', () => {
     })
   })
 
-  it('jumps without animation when the user prefers reduced motion', () => {
+  it('springt bei reduzierter Bewegung ohne Animation zur Liste', async () => {
     const scrollIntoView = Element.prototype.scrollIntoView as jest.Mock
     scrollIntoView.mockClear()
     const original = window.matchMedia
@@ -103,10 +104,12 @@ describe('Products pagination', () => {
     try {
       renderWithTheme(<Products items={catalog} showControls />)
       fireEvent.click(screen.getByRole('button', { name: 'Seite 2' }))
-      expect(scrollIntoView).toHaveBeenCalledWith({
-        behavior: 'auto',
-        block: 'start',
-      })
+      await waitFor(() =>
+        expect(scrollIntoView).toHaveBeenCalledWith({
+          behavior: 'auto',
+          block: 'start',
+        })
+      )
     } finally {
       window.matchMedia = original
     }

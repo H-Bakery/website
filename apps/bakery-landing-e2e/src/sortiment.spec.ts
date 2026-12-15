@@ -47,21 +47,27 @@ async function openSortiment(page: Page, query = '') {
 test.describe('Sortiment-Bedienung', () => {
   test('Kategorien sind per Tab erreichbar und mit der Tastatur wählbar', async ({
     page,
+    browserName,
   }) => {
     await openSortiment(page)
+    // WebKit auf dem Mac überspringt Schaltflächen bei einfachem Tab.
+    const tab =
+      browserName === 'webkit' && process.platform === 'darwin'
+        ? 'Alt+Tab'
+        : 'Tab'
 
     // Vom Element vor der Kategorieleiste (Seitenpfad „Startseite“) aus.
     await page
       .getByRole('navigation', { name: 'Seitenpfad' })
       .getByRole('link', { name: 'Startseite' })
       .focus()
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tab)
     await expect(categoryButton(page, 'Alle')).toBeFocused()
     await expect(categoryButton(page, 'Alle')).toHaveAttribute(
       'aria-pressed',
       'true'
     )
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tab)
     await expect(categoryButton(page, 'Brot')).toBeFocused()
 
     await page.keyboard.press('Enter')
@@ -77,9 +83,9 @@ test.describe('Sortiment-Bedienung', () => {
     await expect(productCards(page).filter({ hasNot: brotChip })).toHaveCount(0)
 
     // Nach den acht Kacheln kommt das Suchfeld.
-    for (let i = 0; i < 6; i++) await page.keyboard.press('Tab')
+    for (let i = 0; i < 6; i++) await page.keyboard.press(tab)
     await expect(categoryButton(page, 'Torten')).toBeFocused()
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(tab)
     await expect(page.getByLabel('Produkte suchen')).toBeFocused()
   })
 
@@ -147,11 +153,11 @@ test.describe('Sortiment-Bedienung', () => {
     await expect(page).toHaveURL(/[?&]seite=2(&|$)/)
     await expect(productCards(page).first()).toBeInViewport()
     // Der Fokus steht auf der Überschrift der Liste, nicht mehr unten.
-    await expect(
-      page
-        .getByRole('region', { name: 'Produkt Liste' })
-        .getByRole('heading', { level: 2 })
-    ).toBeFocused()
+    const heading = page
+      .getByRole('region', { name: 'Produkt Liste' })
+      .getByRole('heading', { level: 2 })
+    await expect(heading).toBeFocused()
+    await expect(heading).toBeInViewport({ ratio: 1 })
   })
 
   test.describe('schmales Handy (360 px)', () => {

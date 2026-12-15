@@ -339,11 +339,16 @@ const Products: React.FC<Props> = (props) => {
     setPage(next)
     const heading = resultsHeadingRef.current
     if (!heading) return
-    heading.scrollIntoView({
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-      block: 'start',
-    })
     heading.focus({ preventScroll: true })
+    // Beim Austausch der Karten kann WebKit eine laufende Scrollbewegung
+    // abbrechen. Erst mit dem neuen Raster zur Überschrift scrollen.
+    requestAnimationFrame(() => {
+      if (document.activeElement !== heading) return
+      heading.scrollIntoView({
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        block: 'start',
+      })
+    })
   }
 
   // Adresse -> Ansicht, erst nach der Hydrierung: Der statische Export

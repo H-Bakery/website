@@ -180,12 +180,13 @@ Vegan-Filter, Sortierung und Seitenauswahl zusammen.
   Karten von Seite 1 der Kategorie „Alle“ direkt im HTML. Die Adresse wird erst
   nach der Hydrierung ausgewertet, damit eine Suspense-Grenze für
   `useSearchParams` die Karten nicht aus dem HTML entfernt.
-- **Page change** scrolls the list heading („Alle Produkte“ / the category, count and page) into
-  view below the fixed header - smooth only without `prefers-reduced-motion` - and moves the
-  focus there. Pagination labels are German („Seite 2“, „Nächste Seite“ …), items at least
-  44 px; below `sm` without first/last buttons, neighbours and gaps, so it fits on one line from
-  360 px width. A visually
-  hidden status line („12 Produkte gefunden“) announces changes; the grid has no `aria-live`.
+- **Seitenwechsel** – Die Überschrift der Produktliste erhält sofort den Fokus.
+  Erst nach dem Austausch der Karten scrollt die Seite dorthin, damit WebKit
+  das Scrollen nicht vorzeitig abbricht. Die Überschrift steht unter der festen
+  Kopfzeile. Bei reduzierter Bewegung entfällt die Animation. Die deutschen
+  Seitenknöpfe („Seite 2“, „Nächste Seite“ …) haben mindestens 44 Pixel große
+  Tippflächen. Die kompakte Variante passt ab 360 Pixeln in eine Zeile.
+  Eine für Screenreader zugängliche Statuszeile meldet die Trefferzahl.
 - **E2E:** `apps/bakery-landing-e2e/src/sortiment.spec.ts` (keyboard, page 2 on the phone,
   `?search=`, Back); data-driven, so it runs against the bundled fallback in CI and the fixture
   locally.
