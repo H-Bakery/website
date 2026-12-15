@@ -1,5 +1,6 @@
 'use client'
 
+import ShoppingBagOutlined from '@mui/icons-material/ShoppingBagOutlined'
 import { Box, Button, IconButton, Typography } from '@mui/material'
 import { useLayoutEffect, useRef } from 'react'
 import { isOrderable, ORDER_CONFIG } from '../../lib/order/order-config'
@@ -99,6 +100,7 @@ export function AddToCartButton({ id }: { id?: string }) {
       ) : (
         <Button
           variant="outlined"
+          startIcon={<ShoppingBagOutlined />}
           disabled={!order.ready}
           onClick={() => change(1)}
           aria-label={`${product.name} in den Korb`}

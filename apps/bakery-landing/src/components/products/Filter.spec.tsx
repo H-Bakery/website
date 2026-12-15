@@ -2,7 +2,8 @@ import React from 'react'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithTheme } from '@bakery/shared/test-utils'
-import Filter, { ALL_CATEGORIES } from './Filter'
+import Filter from './Filter'
+import { ALL_CATEGORIES } from './CategoryArt'
 
 const KATEGORIEN = [
   'Alle',

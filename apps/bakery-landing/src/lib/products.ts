@@ -295,6 +295,7 @@ export function loadProducts(): Product[] {
     image: p.image,
     imageUrl: p.image,
     ...(p.renderedImage ? { renderedImage: p.renderedImage } : {}),
+    shortDescription: p.short_description || undefined,
     description: p.description || p.short_description || undefined,
     available: p.available,
     seasonal: p.seasonal,

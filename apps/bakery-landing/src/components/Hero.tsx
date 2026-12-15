@@ -19,6 +19,7 @@ export function Breadcrumbs({ current, parent }: BreadcrumbProps) {
 
 interface Props {
   title: string
+  accent?: string
   current?: string
   image?: keyof typeof images
   children?: ReactNode
@@ -32,6 +33,7 @@ const images = {
 
 export default function Hero({
   title,
+  accent,
   current = title,
   image,
   children,
@@ -46,7 +48,15 @@ export default function Hero({
       )}
       <div className={styles.width}>
         <Breadcrumbs current={current} />
-        <h1>{title}</h1>
+        <h1>
+          {title}
+          {accent && (
+            <>
+              {' '}
+              <em>{accent}</em>
+            </>
+          )}
+        </h1>
         {children}
       </div>
     </div>

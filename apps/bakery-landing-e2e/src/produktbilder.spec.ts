@@ -91,6 +91,32 @@ for (const [geraet, viewport, rahmenHoehe] of [
       await expect(page.getByText(HINWEIS)).toBeVisible()
     })
 
+    test('Großansicht zeigt die Darstellung mit Hinweis und gibt den Fokus zurück', async ({
+      page,
+    }) => {
+      await page.goto(`/products/${MIT_BILD.id}`)
+      const open = page.getByRole('button', { name: 'Produktbild vergrößern' })
+      await open.focus()
+      await open.press('Enter')
+      const dialog = page.getByRole('dialog', {
+        name: `Großansicht von ${MIT_BILD.name}`,
+      })
+      await expect(dialog.getByText(HINWEIS)).toBeVisible()
+      const large = dialog.getByRole('img', { name: MIT_BILD.name })
+      await geladen(large)
+      const box = await groesse(large)
+      expect(Math.min(box.width, box.height)).toBeGreaterThan(rahmenHoehe)
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(open).toBeFocused()
+      await open.click()
+      await dialog
+        .getByRole('button', { name: 'Großansicht schließen' })
+        .click()
+      await expect(dialog).toHaveCount(0)
+    })
+
     test('das Bild verschiebt beim Laden nichts', async ({ page }) => {
       // Die Bilddateien zurückhalten, die Seite vorher und nachher vermessen.
       let freigeben: () => void = () => undefined

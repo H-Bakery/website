@@ -4,7 +4,13 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import { Breadcrumbs } from '../../../components/Hero'
 import page from '../../../components/subpage.module.css'
 import styles from './article.module.css'
-import { getNewsBySlug, getAllSlugs } from '../../../services/newsService'
+import Publication from '../../../components/home/news/Publication'
+import News from '../../../components/home/news'
+import {
+  getNewsBySlug,
+  getAllSlugs,
+  getAllNews,
+} from '../../../services/newsService'
 import { notFound } from 'next/navigation'
 import MarkdownDisplay from '../../../components/MarkdownDisplay'
 import { Metadata } from 'next'
@@ -75,6 +81,10 @@ export default async function NewsArticlePage({
     notFound()
   }
 
+  const more = getAllNews()
+    .filter((item) => item.slug !== news.slug)
+    .slice(0, 2)
+
   return (
     <div className={page.page}>
       <div className={page.width}>
@@ -83,24 +93,22 @@ export default async function NewsArticlePage({
           parent={{ label: 'Neuigkeiten', href: '/news' }}
         />
         <article className={styles.article}>
-          <div className={styles.heading}>
-            <p className={page.kicker}>
-              {news.published} · {news.category}
-            </p>
-            <h1 className={page.title}>{news.name}</h1>
-          </div>
-          {news.image && (
-            <div className={styles.photo}>
+          <div className={styles.cover}>
+            {news.image && (
               <Image
                 src={news.image}
                 alt=""
                 fill
-                sizes="(max-width: 860px) 90vw, 40vw"
+                sizes="(max-width: 1400px) 90vw, 1250px"
                 priority
               />
+            )}
+            <div className={styles.heading}>
+              <Publication item={news} />
+              <h1 className={page.title}>{news.name}</h1>
             </div>
-          )}
-          <div>
+          </div>
+          <div className={styles.text}>
             <MarkdownDisplay
               content={stripLeadingH1(news.content || news.text)}
             />
@@ -115,6 +123,7 @@ export default async function NewsArticlePage({
             </div>
           </div>
         </article>
+        <News news={more} more />
       </div>
     </div>
   )

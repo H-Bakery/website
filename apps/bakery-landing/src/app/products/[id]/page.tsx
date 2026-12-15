@@ -13,14 +13,14 @@ import page from '../../../components/subpage.module.css'
 import styles from './product.module.css'
 import Leaf from '../../../components/icons/Leaf'
 import GrainIcon from '@mui/icons-material/Grain'
-import Image from 'next/image'
+import PlaceOutlined from '@mui/icons-material/PlaceOutlined'
+import ProductFigure from './ProductFigure'
 import {
   isListed,
   loadProducts,
   relatedProducts as pickRelatedProducts,
 } from '../../../lib/products'
 import { pageOpenGraph } from '../../../lib/seo/pageMetadata'
-import RenderedImage from '../../../components/products/RenderedImage'
 import { formatPrice } from '../../../utils/formatPrice'
 import {
   getEarliestOpeningLabel,
@@ -128,7 +128,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
   // weder Preis noch Bestell-Knopf, dafür angebotene Alternativen.
   const listed = isListed(product)
 
-  const imageSrc = product.image || product.imageUrl
   const related = pickRelatedProducts(products, product)
   const { address } = LEGAL
 
@@ -140,37 +139,17 @@ export default async function ProductPage({ params }: ProductPageProps) {
           parent={{ label: 'Sortiment', href: '/products' }}
         />
         <article className={styles.product} aria-labelledby="product-name">
-          <figure>
-            <div className={styles.frame}>
-              <div>
-                {product.renderedImage ? (
-                  <RenderedImage
-                    image={product.renderedImage}
-                    alt={product.name}
-                    priority
-                    sizes="(max-width: 900px) 100vw, 450px"
-                  />
-                ) : imageSrc ? (
-                  <Image
-                    fill
-                    src={imageSrc}
-                    alt={product.name}
-                    priority
-                    sizes="(max-width: 900px) 100vw, 50vw"
-                    style={{ objectFit: 'contain' }}
-                  />
-                ) : (
-                  <BakeryDining aria-hidden="true" />
-                )}
-              </div>
-            </div>
-            {product.renderedImage && (
-              <figcaption>Digitale Darstellung – kein Foto</figcaption>
-            )}
-          </figure>
+          <ProductFigure product={product} />
           <div className={styles.copy}>
             <div className={styles.labels}>
-              <span className={page.kicker}>{product.category}</span>
+              <Link
+                className={page.kicker}
+                href={`/products?kategorie=${encodeURIComponent(
+                  product.category
+                )}`}
+              >
+                {product.category} <ArrowForward fontSize="small" />
+              </Link>
               {listed && product.isVegan === true && (
                 <Link href="/vegan">
                   <Leaf fontSize="small" /> Vegan
@@ -208,17 +187,32 @@ export default async function ProductPage({ params }: ProductPageProps) {
                   </p>
                   {product.orderId && <AddToCartButton id={product.orderId} />}
                 </div>
-                <a className={page.link} href={LEGAL.phoneHref}>
-                  <PhoneIcon />
-                  Telefonisch bestellen
-                </a>
-                <p className={styles.hours}>
-                  {LEGAL.phone} · {getCompactHoursSummary()}
-                </p>
-                <Link className={page.link} href="/contact">
-                  {address.street}, {address.postalCode} {address.city}{' '}
-                  <ArrowForward />
-                </Link>
+                <div className={styles.contact}>
+                  <a href={LEGAL.phoneHref}>
+                    <PhoneIcon />
+                    <span>
+                      <strong>Telefonisch bestellen</strong>
+                      {LEGAL.phone}
+                    </span>
+                    <ArrowForward />
+                  </a>
+                  <Link href="/contact#anfahrt">
+                    <PlaceOutlined />
+                    <span>
+                      <strong>Abholung im Laden</strong>
+                      {address.street}, {address.postalCode} {address.city}
+                    </span>
+                    <ArrowForward />
+                  </Link>
+                  <Link href="/contact#wochenplan">
+                    <AccessTime />
+                    <span>
+                      <strong>Öffnungszeiten</strong>
+                      {getCompactHoursSummary()}
+                    </span>
+                    <ArrowForward />
+                  </Link>
+                </div>
               </>
             )}
           </div>
@@ -227,6 +221,13 @@ export default async function ProductPage({ params }: ProductPageProps) {
       {listed && (
         <div className={styles.facts}>
           <div className={page.width}>
+            <div>
+              <BakeryDining />
+              <div>
+                <strong>Handwerksqualität</strong>{' '}
+                <span>Traditionelle Herstellung</span>
+              </div>
+            </div>
             <div>
               <AccessTime />
               <div>
@@ -239,13 +240,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
               <div>
                 <strong>Familienbetrieb</strong>{' '}
                 <span>In {BRAND_FACTS.generation}. Generation</span>
-              </div>
-            </div>
-            <div>
-              <BakeryDining />
-              <div>
-                <strong>Handwerksqualität</strong>{' '}
-                <span>Traditionelle Herstellung</span>
               </div>
             </div>
             <div>

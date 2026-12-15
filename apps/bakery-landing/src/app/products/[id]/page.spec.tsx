@@ -158,6 +158,25 @@ describe('Product detail page', () => {
     expect(screen.getByText('In 3. Generation')).toBeInTheDocument()
   })
 
+  it('kennzeichnet eine Kategorieillustration und führt zur richtigen Auswahl', async () => {
+    await renderProduct('9')
+    const article = within(screen.getByRole('article'))
+    expect(article.getByText('Symbolbild')).toBeInTheDocument()
+    expect(
+      article.queryByRole('button', { name: 'Produktbild vergrößern' })
+    ).toBeNull()
+    expect(article.getByRole('link', { name: 'Brötchen' })).toHaveAttribute(
+      'href',
+      '/products?kategorie=Br%C3%B6tchen'
+    )
+    expect(
+      article.getByRole('link', { name: /Abholung im Laden/ })
+    ).toHaveAttribute('href', '/contact#anfahrt')
+    expect(
+      article.getByRole('link', { name: /Öffnungszeiten/ })
+    ).toHaveAttribute('href', '/contact#wochenplan')
+  })
+
   it('ruft über die internationale Nummer aus LEGAL an', async () => {
     await renderProduct('3')
 

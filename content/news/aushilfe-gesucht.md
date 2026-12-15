@@ -5,7 +5,8 @@ name: Aushilfe gesucht!
 published: 15.06.2022
 category: Internes
 image: /assets/images/news/aushilfe-gesucht.jpg
-shortDescription: Wir suchen eine Aushilfe im Backbetrieb, möglichst ...
+archived: true
+shortDescription: Für die Arbeit in der Backstube suchten wir Unterstützung an fünf Tagen in der Woche.
 ---
 
 # Aushilfe gesucht!

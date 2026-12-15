@@ -12,7 +12,12 @@ interface Props {
 export default function ProductsPageClient({ initialProducts }: Props) {
   return (
     <div className={styles.page}>
-      <Hero title="Unser Sortiment" current="Sortiment" image="croissants" />
+      <Hero
+        title="Unser"
+        accent="Sortiment"
+        current="Sortiment"
+        image="croissants"
+      />
       <Products
         items={initialProducts}
         showControls

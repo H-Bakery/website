@@ -14,6 +14,10 @@ describe('newsService', () => {
     })
   })
 
+  it('behält bei ISO-Kalendertagen das Datum in der lokalen Zeitzone bei', () => {
+    expect(parsePublishedDate('2025-03-01')).toEqual(new Date(2025, 2, 1))
+  })
+
   describe('getAllNews', () => {
     it('returns the published posts sorted newest first', () => {
       const news = getAllNews()

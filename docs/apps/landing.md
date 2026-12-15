@@ -89,9 +89,14 @@ führt zurück zur Übersicht und kennzeichnet die aktuelle Seite.
   Adresszeile zur Anfahrt. Das Laden der Karte erfordert weiterhin die Einwilligung.
 - Die Bestellseite erklärt die Schritte bis zum Absenden der Nachricht. Der Korb
   und die telefonische Vorbestellung sind von dort direkt erreichbar.
-- Die Beiträge auf `/news` und `/news/[slug]` zeigen Datum und Kategorie.
-  Die Detailansicht enthält genau eine Hauptüberschrift und Links zur Übersicht
-  und zum Kontakt.
+- Auf `/news` steht der jüngste Beitrag mit Bild und Kurztext über den übrigen
+  Meldungen. In `content/news/*.md` kennzeichnet `archived: true` ältere Meldungen
+  ausdrücklich als „Archiv“. Das gilt für die drei Beiträge von 2022. Neue
+  Meldungen erhalten diesen Zusatz nur, wenn er eingetragen ist. Die Übersicht
+  und der Artikel verwenden dieselbe Datumsanzeige mit ausgeschriebenem Monat
+  und maschinenlesbarem Datum. Bei fehlenden Beiträgen erscheint ein Hinweis.
+  Auf `/news/[slug]` folgen auf den Originaltext die Links zur Übersicht, zum
+  Kontakt und zu bis zu zwei weiteren Beiträgen.
 - Auf `/imprint` und `/datenschutz` führt „Auf dieser Seite“ zu wichtigen Abschnitten.
   Die Schlüssel der Links in `LegalPage` müssen den IDs der jeweiligen
   `LegalSection` entsprechen. `landing-smoke.spec.ts` prüft die Ziele im Export.
@@ -101,36 +106,51 @@ führt zurück zur Übersicht und kennzeichnet die aktuelle Seite.
 
 ## Sortiment (`/products`)
 
-One component holds the whole listing: `components/home/products/index.tsx` (`Products` with
-`showCategoryFilter` and `syncUrl`, rendered by `app/products/ProductsPageClient.tsx`). It owns
-category, search, sort and page together, so a search inside a category knows whether other
-categories would match.
+Die Komponente `components/home/products/index.tsx` fasst Kategorie, Suche,
+Vegan-Filter, Sortierung und Seitenauswahl zusammen.
 
-- **Category tiles** (`components/products/Filter.tsx`) are toggle buttons (`aria-pressed`) in a
-  group „Kategorie“: reachable with Tab, Enter/Space selects. The value is the label as it stands
-  on the product (`Brot`, `Brötchen`, …).
+- Die acht Kategorien in `components/products/Filter.tsx` sind Schaltflächen
+  mit `aria-pressed`. Alle sind mit der Tabulatortaste erreichbar. Die Auswahl
+  funktioniert mit Eingabe- und Leertaste. Die Aquarelle stammen aus einer
+  KI-generierten Bildtafel mit vier Spalten und zwei Reihen
+  (`public/assets/images/bakery/sortiment.webp`). Ihre Position folgt der
+  Reihenfolge in `components/products/CategoryArt.tsx`.
+- Die Suche grenzt die Auswahl beim Tippen ein. Die Eingabetaste führt zu
+  den Treffern, Escape löscht die Suche. Auf schmalen Geräten öffnet das
+  Sortiersymbol die Auswahlliste des Geräts. Der Vegan-Filter ist bei
+  bestätigten Produkten sichtbar. Ein alter Link mit `vegan=1` zeigt auch bei
+  fehlender Bestätigung nur den Hinweis und die Möglichkeit, den Filter zu entfernen.
 - Sortiment, vegane Auswahl und verwandte Produkte nutzen dasselbe Raster. Es zeigt
   unter 360 Pixeln eine Spalte, ab 360 zwei, ab 900 drei und ab 1200 vier.
   Bei einer Kartenbreite bis 244 Pixeln bleibt der Produktname vollständig sichtbar.
   Der Bildrahmen ist dann 144 statt 200 Pixel hoch, die Beschreibung steht auf der
   Detailseite. Die Mengenknöpfe behalten mindestens 44 × 44 Pixel.
-- Auf der Detailseite steht die Bestellmöglichkeit neben dem Preis. Ein vorhandenes
-  Vegan-Kennzeichen führt zur veganen Auswahl. Fehlt selbst eine Kategorieillustration,
-  erscheint im Bildrahmen ein neutrales Symbol. Ähnliche Produkte und Alternativen
-  nutzen dieselben Karten wie das Sortiment.
+- Die Karten nutzen, falls vorhanden, den Kurztext aus `short_description`.
+  Die Detailseite zeigt die vollständige Beschreibung, die Bestellmöglichkeit neben
+  dem Preis sowie Links zu Telefon, Anfahrt und Wochenplan. Die Kategorie führt
+  ins gefilterte Sortiment, das Vegan-Kennzeichen zur veganen Auswahl.
+- `ProductVisual` zeigt für die allgemeinen Kategorie-SVGs die entsprechenden
+  Aquarelle. Andere Illustrationen behalten ihr eigenes Motiv. Auf der Detailseite
+  sind sie als „Symbolbild“ beschriftet. Fehlt selbst eine Kategorieillustration,
+  erscheint ein neutrales Symbol. Fotos und gerenderte Bilder lassen sich hier
+  per Klick oder Tastatur vergrößern. Die Großansicht zeigt bei gerenderten
+  Bildern ebenfalls den Hinweis „Digitale Darstellung – kein Foto“.
+  Escape oder die Schließen-Taste führen zur Abbildung zurück.
 - **Search** (`searchProducts`, `normalizeSearch`): every word must appear in the name or the
   category; case, umlauts and ß don't matter (`broetchen` = `Brötchen`, `weissbrot` = `Weißbrot`),
   hyphens in names don't count (`kirschtorte`). Only if that finds nothing does the bare vowel
   count for the umlaut (`brotchen`, `kase`) - otherwise „Brot“ would bring all Brötchen.
   No hit in the chosen category but hits elsewhere → „In „Brot“ nichts zu „…“ gefunden“ with
   „In allen Kategorien suchen“.
-- **Address:** category, search and page are mirrored as `?kategorie=Brot&search=…&seite=2`
-  (`history.replaceState`, defaults left out, other parameters kept) and read back once after
-  hydration from `window.location` - so browser Back from a product page restores the view and
-  `/products?search=…` (the `SearchAction` in `app/layout.tsx`) searches right away. Deliberately
-  no `useSearchParams`: in the static export it needs a Suspense boundary whose fallback would
-  drop the page-1 cards from the HTML. The HTML therefore always shows page 1 of „Alle“; the
-  address applies a moment later.
+- **Adresse** – Kategorie, Suche, Vegan-Filter, Sortierung und Seite werden nach
+  dem Laden aus der URL übernommen und per `history.replaceState` aktualisiert.
+  Beispiel für eine Auswahl ist
+  `?kategorie=Brot&search=…&vegan=1&sortierung=price-asc&seite=2`.
+  Standardwerte fallen weg, fremde Parameter bleiben bestehen. Die Zurück-Taste
+  stellt die vorherige Auswahl wieder her. Beim statischen Export stehen die
+  Karten von Seite 1 der Kategorie „Alle“ direkt im HTML. Die Adresse wird erst
+  nach der Hydrierung ausgewertet, damit eine Suspense-Grenze für
+  `useSearchParams` die Karten nicht aus dem HTML entfernt.
 - **Page change** scrolls the list heading („Alle Produkte“ / the category, count and page) into
   view below the fixed header - smooth only without `prefers-reduced-motion` - and moves the
   focus there. Pagination labels are German („Seite 2“, „Nächste Seite“ …), items at least

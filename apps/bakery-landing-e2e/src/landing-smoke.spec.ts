@@ -245,6 +245,11 @@ test.describe('Seiten', () => {
     await page.goto('/news')
     const first = page.getByRole('main').getByRole('article').first()
     const title = await first.getByRole('heading', { level: 2 }).innerText()
+    const date = (await first.locator('time').getAttribute('datetime')) ?? ''
+    expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    const archived = await first
+      .getByText('Archiv', { exact: true })
+      .isVisible()
     await first.getByRole('link').click()
     await expect(page).toHaveURL(/\/news\/[^/]+$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
@@ -253,6 +258,15 @@ test.describe('Seiten', () => {
         .getByRole('navigation', { name: 'Seitenpfad' })
         .getByRole('link', { name: 'Neuigkeiten' })
     ).toHaveAttribute('href', '/news')
+    const article = page.getByRole('main').getByRole('article').first()
+    await expect(article.locator('time')).toHaveAttribute('datetime', date)
+    await expect(article.getByText('Archiv', { exact: true })).toHaveCount(
+      archived ? 1 : 0
+    )
+    const path = new URL(page.url()).pathname
+    await expect(
+      page.getByRole('main').locator(`a[href="${path}"]`)
+    ).toHaveCount(0)
     await page.getByRole('link', { name: 'Alle Neuigkeiten' }).click()
     await expect(page).toHaveURL(/\/news$/)
   })

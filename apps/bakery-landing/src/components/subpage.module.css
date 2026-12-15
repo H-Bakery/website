@@ -4,6 +4,14 @@
   font: 1.0625rem/1.65 var(--bakery-sans);
   overflow-wrap: anywhere;
 }
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .width {
   width: min(88%, 1250px);
   margin-inline: auto;
@@ -122,6 +130,12 @@
 }
 .hero[data-image='laden']::after {
   background: linear-gradient(90deg, #24150e 36%, transparent 76%);
+}
+.hero h1 em {
+  color: #ffce83;
+}
+.hero[data-image='croissants'] {
+  padding-block: clamp(10px, 1.9vw, 34px) clamp(48px, 5vw, 80px);
 }
 .hero[data-image] .crumbs {
   color: #ffce83;

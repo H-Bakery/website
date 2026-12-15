@@ -83,6 +83,47 @@ test.describe('Sortiment-Bedienung', () => {
     await expect(page.getByLabel('Produkte suchen')).toBeFocused()
   })
 
+  test('vegane Auswahl und Sortierung bleiben beim Zurückgehen erhalten', async ({
+    page,
+  }) => {
+    await openSortiment(page)
+    const toggle = page.getByRole('button', { name: 'Vegan', exact: true })
+    test.skip(!(await toggle.count()), 'Katalog ohne bestätigte vegane Artikel')
+    await toggle.click()
+    const select = page.getByRole('combobox', { name: 'Sortieren nach' })
+    const area = await select.boundingBox()
+    expect(area?.width).toBeGreaterThanOrEqual(44)
+    expect(area?.height).toBeGreaterThanOrEqual(44)
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth
+      )
+    ).toBe(true)
+    await select.selectOption('name')
+    await expect(page).toHaveURL(/vegan=1&sortierung=name/)
+    const cards = productCards(page)
+    await expect(cards.first()).toBeVisible()
+    await expect(
+      cards.filter({ hasNot: page.getByText('Vegan', { exact: true }) })
+    ).toHaveCount(0)
+    const name = await cardName(page)
+    await cards.first().click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+    await page.goBack()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(select).toHaveValue('name')
+    await expect(cards.first()).toContainText(name)
+    await toggle.click()
+    const search = page.getByLabel('Produkte suchen')
+    await search.fill(name)
+    await search.press('Enter')
+    await expect(
+      page
+        .getByRole('region', { name: 'Produkt Liste' })
+        .getByRole('heading', { level: 2 })
+    ).toBeFocused()
+  })
+
   test('nach dem Klick auf Seite 2 ist die erste neue Karte zu sehen', async ({
     page,
     isMobile,

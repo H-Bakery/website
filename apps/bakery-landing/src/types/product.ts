@@ -27,6 +27,7 @@ export interface Product {
   imageUrl?: string | null
   /** Set only when `image` is a rendered image - see `resolveProductImage`. */
   renderedImage?: RenderedProductImage
+  shortDescription?: string
   description?: string
   available?: boolean
   seasonal?: boolean

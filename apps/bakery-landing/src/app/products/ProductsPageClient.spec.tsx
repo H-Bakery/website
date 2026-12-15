@@ -157,6 +157,66 @@ describe('ProductsPageClient – Ansicht in der Adresse', () => {
     expect(lastUrl()).toBe('/products?kategorie=Teilchen')
   })
 
+  it('kombiniert vegane Auswahl, Sortierung und Kategorie und hält sie in der Adresse fest', async () => {
+    const marked = products.map((item) => ({
+      ...item,
+      isVegan: [1, 20, 30].includes(item.id),
+    }))
+    setLocation('/products', '?vegan=1&sortierung=price-desc')
+    renderWithTheme(<ProductsPageClient initialProducts={marked} />)
+    const toggle = screen.getByRole('button', { name: 'Vegan' })
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-pressed', 'true'))
+    expect(screen.getByLabelText('Sortieren nach')).toHaveValue('price-desc')
+    expect(productNames()).toEqual([
+      'Kornbrot',
+      'Musterbrot 1',
+      'Musterschnecke',
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Brot' }))
+    expect(productNames()).toEqual(['Kornbrot', 'Musterbrot 1'])
+    fireEvent.change(screen.getByLabelText('Sortieren nach'), {
+      target: { value: 'price-asc' },
+    })
+    expect(productNames()).toEqual(['Musterbrot 1', 'Kornbrot'])
+    expect(lastUrl()).toBe(
+      '/products?vegan=1&sortierung=price-asc&kategorie=Brot'
+    )
+    fireEvent.click(toggle)
+    expect(lastUrl()).toBe('/products?sortierung=price-asc&kategorie=Brot')
+  })
+
+  it('verweist bei leerer veganer Kategorie auf Treffer in anderen Kategorien', () => {
+    const marked = products.map((item) => ({
+      ...item,
+      isVegan: item.id === 30,
+    }))
+    renderWithTheme(<ProductsPageClient initialProducts={marked} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Brot' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Vegan' }))
+    expect(
+      screen.getByText('In „Brot“ ist kein Produkt als vegan gekennzeichnet.')
+    ).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'In allen Kategorien suchen' })
+    )
+    expect(productNames()).toEqual(['Musterschnecke'])
+  })
+
+  it('zeigt bei einem alten Vegan-Link ohne bestätigte Artikel keine ungeprüften Treffer', async () => {
+    setLocation('/products', '?vegan=1&sortierung=falsch')
+    renderWithTheme(<ProductsPageClient initialProducts={products} />)
+    await screen.findByText(
+      'Zurzeit ist kein Produkt als vegan gekennzeichnet.'
+    )
+    expect(screen.queryAllByRole('heading', { level: 3 })).toHaveLength(0)
+    expect(lastUrl()).toBe('/products?vegan=1')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Vegan-Filter entfernen' })
+    )
+    expect(screen.queryByRole('button', { name: 'Vegan' })).toBeNull()
+    expect(productNames()).toHaveLength(8)
+  })
+
   it('benennt den Seitenpfad auf Deutsch', () => {
     renderWithTheme(<ProductsPageClient initialProducts={products} />)
 
