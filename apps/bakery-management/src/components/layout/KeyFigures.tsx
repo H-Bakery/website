@@ -38,6 +38,8 @@ export interface KeyFiguresProps {
   /** Beschriftung der Gruppe für Screenreader. */
   'aria-label'?: string
   'data-testid'?: string
+  /** Sprungziel des Assistenten (`?assist=`), siehe `AssistHighlight`. */
+  'data-assist-anker'?: string
 }
 
 export const MAX_KEY_FIGURES = 4
@@ -56,6 +58,7 @@ export function KeyFigures({
   dense = false,
   'aria-label': ariaLabel,
   'data-testid': testId,
+  'data-assist-anker': assistAnker,
 }: KeyFiguresProps) {
   const cols = columns ?? Math.min(Math.max(items.length, 1), MAX_KEY_FIGURES)
   return (
@@ -63,6 +66,7 @@ export function KeyFigures({
       component="dl"
       aria-label={ariaLabel}
       data-testid={testId}
+      data-assist-anker={assistAnker}
       sx={{
         m: 0,
         display: 'grid',

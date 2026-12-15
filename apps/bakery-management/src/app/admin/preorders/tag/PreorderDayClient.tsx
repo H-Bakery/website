@@ -703,6 +703,7 @@ export default function PreorderDayClient({
               )}
 
               <PageSection
+                data-assist-anker="vorbestellungen-summen"
                 title="Summen je Produkt"
                 description="Stornierte zählen nicht mit."
                 disablePadding={day.sums.length > 0}

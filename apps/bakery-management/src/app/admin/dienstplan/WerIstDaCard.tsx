@@ -385,6 +385,7 @@ export function WerIstDaCard() {
       component="section"
       aria-labelledby="wer-ist-da-titel"
       data-testid="wer-ist-da"
+      data-assist-anker="wer-ist-da"
       sx={{
         px: { xs: 1.5, sm: 2 },
         py: { xs: 1, sm: 1.25 },

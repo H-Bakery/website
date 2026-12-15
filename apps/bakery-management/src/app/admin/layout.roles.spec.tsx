@@ -57,6 +57,7 @@ let mockPathname = '/admin'
 const mockReplace = jest.fn()
 jest.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: mockReplace, push: jest.fn() }),
 }))
 

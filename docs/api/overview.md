@@ -124,6 +124,7 @@ Mounted:
 | `/api/price-list`                                | `routes/price-list.routes.ts`            | price list export, see [produkte.md](../domains/produkte.md)                        |
 | `/api/preorders`                                 | `routes/preorders.routes.ts`             | Vorbestellungen, see [preorders.md](preorders.md)                                   |
 | `/api/eingang`                                   | `routes/eingang.routes.ts`               | WhatsApp-Eingang, see [eingang.md](eingang.md); `POST /whatsapp` with its own token |
+| `/api/assistent`                                 | `routes/assistent.routes.ts`             | Assistent in der Verwaltung (inhaber only, SSE), see [assistent.md](assistent.md)   |
 | `/api/deliveries`                                | `routes/preorders.routes.ts` (alias)     | the Mörsbach mock contract (pickup points, preorders)                               |
 | `/api/deliveries`                                | `routes/delivery-tours.routes.ts`        | tours, stops, drivers, depot, see [deliveries.md](deliveries.md)                    |
 | `/api/orders` (POST only)                        | `routes/preorders.routes.ts` (shop)      | shop order → preorder with channel `shop`, behind auth                              |

@@ -20,6 +20,14 @@
  *  - Name: „ich bin X“, „hier ist X“, „Name: X“.
  *  - Ohne Produkt, aber mit „bestell“/„zurücklegen“: eine „unbekannt“-Position.
  *    Sonst: keine Bestellung.
+ * Assistent (TASK-096): eine Anfrage mit `tools` bekommt die Assistenten-Regeln
+ * (`assistantPlan`) - ein Werkzeugaufruf nach Stichwörtern der letzten Nutzer-
+ * Nachricht, danach ein Text aus dem Werkzeugergebnis; mit `stream: true` als
+ * SSE (Text in Brocken, Werkzeugaufruf in Deltas). Schalter in der Nutzer-Nachricht:
+ *   [mock:ausfall] HTTP 500   [mock:langsam] 0,6 s je Antwort   [mock:sehr-langsam] 5 s
+ *   [mock:kein-tool]   Text ohne Werkzeug      [mock:schleife]  ruft immer wieder ein Werkzeug auf
+ *   [mock:fremdes-tool] ein Werkzeug, das es nicht gibt   [mock:kaputte-args] kein JSON als Argumente
+ *   [mock:abbruch] bricht den Strom mitten im Text ab
  * Schalter im Text (nur für Tests):
  *   [mock:ausfall]       HTTP 500        [mock:kaputt]   Antwort ist kein JSON
  *   [mock:http400] / [mock:http429] / [mock:leer]  HTTP 400, HTTP 429, 200 ohne Text
@@ -213,6 +221,213 @@ function answerFor(request) {
   }
 }
 
+/* ------------------------------------------------------------- Assistent */
+
+const ASSISTANT_RULES = [
+  // [Muster der Frage, Werkzeug, Argumente]
+  [
+    /vergleich|gegen vorwoche|gegen letzte woche/,
+    'vergleich',
+    () => ({
+      metrik: 'umsatz',
+      a: { zeitraum: 'gestern' },
+      b: { verschiebung: 'eine_woche_frueher' },
+    }),
+  ],
+  [
+    /was steht .*an|tagesübersicht|tagesuebersicht|wie läuft der tag/,
+    'tagesuebersicht',
+    () => ({
+      zeitraum: 'heute',
+    }),
+  ],
+  [/whatsapp|eingang/, 'whatsapp_eingang', () => ({})],
+  [
+    /vorbestell/,
+    'vorbestellungen',
+    (text) => ({
+      zeitraum: /morgen/.test(text) ? 'morgen' : 'heute',
+    }),
+  ],
+  [/wer ist da|wer ist gerade|eingestempelt/, 'wer_ist_da', () => ({})],
+  [/dienstplan|schicht/, 'dienstplan', () => ({ zeitraum: 'diese_woche' })],
+  [
+    /backzettel|backliste|gebacken/,
+    'backzettel',
+    (text) => ({
+      zeitraum: /morgen/.test(text) ? 'morgen' : 'heute',
+    }),
+  ],
+  [
+    /umsatz|kasse|bons|verkauft|wie war/,
+    'kasse',
+    (text) => ({
+      zeitraum: /gestern/.test(text)
+        ? 'gestern'
+        : /letzte woche/.test(text)
+        ? 'letzte_woche'
+        : 'heute',
+    }),
+  ],
+  [
+    /seite|wo finde|wo kann ich/,
+    'seite_suchen',
+    (text) => ({ frage: text.slice(0, 80) }),
+  ],
+]
+
+function lastUserText(messages) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role === 'user') return String(messages[i].content ?? '')
+  }
+  return ''
+}
+
+/**
+ * Was der Mock auf einen Assistenten-Verlauf antwortet:
+ * `{ text }` oder `{ toolCalls: [{ name, arguments }] }`.
+ */
+function assistantPlan(body) {
+  const messages = Array.isArray(body.messages) ? body.messages : []
+  const text = lastUserText(messages)
+  const lower = text.toLowerCase()
+  const names = new Set((body.tools ?? []).map((t) => t.function?.name))
+  const last = messages[messages.length - 1] ?? {}
+  const toolRounds = messages.filter((m) => m.role === 'tool').length
+
+  if (lower.includes('[mock:schleife]') && names.size) {
+    return { toolCalls: [{ name: [...names][0], arguments: '{}' }] }
+  }
+  if (last.role === 'tool' && !lower.includes('[mock:schleife]')) {
+    const results = messages.filter((m) => m.role === 'tool')
+    const calls = messages.flatMap((m) => m.tool_calls ?? [])
+    const tools = calls.map((c) => c.function?.name).join(', ')
+    const first = String(results[0]?.content ?? '').slice(0, 100)
+    return {
+      text: `Das Mock-Modell hat ${tools} gefragt. Antwort: ${first}`,
+    }
+  }
+  if (lower.includes('[mock:kein-tool]'))
+    return {
+      text: 'Dazu brauche ich kein Werkzeug. Das ist eine Antwort des Mock-Modells.',
+    }
+  if (lower.includes('[mock:fremdes-tool]') && toolRounds === 0)
+    return { toolCalls: [{ name: 'loesche_alles', arguments: '{}' }] }
+  if (lower.includes('[mock:kaputte-args]') && toolRounds === 0) {
+    return { toolCalls: [{ name: 'kasse', arguments: '{kein json' }] }
+  }
+  for (const [pattern, name, args] of ASSISTANT_RULES) {
+    if (pattern.test(lower) && names.has(name) && toolRounds === 0) {
+      return { toolCalls: [{ name, arguments: JSON.stringify(args(lower)) }] }
+    }
+  }
+  return {
+    text: 'Dazu habe ich keine passende Auskunft. Das ist eine Antwort des Mock-Modells.',
+  }
+}
+
+function sse(res, chunks, delayMs = 0) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+  })
+  let i = 0
+  const next = () => {
+    if (res.destroyed) return
+    if (i >= chunks.length) {
+      res.write('data: [DONE]\n\n')
+      res.end()
+      return
+    }
+    const chunk = chunks[i]
+    i += 1
+    if (chunk === 'ABBRUCH') {
+      res.destroy()
+      return
+    }
+    res.write(`data: ${JSON.stringify(chunk)}\n\n`)
+    setTimeout(next, delayMs)
+  }
+  next()
+}
+
+function assistantStream(res, plan, userText) {
+  const base = {
+    id: 'mock',
+    object: 'chat.completion.chunk',
+    model: 'mock-modell',
+  }
+  const chunks = []
+  if (plan.toolCalls) {
+    plan.toolCalls.forEach((call, index) => {
+      chunks.push({
+        ...base,
+        choices: [
+          {
+            index: 0,
+            delta: {
+              tool_calls: [
+                {
+                  index,
+                  id: `call_${index}`,
+                  type: 'function',
+                  function: { name: call.name, arguments: '' },
+                },
+              ],
+            },
+          },
+        ],
+      })
+      const args = call.arguments
+      const mid = Math.ceil(args.length / 2)
+      for (const part of [args.slice(0, mid), args.slice(mid)]) {
+        chunks.push({
+          ...base,
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: [{ index, function: { arguments: part } }],
+              },
+            },
+          ],
+        })
+      }
+    })
+    chunks.push({
+      ...base,
+      choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
+    })
+  } else {
+    const words = plan.text.split(/(?<= )/)
+    words.forEach((word, i) => {
+      chunks.push({
+        ...base,
+        choices: [
+          {
+            index: 0,
+            delta:
+              i === 0
+                ? { role: 'assistant', content: word }
+                : { content: word },
+          },
+        ],
+      })
+      if (userText.includes('[mock:abbruch]') && i === 2) chunks.push('ABBRUCH')
+    })
+    chunks.push({
+      ...base,
+      choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+    })
+  }
+  chunks.push({
+    ...base,
+    choices: [],
+    usage: { prompt_tokens: 1200, completion_tokens: 40 },
+  })
+  sse(res, chunks, 15)
+}
+
 function startMockLlm({ port = 0, key = null, host = '127.0.0.1' } = {}) {
   const requests = []
   const server = http.createServer((req, res) => {
@@ -248,6 +463,51 @@ function startMockLlm({ port = 0, key = null, host = '127.0.0.1' } = {}) {
         return
       }
       const user = String(body.messages?.[1]?.content ?? '')
+      if (Array.isArray(body.tools) && body.tools.length > 0) {
+        const userText = lastUserText(body.messages ?? [])
+        const wait = userText.includes('[mock:sehr-langsam]')
+          ? 5000
+          : userText.includes('[mock:langsam]')
+          ? 600
+          : 0
+        if (userText.includes('[mock:ausfall]')) {
+          res.writeHead(500, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify({ error: { message: 'kaputt' } }))
+          return
+        }
+        const plan = assistantPlan(body)
+        setTimeout(() => {
+          if (body.stream) {
+            assistantStream(res, plan, userText)
+            return
+          }
+          const message = plan.toolCalls
+            ? {
+                role: 'assistant',
+                content: null,
+                tool_calls: plan.toolCalls.map((c, i) => ({
+                  id: `call_${i}`,
+                  type: 'function',
+                  function: { name: c.name, arguments: c.arguments },
+                })),
+              }
+            : { role: 'assistant', content: plan.text }
+          res.writeHead(200, { 'Content-Type': 'application/json' })
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  index: 0,
+                  message,
+                  finish_reason: plan.toolCalls ? 'tool_calls' : 'stop',
+                },
+              ],
+              usage: { prompt_tokens: 1200, completion_tokens: 40 },
+            })
+          )
+        }, wait)
+        return
+      }
       const reply = (status, payload, delay = 0) =>
         setTimeout(() => {
           res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -303,7 +563,7 @@ function startMockLlm({ port = 0, key = null, host = '127.0.0.1' } = {}) {
   })
 }
 
-module.exports = { startMockLlm, answerFor, parseCatalogue }
+module.exports = { startMockLlm, answerFor, parseCatalogue, assistantPlan }
 
 if (require.main === module) {
   const arg = (name) => {

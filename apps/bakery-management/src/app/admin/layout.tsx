@@ -76,6 +76,8 @@ import { formatDateLong, isIsoDate } from '../../lib/backzettelFormat'
 import { formatMonth } from '../../lib/reportFormat'
 import { useFocusNotObscured } from '../../components/layout/focusNotObscured'
 import { FOCUS_RING_COLOR } from '../../lib/muiTheme'
+import AssistentLauncher from '../../components/assistent/AssistentLauncher'
+import AssistHighlight from '../../components/assistent/AssistHighlight'
 
 /** Ziel des Sprunglinks „Zum Inhalt springen“ (`<main>`). */
 const MAIN_CONTENT_ID = 'inhalt'
@@ -572,6 +574,7 @@ function AdminShell({
               </Typography>
             )
           )}
+          <AssistentLauncher />
           {user && (
             <Box
               sx={{
@@ -700,6 +703,11 @@ function AdminShell({
         })}
       >
         <Toolbar sx={PRINT_HIDDEN} />
+
+        {/* Sprung des Assistenten (`?assist=`): Stelle hervorheben (TASK-096) */}
+        <React.Suspense fallback={null}>
+          <AssistHighlight />
+        </React.Suspense>
 
         {/* Pfad - leise über dem Seitentitel, im Druck ausgeblendet. Am
             Handy weg: dort stehen Rücklink und h1 schon untereinander, der

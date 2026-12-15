@@ -764,6 +764,7 @@ export default function AbgleichClient() {
           <KeyFigures aria-label="Abgleich in Zahlen" items={figures} />
 
           <PageSection
+            data-assist-anker="abgleich-posten"
             title={`Je Posten (${data.items.length})`}
             description="Größter Unterschied zuerst. Zeile aufklappen für die einzelnen Tage."
             disablePadding

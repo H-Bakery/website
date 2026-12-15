@@ -25,6 +25,7 @@
  */
 
 import { apiClient } from '@bakery/shared/data-access'
+import { clearAssistentVerlauf } from './assistentVerlauf'
 import { normalizeRole, type PilotRole } from './roles'
 import { writeSessionCookie } from './sessionCookie'
 import { isSafeInternalPath } from './safePath'
@@ -145,6 +146,7 @@ export function saveSession(session: StoredSession): void {
 
 /** Vergisst die Sitzung (nicht die Station) und nimmt das Token vom `apiClient`. */
 export function clearSession(): void {
+  clearAssistentVerlauf()
   write(SESSION_STORAGE_KEY, null)
   write(ACTIVITY_STORAGE_KEY, null)
   write(UNATTENDED_STORAGE_KEY, null)

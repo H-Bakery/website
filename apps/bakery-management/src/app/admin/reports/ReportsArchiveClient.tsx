@@ -430,6 +430,7 @@ export default function ReportsArchiveClient({
       )}
 
       <PageSection
+        data-assist-anker="kasse-liste"
         title={`Tage ${formatIsoRange(list.from, list.to)}`}
         disablePadding
         actions={

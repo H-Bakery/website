@@ -2,7 +2,7 @@
 id: TASK-096
 title: Assistent in der Verwaltung - Chat über die lokale KI, der Antworten gibt und auf Seiten zeigt
 slug: assistent-in-der-verwaltung
-status: todo
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -92,3 +92,21 @@ Status: Recherche fertig, Umsetzung wartet auf die Antworten des Inhabers (§9 d
 Offene Fragen an den Inhaber: Wartezeit akzeptabel? Protokolliert der Modell-Server Prompts?
 Dienstplan-Namen an das Modell ja/nein? Schublade oder eigene Seite? Sie-Form? Client zuerst mit
 TASK-095 oder hier?
+
+## Ergebnis (Umsetzung, 2026-12-15)
+
+Gebaut nach den Umsetzungsschritten oben; Vertrag und Grenzen in [docs/api/assistent.md](../../../docs/api/assistent.md),
+Einrichtung im [Runbook](../../../docs/runbook.md) („Assistent in der Verwaltung“).
+
+- **LLM-Client** (`services/llm`): Werkzeuge, Streaming, Abbruch, `health()`; die Tests der KI-Vorschläge (TASK-095) laufen unverändert.
+- **Zieltabelle** `assistent-ziele.core.js` (20 Ziele, Anker `data-assist-anker`, `?assist=<anker>` + `AssistHighlight`), Drift-Test in der Verwaltung.
+- **API** `/api/assistent`: `status`, `chat` (SSE), `sprung`, `zeitraum`, `tagesuebersicht`, `vergleich`; nur `inhaber` mit persönlicher Sitzung;
+  ein Lauf zugleich, 20 Fragen/Stunde, 5 Runden, 90 s; 14 Werkzeuge über eine Pfad-Allowlist, Schlüssel-Sperrliste, kein Inhalt im Journal.
+- **Verwaltung:** Schublade über den Knopf „Assistent“ (Strg/Cmd+K), Statuszeile, Quellen, Sprungknöpfe nur auf Klick, Seitensuche ohne Modell
+  wenn das Modell nicht antwortet, Verlauf nur im `sessionStorage` (beim Abmelden gelöscht).
+- **Entscheidungen:** Anrede „du“ (wie Dienstplan/Lohn); Lohn, Steuern, Bank, IBAN, Passwörter, Telefon, Adressen, Notizen gehen nie an das Modell;
+  Dienstplan-Namen und -zeiten schon. Caddy: eigener Block mit `flush_interval -1` für `/api/assistent/*`.
+- **Prüfung am echten Modell** (`tools/assistent-probe`, erfundene Daten): 13/13 Fragen mit dem richtigen Werkzeug, die Lohnfrage ohne Werkzeug
+  und ohne Zahl, Dauer je Frage unter 1,2 s (Rechner gerade ruhig, Prompts klein).
+- Offen: in `HilfeClient` (Spickzettel je Rolle) steht der Assistent nicht - der Hinweis „Antworten kommen von einer lokalen KI …“
+  steht in der Schublade selbst.
