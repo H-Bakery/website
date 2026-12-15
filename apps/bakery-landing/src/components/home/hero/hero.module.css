@@ -55,10 +55,6 @@
   width: 68%;
   object-position: 45% 59%;
 }
-.backdrop img[data-photo='backstube'] {
-  width: 72%;
-  object-position: 65% 45%;
-}
 .backdrop img[aria-hidden='true'] {
   transform: scale(1.075);
   opacity: 0;
@@ -447,12 +443,6 @@
   }
   .backdrop img[data-photo='regal'] {
     object-position: 50% 30%;
-  }
-  .backdrop img[data-photo='backstube'] {
-    top: auto;
-    height: 82%;
-    object-position: 55% 18%;
-    mask-image: linear-gradient(transparent, #000 22%);
   }
   .backdrop::after {
     background: linear-gradient(

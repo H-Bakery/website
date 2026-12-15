@@ -52,8 +52,9 @@ zur Anfahrt, zum Telefon und zu WhatsApp. Die Titelbilder wechseln per Tastendru
 Klick oder seitlichem Wischen. Beim vertikalen Scrollen, Zoomen und auf Links oder
 Knöpfen wird keine Wischgeste ausgewertet. Bei reduzierter Bewegung entfallen die Animation des Siegels
 sowie die Scroll- und Zoomeffekte.
-Die sechs Titelbilder wechseln zwischen KI-generierten Symbolbildern (Brotlaib,
-Croissants und Brezeln) und Originalfotos (Ladentheke, Brotregal und Backstube von 1933).
+Die fünf Titelbilder zeigen drei KI-generierte Symbolbilder (Brotlaib, Croissants und
+Brezeln) und zwei Originalfotos (Ladentheke und Brotregal). Das historische Foto
+der Backstube von 1933 steht auf „Über uns“.
 Der Brotlaib eröffnet die Bildfolge. Im DOM stehen nur das aktuelle Bild und seine
 beiden Nachbarn. Für die Ladentheke und das Brotregal nutzt `<picture>` auf kleinen
 Bildschirmen die vorhandenen kleineren WebP-Dateien. Die Bildausschnitte steuert CSS.

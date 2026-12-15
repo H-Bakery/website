@@ -47,14 +47,6 @@ const scenes = [
     width: 1774,
     height: 887,
   },
-  {
-    photo: 'backstube',
-    src: '/assets/images/bakery/1933.jpg',
-    alt: 'Bäcker mit frischen Broten vor dem Backofen im Jahr 1933',
-    caption: 'Unsere Backstube im Jahr 1933.',
-    width: 1000,
-    height: 999,
-  },
 ]
 
 export default function EnhancedHero() {

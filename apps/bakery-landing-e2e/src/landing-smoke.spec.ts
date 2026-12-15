@@ -376,7 +376,6 @@ test('Bilder wechseln per Tastatur, der Brotplan zeigt Details', async ({
   await previous.click()
   for (const name of [
     /Runder Brotlaib/,
-    /Backofen im Jahr 1933/,
     /Laugenbrezeln/,
     /Brotregal/,
     /Croissants/,

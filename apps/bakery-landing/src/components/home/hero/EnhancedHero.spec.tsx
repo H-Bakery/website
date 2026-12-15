@@ -224,12 +224,11 @@ describe('EnhancedHero Component', () => {
       /Croissants/,
       /Brotregal/,
       /Laugenbrezeln/,
-      /Backofen im Jahr 1933/,
     ]
     names.forEach((name, index) => {
       expect(container.querySelectorAll('picture img')).toHaveLength(3)
       expect(screen.getByRole('img')).toHaveAccessibleName(name)
-      expect(controls).toHaveTextContent(`Bild 0${index + 1} von 06`)
+      expect(controls).toHaveTextContent(`Bild 0${index + 1} von 05`)
       fireEvent.click(next)
     })
     expect(screen.getByRole('img')).toHaveAccessibleName(/Brotlaib/)
@@ -243,9 +242,7 @@ describe('EnhancedHero Component', () => {
     })
     expect(screen.getByRole('img')).toHaveAccessibleName(/Brotlaib/)
     fireEvent.click(screen.getByRole('button', { name: 'Vorheriges Bild' }))
-    expect(screen.getByRole('img')).toHaveAccessibleName(
-      /Backofen im Jahr 1933/
-    )
+    expect(screen.getByRole('img')).toHaveAccessibleName(/Laugenbrezeln/)
     fireEvent.click(screen.getByRole('button', { name: 'Nächstes Bild' }))
     expect(screen.getByRole('img')).toHaveAccessibleName(/Brotlaib/)
   })
