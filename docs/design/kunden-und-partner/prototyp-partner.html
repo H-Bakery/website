@@ -1,0 +1,3860 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#2a1812" />
+    <title>Prototyp Bäckerei Heusser Partner</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      body {
+        background: var(--hb-grund);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      p {
+        margin: 0;
+      }
+      a {
+        color: inherit;
+      }
+
+      /* ---------- Prototyp-Leiste (nicht Teil der App) ---------- */
+      .proto {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        z-index: 50;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 8px 8px 8px 14px;
+        border-radius: 12px;
+        background: rgba(42, 24, 18, 0.92);
+        color: #f4e6cc;
+        font: 600 13px/1 var(--hb-font-ui);
+        box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+      }
+      .proto select {
+        font: 600 13px/1 var(--hb-font-ui);
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 0;
+        background: #4a3329;
+        color: #fff;
+      }
+      .proto details {
+        position: relative;
+      }
+      .proto summary {
+        cursor: pointer;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: #4a3329;
+        list-style: none;
+      }
+      .proto details ol {
+        position: absolute;
+        bottom: 44px;
+        right: 0;
+        margin: 0;
+        padding: 8px;
+        list-style: none;
+        background: #2a1812;
+        border-radius: 10px;
+        width: 240px;
+        display: grid;
+        gap: 2px;
+      }
+      .proto details a {
+        display: block;
+        padding: 8px 10px;
+        border-radius: 6px;
+        text-decoration: none;
+        color: #f4e6cc;
+      }
+      .proto details a:hover {
+        background: #4a3329;
+      }
+
+      /* ---------- Gerüst ---------- */
+      .rahmen {
+        display: grid;
+        grid-template-columns: 256px minmax(0, 1fr);
+        min-height: 100vh;
+        background: linear-gradient(
+          90deg,
+          var(--hb-ofen) 256px,
+          transparent 256px
+        );
+      }
+      .seitenleiste {
+        background: var(--hb-ofen);
+        color: #eadbc4;
+        padding: 26px 16px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+      }
+      .marke {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        padding: 0 10px;
+        text-decoration: none;
+      }
+      .marke svg {
+        width: 104px;
+        height: 33px;
+        color: var(--hb-aprikose);
+      }
+      .marke span {
+        font: 600 15px/1 var(--hb-font-ui);
+        color: #d4b88a;
+        letter-spacing: 0.02em;
+      }
+      .nav {
+        display: grid;
+        gap: 2px;
+      }
+      .nav a {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 46px;
+        padding: 0 12px;
+        border-radius: 8px;
+        text-decoration: none;
+        color: #eadbc4;
+        font-weight: 600;
+        font-size: 15px;
+        position: relative;
+      }
+      .nav a:hover {
+        background: rgba(255, 248, 238, 0.06);
+      }
+      .nav a[aria-current='page'] {
+        background: var(--hb-ofen-2);
+        color: #fff;
+      }
+      .nav a[aria-current='page']::before {
+        content: '';
+        position: absolute;
+        left: -16px;
+        top: 10px;
+        bottom: 10px;
+        width: 4px;
+        border-radius: 0 4px 4px 0;
+        background: var(--hb-aprikose);
+      }
+      .nav .hb-icon {
+        width: 22px;
+        height: 22px;
+        color: #c9ab80;
+      }
+      .nav a[aria-current='page'] .hb-icon {
+        color: var(--hb-aprikose);
+      }
+      .nav .zahl {
+        margin-left: auto;
+        font-size: 12px;
+        background: #5a3a2c;
+        color: #fff;
+        padding: 3px 7px;
+        border-radius: 99px;
+      }
+      .neu-knopf {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 46px;
+        border-radius: 8px;
+        background: var(--hb-aprikose);
+        color: var(--hb-ofen);
+        font-weight: 750;
+        text-decoration: none;
+        font-size: 15px;
+      }
+      .konto {
+        margin-top: auto;
+        padding: 14px 12px;
+        border-top: 1px solid rgba(255, 248, 238, 0.1);
+        display: grid;
+        gap: 2px;
+        font-size: 14px;
+      }
+      .konto b {
+        color: #fff;
+        font-weight: 600;
+      }
+      .konto span {
+        color: #b9a58b;
+      }
+      .konto a {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+        color: #eadbc4;
+        text-decoration: none;
+        font-weight: 600;
+        min-height: 36px;
+      }
+      .konto .hb-icon {
+        width: 18px;
+        height: 18px;
+      }
+
+      main {
+        padding: 36px 44px 80px;
+        max-width: 1240px;
+        width: 100%;
+      }
+      .screen {
+        display: none;
+      }
+      .screen.aktiv {
+        display: block;
+      }
+      .kopf {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 28px;
+        flex-wrap: wrap;
+      }
+      .kopf h1 {
+        font: 600 var(--fs-3xl) / 1.05 var(--t-display);
+        color: var(--hb-ofen);
+        margin: 0;
+        letter-spacing: -0.015em;
+      }
+      .kopf p {
+        color: var(--hb-text-2);
+        margin-top: 8px;
+        font-size: var(--fs-m);
+      }
+      .krumen {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--hb-text-2);
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 14px;
+        margin-bottom: 10px;
+        min-height: 32px;
+      }
+      .krumen .hb-icon {
+        width: 18px;
+        height: 18px;
+      }
+
+      .knopf {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: var(--r-m);
+        border: 0;
+        font: 750 15px/1 var(--t-ui);
+        text-decoration: none;
+        cursor: pointer;
+        background: var(--hb-rinde);
+        color: #fff;
+        white-space: nowrap;
+      }
+      .knopf:hover {
+        background: #6a2b17;
+      }
+      .knopf .hb-icon {
+        width: 20px;
+        height: 20px;
+      }
+      .knopf.zweit {
+        background: var(--hb-papier);
+        color: var(--hb-text);
+        box-shadow: inset 0 0 0 1px var(--hb-linie-stark);
+      }
+      .knopf.zweit:hover {
+        background: var(--hb-grund);
+      }
+      .knopf.still {
+        background: transparent;
+        color: var(--hb-rinde);
+        padding: 0 10px;
+      }
+      .knopf.still:hover {
+        background: rgba(123, 52, 30, 0.07);
+      }
+      .knopf.gross {
+        min-height: 52px;
+        font-size: 16px;
+        width: 100%;
+      }
+
+      .flaeche {
+        background: var(--hb-papier);
+        border-radius: var(--r-l);
+        box-shadow: var(--sh-papier), inset 0 0 0 1px var(--hb-linie);
+      }
+      .flaeche > header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 18px 22px 0;
+      }
+      .flaeche h2 {
+        font: 600 var(--fs-l) / 1.2 var(--t-display);
+        color: var(--hb-ofen);
+        margin: 0;
+      }
+      .flaeche .innen {
+        padding: 16px 22px 20px;
+      }
+
+      /* Status – immer Icon + Text */
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px 4px 7px;
+        border-radius: 99px;
+        font: 600 13px/1.2 var(--t-ui);
+        white-space: nowrap;
+      }
+      .status .hb-icon {
+        width: 16px;
+        height: 16px;
+        stroke-width: 2.2;
+      }
+      .status.eingang {
+        background: var(--hb-tuete-hell);
+        color: var(--hb-kruste);
+      }
+      .status.ok {
+        background: var(--hb-ok-grund);
+        color: var(--hb-ok);
+      }
+      .status.frage {
+        background: var(--hb-hinweis-grund);
+        color: var(--hb-hinweis);
+      }
+      .status.fehler {
+        background: var(--hb-fehler-grund);
+        color: var(--hb-fehler);
+      }
+      .status.neutral {
+        background: #efebe6;
+        color: #5d5049;
+      }
+
+      /* ---------- Übersicht ---------- */
+      .lieferung {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+        background: var(--hb-ofen);
+        color: var(--hb-mehl);
+        border-radius: var(--r-l);
+        overflow: hidden;
+        background-image: radial-gradient(
+          70% 90% at 100% 0%,
+          rgba(255, 170, 90, 0.18),
+          transparent 60%
+        );
+      }
+      .lieferung .links {
+        padding: 26px 28px 28px;
+        display: grid;
+        gap: 6px;
+        align-content: start;
+      }
+      .lieferung .marker {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: #e7cfae;
+        font-weight: 600;
+        font-size: 14px;
+      }
+      .lieferung .marker .hb-icon {
+        width: 20px;
+        height: 20px;
+        color: var(--hb-aprikose);
+      }
+      .lieferung .datum {
+        font: 600 40px/1.05 var(--hb-font-partner);
+        color: #fff;
+        margin-top: 6px;
+        letter-spacing: -0.01em;
+      }
+      .lieferung .fenster {
+        color: var(--hb-aprikose);
+        font-weight: 600;
+        font-size: 17px;
+      }
+      .lieferung .aktionen {
+        display: flex;
+        gap: 10px;
+        margin-top: 16px;
+        flex-wrap: wrap;
+      }
+      .lieferung .knopf.zweit {
+        background: rgba(255, 248, 238, 0.08);
+        color: #fff;
+        box-shadow: inset 0 0 0 1px rgba(255, 248, 238, 0.2);
+      }
+      .lieferung .rechts {
+        background: var(--hb-tuete);
+        color: var(--hb-kruste);
+        padding: 26px 28px 30px 34px;
+        position: relative;
+      }
+      .lieferung .rechts::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 10px;
+        background: conic-gradient(
+            from 45deg at left,
+            #0000,
+            var(--hb-ofen) 1deg 89deg,
+            #0000 90deg
+          )
+          left / 10px 18px repeat-y;
+      }
+      .lieferung .rechts h3 {
+        margin: 0 0 10px;
+        font: 600 15px/1.2 var(--hb-font-ui);
+        display: flex;
+        justify-content: space-between;
+      }
+      .lieferung .rechts table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 15px;
+      }
+      .lieferung .rechts td {
+        padding: 6px 0;
+        border-bottom: 1px dashed rgba(90, 46, 42, 0.3);
+      }
+      .lieferung .rechts tr:last-child td {
+        border-bottom: 0;
+      }
+      .lieferung .rechts td.n {
+        text-align: right;
+        font-weight: 750;
+        width: 60px;
+      }
+
+      .raster {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 20px;
+        margin-top: 20px;
+      }
+      .s4 {
+        grid-column: span 4;
+      }
+      .s5 {
+        grid-column: span 5;
+      }
+      .s7 {
+        grid-column: span 7;
+      }
+      .s8 {
+        grid-column: span 8;
+      }
+      .s12 {
+        grid-column: span 12;
+      }
+
+      .betrag-gross {
+        font: 600 36px/1 var(--hb-font-partner);
+        color: var(--hb-ofen);
+        letter-spacing: -0.01em;
+      }
+      .zeilen {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .zeilen li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 12px;
+        align-items: center;
+        padding: 12px 0;
+        border-top: 1px solid var(--hb-linie);
+      }
+      .zeilen li:first-child {
+        border-top: 0;
+      }
+      .zeilen .t {
+        font-weight: 600;
+      }
+      .zeilen .u {
+        grid-column: 1;
+        color: var(--hb-text-2);
+        font-size: 14px;
+      }
+      .zeilen .r {
+        grid-row: 1 / span 2;
+        grid-column: 2;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .mini {
+        display: flex;
+        align-items: flex-end;
+        gap: 6px;
+        height: 72px;
+        margin: 14px 0 8px;
+      }
+      .mini span {
+        flex: 1;
+        border-radius: 3px 3px 0 0;
+        background: var(--hb-viz-verkauft);
+        position: relative;
+      }
+      .mini span.vorl {
+        background: repeating-linear-gradient(
+          135deg,
+          var(--hb-viz-verkauft) 0 3px,
+          #c48a6c 3px 6px
+        );
+      }
+      .mini-achse {
+        display: flex;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--hb-text-2);
+      }
+      .mini-achse span {
+        flex: 1;
+        text-align: center;
+      }
+
+      /* ---------- Tabellen ---------- */
+      .tabelle {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 15px;
+      }
+      .tabelle th {
+        text-align: left;
+        font: 600 13px/1.2 var(--t-ui);
+        color: var(--hb-text-2);
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--hb-linie);
+        white-space: nowrap;
+      }
+      .tabelle td {
+        padding: 14px;
+        border-bottom: 1px solid var(--hb-linie);
+        vertical-align: middle;
+      }
+      .tabelle tr:last-child td {
+        border-bottom: 0;
+      }
+      .tabelle .z {
+        text-align: right;
+        white-space: nowrap;
+      }
+      .tabelle tbody tr.klick {
+        cursor: pointer;
+      }
+      .tabelle tbody tr.klick:hover td {
+        background: #fcfaf7;
+      }
+      .tabelle .nr {
+        font-weight: 750;
+        color: var(--hb-ofen);
+        text-decoration: none;
+      }
+      .tabelle .nr:hover {
+        text-decoration: underline;
+      }
+      .tabelle .klein {
+        display: block;
+        color: var(--hb-text-2);
+        font-size: 13px;
+        margin-top: 2px;
+      }
+      .tabs-zeile {
+        display: flex;
+        gap: 4px;
+        padding: 4px;
+        background: #ece5dc;
+        border-radius: 10px;
+        width: max-content;
+      }
+      .tabs-zeile button {
+        min-height: 38px;
+        padding: 0 14px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        font: 600 14px/1 var(--t-ui);
+        color: var(--hb-text-2);
+        cursor: pointer;
+      }
+      .tabs-zeile button[aria-pressed='true'] {
+        background: var(--hb-papier);
+        color: var(--hb-ofen);
+        box-shadow: 0 1px 2px rgba(42, 24, 18, 0.12);
+      }
+      .werkzeug {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 16px 4px;
+        flex-wrap: wrap;
+      }
+
+      /* ---------- Lieferschein (Bestelldetail) ---------- */
+      .detail {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 340px;
+        gap: 24px;
+        align-items: start;
+      }
+      .schein-wrap {
+        filter: drop-shadow(0 1px 1px rgba(42, 24, 18, 0.08))
+          drop-shadow(0 18px 24px rgba(42, 24, 18, 0.1));
+      }
+      .schein {
+        background: var(--hb-papier);
+        padding: 40px 40px 34px;
+        --z: 8px;
+      }
+      .schein-kopf {
+        display: flex;
+        justify-content: space-between;
+        gap: 24px;
+        padding-bottom: 22px;
+        border-bottom: 2px solid var(--hb-ofen);
+      }
+      .schein-kopf svg {
+        width: 120px;
+        height: 38px;
+        color: var(--hb-rinde);
+      }
+      .schein-kopf .absender {
+        font-size: 13px;
+        color: var(--hb-text-2);
+        margin-top: 6px;
+        line-height: 1.45;
+      }
+      .schein-kopf .art {
+        text-align: right;
+      }
+      .schein-kopf .art b {
+        display: block;
+        font: 600 26px/1.1 var(--hb-font-partner);
+        color: var(--hb-ofen);
+      }
+      .schein-kopf .art span {
+        font-size: 14px;
+        color: var(--hb-text-2);
+      }
+      .schein-meta {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        padding: 20px 0;
+        border-bottom: 1px solid var(--hb-linie);
+        font-size: 14px;
+      }
+      .schein-meta dt {
+        color: var(--hb-text-2);
+        font-size: 13px;
+      }
+      .schein-meta dd {
+        margin: 2px 0 0;
+        font-weight: 600;
+      }
+      .schein .tabelle td,
+      .schein .tabelle th {
+        padding-left: 0;
+      }
+      .schein .summen {
+        margin-left: auto;
+        width: min(320px, 100%);
+        font-size: 15px;
+        padding-top: 10px;
+      }
+      .schein .summen div {
+        display: flex;
+        justify-content: space-between;
+        padding: 5px 0;
+      }
+      .schein .summen .end {
+        border-top: 2px solid var(--hb-ofen);
+        margin-top: 6px;
+        padding-top: 10px;
+        font-weight: 750;
+        font-size: 17px;
+      }
+      .schein .notiz {
+        margin-top: 22px;
+        padding: 12px 14px;
+        background: var(--hb-grund);
+        border-radius: 8px;
+        font-size: 14px;
+        color: var(--hb-text-2);
+      }
+
+      .seite {
+        display: grid;
+        gap: 16px;
+        position: sticky;
+        top: 24px;
+      }
+      .verlauf {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .verlauf li {
+        display: grid;
+        grid-template-columns: 26px 1fr;
+        gap: 12px;
+        padding-bottom: 16px;
+        position: relative;
+        font-size: 14px;
+      }
+      .verlauf li::before {
+        content: '';
+        position: absolute;
+        left: 12px;
+        top: 26px;
+        bottom: 2px;
+        width: 2px;
+        background: var(--hb-linie);
+      }
+      .verlauf li:last-child::before {
+        display: none;
+      }
+      .verlauf li:last-child {
+        padding-bottom: 0;
+      }
+      .verlauf .p {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--hb-ok);
+        color: #fff;
+      }
+      .verlauf .p .hb-icon {
+        width: 15px;
+        height: 15px;
+        stroke-width: 2.6;
+      }
+      .verlauf b {
+        display: block;
+        font-weight: 600;
+        font-size: 15px;
+      }
+      .verlauf span {
+        color: var(--hb-text-2);
+      }
+      .dokument {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px;
+        border-radius: 8px;
+        box-shadow: inset 0 0 0 1px var(--hb-linie);
+        text-decoration: none;
+      }
+      .dokument:hover {
+        background: var(--hb-grund);
+      }
+      .dokument .ic {
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+        display: grid;
+        place-items: center;
+        background: var(--hb-fehler-grund);
+        color: var(--hb-fehler);
+      }
+      .dokument b {
+        display: block;
+        font-size: 15px;
+      }
+      .dokument span {
+        font-size: 13px;
+        color: var(--hb-text-2);
+      }
+      .dokument > .hb-icon {
+        margin-left: auto;
+        color: var(--hb-text-2);
+      }
+
+      /* ---------- Neue Bestellung ---------- */
+      .neu-raster {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 340px;
+        gap: 24px;
+        align-items: start;
+      }
+      .banner {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 14px 16px;
+        border-radius: var(--r-m);
+        font-size: 15px;
+        margin-bottom: 20px;
+      }
+      .banner b {
+        display: block;
+      }
+      .banner.info {
+        background: var(--hb-tuete-hell);
+        color: var(--hb-kruste);
+        box-shadow: inset 0 0 0 1px #e4cfa8;
+      }
+      .banner.ok {
+        background: var(--hb-ok-grund);
+        color: var(--hb-ok);
+      }
+      .banner.fehler {
+        background: var(--hb-fehler-grund);
+        color: var(--hb-text);
+      }
+      .banner.fehler .hb-icon {
+        color: var(--hb-fehler);
+      }
+      .banner .weg {
+        margin-left: auto;
+      }
+      .termin {
+        display: grid;
+        grid-template-columns: 300px minmax(0, 1fr);
+        gap: 28px;
+      }
+      .kal {
+        font-size: 14px;
+      }
+      .kal-kopf {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 750;
+        margin-bottom: 8px;
+      }
+      .kal-kopf button {
+        width: 36px;
+        height: 36px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--hb-grund);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        color: var(--hb-text);
+      }
+      .kal-gitter {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 4px;
+        text-align: center;
+      }
+      .kal-gitter .wt {
+        font-size: 12px;
+        color: var(--hb-text-2);
+        padding: 4px 0;
+        font-weight: 600;
+      }
+      .kal-gitter button {
+        aspect-ratio: 1;
+        min-height: 36px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        font: 600 14px/1 var(--t-ui);
+        color: var(--hb-text);
+        cursor: pointer;
+        font-variant-numeric: tabular-nums;
+      }
+      .kal-gitter button:hover:not(:disabled) {
+        background: var(--hb-grund);
+      }
+      .kal-gitter button:disabled {
+        color: #b5a99f;
+        cursor: not-allowed;
+        text-decoration: line-through;
+        text-decoration-color: rgba(181, 169, 159, 0.6);
+      }
+      .kal-gitter button.ruhe:disabled {
+        text-decoration: none;
+        background: repeating-linear-gradient(
+          -45deg,
+          transparent 0 4px,
+          #f1ebe3 4px 8px
+        );
+      }
+      .kal-gitter button[aria-pressed='true'] {
+        background: var(--hb-rinde);
+        color: #fff;
+      }
+      .kal-gitter button.heute {
+        box-shadow: inset 0 0 0 1.5px var(--hb-linie-stark);
+      }
+      .kal-legende {
+        display: flex;
+        gap: 14px;
+        margin-top: 10px;
+        font-size: 12px;
+        color: var(--hb-text-2);
+        flex-wrap: wrap;
+      }
+      .kal-legende i {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        vertical-align: -2px;
+        margin-right: 5px;
+      }
+      .feld {
+        display: grid;
+        gap: 6px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .feld input,
+      .feld select,
+      .feld textarea {
+        font: 400 15px/1.3 var(--t-ui);
+        min-height: 44px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid var(--hb-linie-stark);
+        background: var(--hb-papier);
+        color: var(--hb-text);
+        width: 100%;
+      }
+      .feld textarea {
+        padding: 10px 12px;
+        min-height: 84px;
+        resize: vertical;
+      }
+      .feld input:focus,
+      .feld select:focus,
+      .feld textarea:focus {
+        outline: none;
+        border-color: var(--hb-rinde);
+        box-shadow: 0 0 0 3px rgba(123, 52, 30, 0.15);
+      }
+      .feld small {
+        font-weight: 400;
+        color: var(--hb-text-2);
+      }
+      .menge {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 8px;
+        box-shadow: inset 0 0 0 1px var(--hb-linie-stark);
+        background: var(--hb-papier);
+      }
+      .menge button {
+        width: 40px;
+        height: 40px;
+        border: 0;
+        background: transparent;
+        color: var(--hb-text);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        border-radius: 8px;
+      }
+      .menge button:hover {
+        background: var(--hb-grund);
+      }
+      .menge .hb-icon {
+        width: 18px;
+        height: 18px;
+      }
+      .menge input {
+        width: 52px;
+        height: 40px;
+        border: 0;
+        text-align: center;
+        font: 750 15px/1 var(--t-ui);
+        font-variant-numeric: tabular-nums;
+        background: transparent;
+        color: var(--hb-text);
+      }
+      .menge.voll {
+        box-shadow: inset 0 0 0 1.5px var(--hb-rinde);
+      }
+      .suche {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 40px;
+        padding: 0 12px;
+        border-radius: 8px;
+        box-shadow: inset 0 0 0 1px var(--hb-linie-stark);
+        color: var(--hb-text-2);
+        width: 260px;
+        background: var(--hb-papier);
+      }
+      .suche input {
+        border: 0;
+        outline: 0;
+        font: 400 15px var(--t-ui);
+        width: 100%;
+        background: transparent;
+      }
+      .suche .hb-icon {
+        width: 18px;
+        height: 18px;
+      }
+      .gruppe td {
+        background: #fbf8f4;
+        font: 600 13px/1 var(--t-ui);
+        color: var(--hb-text-2);
+        padding: 10px 14px;
+      }
+      .zusammen {
+        display: grid;
+        gap: 10px;
+        font-size: 15px;
+      }
+      .zusammen .zeile {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .zusammen .zeile.end {
+        border-top: 1px solid var(--hb-linie);
+        padding-top: 10px;
+        font-weight: 750;
+        font-size: 17px;
+      }
+      .zusammen .klein {
+        font-size: 13px;
+        color: var(--hb-text-2);
+      }
+      .termin-chip {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 12px;
+        border-radius: 8px;
+        background: var(--hb-grund);
+      }
+      .termin-chip .hb-icon {
+        color: var(--hb-rinde);
+      }
+      .termin-chip b {
+        display: block;
+        font-size: 15px;
+      }
+      .termin-chip span {
+        font-size: 13px;
+        color: var(--hb-text-2);
+      }
+
+      /* ---------- Rechnungen ---------- */
+      .summenleiste {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin-bottom: 20px;
+      }
+      .summenleiste > div {
+        padding: 20px 22px;
+      }
+      .summenleiste > div + div {
+        border-left: 1px solid var(--hb-linie);
+      }
+      .summenleiste dt {
+        font-size: 14px;
+        color: var(--hb-text-2);
+        font-weight: 600;
+      }
+      .summenleiste dd {
+        margin: 6px 0 0;
+        font: 600 30px/1.1 var(--hb-font-partner);
+        color: var(--hb-ofen);
+      }
+      .summenleiste dd small {
+        font: 400 14px/1.3 var(--hb-font-ui);
+        color: var(--hb-text-2);
+        display: block;
+        margin-top: 4px;
+      }
+      .pdf {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 40px;
+        padding: 0 12px;
+        border-radius: 8px;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 14px;
+        color: var(--hb-rinde);
+        box-shadow: inset 0 0 0 1px var(--hb-linie-stark);
+      }
+      .pdf:hover {
+        background: var(--hb-grund);
+      }
+      .pdf .hb-icon {
+        width: 18px;
+        height: 18px;
+      }
+
+      /* ---------- Backschrank ---------- */
+      .kennzahlen {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .kennzahlen > div {
+        padding: 20px 22px 22px;
+      }
+      .kennzahlen > div + div {
+        border-left: 1px solid var(--hb-linie);
+      }
+      .kennzahlen dt {
+        font-size: 14px;
+        color: var(--hb-text-2);
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .kennzahlen dt i {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        display: inline-block;
+      }
+      .kennzahlen dd {
+        margin: 8px 0 0;
+        font: 600 34px/1 var(--hb-font-partner);
+        color: var(--hb-ofen);
+        letter-spacing: -0.01em;
+      }
+      .kennzahlen dd small {
+        font: 400 14px/1.3 var(--hb-font-ui);
+        color: var(--hb-text-2);
+        display: block;
+        margin-top: 6px;
+        letter-spacing: 0;
+      }
+      .viz {
+        position: relative;
+        padding: 8px 22px 18px;
+      }
+      .viz svg {
+        width: 100%;
+        height: 300px;
+        display: block;
+        overflow: visible;
+      }
+      .viz .achse {
+        font: 400 12px var(--hb-font-ui);
+        fill: var(--hb-text-2);
+      }
+      .viz .wert {
+        font: 600 12px var(--hb-font-ui);
+        fill: var(--hb-text);
+      }
+      .viz .gitter {
+        stroke: var(--hb-linie);
+        stroke-width: 1;
+      }
+      .viz .ziel {
+        cursor: pointer;
+        fill: transparent;
+      }
+      .viz .ziel:focus {
+        outline: none;
+      }
+      .viz .ziel:focus-visible {
+        stroke: var(--hb-rinde);
+        stroke-width: 2;
+      }
+      .legende {
+        display: flex;
+        gap: 18px;
+        font-size: 14px;
+        color: var(--hb-text);
+        flex-wrap: wrap;
+      }
+      .legende span {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .legende i {
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        display: inline-block;
+      }
+      .tipp {
+        position: absolute;
+        pointer-events: none;
+        background: var(--hb-ofen);
+        color: #fff;
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 13px;
+        line-height: 1.45;
+        box-shadow: var(--sh-hoch);
+        transform: translate(-50%, -100%);
+        white-space: nowrap;
+        opacity: 0;
+        transition: opacity var(--hb-dauer-kurz);
+      }
+      .tipp.an {
+        opacity: 1;
+      }
+      .tipp b {
+        font-weight: 750;
+      }
+      .quote {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        justify-content: flex-end;
+      }
+      .quote .balken {
+        width: 90px;
+        height: 8px;
+        border-radius: 4px;
+        background: #efe6da;
+        overflow: hidden;
+      }
+      .quote .balken i {
+        display: block;
+        height: 100%;
+        background: var(--hb-viz-verkauft);
+        border-radius: 4px;
+      }
+      .vorlaeufig {
+        font-size: 13px;
+        color: var(--hb-hinweis);
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .vorlaeufig .hb-icon {
+        width: 16px;
+        height: 16px;
+      }
+
+      /* ---------- Anmeldung ---------- */
+      .anmelden {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(420px, 1fr);
+        min-height: 100vh;
+      }
+      .anmelden .bild {
+        position: relative;
+        background: var(--hb-ofen);
+        color: #fff;
+        overflow: hidden;
+        display: grid;
+        align-content: space-between;
+        padding: 40px 48px;
+      }
+      .anmelden .bild img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 60% 50%;
+        opacity: 0.9;
+      }
+      .anmelden .bild::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+            90deg,
+            rgba(42, 24, 18, 0.88) 0%,
+            rgba(42, 24, 18, 0.35) 70%
+          ),
+          linear-gradient(0deg, rgba(42, 24, 18, 0.85), transparent 45%);
+      }
+      .anmelden .bild > * {
+        position: relative;
+        z-index: 1;
+      }
+      .anmelden .bild > img {
+        position: absolute;
+        z-index: 0;
+      }
+      .anmelden .bild::after {
+        z-index: 0;
+      }
+      .anmelden .bild .marke svg {
+        width: 150px;
+        height: 48px;
+      }
+      .anmelden .bild .marke span {
+        font-size: 18px;
+      }
+      .anmelden .bild h2 {
+        font: 600 44px/1.08 var(--hb-font-partner);
+        margin: 0 0 14px;
+        max-width: 14ch;
+        letter-spacing: -0.015em;
+      }
+      .anmelden .bild p {
+        color: #e7cfae;
+        font-size: 17px;
+        max-width: 40ch;
+      }
+      .anmelden .formular {
+        display: grid;
+        place-items: center;
+        padding: 40px;
+        background: var(--hb-papier);
+      }
+      .anmelden form {
+        width: min(380px, 100%);
+        display: grid;
+        gap: 18px;
+      }
+      .anmelden form h1 {
+        font: 600 34px/1.1 var(--hb-font-partner);
+        color: var(--hb-ofen);
+        margin: 0;
+      }
+      .anmelden form > p {
+        color: var(--hb-text-2);
+      }
+      .anmelden .klein {
+        font-size: 14px;
+        color: var(--hb-text-2);
+      }
+      .anmelden .klein a {
+        color: var(--hb-rinde);
+        font-weight: 600;
+      }
+      .regeln {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 6px;
+        font-size: 14px;
+      }
+      .regeln li {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        color: var(--hb-text-2);
+      }
+      .regeln li.ja {
+        color: var(--hb-ok);
+      }
+      .regeln .hb-icon {
+        width: 16px;
+        height: 16px;
+        stroke-width: 2.4;
+      }
+      body[data-screen='anmelden'] .rahmen,
+      body[data-screen='einladung'] .rahmen {
+        display: none;
+      }
+      .auth {
+        display: none;
+      }
+      body[data-screen='anmelden'] #auth-anmelden,
+      body[data-screen='einladung'] #auth-einladung {
+        display: grid;
+      }
+
+      .toast {
+        position: fixed;
+        left: 50%;
+        top: 20px;
+        transform: translate(-50%, calc(-100% - 40px));
+        background: var(--hb-ofen);
+        color: #fff;
+        padding: 12px 16px;
+        border-radius: 10px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        font-weight: 600;
+        box-shadow: var(--sh-hoch);
+        transition: transform var(--hb-dauer-lang) var(--hb-ease),
+          visibility 0s linear var(--hb-dauer-lang);
+        z-index: 60;
+        visibility: hidden;
+      }
+      .toast.an {
+        transform: translate(-50%, 0);
+        visibility: visible;
+        transition-delay: 0s;
+      }
+      .toast .hb-icon {
+        color: #9fd89a;
+      }
+
+      .leerzustand {
+        padding: 48px 24px;
+        text-align: center;
+        display: grid;
+        justify-items: center;
+        gap: 8px;
+      }
+      .leerzustand .ic {
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
+        background: var(--hb-grund);
+        display: grid;
+        place-items: center;
+        color: var(--hb-rinde);
+        margin-bottom: 6px;
+      }
+      .leerzustand b {
+        font: 600 20px/1.2 var(--hb-font-partner);
+        color: var(--hb-ofen);
+      }
+      .leerzustand p {
+        color: var(--hb-text-2);
+        max-width: 44ch;
+      }
+      .skelett-zeile {
+        display: grid;
+        grid-template-columns: 100px 1fr 120px 100px;
+        gap: 20px;
+        padding: 16px 0;
+        border-bottom: 1px solid var(--hb-linie);
+      }
+      .skelett-zeile i {
+        height: 14px;
+        border-radius: 4px;
+        background: linear-gradient(
+            90deg,
+            #f1ebe3 0 40%,
+            #faf7f2 50%,
+            #f1ebe3 60%
+          )
+          0 0 / 300% 100%;
+        animation: glanz 1.6s linear infinite;
+      }
+      @keyframes glanz {
+        from {
+          background-position: 100% 0;
+        }
+        to {
+          background-position: -50% 0;
+        }
+      }
+
+      /* Nur für eine Partnerart */
+      body[data-art='verein'] .raster > .s4 {
+        grid-column: span 6;
+      }
+      body[data-art='verein'] .nur-backschrank {
+        display: none !important;
+      }
+      body[data-art='backschrank'] .nur-verein {
+        display: none !important;
+      }
+
+      /* Untere Navigation nur Handy */
+      .unten-nav {
+        display: none;
+      }
+      .handy-kopf {
+        display: none;
+      }
+
+      /* ---------- Tablet ---------- */
+      @media (max-width: 1100px) {
+        .rahmen {
+          grid-template-columns: 84px minmax(0, 1fr);
+          background: linear-gradient(
+            90deg,
+            var(--hb-ofen) 84px,
+            transparent 84px
+          );
+        }
+        .seitenleiste {
+          padding: 22px 10px;
+          align-items: center;
+        }
+        .marke span,
+        .nav a span.t,
+        .konto b,
+        .konto span,
+        .neu-knopf span,
+        .nav .zahl {
+          display: none;
+        }
+        .marke svg {
+          width: 56px;
+        }
+        .nav a {
+          justify-content: center;
+          width: 56px;
+          padding: 0;
+        }
+        .nav a[aria-current='page']::before {
+          left: -10px;
+        }
+        .neu-knopf {
+          width: 56px;
+        }
+        .konto {
+          padding: 12px 0;
+        }
+        main {
+          padding: 28px 28px 80px;
+        }
+        .detail,
+        .neu-raster {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .seite {
+          position: static;
+        }
+        .s4,
+        .s5,
+        .s7,
+        .s8 {
+          grid-column: span 12;
+        }
+        .kennzahlen {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .kennzahlen > div:nth-child(3) {
+          border-left: 0;
+        }
+        .kennzahlen > div:nth-child(n + 3) {
+          border-top: 1px solid var(--hb-linie);
+        }
+      }
+      /* ---------- Handy ---------- */
+      @media (max-width: 760px) {
+        .rahmen {
+          display: block;
+        }
+        .seitenleiste {
+          display: none;
+        }
+        .handy-kopf {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          background: var(--hb-ofen);
+          padding: 14px 16px;
+          position: sticky;
+          top: 0;
+          z-index: 10;
+        }
+        .handy-kopf .marke {
+          padding: 0;
+        }
+        .handy-kopf .marke svg {
+          width: 86px;
+          height: 28px;
+        }
+        .handy-kopf .marke span {
+          font-size: 13px;
+        }
+        .handy-kopf .knopf {
+          min-height: 40px;
+          background: var(--hb-aprikose);
+          color: var(--hb-ofen);
+          padding: 0 12px;
+        }
+        main {
+          padding: 22px 16px 110px;
+        }
+        .kopf {
+          margin-bottom: 18px;
+        }
+        .kopf h1 {
+          font-size: 30px;
+        }
+        .kopf .knopf {
+          display: none;
+        }
+        .lieferung {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .lieferung .links {
+          padding: 22px 20px;
+        }
+        .lieferung .datum {
+          font-size: 32px;
+        }
+        .lieferung .rechts {
+          padding: 26px 20px 22px;
+        }
+        .lieferung .rechts::before {
+          left: 0;
+          right: 0;
+          top: 0;
+          bottom: auto;
+          width: auto;
+          height: 10px;
+          background: conic-gradient(
+              from 135deg at top,
+              #0000,
+              var(--hb-ofen) 1deg 89deg,
+              #0000 90deg
+            )
+            top / 18px 10px repeat-x;
+        }
+        .raster {
+          gap: 14px;
+          margin-top: 14px;
+        }
+        .unten-nav {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          position: fixed;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          background: var(--hb-papier);
+          border-top: 1px solid var(--hb-linie);
+          padding: 6px 6px 14px;
+          z-index: 20;
+        }
+        body[data-art='verein'] .unten-nav {
+          grid-template-columns: repeat(3, 1fr);
+        }
+        .unten-nav a {
+          display: grid;
+          justify-items: center;
+          gap: 3px;
+          min-height: 52px;
+          align-content: center;
+          text-decoration: none;
+          font-size: 12px;
+          font-weight: 600;
+          color: var(--hb-text-2);
+          border-radius: 10px;
+        }
+        .unten-nav a[aria-current='page'] {
+          color: var(--hb-rinde);
+        }
+        .unten-nav a[aria-current='page'] .hb-icon {
+          background: var(--hb-tuete-hell);
+          border-radius: 99px;
+        }
+        .unten-nav .hb-icon {
+          width: 48px;
+          height: 28px;
+          padding: 3px 12px;
+        }
+        .proto {
+          display: none;
+        }
+        /* Tabellen werden zu Karten */
+        .tabelle.karten thead {
+          display: none;
+        }
+        .tabelle.karten,
+        .tabelle.karten tbody,
+        .tabelle.karten tr,
+        .tabelle.karten td {
+          display: block;
+        }
+        .tabelle.karten tr {
+          padding: 16px;
+          border-bottom: 1px solid var(--hb-linie);
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 8px 12px;
+          align-items: center;
+        }
+        #s-bestellungen .tabelle.karten tr {
+          grid-template-areas: 'nr status' 'datum betrag' 'aktion aktion';
+        }
+        #s-rechnungen .tabelle.karten tr {
+          grid-template-areas: 'nr betrag' 'zeitraum zeitraum' 'status pdf';
+        }
+        .tabelle.karten .c-nr {
+          grid-area: nr;
+        }
+        .tabelle.karten .c-status {
+          grid-area: status;
+          justify-self: end;
+        }
+        .tabelle.karten .c-datum {
+          grid-area: datum;
+          color: var(--hb-text-2);
+        }
+        .tabelle.karten .c-betrag {
+          grid-area: betrag;
+          font-weight: 750;
+        }
+        .tabelle.karten .c-aktion {
+          grid-area: aktion;
+          text-align: left;
+        }
+        .tabelle.karten .c-aktion .knopf {
+          padding: 0;
+          min-height: 40px;
+        }
+        .tabelle.karten .c-zeitraum {
+          grid-area: zeitraum;
+        }
+        .tabelle.karten .c-pdf {
+          grid-area: pdf;
+        }
+        #s-rechnungen .tabelle.karten .c-status {
+          justify-self: start;
+        }
+        .handy-kopf .marke span {
+          display: inline;
+        }
+        .tabelle.karten td {
+          padding: 0;
+          border: 0;
+        }
+        .tabelle.karten td.z {
+          text-align: right;
+        }
+        .tabelle.karten td.weg-handy {
+          display: none;
+        }
+        .tabelle.karten td.volle {
+          grid-column: 1 / -1;
+        }
+        .summenleiste {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .summenleiste > div {
+          padding: 14px 16px;
+        }
+        .summenleiste > div:nth-child(3) {
+          display: none;
+        }
+        .summenleiste dd {
+          font-size: 24px;
+        }
+        .werkzeug {
+          padding: 12px 12px 4px;
+        }
+        .suche {
+          width: 100%;
+        }
+        .termin {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .schein {
+          padding: 28px 18px 24px;
+        }
+        .schein .ep {
+          display: none;
+        }
+        .schein-kopf svg {
+          width: 92px;
+          height: 30px;
+        }
+        .schein-kopf .art b {
+          font-size: 21px;
+        }
+        .schein-kopf .absender {
+          font-size: 12px;
+        }
+        .schein-meta {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .anmelden {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .anmelden .bild {
+          min-height: 260px;
+          padding: 24px;
+        }
+        .anmelden .bild h2 {
+          font-size: 30px;
+        }
+        .anmelden .formular {
+          padding: 28px 20px;
+          place-items: start center;
+        }
+        .kennzahlen dd {
+          font-size: 28px;
+        }
+      }
+    </style>
+  </head>
+  <body class="hb-partner" data-art="backschrank" data-screen="uebersicht">
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      style="display: none"
+      aria-hidden="true"
+    >
+      <defs>
+        <!-- Stempelfarbe: ungleichmäßiger Farbauftrag + leicht ausgefranste Kante -->
+        <filter id="tinte" x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.9"
+            numOctaves="2"
+            seed="7"
+            result="n"
+          />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="n"
+            scale="1.1"
+            result="d"
+          />
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.16"
+            numOctaves="3"
+            seed="3"
+            result="f"
+          />
+          <feColorMatrix
+            in="f"
+            type="matrix"
+            values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -3.2 2.75"
+            result="fleck"
+          />
+          <feComposite in="d" in2="fleck" operator="in" />
+        </filter>
+      </defs>
+      <symbol id="i-start" viewBox="0 0 24 24">
+        <path
+          d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"
+        />
+      </symbol>
+      <symbol id="i-karte" viewBox="0 0 24 24">
+        <rect x="3" y="5" width="18" height="14" rx="2.5" />
+        <circle cx="8" cy="10.5" r="1.6" />
+        <circle cx="12" cy="10.5" r="1.6" />
+        <circle cx="16" cy="10.5" r="1.6" />
+        <path d="M7 15h10" />
+      </symbol>
+      <symbol id="i-gutschein" viewBox="0 0 24 24">
+        <path
+          d="M3.5 6.5h17v3.25a2.25 2.25 0 0 0 0 4.5v3.25h-17v-3.25a2.25 2.25 0 0 0 0-4.5z"
+        />
+        <path d="M9.5 7v1.5M9.5 11.25v1.5M9.5 15.5V17" />
+      </symbol>
+      <symbol id="i-tuete" viewBox="0 0 24 24">
+        <path d="M5.5 9 7 21h10l1.5-12" />
+        <path
+          d="M5.5 9l1.6-2.6L8.7 9l1.6-2.6L11.9 9l1.6-2.6L15.1 9l1.6-2.6L18.5 9"
+        />
+        <path d="M10 13.5a2 2 0 0 0 4 0" />
+      </symbol>
+      <symbol id="i-qr" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="6" height="6" rx="1" />
+        <rect x="14" y="4" width="6" height="6" rx="1" />
+        <rect x="4" y="14" width="6" height="6" rx="1" />
+        <path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 20h1M20 14v1" />
+      </symbol>
+      <symbol id="i-uhr" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 7.5V12l3 2" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M5 12.5l4.5 4.5L19 7.5" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="M6 6l12 12M18 6 6 18" />
+      </symbol>
+      <symbol id="i-rechts" viewBox="0 0 24 24">
+        <path d="M9 5l7 7-7 7" />
+      </symbol>
+      <symbol id="i-links" viewBox="0 0 24 24">
+        <path d="M15 5l-7 7 7 7" />
+      </symbol>
+      <symbol id="i-runter" viewBox="0 0 24 24">
+        <path d="M5 9l7 7 7-7" />
+      </symbol>
+      <symbol id="i-telefon" viewBox="0 0 24 24">
+        <path
+          d="M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5l1.5-2 4 1.5V19a1.5 1.5 0 0 1-1.6 1.5A16 16 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z"
+        />
+      </symbol>
+      <symbol id="i-teilen" viewBox="0 0 24 24">
+        <path
+          d="M12 3v12M8 7l4-4 4 4M7 10H5.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H17"
+        />
+      </symbol>
+      <symbol id="i-homescreen" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="16" rx="3.5" />
+        <path d="M12 8.5v7M8.5 12h7" />
+      </symbol>
+      <symbol id="i-offline" viewBox="0 0 24 24">
+        <path
+          d="M3 3l18 18M8.6 16.4a4.8 4.8 0 0 1 6.3-.5M5.2 12.9a9.8 9.8 0 0 1 4.3-2.4M18.9 12.9a9.8 9.8 0 0 0-2.6-1.8M2 9.3a14.8 14.8 0 0 1 4-2.6M22 9.3a14.8 14.8 0 0 0-10.6-4.1"
+        />
+        <path d="M12 19.5h.01" stroke-width="2.6" />
+      </symbol>
+      <symbol id="i-warnung" viewBox="0 0 24 24">
+        <path
+          d="M10.3 4.6 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.6a2 2 0 0 0-3.4 0z"
+        />
+        <path d="M12 9.5v4.5" />
+        <path d="M12 17h.01" stroke-width="2.4" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 11v5" />
+        <path d="M12 8h.01" stroke-width="2.4" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
+      </symbol>
+      <symbol id="i-dokument" viewBox="0 0 24 24">
+        <path
+          d="M6.5 3h7.5l4 4v13.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5V3.5a.5.5 0 0 1 .5-.5z"
+        />
+        <path d="M13.5 3v4.5H18M9.5 12h5M9.5 16h5" />
+      </symbol>
+      <symbol id="i-nochmal" viewBox="0 0 24 24">
+        <path d="M4.5 12A7.5 7.5 0 0 1 17.6 7M19.5 12A7.5 7.5 0 0 1 6.4 17" />
+        <path d="M18 3.5V7.5h-4M6 20.5v-4h4" />
+      </symbol>
+      <symbol id="i-lieferung" viewBox="0 0 24 24">
+        <path d="M2.5 6.5h11v9.5h-11zM13.5 10h4l3.5 3.5V16h-7.5" />
+        <circle cx="6.5" cy="17.5" r="1.8" />
+        <circle cx="17" cy="17.5" r="1.8" />
+      </symbol>
+      <symbol id="i-kalender" viewBox="0 0 24 24">
+        <rect x="4" y="5" width="16" height="15" rx="2" />
+        <path d="M4 10h16M8.5 3v4M15.5 3v4" />
+      </symbol>
+      <symbol id="i-schrank" viewBox="0 0 24 24">
+        <rect x="5" y="3" width="14" height="18" rx="1.5" />
+        <path d="M5 9h14M5 15h14M8.5 6.5h3M8.5 12.5h3M8.5 18.5h3" />
+      </symbol>
+      <symbol id="i-uebersicht" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="7" height="7" rx="1" />
+        <rect x="13" y="4" width="7" height="4" rx="1" />
+        <rect x="13" y="10" width="7" height="10" rx="1" />
+        <rect x="4" y="13" width="7" height="7" rx="1" />
+      </symbol>
+      <symbol id="i-liste" viewBox="0 0 24 24">
+        <path d="M9 6.5h11M9 12h11M9 17.5h11" />
+        <path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.6" />
+      </symbol>
+      <symbol id="i-abmelden" viewBox="0 0 24 24">
+        <path
+          d="M14.5 4H18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3.5M10 8l-4 4 4 4M6 12h10"
+        />
+      </symbol>
+      <symbol id="i-kamera" viewBox="0 0 24 24">
+        <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+        <circle cx="12" cy="13" r="3.5" />
+      </symbol>
+      <symbol id="i-stempel" viewBox="0 0 24 24">
+        <path d="M9.5 4h5v3.2c0 1.8 2 2.6 2 4.8h-9c0-2.2 2-3 2-4.8z" />
+        <path d="M5 12h14v3.5H5zM6 19.5h12" />
+      </symbol>
+      <symbol id="i-suche" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="6.5" />
+        <path d="M16 16l4 4" />
+      </symbol>
+      <symbol id="i-nachricht" viewBox="0 0 24 24">
+        <path d="M4 5h16v11H9.5L5 20v-4H4z" />
+        <path d="M8 9.5h8M8 12.5h5" />
+      </symbol>
+      <symbol id="i-tastatur" viewBox="0 0 24 24">
+        <rect x="3" y="6" width="18" height="12" rx="2" />
+        <path
+          d="M7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M8 14h8"
+          stroke-width="2"
+        />
+      </symbol>
+      <symbol id="i-kaffee" viewBox="0 0 24 24">
+        <path d="M5 9.5h11V14a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z" />
+        <path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16" />
+        <path d="M9 3.5c-1 1 1 2 0 3.5M12.5 3.5c-1 1 1 2 0 3.5" />
+      </symbol>
+      <symbol id="i-brot" viewBox="0 0 24 24">
+        <path
+          d="M3.5 14a8.5 6.5 0 0 1 17 0v3.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"
+        />
+        <path d="M8.5 10l1.5 2M12 9.3l1.5 2M15.5 10l1.5 2" />
+      </symbol>
+      <symbol id="i-geschenk" viewBox="0 0 24 24">
+        <rect x="4" y="9" width="16" height="11" rx="1.5" />
+        <path
+          d="M3 9h18M12 9v11M12 9c-1-3-5-4.5-5.5-2S10 9 12 9zm0 0c1-3 5-4.5 5.5-2S14 9 12 9z"
+        />
+      </symbol>
+      <symbol id="i-person" viewBox="0 0 24 24">
+        <circle cx="12" cy="8.5" r="3.8" />
+        <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+      </symbol>
+      <symbol id="i-hand" viewBox="0 0 24 24">
+        <path d="M12 3v12M7.5 10.5 12 15l4.5-4.5" />
+        <path d="M4.5 15v3.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15" />
+      </symbol>
+      <symbol id="i-sonne" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"
+        />
+      </symbol>
+      <symbol id="i-tabelle" viewBox="0 0 24 24">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="1.5" />
+        <path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10" />
+      </symbol>
+      <symbol id="i-diagramm" viewBox="0 0 24 24">
+        <path d="M4 20h16" />
+        <rect x="6" y="11" width="3" height="9" />
+        <rect x="11" y="6" width="3" height="14" />
+        <rect x="16" y="13" width="3" height="7" />
+      </symbol>
+
+      <!-- Stempelabdrücke (Kunde + Theke). Mit filter="url(#tinte)" verwenden. -->
+      <symbol id="s-rand" viewBox="0 0 48 48">
+        <circle
+          cx="24"
+          cy="24"
+          r="21"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.6"
+        />
+        <circle
+          cx="24"
+          cy="24"
+          r="17.2"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1"
+          stroke-dasharray="1.5 2.2"
+        />
+      </symbol>
+      <symbol id="s-kaffee" viewBox="0 0 48 48">
+        <use href="#s-rand" />
+        <path
+          fill="currentColor"
+          d="M14.5 21h16v5.5a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7z"
+        />
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          d="M30.5 22.5h2a3 3 0 0 1 0 6h-2.6"
+        />
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          d="M19.5 13.5c-1.4 1.4 1.4 2.6 0 4.6M24.5 13.5c-1.4 1.4 1.4 2.6 0 4.6"
+        />
+      </symbol>
+      <symbol id="s-brot" viewBox="0 0 48 48">
+        <use href="#s-rand" />
+        <path
+          fill="currentColor"
+          d="M11.5 27a12.5 9.5 0 0 1 25 0v4a2 2 0 0 1-2 2h-21a2 2 0 0 1-2-2z"
+        />
+        <path fill="none" stroke="#fff" stroke-opacity=".0" d="M0 0" />
+        <path
+          fill="none"
+          stroke="var(--stempel-grund, #e9d3ae)"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          d="M18.5 21.5l2 3M23.5 20.5l2 3M28.5 21.5l2 3"
+        />
+      </symbol>
+      <symbol id="s-praemie" viewBox="0 0 48 48">
+        <circle
+          cx="24"
+          cy="24"
+          r="21"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-dasharray="3 3"
+        />
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M15 22h18v11H15zM14 22h20M24 22v11M24 22c-1.5-4-6.5-6-7.2-3.2S21.5 22 24 22zm0 0c1.5-4 6.5-6 7.2-3.2S26.5 22 24 22z"
+        />
+      </symbol>
+      <symbol id="logo-heusser" viewBox="0 0 127 40">
+        <path
+          d="M2.02115 9.79827C2.02115 10.7205 2.25213 11.5658 2.71411 12.3343C3.17609 13.0644 3.40707 13.6599 3.40707 14.121C3.40707 14.5437 3.29158 14.928 3.06059 15.2738C2.8681 15.6196 2.59862 15.7925 2.25213 15.7925C1.59767 15.7925 1.0587 15.2354 0.635217 14.121C0.211739 13.0067 0 11.8348 0 10.6052C0 8.7608 0.673715 7.10855 2.02115 5.64841C3.40707 4.18828 5.15873 3.45821 7.27612 3.45821C8.70055 3.45821 9.75925 4.14986 10.4522 5.53314C11.1837 6.878 11.5494 8.41498 11.5494 10.1441C11.5494 11.8732 11.4917 13.5062 11.3762 15.0432C11.2992 16.5418 11.2222 17.7137 11.1452 18.5591C11.0682 19.366 10.9142 20.6724 10.6832 22.4784C10.4522 24.2459 10.2982 25.4755 10.2212 26.1671C13.3011 26.1671 16.5349 24.611 19.9227 21.4986C20.3847 15.9654 21.0199 11.6426 21.8284 8.53026C22.6753 5.37944 23.5223 3.17003 24.3692 1.90202C25.2162 0.634005 26.1209 0 27.0834 0C28.0843 0 28.8928 0.441882 29.5087 1.32565C30.1632 2.20941 30.4904 3.26609 30.4904 4.49568C30.4904 9.02978 28.4693 13.9289 24.427 19.1931C24.196 22.2286 24.0805 25.0336 24.0805 27.6081C24.0805 30.1441 24.4462 32.6225 25.1777 35.0432C25.9477 37.4256 26.3326 38.7512 26.3326 39.0202C26.3326 39.3276 26.1209 39.5581 25.6974 39.7118C25.2739 39.9039 24.812 40 24.3115 40C22.9641 40 21.8669 39.6542 21.0199 38.9625C20.5964 38.6167 20.25 37.4448 19.9805 35.4467C19.711 33.4486 19.5762 31.585 19.5762 29.8559C19.5762 28.0884 19.634 26.1864 19.7495 24.1499C16.3232 27.0701 13.0701 28.5879 9.99023 28.7032C9.95174 29.2411 9.91324 30.1441 9.87474 31.4121C9.83624 32.6417 9.77849 33.5639 9.7015 34.1787C9.6245 34.755 9.47051 35.4275 9.23952 36.196C8.85454 37.6177 7.93059 38.3285 6.46767 38.3285C5.58221 38.3285 5.13948 37.5792 5.13948 36.0807C5.13948 34.5437 5.37047 31.8924 5.83245 28.1268C4.10004 27.3967 3.23383 26.1095 3.23383 24.2651C3.23383 22.9203 3.58032 21.7867 4.27328 20.8646C4.96624 19.9039 5.8132 19.4236 6.81415 19.4236C7.16063 15.8886 7.33387 13.1604 7.33387 11.2392C7.33387 7.78098 6.7949 6.05187 5.71696 6.05187C3.25308 6.05187 2.02115 7.30067 2.02115 9.79827ZM28.6425 5.4755C28.6425 4.89913 28.5463 4.3804 28.3538 3.91931C28.1998 3.41979 27.9881 3.17003 27.7186 3.17003C26.6406 3.17003 25.6589 7.3391 24.7735 15.6772C27.3528 11.7579 28.6425 8.35735 28.6425 5.4755ZM6.64091 21.268C6.10193 21.6523 5.83245 22.171 5.83245 22.8242C5.83245 23.4774 5.98644 24.0154 6.29443 24.438L6.64091 21.268Z"
+        />
+        <path
+          d="M36.9468 38.3285C34.7909 38.3285 33.0778 37.5216 31.8073 35.9078C30.5369 34.2555 29.9017 32.3919 29.9017 30.317C29.9017 26.1287 30.7871 22.9587 32.558 20.8069C34.3289 18.6551 36.6196 17.5793 39.4299 17.5793C40.7389 17.5793 41.8168 17.9443 42.6638 18.6744C43.5107 19.366 43.9342 20.3266 43.9342 21.5562C43.9342 23.8617 42.9525 25.8021 40.9891 27.3775C39.0642 28.9145 36.6966 29.7214 33.8862 29.7983C34.0402 31.2968 34.5407 32.6033 35.3876 33.7176C36.2731 34.7935 37.2933 35.3314 38.4482 35.3314C39.6032 35.3314 40.6426 35.0624 41.5666 34.5245C42.4905 33.9865 43.3375 33.2181 44.1074 32.219C45.7244 30.1057 47.1103 27.7041 48.2652 25.0144C48.5732 24.3228 48.8042 23.8232 48.9582 23.5159C49.1507 23.2085 49.3432 23.0548 49.5357 23.0548C49.7667 23.0548 49.8821 23.2085 49.8821 23.5159C49.8821 25.4371 48.708 28.3189 46.3596 32.1614C43.8187 36.2728 40.6811 38.3285 36.9468 38.3285ZM33.8862 28.415C36.1576 28.0307 37.813 27.3007 38.8525 26.2248C39.9304 25.1489 40.4694 23.7464 40.4694 22.0173C40.4694 20.2882 39.9112 19.4236 38.7947 19.4236C37.4473 19.4236 36.3116 20.365 35.3876 22.2478C34.4637 24.0922 33.9632 26.1479 33.8862 28.415Z"
+        />
+        <path
+          d="M46.8197 33.0259L47.1662 26.5706C47.1662 22.4592 47.3587 20.2113 47.7437 19.8271C48.1287 19.4428 48.8024 18.8857 49.7648 18.1556C50.7658 17.3871 51.478 17.0029 51.9015 17.0029C52.3635 17.0029 52.6522 17.0797 52.7677 17.2334C52.8832 17.3871 52.9409 17.6945 52.9409 18.1556C52.9409 19.8079 52.5752 21.4793 51.8437 23.17C51.2663 26.7051 50.9775 29.6061 50.9775 31.8732C50.9775 34.1402 51.3433 35.2738 52.0747 35.2738C52.9602 35.2738 53.9996 34.5053 55.1931 32.9683C56.3865 31.4313 57.5799 29.1451 58.7734 26.1095C59.1199 22.267 59.3894 20.1921 59.5818 19.8847C59.8128 19.5773 60.3518 19.0202 61.1987 18.2133C62.0457 17.4063 62.7387 17.0029 63.2776 17.0029C63.8551 17.0029 64.1439 17.7329 64.1439 19.1931C64.1439 19.5773 64.0284 20.3266 63.7974 21.4409C63.6049 22.5552 63.3739 23.3622 63.1044 23.8617C62.6809 24.9376 62.4692 28.2613 62.4692 33.8329C62.4692 34.8703 62.5847 35.389 62.8157 35.389C63.4701 35.3506 64.3748 34.5437 65.5298 32.9683C66.6847 31.3545 67.8204 29.2987 68.9369 26.8011C70.0918 24.3036 70.7848 23.0548 71.0158 23.0548C71.2852 23.0548 71.42 23.2085 71.42 23.5159C71.42 24.5917 70.8618 26.3016 69.7453 28.6455C66.704 35.1009 64.1439 38.3285 62.065 38.3285C60.5635 38.3285 59.4278 38.0211 58.6579 37.4063C58.3884 37.1374 58.2537 36.3112 58.2537 34.928C58.2537 33.5447 58.3114 32.0077 58.4269 30.317C57.195 32.9299 55.963 34.928 54.7311 36.3112C53.4991 37.6561 52.1132 38.3285 50.5733 38.3285C49.0719 38.3285 48.0709 37.9251 47.5705 37.1182C47.07 36.3112 46.8197 34.9472 46.8197 33.0259Z"
+        />
+        <path
+          d="M76.4575 20.4035L76.573 19.5389C76.573 18.8473 76.1688 18.5014 75.3603 18.5014C74.5903 18.5014 73.8396 19.0202 73.1082 20.0576C72.3767 21.0567 72.011 21.8828 72.011 22.536C72.011 23.1892 72.0495 23.708 72.1265 24.0922C72.2035 24.4765 72.2805 24.8031 72.3575 25.072C72.473 25.3026 72.6462 25.5908 72.8772 25.9366C73.1082 26.2824 73.2814 26.5322 73.3969 26.6859L74.0321 27.4928C74.3016 27.877 74.4941 28.1268 74.6096 28.2421C76.6115 26.5898 78.9984 24.7454 81.7702 22.7089C81.9242 22.5937 82.0975 22.536 82.2899 22.536C82.6749 22.536 82.8674 22.7474 82.8674 23.17C82.8674 23.5927 82.6942 23.9193 82.3477 24.1499C79.8838 25.7253 77.5547 27.4352 75.3603 29.2795C76.2073 30.5091 76.6307 31.854 76.6307 33.3141C76.6307 34.7743 76.0725 36.0231 74.9561 37.0605C73.8396 38.098 72.4152 38.6167 70.6828 38.6167C68.9504 38.6167 68.0842 37.7906 68.0842 36.1383C68.0842 34.9472 69.3546 33.122 71.8955 30.6628C71.703 30.4323 71.3565 30.0672 70.856 29.5677C70.3556 29.0298 69.9706 28.6071 69.7011 28.2997C69.4701 27.9923 69.1814 27.5889 68.8349 27.0893C68.2189 26.1287 67.9109 25.0913 67.9109 23.9769C67.9109 21.7099 68.6424 19.8847 70.1053 18.5014C71.5683 17.0797 73.1274 16.3689 74.7828 16.3689C75.8223 16.3689 76.6307 16.6571 77.2082 17.2334C77.7857 17.7714 78.0744 18.3285 78.0744 18.9049C78.0744 20.2113 77.7664 20.8646 77.1505 20.8646C76.6885 20.8646 76.4575 20.7109 76.4575 20.4035ZM72.7617 31.7579C71.2218 33.2949 70.4518 34.5437 70.4518 35.5043C70.4518 36.4265 70.933 36.8876 71.8955 36.8876C72.473 36.8876 72.9542 36.6571 73.3392 36.196C74.1861 35.0432 73.9936 33.5639 72.7617 31.7579Z"
+        />
+        <path
+          d="M88.4693 20.4035L88.5848 19.5389C88.5848 18.8473 88.1806 18.5014 87.3721 18.5014C86.6022 18.5014 85.8515 19.0202 85.12 20.0576C84.3885 21.0567 84.0228 21.8828 84.0228 22.536C84.0228 23.1892 84.0613 23.708 84.1383 24.0922C84.2153 24.4765 84.2923 24.8031 84.3693 25.072C84.4848 25.3026 84.658 25.5908 84.889 25.9366C85.12 26.2824 85.2932 26.5322 85.4087 26.6859L86.044 27.4928C86.3134 27.877 86.5059 28.1268 86.6214 28.2421C88.6233 26.5898 91.0102 24.7454 93.7821 22.7089C93.9361 22.5937 94.1093 22.536 94.3018 22.536C94.6868 22.536 94.8792 22.7474 94.8792 23.17C94.8792 23.5927 94.706 23.9193 94.3595 24.1499C91.8957 25.7253 89.5665 27.4352 87.3721 29.2795C88.2191 30.5091 88.6426 31.854 88.6426 33.3141C88.6426 34.7743 88.0844 36.0231 86.9679 37.0605C85.8515 38.098 84.427 38.6167 82.6946 38.6167C80.9622 38.6167 80.096 37.7906 80.096 36.1383C80.096 34.9472 81.3665 33.122 83.9073 30.6628C83.7148 30.4323 83.3683 30.0672 82.8679 29.5677C82.3674 29.0298 81.9824 28.6071 81.7129 28.2997C81.4819 27.9923 81.1932 27.5889 80.8467 27.0893C80.2308 26.1287 79.9228 25.0913 79.9228 23.9769C79.9228 21.7099 80.6542 19.8847 82.1172 18.5014C83.5801 17.0797 85.1393 16.3689 86.7947 16.3689C87.8341 16.3689 88.6426 16.6571 89.22 17.2334C89.7975 17.7714 90.0863 18.3285 90.0863 18.9049C90.0863 20.2113 89.7783 20.8646 89.1623 20.8646C88.7003 20.8646 88.4693 20.7109 88.4693 20.4035ZM84.7735 31.7579C83.2336 33.2949 82.4636 34.5437 82.4636 35.5043C82.4636 36.4265 82.9449 36.8876 83.9073 36.8876C84.4848 36.8876 84.966 36.6571 85.351 36.196C86.1979 35.0432 86.0055 33.5639 84.7735 31.7579Z"
+        />
+        <path
+          d="M98.9797 38.3285C96.8238 38.3285 95.1107 37.5216 93.8403 35.9078C92.5698 34.2555 91.9346 32.3919 91.9346 30.317C91.9346 26.1287 92.8201 22.9587 94.591 20.8069C96.3619 18.6551 98.6525 17.5793 101.463 17.5793C102.772 17.5793 103.85 17.9443 104.697 18.6744C105.544 19.366 105.967 20.3266 105.967 21.5562C105.967 23.8617 104.985 25.8021 103.022 27.3775C101.097 28.9145 98.7295 29.7214 95.9192 29.7983C96.0731 31.2968 96.5736 32.6033 97.4206 33.7176C98.306 34.7935 99.3262 35.3314 100.481 35.3314C101.636 35.3314 102.676 35.0624 103.6 34.5245C104.523 33.9865 105.37 33.2181 106.14 32.219C107.757 30.1057 109.143 27.7041 110.298 25.0144C110.606 24.3228 110.837 23.8232 110.991 23.5159C111.184 23.2085 111.376 23.0548 111.569 23.0548C111.8 23.0548 111.915 23.2085 111.915 23.5159C111.915 25.4371 110.741 28.3189 108.393 32.1614C105.852 36.2728 102.714 38.3285 98.9797 38.3285ZM95.9192 28.415C98.1905 28.0307 99.8459 27.3007 100.885 26.2248C101.963 25.1489 102.502 23.7464 102.502 22.0173C102.502 20.2882 101.944 19.4236 100.828 19.4236C99.4802 19.4236 98.3445 20.365 97.4206 22.2478C96.4966 24.0922 95.9961 26.1479 95.9192 28.415Z"
+        />
+        <path
+          d="M113.877 22.9971L117.053 22.6513C117.361 22.6513 117.63 22.8242 117.861 23.17C118.092 23.5159 118.208 23.8809 118.208 24.2651C118.208 24.6494 118.073 25.9558 117.803 28.1844C117.572 30.4131 117.457 32.1806 117.457 33.487C117.457 34.755 117.572 35.389 117.803 35.389C118.458 35.3506 119.363 34.5437 120.518 32.9683C121.673 31.3545 122.808 29.2987 123.925 26.8011C125.08 24.3036 125.773 23.0548 126.004 23.0548C126.273 23.0548 126.408 23.2085 126.408 23.5159C126.408 24.5917 125.85 26.3016 124.733 28.6455C121.692 35.1009 119.132 38.3285 117.053 38.3285C115.551 38.3285 114.416 38.0211 113.646 37.4063C113.376 37.1374 113.241 35.4659 113.241 32.3919C113.241 29.318 113.569 26.6859 114.223 24.4957C111.99 24.4957 110.431 23.7848 109.546 22.3631C109.084 21.633 108.853 20.8069 108.853 19.8847C108.853 18.9625 109.045 18.1556 109.43 17.464C109.815 16.7723 110.354 16.4265 111.047 16.4265C111.779 16.4265 112.433 16.8108 113.01 17.5793C113.626 18.3093 113.934 19.1354 113.934 20.0576C113.934 20.9798 113.665 21.902 113.126 22.8242C113.28 22.9395 113.53 22.9971 113.877 22.9971Z"
+        />
+      </symbol>
+      <symbol id="qr1" viewBox="0 0 29 29">
+        <path
+          shape-rendering="crispEdges"
+          fill="currentColor"
+          d="M0 0h7v1H0zM8 0h5v1H8zM15 0h3v1H15zM19 0h1v1H19zM22,0 h7v1H22zM0 1h1v1H0zM6 1h1v1H6zM9 1h6v1H9zM20 1h1v1H20zM22 1h1v1H22zM28,1 h1v1H28zM0 2h1v1H0zM2 2h3v1H2zM6 2h1v1H6zM8 2h1v1H8zM10 2h2v1H10zM13 2h1v1H13zM16 2h3v1H16zM22 2h1v1H22zM24 2h3v1H24zM28,2 h1v1H28zM0 3h1v1H0zM2 3h3v1H2zM6 3h1v1H6zM8 3h1v1H8zM11 3h2v1H11zM16 3h1v1H16zM18 3h1v1H18zM20 3h1v1H20zM22 3h1v1H22zM24 3h3v1H24zM28,3 h1v1H28zM0 4h1v1H0zM2 4h3v1H2zM6 4h1v1H6zM9 4h3v1H9zM13 4h1v1H13zM18 4h1v1H18zM20 4h1v1H20zM22 4h1v1H22zM24 4h3v1H24zM28,4 h1v1H28zM0 5h1v1H0zM6 5h1v1H6zM8 5h1v1H8zM10 5h1v1H10zM14 5h1v1H14zM19 5h2v1H19zM22 5h1v1H22zM28,5 h1v1H28zM0 6h7v1H0zM8 6h1v1H8zM10 6h1v1H10zM12 6h1v1H12zM14 6h1v1H14zM16 6h1v1H16zM18 6h1v1H18zM20 6h1v1H20zM22,6 h7v1H22zM8 7h4v1H8zM13 7h1v1H13zM17 7h1v1H17zM19 7h1v1H19zM1 8h1v1H1zM3 8h1v1H3zM5 8h4v1H5zM11 8h1v1H11zM14 8h2v1H14zM17 8h2v1H17zM20 8h4v1H20zM25 8h2v1H25zM28,8 h1v1H28zM1 9h1v1H1zM3 9h1v1H3zM5 9h1v1H5zM8 9h10v1H8zM20 9h3v1H20zM27 9h1v1H27zM1 10h1v1H1zM4 10h4v1H4zM9 10h2v1H9zM19 10h3v1H19zM26 10h2v1H26zM0 11h4v1H0zM5 11h1v1H5zM7 11h1v1H7zM9 11h1v1H9zM12 11h1v1H12zM14 11h1v1H14zM16 11h1v1H16zM19 11h1v1H19zM22 11h1v1H22zM26 11h2v1H26zM0 12h1v1H0zM3 12h2v1H3zM6 12h1v1H6zM10 12h1v1H10zM13 12h5v1H13zM21 12h3v1H21zM25 12h1v1H25zM2 13h2v1H2zM5 13h1v1H5zM7 13h2v1H7zM11 13h5v1H11zM19 13h1v1H19zM22 13h2v1H22zM26 13h1v1H26zM1 14h1v1H1zM3 14h5v1H3zM9 14h2v1H9zM12 14h2v1H12zM20 14h2v1H20zM25,14 h4v1H25zM0 15h2v1H0zM4 15h2v1H4zM8 15h2v1H8zM13 15h1v1H13zM16 15h1v1H16zM19 15h2v1H19zM22 15h4v1H22zM27,15 h2v1H27zM1 16h3v1H1zM5 16h4v1H5zM13 16h1v1H13zM16 16h1v1H16zM21 16h1v1H21zM23 16h1v1H23zM27,16 h2v1H27zM2 17h2v1H2zM5 17h1v1H5zM7 17h1v1H7zM9 17h2v1H9zM14 17h2v1H14zM22 17h2v1H22zM25 17h3v1H25zM0 18h1v1H0zM3 18h2v1H3zM6 18h1v1H6zM9 18h4v1H9zM22 18h1v1H22zM24 18h1v1H24zM27,18 h2v1H27zM2 19h2v1H2zM5 19h1v1H5zM7 19h1v1H7zM9 19h3v1H9zM14 19h7v1H14zM22 19h2v1H22zM27,19 h2v1H27zM0 20h1v1H0zM2 20h1v1H2zM5 20h2v1H5zM9 20h2v1H9zM13 20h2v1H13zM16 20h1v1H16zM19 20h6v1H19zM26 20h2v1H26zM8 21h1v1H8zM10 21h1v1H10zM13 21h1v1H13zM17 21h1v1H17zM19 21h2v1H19zM24 21h2v1H24zM27,21 h2v1H27zM0 22h7v1H0zM8 22h2v1H8zM12 22h1v1H12zM14 22h1v1H14zM16 22h1v1H16zM18 22h3v1H18zM22 22h1v1H22zM24 22h1v1H24zM26 22h2v1H26zM0 23h1v1H0zM6 23h1v1H6zM8 23h1v1H8zM10 23h1v1H10zM13 23h1v1H13zM16 23h1v1H16zM18 23h1v1H18zM20 23h1v1H20zM24 23h3v1H24zM0 24h1v1H0zM2 24h3v1H2zM6 24h1v1H6zM10 24h2v1H10zM14 24h3v1H14zM18 24h1v1H18zM20 24h6v1H20zM27 24h1v1H27zM0 25h1v1H0zM2 25h3v1H2zM6 25h1v1H6zM8 25h2v1H8zM11 25h3v1H11zM15 25h1v1H15zM18 25h1v1H18zM21 25h3v1H21zM25 25h2v1H25zM28,25 h1v1H28zM0 26h1v1H0zM2 26h3v1H2zM6 26h1v1H6zM10 26h4v1H10zM15 26h3v1H15zM19 26h1v1H19zM21 26h1v1H21zM24 26h2v1H24zM28,26 h1v1H28zM0 27h1v1H0zM6 27h1v1H6zM8 27h2v1H8zM14 27h1v1H14zM16 27h5v1H16zM23 27h2v1H23zM27 27h1v1H27zM0 28h7v1H0zM9 28h2v1H9zM13 28h1v1H13zM15 28h1v1H15zM17 28h1v1H17zM20 28h1v1H20zM27 28h1v1H27z"
+        />
+      </symbol>
+      <symbol id="qr2" viewBox="0 0 25 25">
+        <path
+          shape-rendering="crispEdges"
+          fill="currentColor"
+          d="M0 0h7v1H0zM8 0h1v1H8zM10 0h1v1H10zM12 0h2v1H12zM15 0h1v1H15zM18,0 h7v1H18zM0 1h1v1H0zM6 1h1v1H6zM12 1h1v1H12zM14 1h1v1H14zM16 1h1v1H16zM18 1h1v1H18zM24,1 h1v1H24zM0 2h1v1H0zM2 2h3v1H2zM6 2h1v1H6zM15 2h1v1H15zM18 2h1v1H18zM20 2h3v1H20zM24,2 h1v1H24zM0 3h1v1H0zM2 3h3v1H2zM6 3h1v1H6zM8 3h1v1H8zM11 3h3v1H11zM16 3h1v1H16zM18 3h1v1H18zM20 3h3v1H20zM24,3 h1v1H24zM0 4h1v1H0zM2 4h3v1H2zM6 4h1v1H6zM8 4h3v1H8zM12 4h1v1H12zM16 4h1v1H16zM18 4h1v1H18zM20 4h3v1H20zM24,4 h1v1H24zM0 5h1v1H0zM6 5h1v1H6zM8 5h1v1H8zM14 5h1v1H14zM18 5h1v1H18zM24,5 h1v1H24zM0 6h7v1H0zM8 6h1v1H8zM10 6h1v1H10zM12 6h1v1H12zM14 6h1v1H14zM16 6h1v1H16zM18,6 h7v1H18zM8 7h1v1H8zM10 7h1v1H10zM15 7h1v1H15zM0 8h1v1H0zM4 8h1v1H4zM6 8h6v1H6zM16 8h6v1H16zM24,8 h1v1H24zM0 9h3v1H0zM4 9h2v1H4zM8 9h1v1H8zM10 9h1v1H10zM13 9h3v1H13zM17 9h1v1H17zM19 9h2v1H19zM23 9h1v1H23zM0 10h1v1H0zM2 10h2v1H2zM5 10h3v1H5zM10 10h1v1H10zM14 10h2v1H14zM17 10h1v1H17zM20 10h1v1H20zM22 10h2v1H22zM0 11h2v1H0zM3 11h1v1H3zM7 11h3v1H7zM12 11h1v1H12zM15 11h2v1H15zM19 11h1v1H19zM21 11h2v1H21zM24,11 h1v1H24zM1 12h3v1H1zM5 12h3v1H5zM11 12h2v1H11zM16 12h1v1H16zM18 12h1v1H18zM20 12h3v1H20zM0 13h1v1H0zM2 13h1v1H2zM5 13h1v1H5zM7 13h1v1H7zM10 13h1v1H10zM13 13h2v1H13zM16 13h2v1H16zM20 13h1v1H20zM22 13h1v1H22zM24,13 h1v1H24zM2 14h1v1H2zM6 14h1v1H6zM8 14h3v1H8zM14 14h2v1H14zM17 14h1v1H17zM21 14h1v1H21zM2 15h4v1H2zM7 15h1v1H7zM9 15h1v1H9zM12 15h1v1H12zM14 15h1v1H14zM17 15h1v1H17zM19 15h1v1H19zM22 15h2v1H22zM0 16h2v1H0zM5 16h2v1H5zM9 16h1v1H9zM11 16h1v1H11zM16 16h5v1H16zM8 17h3v1H8zM12 17h1v1H12zM14 17h3v1H14zM20 17h2v1H20zM24,17 h1v1H24zM0 18h7v1H0zM8 18h1v1H8zM11 18h2v1H11zM14 18h1v1H14zM16 18h1v1H16zM18 18h1v1H18zM20 18h1v1H20zM0 19h1v1H0zM6 19h1v1H6zM10 19h2v1H10zM14 19h3v1H14zM20 19h3v1H20zM24,19 h1v1H24zM0 20h1v1H0zM2 20h3v1H2zM6 20h1v1H6zM8 20h1v1H8zM12 20h1v1H12zM16 20h5v1H16zM22,20 h3v1H22zM0 21h1v1H0zM2 21h3v1H2zM6 21h1v1H6zM9 21h1v1H9zM14 21h3v1H14zM18,21 h7v1H18zM0 22h1v1H0zM2 22h3v1H2zM6 22h1v1H6zM9 22h1v1H9zM13 22h3v1H13zM18 22h2v1H18zM22 22h2v1H22zM0 23h1v1H0zM6 23h1v1H6zM12 23h1v1H12zM14 23h6v1H14zM22 23h2v1H22zM0 24h7v1H0zM8 24h8v1H8zM19 24h2v1H19zM23,24 h2v1H23z"
+        />
+      </symbol>
+    </svg>
+
+    <!-- ================= Anmeldung ================= -->
+    <div class="auth anmelden" id="auth-anmelden">
+      <div class="bild">
+        <img
+          src="../../../apps/bakery-landing/public/assets/images/bakery/croissants.webp"
+          alt=""
+        />
+        <a class="marke" href="#anmelden"
+          ><svg role="img" aria-label="Heusser">
+            <use href="#logo-heusser" fill="currentColor" /></svg
+          ><span>Partner</span></a
+        >
+        <div>
+          <h2>Ihr Draht zur Backstube.</h2>
+          <p>
+            Für Geschäftskunden der Bäckerei Heusser: bestellen, Lieferungen
+            verfolgen, Rechnungen laden.
+          </p>
+        </div>
+      </div>
+      <div class="formular">
+        <form onsubmit="location.hash='#uebersicht';return false">
+          <h1>Anmelden</h1>
+          <label class="feld"
+            >E-Mail oder Benutzername<input
+              type="text"
+              value="einkauf@dorfladen.example"
+              autocomplete="username"
+          /></label>
+          <label class="feld"
+            >Passwort<input
+              type="password"
+              value="geheimgeheim"
+              autocomplete="current-password"
+          /></label>
+          <button class="knopf gross" type="submit">Anmelden</button>
+          <p class="klein">
+            Passwort vergessen? Die Bäckerei schickt Ihnen einen neuen
+            Einladungslink. <a href="#einladung">So sieht die Einladung aus</a>
+          </p>
+        </form>
+      </div>
+    </div>
+
+    <div class="auth anmelden" id="auth-einladung">
+      <div class="bild">
+        <img
+          src="../../../apps/bakery-landing/public/assets/images/bakery/brezeln.webp"
+          alt=""
+        />
+        <a class="marke" href="#anmelden"
+          ><svg role="img" aria-label="Heusser">
+            <use href="#logo-heusser" fill="currentColor" /></svg
+          ><span>Partner</span></a
+        >
+        <div>
+          <h2>Willkommen, Dorfladen Sonnenhof.</h2>
+          <p>
+            Die Bäckerei hat Sie eingeladen. Legen Sie Ihr Passwort fest, dann
+            sind Sie drin.
+          </p>
+        </div>
+      </div>
+      <div class="formular">
+        <form onsubmit="location.hash='#uebersicht';return false">
+          <h1>Passwort festlegen</h1>
+          <p>
+            Für <b>einkauf@dorfladen.example</b>. Der Link gilt bis Dienstag,
+            22.12., und nur einmal.
+          </p>
+          <label class="feld"
+            >Neues Passwort<input
+              type="password"
+              value="Brezel-am-Morgen"
+              autocomplete="new-password"
+          /></label>
+          <ul class="regeln">
+            <li class="ja">
+              <svg class="hb-icon"><use href="#i-check" /></svg>Mindestens 12
+              Zeichen
+            </li>
+            <li class="ja">
+              <svg class="hb-icon"><use href="#i-check" /></svg>Nicht Ihre
+              E-Mail-Adresse
+            </li>
+          </ul>
+          <button class="knopf gross" type="submit">
+            Passwort speichern und anmelden
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ================= App ================= -->
+    <div class="rahmen">
+      <aside class="seitenleiste">
+        <a class="marke" href="#uebersicht"
+          ><svg role="img" aria-label="Heusser">
+            <use href="#logo-heusser" fill="currentColor" /></svg
+          ><span>Partner</span></a
+        >
+        <a class="neu-knopf" href="#neu"
+          ><svg class="hb-icon"><use href="#i-plus" /></svg
+          ><span>Neue Bestellung</span></a
+        >
+        <nav class="nav" aria-label="Hauptnavigation">
+          <a href="#uebersicht" data-nav="uebersicht"
+            ><svg class="hb-icon"><use href="#i-uebersicht" /></svg
+            ><span class="t">Übersicht</span></a
+          >
+          <a href="#bestellungen" data-nav="bestellungen"
+            ><svg class="hb-icon"><use href="#i-liste" /></svg
+            ><span class="t">Bestellungen</span></a
+          >
+          <a href="#rechnungen" data-nav="rechnungen"
+            ><svg class="hb-icon"><use href="#i-dokument" /></svg
+            ><span class="t">Rechnungen</span
+            ><span class="zahl">2 offen</span></a
+          >
+          <a href="#backschrank" data-nav="backschrank" class="nur-backschrank"
+            ><svg class="hb-icon"><use href="#i-schrank" /></svg
+            ><span class="t">Backschrank</span></a
+          >
+        </nav>
+        <div class="konto">
+          <b class="partner-name">Dorfladen Sonnenhof</b>
+          <span class="partner-mail">einkauf@dorfladen.example</span>
+          <a href="#anmelden"
+            ><svg class="hb-icon"><use href="#i-abmelden" /></svg
+            ><span class="t">Abmelden</span></a
+          >
+        </div>
+      </aside>
+
+      <div>
+        <header class="handy-kopf">
+          <a class="marke" href="#uebersicht"
+            ><svg role="img" aria-label="Heusser">
+              <use href="#logo-heusser" fill="currentColor" /></svg
+            ><span>Partner</span></a
+          >
+          <a class="knopf" href="#neu"
+            ><svg class="hb-icon"><use href="#i-plus" /></svg>Bestellen</a
+          >
+        </header>
+        <main>
+          <!-- ===== Übersicht ===== -->
+          <section class="screen" id="s-uebersicht" aria-labelledby="h-ueb">
+            <div class="kopf">
+              <div>
+                <h1 id="h-ueb">Guten Morgen</h1>
+                <p class="partner-name">Dorfladen Sonnenhof</p>
+              </div>
+              <a class="knopf" href="#neu"
+                ><svg class="hb-icon"><use href="#i-plus" /></svg>Neue
+                Bestellung</a
+              >
+            </div>
+
+            <article class="lieferung nur-backschrank">
+              <div class="links">
+                <span class="marker"
+                  ><svg class="hb-icon"><use href="#i-lieferung" /></svg>Nächste
+                  Lieferung</span
+                >
+                <p class="datum">Mittwoch, 16. Dezember</p>
+                <p class="fenster">zwischen 6:00 und 6:30 Uhr</p>
+                <p style="color: #e7cfae; margin-top: 8px">
+                  Regelmäßige Nachlieferung für den Backschrank. Die Bäckerei
+                  zählt den Rest beim Einräumen.
+                </p>
+                <div class="aktionen">
+                  <a class="knopf zweit" href="#bestellung"
+                    >Lieferschein ansehen</a
+                  >
+                </div>
+              </div>
+              <div class="rechts">
+                <h3>
+                  <span>Lieferschein B-1046</span
+                  ><span class="status ok"
+                    ><svg class="hb-icon"><use href="#i-check" /></svg
+                    >Bestätigt</span
+                  >
+                </h3>
+                <table>
+                  <tr>
+                    <td>Brötchen</td>
+                    <td class="n">40</td>
+                  </tr>
+                  <tr>
+                    <td>Laugenbrezel</td>
+                    <td class="n">16</td>
+                  </tr>
+                  <tr>
+                    <td>Bauernbrot, 1000 g</td>
+                    <td class="n">8</td>
+                  </tr>
+                  <tr>
+                    <td>Croissant</td>
+                    <td class="n">12</td>
+                  </tr>
+                  <tr>
+                    <td>Streuselkuchen, Stück</td>
+                    <td class="n">10</td>
+                  </tr>
+                </table>
+              </div>
+            </article>
+
+            <article class="lieferung nur-verein">
+              <div class="links">
+                <span class="marker"
+                  ><svg class="hb-icon"><use href="#i-kalender" /></svg>Nächste
+                  Abholung</span
+                >
+                <p class="datum">Samstag, 19. Dezember</p>
+                <p class="fenster">um 10:00 Uhr, Eckstraße 3</p>
+                <p style="color: #e7cfae; margin-top: 8px">
+                  Weihnachtsfeier im Vereinsheim.
+                </p>
+                <div class="aktionen">
+                  <a class="knopf zweit" href="#bestellung"
+                    >Bestellung ansehen</a
+                  >
+                </div>
+              </div>
+              <div class="rechts">
+                <h3>
+                  <span>Bestellung B-1049</span
+                  ><span class="status eingang"
+                    ><svg class="hb-icon"><use href="#i-uhr" /></svg>Im
+                    Eingang</span
+                  >
+                </h3>
+                <table>
+                  <tr>
+                    <td>Brötchen</td>
+                    <td class="n">120</td>
+                  </tr>
+                  <tr>
+                    <td>Laugenbrezel</td>
+                    <td class="n">40</td>
+                  </tr>
+                  <tr>
+                    <td>Streuselkuchen, Blech</td>
+                    <td class="n">3</td>
+                  </tr>
+                  <tr>
+                    <td>Hefezopf</td>
+                    <td class="n">4</td>
+                  </tr>
+                </table>
+              </div>
+            </article>
+
+            <div class="raster">
+              <section class="flaeche s4" aria-labelledby="h-offen">
+                <header>
+                  <h2 id="h-offen">Offene Rechnungen</h2>
+                  <a class="knopf still" href="#rechnungen">Alle</a>
+                </header>
+                <div class="innen">
+                  <p class="betrag-gross">486,20 €</p>
+                  <p
+                    style="
+                      color: var(--hb-text-2);
+                      font-size: 14px;
+                      margin-top: 6px;
+                    "
+                  >
+                    2 Rechnungen
+                  </p>
+                  <ul class="zeilen" style="margin-top: 10px">
+                    <li>
+                      <span class="t">RE-2026-0418</span
+                      ><span class="u">fällig am 28.12.</span
+                      ><span class="r">312,60 €</span>
+                    </li>
+                    <li>
+                      <span class="t">RE-2026-0405</span
+                      ><span class="u"
+                        ><span class="status fehler" style="margin-top: 4px"
+                          ><svg class="hb-icon"><use href="#i-warnung" /></svg
+                          >seit 2 Tagen fällig</span
+                        ></span
+                      ><span class="r">173,60 €</span>
+                    </li>
+                  </ul>
+                </div>
+              </section>
+
+              <section
+                class="flaeche s4 nur-backschrank"
+                aria-labelledby="h-bs"
+              >
+                <header>
+                  <h2 id="h-bs">Backschrank</h2>
+                  <a class="knopf still" href="#backschrank">Auswertung</a>
+                </header>
+                <div class="innen">
+                  <p class="betrag-gross">93 %</p>
+                  <p
+                    style="
+                      color: var(--hb-text-2);
+                      font-size: 14px;
+                      margin-top: 6px;
+                    "
+                  >
+                    der gelieferten Ware verkauft, letzte volle Woche
+                  </p>
+                  <div class="mini" aria-hidden="true" id="mini"></div>
+                  <div class="mini-achse" aria-hidden="true">
+                    <span>43</span><span>44</span><span>45</span><span>46</span
+                    ><span>47</span><span>48</span><span>49</span
+                    ><span>50</span>
+                  </div>
+                  <p
+                    style="
+                      font-size: 13px;
+                      color: var(--hb-text-2);
+                      margin-top: 8px;
+                    "
+                  >
+                    Verkaufte Stück je Woche. KW 50 ist vorläufig.
+                  </p>
+                </div>
+              </section>
+
+              <section
+                class="flaeche s4"
+                aria-labelledby="h-letzte"
+                id="letzte"
+              >
+                <header>
+                  <h2 id="h-letzte">Zuletzt bestellt</h2>
+                  <a class="knopf still" href="#bestellungen">Alle</a>
+                </header>
+                <div class="innen">
+                  <ul class="zeilen nur-backschrank">
+                    <li>
+                      <span class="t">Wochenend-Extra</span
+                      ><span class="u">B-1042, Sa 12.12.</span
+                      ><span class="r"
+                        ><a
+                          class="knopf zweit"
+                          href="#neu?von=B-1042"
+                          style="min-height: 40px; padding: 0 12px"
+                          ><svg class="hb-icon"><use href="#i-nochmal" /></svg
+                          >Nochmal</a
+                        ></span
+                      >
+                    </li>
+                    <li>
+                      <span class="t">Adventskranz-Gebäck</span
+                      ><span class="u">B-1031, Sa 5.12.</span
+                      ><span class="r"
+                        ><a
+                          class="knopf zweit"
+                          href="#neu?von=B-1042"
+                          style="min-height: 40px; padding: 0 12px"
+                          ><svg class="hb-icon"><use href="#i-nochmal" /></svg
+                          >Nochmal</a
+                        ></span
+                      >
+                    </li>
+                  </ul>
+                  <ul class="zeilen nur-verein">
+                    <li>
+                      <span class="t">Sommerfest</span
+                      ><span class="u">B-0871, Sa 4.7.</span
+                      ><span class="r"
+                        ><a
+                          class="knopf zweit"
+                          href="#neu?von=B-0871"
+                          style="min-height: 40px; padding: 0 12px"
+                          ><svg class="hb-icon"><use href="#i-nochmal" /></svg
+                          >Nochmal</a
+                        ></span
+                      >
+                    </li>
+                    <li>
+                      <span class="t">Jahreshauptversammlung</span
+                      ><span class="u">B-0612, Fr 20.3.</span
+                      ><span class="r"
+                        ><a
+                          class="knopf zweit"
+                          href="#neu?von=B-0871"
+                          style="min-height: 40px; padding: 0 12px"
+                          ><svg class="hb-icon"><use href="#i-nochmal" /></svg
+                          >Nochmal</a
+                        ></span
+                      >
+                    </li>
+                  </ul>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <!-- ===== Bestellungen ===== -->
+          <section class="screen" id="s-bestellungen" aria-labelledby="h-best">
+            <div class="kopf">
+              <div>
+                <h1 id="h-best">Bestellungen</h1>
+                <p>Alles, was Sie bei uns bestellt haben, mit Lieferschein.</p>
+              </div>
+              <a class="knopf" href="#neu"
+                ><svg class="hb-icon"><use href="#i-plus" /></svg>Neue
+                Bestellung</a
+              >
+            </div>
+            <div class="flaeche">
+              <div class="werkzeug">
+                <div class="tabs-zeile" role="group" aria-label="Zeitraum">
+                  <button type="button" aria-pressed="true">Kommende</button
+                  ><button type="button" aria-pressed="false">Frühere</button>
+                </div>
+                <label class="suche"
+                  ><svg class="hb-icon"><use href="#i-suche" /></svg
+                  ><input
+                    type="search"
+                    placeholder="Nummer oder Artikel"
+                    aria-label="Bestellungen durchsuchen"
+                /></label>
+              </div>
+              <table class="tabelle karten">
+                <thead>
+                  <tr>
+                    <th>Nummer</th>
+                    <th>Lieferung</th>
+                    <th>Inhalt</th>
+                    <th class="z">Betrag</th>
+                    <th>Status</th>
+                    <th><span class="hb-vh">Aktion</span></th>
+                  </tr>
+                </thead>
+                <tbody id="bestell-zeilen"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- ===== Bestellung (Lieferschein) ===== -->
+          <section class="screen" id="s-bestellung" aria-labelledby="h-bdet">
+            <a class="krumen" href="#bestellungen"
+              ><svg class="hb-icon"><use href="#i-links" /></svg>Bestellungen</a
+            >
+            <div class="kopf">
+              <div>
+                <h1 id="h-bdet">Wochenend-Extra</h1>
+                <p>B-1042, geliefert am Samstag, 12. Dezember</p>
+              </div>
+              <a class="knopf" href="#neu?von=B-1042"
+                ><svg class="hb-icon"><use href="#i-nochmal" /></svg>Nochmal
+                bestellen</a
+              >
+            </div>
+            <div class="detail">
+              <div class="schein-wrap">
+                <div class="schein hb-zacken-oben">
+                  <div class="schein-kopf">
+                    <div>
+                      <svg role="img" aria-label="Heusser">
+                        <use href="#logo-heusser" fill="currentColor" />
+                      </svg>
+                      <p class="absender">
+                        Bäckerei Heusser<br />Eckstraße 3, 66424 Homburg
+                      </p>
+                    </div>
+                    <div class="art">
+                      <b>Lieferschein</b><span>B-1042</span>
+                    </div>
+                  </div>
+                  <dl class="schein-meta">
+                    <div>
+                      <dt>Empfänger</dt>
+                      <dd>Dorfladen Sonnenhof</dd>
+                    </div>
+                    <div>
+                      <dt>Geliefert</dt>
+                      <dd>Sa, 12.12., 6:10 Uhr</dd>
+                    </div>
+                    <div>
+                      <dt>Bestellt</dt>
+                      <dd>Mi, 9.12.</dd>
+                    </div>
+                  </dl>
+                  <table class="tabelle">
+                    <thead>
+                      <tr>
+                        <th>Artikel</th>
+                        <th class="z">Menge</th>
+                        <th class="z ep">Einzelpreis</th>
+                        <th class="z">Summe</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>Brötchen</td>
+                        <td class="z">60</td>
+                        <td class="z ep">0,32 €</td>
+                        <td class="z">19,20 €</td>
+                      </tr>
+                      <tr>
+                        <td>Laugenbrezel</td>
+                        <td class="z">24</td>
+                        <td class="z ep">0,60 €</td>
+                        <td class="z">14,40 €</td>
+                      </tr>
+                      <tr>
+                        <td>Bauernbrot, 1000 g</td>
+                        <td class="z">10</td>
+                        <td class="z ep">3,40 €</td>
+                        <td class="z">34,00 €</td>
+                      </tr>
+                      <tr>
+                        <td>Croissant</td>
+                        <td class="z">18</td>
+                        <td class="z ep">0,98 €</td>
+                        <td class="z">17,64 €</td>
+                      </tr>
+                      <tr>
+                        <td>Hefezopf</td>
+                        <td class="z">6</td>
+                        <td class="z ep">3,15 €</td>
+                        <td class="z">18,90 €</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <div class="summen">
+                    <div><span>Netto</span><span>104,14 €</span></div>
+                    <div><span>USt. 7 %</span><span>7,29 €</span></div>
+                    <div class="end">
+                      <span>Gesamt</span><span>111,43 €</span>
+                    </div>
+                  </div>
+                  <p class="notiz">
+                    Ihre Notiz: Bitte Brezeln separat in eine Kiste.
+                  </p>
+                </div>
+              </div>
+              <div class="seite">
+                <section class="flaeche">
+                  <header><h2>Verlauf</h2></header>
+                  <div class="innen">
+                    <ol class="verlauf">
+                      <li>
+                        <span class="p"
+                          ><svg class="hb-icon"><use href="#i-check" /></svg
+                        ></span>
+                        <div>
+                          <b>Gesendet</b><span>Mi, 9.12., 19:42 Uhr</span>
+                        </div>
+                      </li>
+                      <li>
+                        <span class="p"
+                          ><svg class="hb-icon"><use href="#i-check" /></svg
+                        ></span>
+                        <div>
+                          <b>Von der Bäckerei bestätigt</b
+                          ><span>Do, 10.12., 5:51 Uhr</span>
+                        </div>
+                      </li>
+                      <li>
+                        <span class="p"
+                          ><svg class="hb-icon"><use href="#i-check" /></svg
+                        ></span>
+                        <div>
+                          <b>Geliefert</b><span>Sa, 12.12., 6:10 Uhr</span>
+                        </div>
+                      </li>
+                    </ol>
+                  </div>
+                </section>
+                <section class="flaeche">
+                  <header><h2>Rechnung</h2></header>
+                  <div class="innen">
+                    <a class="dokument" href="#rechnungen"
+                      ><span class="ic"
+                        ><svg class="hb-icon">
+                          <use href="#i-dokument" /></svg></span
+                      ><span
+                        ><b>RE-2026-0418</b
+                        ><span>Sammelrechnung Dezember, 312,60 €</span></span
+                      ><svg class="hb-icon"><use href="#i-download" /></svg
+                    ></a>
+                  </div>
+                </section>
+                <section class="flaeche">
+                  <div
+                    class="innen"
+                    style="padding-top: 20px; display: grid; gap: 10px"
+                  >
+                    <a class="knopf gross" href="#neu?von=B-1042"
+                      ><svg class="hb-icon"><use href="#i-nochmal" /></svg
+                      >Nochmal bestellen</a
+                    >
+                    <p style="font-size: 13px; color: var(--hb-text-2)">
+                      Kopiert alle Artikel in eine neue Bestellung. Datum und
+                      Mengen können Sie danach ändern.
+                    </p>
+                  </div>
+                </section>
+              </div>
+            </div>
+          </section>
+
+          <!-- ===== Neue Bestellung ===== -->
+          <section class="screen" id="s-neu" aria-labelledby="h-neu">
+            <a class="krumen" href="#bestellungen"
+              ><svg class="hb-icon"><use href="#i-links" /></svg>Bestellungen</a
+            >
+            <div class="kopf">
+              <div>
+                <h1 id="h-neu">Neue Bestellung</h1>
+                <p>
+                  Bestellungen brauchen zwei Tage Vorlauf. Montags ist Ruhetag.
+                </p>
+              </div>
+            </div>
+            <div class="banner info" id="kopie-banner" hidden>
+              <svg class="hb-icon"><use href="#i-nochmal" /></svg>
+              <div>
+                <b>Kopie von B-1042</b>Alle Artikel sind übernommen. Wählen Sie
+                ein neues Datum.
+              </div>
+              <button class="knopf still weg" type="button" id="kopie-leeren">
+                Leeren
+              </button>
+            </div>
+            <div class="neu-raster">
+              <div style="display: grid; gap: 20px">
+                <section class="flaeche">
+                  <header><h2>Wann?</h2></header>
+                  <div class="innen termin">
+                    <div class="kal" id="kalender"></div>
+                    <div style="display: grid; gap: 16px; align-content: start">
+                      <label class="feld"
+                        >Lieferfenster<select>
+                          <option>6:00 – 6:30 Uhr (Lieferung)</option>
+                          <option>6:30 – 7:00 Uhr (Lieferung)</option>
+                          <option>Abholung an der Theke</option>
+                        </select></label
+                      >
+                      <label class="feld"
+                        >Anlass
+                        <small>(optional, hilft beim Wiederfinden)</small
+                        ><input type="text" value="Wochenend-Extra"
+                      /></label>
+                      <label class="feld"
+                        >Notiz an die Bäckerei <small>(optional)</small
+                        ><textarea>
+Bitte Brezeln separat in eine Kiste.</textarea
+                        >
+                      </label>
+                    </div>
+                  </div>
+                </section>
+                <section class="flaeche">
+                  <header>
+                    <h2>Was?</h2>
+                    <label class="suche"
+                      ><svg class="hb-icon"><use href="#i-suche" /></svg
+                      ><input
+                        type="search"
+                        placeholder="Artikel suchen"
+                        aria-label="Artikel suchen"
+                    /></label>
+                  </header>
+                  <table class="tabelle" style="margin-top: 12px">
+                    <thead>
+                      <tr>
+                        <th>Artikel</th>
+                        <th class="z">Ihr Preis</th>
+                        <th class="z">Menge</th>
+                        <th class="z">Summe</th>
+                      </tr>
+                    </thead>
+                    <tbody id="artikel"></tbody>
+                  </table>
+                </section>
+              </div>
+              <aside class="seite">
+                <section class="flaeche">
+                  <header><h2>Ihre Bestellung</h2></header>
+                  <div class="innen zusammen">
+                    <div class="termin-chip">
+                      <svg class="hb-icon"><use href="#i-kalender" /></svg>
+                      <div>
+                        <b id="gewaehlt">Samstag, 19. Dezember</b
+                        ><span>6:00 – 6:30 Uhr, Lieferung</span>
+                      </div>
+                    </div>
+                    <div class="zeile">
+                      <span id="pos-anzahl">5 Artikel</span
+                      ><span id="netto">104,14 €</span>
+                    </div>
+                    <div class="zeile klein">
+                      <span>zzgl. 7 % USt.</span><span id="ust">7,29 €</span>
+                    </div>
+                    <div class="zeile end">
+                      <span>Gesamt</span><span id="brutto">111,43 €</span>
+                    </div>
+                    <a class="knopf gross" href="#bestellungen" id="senden"
+                      >Bestellung senden</a
+                    >
+                    <p class="klein">
+                      Die Bäckerei prüft und bestätigt Ihre Bestellung. Den
+                      Stand sehen Sie unter Bestellungen.
+                    </p>
+                  </div>
+                </section>
+              </aside>
+            </div>
+          </section>
+
+          <!-- ===== Rechnungen ===== -->
+          <section class="screen" id="s-rechnungen" aria-labelledby="h-re">
+            <div class="kopf">
+              <div>
+                <h1 id="h-re">Rechnungen</h1>
+                <p>
+                  Als PDF mit eingebetteten Rechnungsdaten (ZUGFeRD), direkt für
+                  Ihre Buchhaltung.
+                </p>
+              </div>
+            </div>
+            <dl class="flaeche summenleiste">
+              <div>
+                <dt>Offen</dt>
+                <dd>486,20 €<small>2 Rechnungen</small></dd>
+              </div>
+              <div>
+                <dt>Davon fällig</dt>
+                <dd style="color: var(--hb-fehler)">
+                  173,60 €<small>RE-2026-0405, seit 14.12.</small>
+                </dd>
+              </div>
+              <div>
+                <dt>Bezahlt in 2026</dt>
+                <dd>4.912,35 €<small>21 Rechnungen</small></dd>
+              </div>
+            </dl>
+            <div class="flaeche">
+              <div class="werkzeug">
+                <div class="tabs-zeile" role="group" aria-label="Filter">
+                  <button type="button" aria-pressed="true">Alle</button
+                  ><button type="button" aria-pressed="false">Offen</button
+                  ><button type="button" aria-pressed="false">Bezahlt</button>
+                </div>
+                <label
+                  class="feld"
+                  style="
+                    flex-direction: row;
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                  "
+                  >Jahr<select style="width: auto">
+                    <option>2026</option>
+                    <option>2025</option>
+                  </select></label
+                >
+              </div>
+              <table class="tabelle karten">
+                <thead>
+                  <tr>
+                    <th>Rechnung</th>
+                    <th>Datum</th>
+                    <th>Zeitraum</th>
+                    <th class="z">Betrag</th>
+                    <th>Status</th>
+                    <th><span class="hb-vh">PDF</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="c-nr"><span class="nr">RE-2026-0418</span></td>
+                    <td class="weg-handy">14.12.2026</td>
+                    <td class="c-zeitraum">
+                      Sammelrechnung 1.–13.12.<span class="klein"
+                        >6 Lieferscheine</span
+                      >
+                    </td>
+                    <td class="z c-betrag">312,60 €</td>
+                    <td class="c-status">
+                      <span class="status neutral"
+                        ><svg class="hb-icon"><use href="#i-uhr" /></svg>Offen,
+                        fällig 28.12.</span
+                      >
+                    </td>
+                    <td class="z c-pdf">
+                      <a class="pdf" href="#rechnungen"
+                        ><svg class="hb-icon"><use href="#i-download" /></svg
+                        >PDF</a
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="c-nr"><span class="nr">RE-2026-0405</span></td>
+                    <td class="weg-handy">30.11.2026</td>
+                    <td class="c-zeitraum">
+                      Sammelrechnung 16.–30.11.<span class="klein"
+                        >7 Lieferscheine</span
+                      >
+                    </td>
+                    <td class="z c-betrag">173,60 €</td>
+                    <td class="c-status">
+                      <span class="status fehler"
+                        ><svg class="hb-icon"><use href="#i-warnung" /></svg
+                        >Fällig seit 14.12.</span
+                      >
+                    </td>
+                    <td class="z c-pdf">
+                      <a class="pdf" href="#rechnungen"
+                        ><svg class="hb-icon"><use href="#i-download" /></svg
+                        >PDF</a
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="c-nr"><span class="nr">RE-2026-0391</span></td>
+                    <td class="weg-handy">16.11.2026</td>
+                    <td class="c-zeitraum">
+                      Sammelrechnung 1.–15.11.<span class="klein"
+                        >6 Lieferscheine</span
+                      >
+                    </td>
+                    <td class="z c-betrag">298,10 €</td>
+                    <td class="c-status">
+                      <span class="status ok"
+                        ><svg class="hb-icon"><use href="#i-check" /></svg
+                        >Bezahlt am 24.11.</span
+                      >
+                    </td>
+                    <td class="z c-pdf">
+                      <a class="pdf" href="#rechnungen"
+                        ><svg class="hb-icon"><use href="#i-download" /></svg
+                        >PDF</a
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="c-nr"><span class="nr">RE-2026-0377</span></td>
+                    <td class="weg-handy">31.10.2026</td>
+                    <td class="c-zeitraum">
+                      Sammelrechnung 16.–31.10.<span class="klein"
+                        >7 Lieferscheine</span
+                      >
+                    </td>
+                    <td class="z c-betrag">331,45 €</td>
+                    <td class="c-status">
+                      <span class="status ok"
+                        ><svg class="hb-icon"><use href="#i-check" /></svg
+                        >Bezahlt am 6.11.</span
+                      >
+                    </td>
+                    <td class="z c-pdf">
+                      <a class="pdf" href="#rechnungen"
+                        ><svg class="hb-icon"><use href="#i-download" /></svg
+                        >PDF</a
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="c-nr"><span class="nr">RE-2026-0362</span></td>
+                    <td class="weg-handy">15.10.2026</td>
+                    <td class="c-zeitraum">
+                      Sammelrechnung 1.–15.10.<span class="klein"
+                        >6 Lieferscheine</span
+                      >
+                    </td>
+                    <td class="z c-betrag">287,90 €</td>
+                    <td class="c-status">
+                      <span class="status ok"
+                        ><svg class="hb-icon"><use href="#i-check" /></svg
+                        >Bezahlt am 22.10.</span
+                      >
+                    </td>
+                    <td class="z c-pdf">
+                      <a class="pdf" href="#rechnungen"
+                        ><svg class="hb-icon"><use href="#i-download" /></svg
+                        >PDF</a
+                      >
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- ===== Backschrank ===== -->
+          <section class="screen" id="s-backschrank" aria-labelledby="h-bsa">
+            <div class="kopf">
+              <div>
+                <h1 id="h-bsa">Backschrank</h1>
+                <p>
+                  Was geliefert und was verkauft wurde, und was das zum
+                  Abgabepreis ausmacht.
+                </p>
+              </div>
+              <div class="tabs-zeile" role="group" aria-label="Zeitraum">
+                <button type="button" aria-pressed="true">8 Wochen</button
+                ><button type="button" aria-pressed="false">Quartal</button
+                ><button type="button" aria-pressed="false">Jahr</button>
+              </div>
+            </div>
+            <dl class="flaeche kennzahlen">
+              <div>
+                <dt>
+                  <i style="background: var(--hb-linie-stark)"></i>Geliefert
+                </dt>
+                <dd>1.274<small>Stück in 8 Wochen</small></dd>
+              </div>
+              <div>
+                <dt>
+                  <i style="background: var(--hb-viz-verkauft)"></i>Verkauft
+                </dt>
+                <dd>1.144<small>Stück</small></dd>
+              </div>
+              <div>
+                <dt>Abverkaufsquote</dt>
+                <dd>89,8 %<small>Vorperiode 86,1 %</small></dd>
+              </div>
+              <div>
+                <dt>Umsatz zum Abgabepreis</dt>
+                <dd>882,46 €<small>verkaufte Stück × Ihr Preis</small></dd>
+              </div>
+            </dl>
+
+            <section
+              class="flaeche"
+              style="margin-top: 20px"
+              aria-labelledby="h-woche"
+            >
+              <header>
+                <h2 id="h-woche">Je Woche</h2>
+                <div
+                  style="
+                    display: flex;
+                    gap: 16px;
+                    align-items: center;
+                    flex-wrap: wrap;
+                  "
+                >
+                  <div class="legende">
+                    <span
+                      ><i style="background: var(--hb-viz-verkauft)"></i
+                      >Verkauft</span
+                    ><span
+                      ><i style="background: var(--hb-viz-uebrig)"></i
+                      >Zurückgenommen</span
+                    >
+                  </div>
+                  <div class="tabs-zeile" role="group" aria-label="Darstellung">
+                    <button
+                      type="button"
+                      aria-pressed="true"
+                      data-ansicht="diagramm"
+                      aria-label="Diagramm"
+                    >
+                      <svg
+                        class="hb-icon"
+                        style="width: 18px; height: 18px; vertical-align: -4px"
+                      >
+                        <use href="#i-diagramm" />
+                      </svg></button
+                    ><button
+                      type="button"
+                      aria-pressed="false"
+                      data-ansicht="tabelle"
+                      aria-label="Tabelle"
+                    >
+                      <svg
+                        class="hb-icon"
+                        style="width: 18px; height: 18px; vertical-align: -4px"
+                      >
+                        <use href="#i-tabelle" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </header>
+              <div class="viz" id="viz">
+                <svg
+                  id="viz-svg"
+                  role="img"
+                  aria-label="Gestapelte Balken je Kalenderwoche: verkauft und zurückgenommen"
+                ></svg>
+                <div class="tipp" id="tipp"></div>
+              </div>
+              <div id="viz-tabelle" hidden style="padding: 0 8px 12px">
+                <table class="tabelle">
+                  <thead>
+                    <tr>
+                      <th>Woche</th>
+                      <th class="z">Geliefert</th>
+                      <th class="z">Verkauft</th>
+                      <th class="z">Zurückgenommen</th>
+                      <th class="z">Quote</th>
+                    </tr>
+                  </thead>
+                  <tbody id="viz-tbody"></tbody>
+                </table>
+              </div>
+              <p class="vorlaeufig" style="padding: 0 22px 18px">
+                <svg class="hb-icon"><use href="#i-info" /></svg>KW 50 ist
+                vorläufig (schraffiert): Die Abholung am Samstag ist noch nicht
+                gezählt.
+              </p>
+            </section>
+
+            <div class="raster">
+              <section class="flaeche s7" aria-labelledby="h-prod">
+                <header><h2 id="h-prod">Je Artikel</h2></header>
+                <table class="tabelle" style="margin-top: 8px">
+                  <thead>
+                    <tr>
+                      <th>Artikel</th>
+                      <th class="z">Geliefert</th>
+                      <th class="z">Verkauft</th>
+                      <th class="z">Quote</th>
+                      <th class="z">Umsatz</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Brötchen</td>
+                      <td class="z">640</td>
+                      <td class="z">601</td>
+                      <td class="z">
+                        <span class="quote"
+                          >94 %<span class="balken"
+                            ><i style="width: 94%"></i></span
+                        ></span>
+                      </td>
+                      <td class="z">192,32 €</td>
+                    </tr>
+                    <tr>
+                      <td>Laugenbrezel</td>
+                      <td class="z">256</td>
+                      <td class="z">238</td>
+                      <td class="z">
+                        <span class="quote"
+                          >93 %<span class="balken"
+                            ><i style="width: 93%"></i></span
+                        ></span>
+                      </td>
+                      <td class="z">142,80 €</td>
+                    </tr>
+                    <tr>
+                      <td>Croissant</td>
+                      <td class="z">192</td>
+                      <td class="z">158</td>
+                      <td class="z">
+                        <span class="quote"
+                          >82 %<span class="balken"
+                            ><i style="width: 82%"></i></span
+                        ></span>
+                      </td>
+                      <td class="z">154,84 €</td>
+                    </tr>
+                    <tr>
+                      <td>Bauernbrot, 1000 g</td>
+                      <td class="z">104</td>
+                      <td class="z">89</td>
+                      <td class="z">
+                        <span class="quote"
+                          >86 %<span class="balken"
+                            ><i style="width: 86%"></i></span
+                        ></span>
+                      </td>
+                      <td class="z">302,60 €</td>
+                    </tr>
+                    <tr>
+                      <td>Streuselkuchen, Stück</td>
+                      <td class="z">82</td>
+                      <td class="z">58</td>
+                      <td class="z">
+                        <span class="quote"
+                          >71 %<span class="balken"
+                            ><i style="width: 71%"></i></span
+                        ></span>
+                      </td>
+                      <td class="z">89,90 €</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </section>
+              <section class="flaeche s5" aria-labelledby="h-bes">
+                <header><h2 id="h-bes">Letzte Besuche</h2></header>
+                <div class="innen">
+                  <ul class="zeilen">
+                    <li>
+                      <span class="t">Nachlieferung</span
+                      ><span class="u">Di, 15.12., 6:12 Uhr</span
+                      ><span class="r">+ 86 Stück</span>
+                    </li>
+                    <li>
+                      <span class="t">Abholung</span
+                      ><span class="u">Sa, 12.12., 13:05 Uhr, Rest gezählt</span
+                      ><span class="r">14 zurück</span>
+                    </li>
+                    <li>
+                      <span class="t">Nachlieferung</span
+                      ><span class="u">Sa, 12.12., 6:10 Uhr</span
+                      ><span class="r">+ 118 Stück</span>
+                    </li>
+                    <li>
+                      <span class="t">Nachlieferung</span
+                      ><span class="u">Do, 10.12., 6:08 Uhr</span
+                      ><span class="r">+ 78 Stück</span>
+                    </li>
+                  </ul>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <!-- ===== Zustände ===== -->
+          <section class="screen" id="s-zustaende" aria-labelledby="h-zu">
+            <div class="kopf">
+              <div>
+                <h1 id="h-zu">Zustände</h1>
+                <p>Leer, laden, Fehler, gespeichert</p>
+              </div>
+            </div>
+            <div class="raster" style="margin-top: 0">
+              <section class="flaeche s12">
+                <div class="leerzustand">
+                  <span class="ic"
+                    ><svg class="hb-icon" style="width: 32px; height: 32px">
+                      <use href="#i-liste" /></svg></span
+                  ><b>Noch keine Bestellungen</b>
+                  <p>
+                    Ihre erste Bestellung erscheint hier mit Lieferschein. Was
+                    Sie einmal bestellt haben, können Sie mit einem Klick
+                    wiederholen.
+                  </p>
+                  <a class="knopf" href="#neu" style="margin-top: 8px"
+                    ><svg class="hb-icon"><use href="#i-plus" /></svg>Erste
+                    Bestellung anlegen</a
+                  >
+                </div>
+              </section>
+              <section class="flaeche s12">
+                <div class="innen">
+                  <p
+                    style="
+                      font-size: 13px;
+                      color: var(--hb-text-2);
+                      margin-bottom: 6px;
+                    "
+                  >
+                    Tabelle lädt
+                  </p>
+                  <div class="skelett-zeile">
+                    <i></i><i style="width: 60%"></i><i></i><i></i>
+                  </div>
+                  <div class="skelett-zeile">
+                    <i></i><i style="width: 45%"></i><i></i><i></i>
+                  </div>
+                  <div class="skelett-zeile" style="border: 0">
+                    <i></i><i style="width: 70%"></i><i></i><i></i>
+                  </div>
+                </div>
+              </section>
+              <div class="s12">
+                <div class="banner fehler">
+                  <svg class="hb-icon"><use href="#i-warnung" /></svg>
+                  <div>
+                    <b>Anmeldung fehlgeschlagen</b>E-Mail oder Passwort stimmt
+                    nicht. Nach 5 Versuchen ist der Zugang 15 Minuten gesperrt.
+                  </div>
+                </div>
+                <div class="banner fehler">
+                  <svg class="hb-icon"><use href="#i-warnung" /></svg>
+                  <div>
+                    <b>Samstag, 26. Dezember, geht nicht mehr</b>Für diesen Tag
+                    ist die Backstube schon voll. Der nächste freie Tag ist
+                    Sonntag, 27. Dezember.
+                  </div>
+                </div>
+                <div class="banner fehler">
+                  <svg class="hb-icon"><use href="#i-offline" /></svg>
+                  <div>
+                    <b>Keine Verbindung zur Bäckerei</b>Ihre Bestellung ist
+                    nicht gesendet und bleibt in diesem Fenster erhalten. Prüfen
+                    Sie die Internetverbindung und senden Sie erneut.
+                  </div>
+                  <button class="knopf zweit weg" type="button">
+                    Erneut senden
+                  </button>
+                </div>
+                <div class="banner ok">
+                  <svg class="hb-icon"><use href="#i-check" /></svg>
+                  <div>
+                    <b>Bestellung gesendet</b>B-1050 liegt jetzt im Eingang der
+                    Bäckerei. Sie sehen hier, sobald sie bestätigt ist.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <nav class="unten-nav" aria-label="Hauptnavigation">
+      <a href="#uebersicht" data-nav="uebersicht"
+        ><svg class="hb-icon"><use href="#i-uebersicht" /></svg>Übersicht</a
+      >
+      <a href="#bestellungen" data-nav="bestellungen"
+        ><svg class="hb-icon"><use href="#i-liste" /></svg>Bestellungen</a
+      >
+      <a href="#rechnungen" data-nav="rechnungen"
+        ><svg class="hb-icon"><use href="#i-dokument" /></svg>Rechnungen</a
+      >
+      <a href="#backschrank" data-nav="backschrank" class="nur-backschrank"
+        ><svg class="hb-icon"><use href="#i-schrank" /></svg>Backschrank</a
+      >
+    </nav>
+
+    <div class="toast" id="toast" role="status">
+      <svg class="hb-icon"><use href="#i-check" /></svg
+      ><span id="toast-text"></span>
+    </div>
+
+    <div class="proto" aria-label="Prototyp-Steuerung">
+      <span>Prototyp</span>
+      <select id="art" aria-label="Partner wählen">
+        <option value="backschrank">Dorfladen Sonnenhof (Backschrank)</option>
+        <option value="verein">SV Lindenberg 1921 e. V. (Verein)</option>
+      </select>
+      <details>
+        <summary>Screens</summary>
+        <ol>
+          <li><a href="#anmelden">Anmeldung</a></li>
+          <li><a href="#einladung">Einladung annehmen</a></li>
+          <li><a href="#uebersicht">Übersicht</a></li>
+          <li><a href="#bestellungen">Bestellungen</a></li>
+          <li><a href="#bestellung">Lieferschein</a></li>
+          <li><a href="#neu?von=B-1042">Nochmal bestellen</a></li>
+          <li><a href="#neu">Neue Bestellung</a></li>
+          <li><a href="#rechnungen">Rechnungen</a></li>
+          <li><a href="#backschrank">Backschrank</a></li>
+          <li><a href="#zustaende">Zustände</a></li>
+        </ol>
+      </details>
+    </div>
+
+    <script>
+      const euro = (v) =>
+        v.toLocaleString('de-DE', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }) + '\u00a0€'
+      const I = (id) => `<svg class="hb-icon"><use href="#${id}"/></svg>`
+
+      /* Bestellungen */
+      const bestellungen = {
+        backschrank: [
+          [
+            'B-1046',
+            'Mi, 16.12.',
+            'Nachlieferung',
+            '86 Stück, 5 Artikel',
+            81.2,
+            'ok',
+          ],
+          [
+            'B-1047',
+            'Sa, 19.12.',
+            'Wochenend-Extra',
+            '118 Stück, 5 Artikel',
+            111.43,
+            'eingang',
+          ],
+          ['B-1048', 'Do, 24.12.', 'Heiligabend', '9 Artikel', 248.9, 'frage'],
+          [
+            'B-1042',
+            'Sa, 12.12.',
+            'Wochenend-Extra',
+            '118 Stück, 5 Artikel',
+            111.43,
+            'geliefert',
+          ],
+        ],
+        verein: [
+          [
+            'B-1049',
+            'Sa, 19.12.',
+            'Weihnachtsfeier',
+            '167 Stück, 4 Artikel',
+            132.6,
+            'eingang',
+          ],
+          [
+            'B-0871',
+            'Sa, 4.7.',
+            'Sommerfest',
+            '420 Stück, 6 Artikel',
+            389.4,
+            'geliefert',
+          ],
+        ],
+      }
+      const statusHtml = {
+        ok: `<span class="status ok">${I('i-check')}Bestätigt</span>`,
+        eingang: `<span class="status eingang">${I('i-uhr')}Im Eingang</span>`,
+        frage: `<span class="status frage">${I('i-nachricht')}Rückfrage</span>`,
+        geliefert: `<span class="status neutral">${I(
+          'i-lieferung'
+        )}Geliefert</span>`,
+      }
+      function renderBestellungen(art) {
+        document.getElementById('bestell-zeilen').innerHTML = bestellungen[art]
+          .map(
+            (b) => `
+    <tr class="klick" onclick="location.hash='#bestellung'">
+      <td class="c-nr"><a class="nr" href="#bestellung">${
+        b[0]
+      }</a><span class="klein">${b[2]}</span></td>
+      <td class="c-datum">${b[1]}</td><td class="weg-handy">${
+              b[3]
+            }</td><td class="z c-betrag">${euro(
+              b[4]
+            )}</td><td class="c-status">${statusHtml[b[5]]}</td>
+      <td class="z c-aktion"><a class="knopf still" href="#neu?von=${
+        b[0]
+      }" onclick="event.stopPropagation()">${I(
+              'i-nochmal'
+            )}Nochmal bestellen</a></td>
+    </tr>`
+          )
+          .join('')
+      }
+
+      /* Artikel für neue Bestellung */
+      const artikel = [
+        ['Brot', 'Bauernbrot, 1000 g', 3.4],
+        ['Brot', 'Dinkel-Vollkornbrot, 750 g', 3.55],
+        ['Brot', 'Roggenmischbrot, 750 g', 3.05],
+        ['Brötchen', 'Brötchen', 0.32],
+        ['Brötchen', 'Laugenbrezel', 0.6],
+        ['Brötchen', 'Doppelweck', 0.42],
+        ['Süßes', 'Croissant', 0.98],
+        ['Süßes', 'Hefezopf', 3.15],
+        ['Süßes', 'Streuselkuchen, Blech', 24.5],
+      ]
+      const kopie = {
+        Brötchen: 60,
+        Laugenbrezel: 24,
+        'Bauernbrot, 1000 g': 10,
+        Croissant: 18,
+        Hefezopf: 6,
+      }
+      const kopieVerein = {
+        Brötchen: 200,
+        Laugenbrezel: 120,
+        'Streuselkuchen, Blech': 6,
+        Hefezopf: 8,
+        Doppelweck: 60,
+        Croissant: 26,
+      }
+      let mengen = {}
+      function renderArtikel() {
+        let html = '',
+          grp = ''
+        artikel.forEach(([g, n, p]) => {
+          if (g !== grp) {
+            grp = g
+            html += `<tr class="gruppe"><td colspan="4">${g}</td></tr>`
+          }
+          const m = mengen[n] || 0
+          html += `<tr><td>${n}</td><td class="z">${euro(
+            p
+          )}</td><td class="z"><span class="menge ${
+            m ? 'voll' : ''
+          }" data-n="${n}"><button type="button" class="ab" aria-label="Weniger ${n}">${I(
+            'i-minus'
+          )}</button><input inputmode="numeric" value="${m}" aria-label="Menge ${n}"><button type="button" class="auf" aria-label="Mehr ${n}">${I(
+            'i-plus'
+          )}</button></span></td><td class="z" data-s="${n}">${
+            m ? euro(m * p) : '–'
+          }</td></tr>`
+        })
+        document.getElementById('artikel').innerHTML = html
+        summe()
+      }
+      function summe() {
+        let netto = 0,
+          pos = 0
+        artikel.forEach(([, n, p]) => {
+          const m = mengen[n] || 0
+          if (m) {
+            netto += m * p
+            pos++
+          }
+        })
+        const ust = Math.round(netto * 7) / 100
+        document.getElementById('pos-anzahl').textContent =
+          pos + (pos === 1 ? ' Artikel' : ' Artikel')
+        document.getElementById('netto').textContent = euro(netto)
+        document.getElementById('ust').textContent = euro(ust)
+        document.getElementById('brutto').textContent = euro(netto + ust)
+      }
+      document.getElementById('artikel').addEventListener('click', (e) => {
+        const b = e.target.closest('button')
+        if (!b) return
+        const box = b.closest('.menge')
+        const n = box.dataset.n
+        const step =
+          n === 'Brötchen' || n === 'Laugenbrezel' || n === 'Doppelweck'
+            ? 10
+            : 1
+        mengen[n] = Math.max(
+          0,
+          (mengen[n] || 0) + (b.classList.contains('auf') ? step : -step)
+        )
+        box.querySelector('input').value = mengen[n]
+        box.classList.toggle('voll', mengen[n] > 0)
+        const p = artikel.find((a) => a[1] === n)[2]
+        document.querySelector(`[data-s="${n}"]`).textContent = mengen[n]
+          ? euro(mengen[n] * p)
+          : '–'
+        summe()
+      })
+      document.getElementById('kopie-leeren').addEventListener('click', () => {
+        mengen = {}
+        renderArtikel()
+        document.getElementById('kopie-banner').hidden = true
+      })
+
+      /* Kalender Dezember 2026: 1.12. ist Dienstag. Heute = Di 15.12., Vorlauf 2 Tage -> frühestens Do 17.12. */
+      let gewaehlt = 19
+      function renderKalender() {
+        const tage = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+        const name = [
+          'Montag',
+          'Dienstag',
+          'Mittwoch',
+          'Donnerstag',
+          'Freitag',
+          'Samstag',
+          'Sonntag',
+        ]
+        let html = `<div class="kal-kopf"><button type="button" aria-label="Voriger Monat">${I(
+          'i-links'
+        )}</button><span>Dezember 2026</span><button type="button" aria-label="Nächster Monat">${I(
+          'i-rechts'
+        )}</button></div><div class="kal-gitter">`
+        html +=
+          tage.map((t) => `<span class="wt">${t}</span>`).join('') +
+          '<span></span>'
+        for (let d = 1; d <= 31; d++) {
+          const wd = d % 7 // 1.12. = Di -> index 1
+          const ruhe = wd === 0
+          const zuFrueh = d < 17
+          const label =
+            `${name[wd]}, ${d}. Dezember` +
+            (ruhe ? ', Ruhetag' : zuFrueh ? ', zu kurzfristig' : '')
+          html += `<button type="button" data-d="${d}" class="${
+            ruhe ? 'ruhe' : ''
+          } ${d === 15 ? 'heute' : ''}" ${
+            ruhe || zuFrueh ? 'disabled' : ''
+          } aria-pressed="${
+            d === gewaehlt
+          }" aria-label="${label}">${d}</button>`
+        }
+        html += `</div><div class="kal-legende"><span><i style="box-shadow:inset 0 0 0 1.5px var(--hb-linie-stark)"></i>heute</span><span><i style="background:repeating-linear-gradient(-45deg,transparent 0 3px,#e4dbcf 3px 6px)"></i>Ruhetag</span><span><i style="background:var(--hb-rinde)"></i>gewählt</span></div>`
+        document.getElementById('kalender').innerHTML = html
+      }
+      document.getElementById('kalender').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-d]')
+        if (!b || b.disabled) return
+        gewaehlt = +b.dataset.d
+        renderKalender()
+        document.getElementById('gewaehlt').textContent = b
+          .getAttribute('aria-label')
+          .split(',')
+          .slice(0, 2)
+          .join(',')
+      })
+
+      /* Backschrank-Diagramm: gestapelte Balken, verkauft unten, zurückgenommen oben */
+      const wochen = [
+        [43, 148, 128],
+        [44, 152, 139],
+        [45, 150, 131],
+        [46, 160, 146],
+        [47, 158, 141],
+        [48, 164, 150],
+        [49, 170, 158],
+        [50, 172, 151, true],
+      ]
+      function renderViz() {
+        const svg = document.getElementById('viz-svg')
+        const W = svg.clientWidth || 900,
+          H = 300,
+          L = 36,
+          B = 28,
+          T = 24
+        const max = 200,
+          y = (v) => T + (H - T - B) * (1 - v / max)
+        const bw = Math.min(56, ((W - L) / wochen.length) * 0.56),
+          step = (W - L) / wochen.length
+        let s = `<defs><pattern id="schraff" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--hb-viz-verkauft)"/><rect width="2.2" height="6" fill="#ffffff" fill-opacity=".45"/></pattern>
+  <pattern id="schraff2" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--hb-viz-uebrig)"/><rect width="2.2" height="6" fill="#ffffff" fill-opacity=".5"/></pattern></defs>`
+        ;[0, 50, 100, 150, 200].forEach((v) => {
+          s += `<line class="gitter" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(
+            v
+          )}"/><text class="achse" x="${L - 8}" y="${
+            y(v) + 4
+          }" text-anchor="end">${v}</text>`
+        })
+        wochen.forEach(([kw, gel, verk, vorl], i) => {
+          const x = L + step * i + (step - bw) / 2
+          const rueck = gel - verk
+          // verkauft (unten), 4px Rundung nur oben am obersten Segment; 2px Lücke zwischen den Segmenten
+          s += `<rect x="${x}" y="${y(verk)}" width="${bw}" height="${
+            y(0) - y(verk)
+          }" fill="${vorl ? 'url(#schraff)' : 'var(--hb-viz-verkauft)'}"/>`
+          s += `<path d="M${x},${y(verk) - 2} V${y(gel) + 4} q0,-4 4,-4 H${
+            x + bw - 4
+          } q4,0 4,4 V${y(verk) - 2} Z" fill="${
+            vorl ? 'url(#schraff2)' : 'var(--hb-viz-uebrig)'
+          }"/>`
+          s += `<text class="achse" x="${x + bw / 2}" y="${
+            H - 8
+          }" text-anchor="middle">KW ${kw}</text>`
+          if (i === wochen.length - 2)
+            s += `<text class="wert" x="${x + bw / 2}" y="${
+              y(gel) - 8
+            }" text-anchor="middle">${Math.round((verk / gel) * 100)} %</text>`
+          s += `<rect class="ziel" tabindex="0" x="${
+            L + step * i
+          }" y="${T}" width="${step}" height="${
+            H - T - B
+          }" data-i="${i}" aria-label="KW ${kw}: ${gel} geliefert, ${verk} verkauft, ${rueck} zurückgenommen${
+            vorl ? ', vorläufig' : ''
+          }"/>`
+        })
+        svg.innerHTML = s
+        svg.setAttribute('viewBox', `0 0 ${W} ${H}`)
+        document.getElementById('viz-tbody').innerHTML = wochen
+          .map(
+            ([kw, g, v, vorl]) =>
+              `<tr><td>KW ${kw}${
+                vorl
+                  ? ' <span class="klein" style="display:inline">(vorläufig)</span>'
+                  : ''
+              }</td><td class="z">${g}</td><td class="z">${v}</td><td class="z">${
+                g - v
+              }</td><td class="z">${
+                Math.round((v / g) * 1000) / 10
+              } %</td></tr>`
+          )
+          .join('')
+        const tipp = document.getElementById('tipp')
+        const zeig = (e) => {
+          const r = e.target.closest('.ziel')
+          if (!r) return
+          const [kw, g, v, vorl] = wochen[r.dataset.i]
+          tipp.innerHTML = `<b>KW ${kw}${
+            vorl ? ', vorläufig' : ''
+          }</b><br>Geliefert ${g}<br>Verkauft ${v} (${Math.round(
+            (v / g) * 100
+          )} %)<br>Zurückgenommen ${g - v}`
+          const bb = r.getBBox()
+          const sc = svg.clientWidth / W
+          tipp.style.left = 22 + (bb.x + bb.width / 2) * sc + 'px'
+          tipp.style.top = 8 + y(g) * sc - 6 + 'px'
+          tipp.classList.add('an')
+        }
+        svg.onmouseover = zeig
+        svg.onfocusin = zeig
+        svg.onmouseleave = () => tipp.classList.remove('an')
+        svg.onfocusout = () => tipp.classList.remove('an')
+      }
+      document.querySelectorAll('[data-ansicht]').forEach((b) =>
+        b.addEventListener('click', () => {
+          document
+            .querySelectorAll('[data-ansicht]')
+            .forEach((x) => x.setAttribute('aria-pressed', x === b))
+          const tab = b.dataset.ansicht === 'tabelle'
+          document.getElementById('viz').hidden = tab
+          document.getElementById('viz-tabelle').hidden = !tab
+        })
+      )
+      document.getElementById('mini').innerHTML = wochen
+        .map(
+          ([, g, v, vorl]) =>
+            `<span class="${vorl ? 'vorl' : ''}" style="height:${
+              (v / 180) * 100
+            }%"></span>`
+        )
+        .join('')
+
+      /* Tab-Gruppen (Filter) */
+      document
+        .querySelectorAll('.tabs-zeile:not(:has([data-ansicht]))')
+        .forEach((g) =>
+          g.addEventListener('click', (e) => {
+            const b = e.target.closest('button')
+            if (!b) return
+            g.querySelectorAll('button').forEach((x) =>
+              x.setAttribute('aria-pressed', x === b)
+            )
+          })
+        )
+
+      /* Partnerart */
+      const namen = {
+        backschrank: 'Dorfladen Sonnenhof',
+        verein: 'SV Lindenberg 1921 e. V.',
+      }
+      function setzeArt(art) {
+        document.body.dataset.art = art
+        document
+          .querySelectorAll('.partner-name')
+          .forEach((e) => (e.textContent = namen[art]))
+        document
+          .querySelectorAll('.partner-mail')
+          .forEach(
+            (e) =>
+              (e.textContent =
+                art === 'verein'
+                  ? 'vorstand@sv-lindenberg.example'
+                  : 'einkauf@dorfladen.example')
+          )
+        renderBestellungen(art)
+        if (art === 'verein' && location.hash === '#backschrank')
+          location.hash = '#uebersicht'
+      }
+      document
+        .getElementById('art')
+        .addEventListener('change', (e) => setzeArt(e.target.value))
+
+      /* Toast */
+      function toast(t) {
+        const el = document.getElementById('toast')
+        document.getElementById('toast-text').textContent = t
+        el.classList.add('an')
+        clearTimeout(toast.t)
+        toast.t = setTimeout(() => el.classList.remove('an'), 3200)
+      }
+      document
+        .getElementById('senden')
+        .addEventListener('click', () =>
+          setTimeout(
+            () =>
+              toast(
+                'Bestellung gesendet. Sie liegt jetzt im Eingang der Bäckerei.'
+              ),
+            50
+          )
+        )
+
+      /* Router */
+      function route() {
+        const [id, q] = (location.hash || '#uebersicht').slice(1).split('?')
+        const screen = document.getElementById('s-' + id)
+        document.body.dataset.screen = id
+        document
+          .querySelectorAll('.screen')
+          .forEach((s) => s.classList.toggle('aktiv', s === screen))
+        const nav =
+          { bestellung: 'bestellungen', neu: 'bestellungen' }[id] || id
+        document
+          .querySelectorAll('[data-nav]')
+          .forEach((a) =>
+            a.dataset.nav === nav
+              ? a.setAttribute('aria-current', 'page')
+              : a.removeAttribute('aria-current')
+          )
+        if (id === 'neu') {
+          const von = q && q.startsWith('von=') ? q.slice(4) : null
+          mengen = von ? { ...(von === 'B-0871' ? kopieVerein : kopie) } : {}
+          const ban = document.getElementById('kopie-banner')
+          ban.hidden = !von
+          if (von) ban.querySelector('b').textContent = 'Kopie von ' + von
+          renderKalender()
+          renderArtikel()
+          if (von)
+            setTimeout(() => toast('Artikel aus ' + von + ' übernommen'), 120)
+        }
+        if (id === 'backschrank') requestAnimationFrame(renderViz)
+        scrollTo(0, 0)
+      }
+      addEventListener('hashchange', route)
+      addEventListener(
+        'resize',
+        () => document.body.dataset.screen === 'backschrank' && renderViz()
+      )
+      const startArt = new URLSearchParams(location.search).get('art')
+      if (startArt) document.getElementById('art').value = startArt
+      setzeArt(document.getElementById('art').value)
+      route()
+    </script>
+  </body>
+</html>

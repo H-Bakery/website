@@ -1,0 +1,254 @@
+/*
+ * Bäckerei Heusser – Design-Tokens für Kunden-App, Partner-Portal und Theke
+ * Quelle der Wahrheit für die Bau-Sessions (TASK-104/105/106). Siehe spec.md.
+ *
+ * Aufbau:
+ *   1. Schriften (selbst gehostet, SIL OFL – kein Abruf bei Google, DSGVO)
+ *   2. Familie: Farben, Abstände, Bewegung – gelten überall
+ *   3. Charakter „Kunde“   (.hb-kunde)   – warm, verspielt, Handy zuerst
+ *   4. Charakter „Partner“ (.hb-partner) – sachlich, hochwertig, Tablet/Desktop
+ *   5. Gemeinsame Bausteine: Zackenrand, Fokus, Icons, Bewegung reduzieren
+ */
+
+/* 1. Schriften ------------------------------------------------------------ */
+@font-face {
+  font-family: 'Young Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/young-serif-400.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/figtree-400.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(fonts/figtree-600.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 750;
+  font-display: swap;
+  src: url(fonts/figtree-750.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(fonts/source-serif-4-display-600.woff2) format('woff2');
+}
+
+/* 2. Familie ---------------------------------------------------------------- */
+:root {
+  /* Grundfarben – benannt nach der Backstube, nicht nach der Rolle */
+  --hb-ofen: #2a1812; /* Espresso-Dunkel: Kopf der Kunden-App, Partner-Seitenleiste */
+  --hb-ofen-2: #3a241c; /* angehobene Fläche auf Dunkel */
+  --hb-kruste: #5a2e2a; /* Markenbraun: Überschriften auf Hell */
+  --hb-rinde: #7b341e; /* Farbe des Heusser-Schriftzugs: Hauptaktion Partner */
+  --hb-text: #3b2b28; /* Fließtext */
+  --hb-text-2: #6b5a4e; /* Nebentext, 6,2:1 auf Mehl */
+  --hb-aprikose: #ffce83; /* Akzent auf Dunkel (wie Landing) */
+  --hb-aprikose-tief: #f5b75e;
+  --hb-tuete: #e9d3ae; /* Brötchentüte/Kraftpapier: Stempelkarte, Bestellzettel */
+  --hb-tuete-tief: #d4b88a;
+  --hb-tuete-hell: #f4e6cc;
+  --hb-mehl: #fff8ee; /* heller Grund Kunden-App */
+  --hb-papier: #ffffff;
+  --hb-grund: #f6f2ec; /* heller Grund Partner */
+  --hb-linie: #e4dbcf; /* Haarlinien */
+  --hb-linie-stark: #cbbda9;
+  --hb-himbeere: #d038ba; /* Marken-Highlight: NUR groß/dekorativ (4,2:1 mit Weiß) */
+  --hb-himbeere-tief: #a02e94; /* Gutscheine: Fläche mit weißer Schrift (6,3:1), Text auf Hell */
+  --hb-himbeere-hell: #fbe6f6;
+  --hb-blatt: #7a9b6b; /* saisonal, Deko */
+
+  /* Zustände – immer mit Icon + Text, nie nur Farbe */
+  --hb-ok: #2f6b3a;
+  --hb-ok-grund: #e8f3e6;
+  --hb-hinweis: #8a5a00;
+  --hb-hinweis-grund: #fff4dc;
+  --hb-fehler: #b3261e;
+  --hb-fehler-grund: #fdecea;
+
+  /* Diagramm (Backschrank) – geprüft mit dataviz validate_palette (light, #fff) */
+  --hb-viz-verkauft: #9a4a26;
+  --hb-viz-uebrig: #d9a15a; /* < 3:1 zur Fläche → Werte stehen immer als Text/Tabelle daneben */
+
+  /* Schrift */
+  --hb-font-ui: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --hb-font-kunde: 'Young Serif', Georgia, serif;
+  --hb-font-partner: 'Source Serif 4', Georgia, serif;
+
+  /* Abstände (4er-Raster) */
+  --hb-1: 4px;
+  --hb-2: 8px;
+  --hb-3: 12px;
+  --hb-4: 16px;
+  --hb-5: 20px;
+  --hb-6: 24px;
+  --hb-8: 32px;
+  --hb-10: 40px;
+  --hb-14: 56px;
+  --hb-18: 72px;
+
+  /* Bewegung */
+  --hb-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --hb-ease-teig: cubic-bezier(
+    0.34,
+    1.4,
+    0.5,
+    1
+  ); /* federt leicht nach – nur Kunde */
+  --hb-dauer-kurz: 140ms;
+  --hb-dauer: 240ms;
+  --hb-dauer-lang: 420ms;
+
+  /* Touch */
+  --hb-ziel: 48px; /* Mindestgröße jedes Bedienelements */
+  --hb-ziel-gross: 56px; /* Hauptaktionen Kunde, Theke */
+
+  /* Zackenrand der Brötchentüte */
+  --hb-zacke: 9px;
+}
+
+/* 3. Charakter Kunde ------------------------------------------------------- */
+.hb-kunde {
+  --t-display: var(--hb-font-kunde);
+  --t-ui: var(--hb-font-ui);
+  /* Skala 1,25 – Fließtext 17 px (ältere Kundschaft, Handy in der Hand) */
+  --fs-xs: 13px;
+  --fs-s: 15px;
+  --fs-m: 17px;
+  --fs-l: 20px;
+  --fs-xl: 24px;
+  --fs-2xl: 30px;
+  --fs-3xl: 38px;
+  --r-s: 10px;
+  --r-m: 16px;
+  --r-l: 24px;
+  --r-pill: 999px;
+  /* Papier auf Holz: warm getönter, tief sitzender Schatten */
+  --sh-papier: 0 1px 0 rgba(42, 24, 18, 0.06),
+    0 14px 28px -16px rgba(42, 24, 18, 0.55);
+  --sh-hoch: 0 2px 0 rgba(42, 24, 18, 0.08),
+    0 24px 40px -20px rgba(42, 24, 18, 0.6);
+  --fokus: 0 0 0 3px var(--hb-mehl), 0 0 0 6px var(--hb-himbeere-tief);
+  font-family: var(--t-ui);
+  font-size: var(--fs-m);
+  line-height: 1.5;
+  color: var(--hb-text);
+}
+
+/* 4. Charakter Partner ----------------------------------------------------- */
+.hb-partner {
+  --t-display: var(--hb-font-partner);
+  --t-ui: var(--hb-font-ui);
+  /* Skala 1,2 – Fließtext 16 px, Tabellen 15 px mit Tabellenziffern */
+  --fs-xs: 13px;
+  --fs-s: 14px;
+  --fs-m: 16px;
+  --fs-l: 19px;
+  --fs-xl: 23px;
+  --fs-2xl: 28px;
+  --fs-3xl: 40px;
+  --r-s: 4px;
+  --r-m: 8px;
+  --r-l: 12px;
+  --r-pill: 999px;
+  --sh-papier: 0 1px 2px rgba(42, 24, 18, 0.06);
+  --sh-hoch: 0 2px 4px rgba(42, 24, 18, 0.06),
+    0 16px 32px -16px rgba(42, 24, 18, 0.28);
+  --fokus: 0 0 0 2px var(--hb-papier), 0 0 0 4px var(--hb-rinde);
+  font-family: var(--t-ui);
+  font-size: var(--fs-m);
+  line-height: 1.5;
+  color: var(--hb-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 5. Bausteine ------------------------------------------------------------- */
+
+/* Zackenrand unten (Brötchentüte). Auf jedes Element mit Hintergrund anwendbar. */
+.hb-zacken-unten {
+  --z: var(--hb-zacke);
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--z))
+      no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg)
+      bottom / calc(var(--z) * 2) var(--z) repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--z)) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg)
+      bottom / calc(var(--z) * 2) var(--z) repeat-x;
+}
+.hb-zacken-oben {
+  --z: var(--hb-zacke);
+  -webkit-mask: linear-gradient(#000 0 0) bottom / 100% calc(100% - var(--z))
+      no-repeat,
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top /
+      calc(var(--z) * 2) var(--z) repeat-x;
+  mask: linear-gradient(#000 0 0) bottom / 100% calc(100% - var(--z)) no-repeat,
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top /
+      calc(var(--z) * 2) var(--z) repeat-x;
+}
+/* beide Kanten gezackt (Bestellzettel, Lieferschein-Abriss) */
+.hb-zacken-beide {
+  --z: var(--hb-zacke);
+  -webkit-mask: conic-gradient(
+        from 135deg at top,
+        #0000,
+        #000 1deg 89deg,
+        #0000 90deg
+      )
+      top / calc(var(--z) * 2) var(--z) repeat-x,
+    linear-gradient(#000 0 0) center / 100% calc(100% - var(--z) * 2) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg)
+      bottom / calc(var(--z) * 2) var(--z) repeat-x;
+  mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg)
+      top / calc(var(--z) * 2) var(--z) repeat-x,
+    linear-gradient(#000 0 0) center / 100% calc(100% - var(--z) * 2) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg)
+      bottom / calc(var(--z) * 2) var(--z) repeat-x;
+}
+
+.hb-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hb-vh {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+:where(.hb-kunde, .hb-partner) :focus-visible {
+  outline: none;
+  box-shadow: var(--fokus);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
