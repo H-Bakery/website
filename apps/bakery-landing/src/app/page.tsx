@@ -8,6 +8,7 @@ import QuickInfoBar from '../components/home/QuickInfoBar'
 import FeaturedProducts from '../components/home/FeaturedProducts'
 import Brotplan from '../components/home/wochenanfebote'
 import EnhancedTestimonial from '../components/home/testimonial/EnhancedTestimonial'
+import InstagramSection from '../components/home/InstagramSection'
 import MapComponent from '../components/home/map'
 import { loadListedProducts, loadVeganProducts } from '../lib/products'
 import { pageOpenGraph } from '../lib/seo/pageMetadata'
@@ -67,6 +68,7 @@ export default function HomePage() {
       <VeganSection products={loadVeganProducts(listedProducts)} />
       <Brotplan />
       <EnhancedTestimonial />
+      <InstagramSection compact />
 
       <Box id="map-section">
         <MapComponent />

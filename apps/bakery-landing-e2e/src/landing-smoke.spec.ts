@@ -239,12 +239,54 @@ test.describe('Sortiment', () => {
 })
 
 test.describe('Seiten', () => {
+  test('Startseite und Neuigkeiten verlinken das Instagram-Profil mit lokalen Bildern', async ({
+    page,
+  }) => {
+    const profile = 'https://www.instagram.com/baeckereiheusser/'
+    const requests: string[] = []
+    page.on('request', (request) => {
+      if (/(^|\.)instagram\.com$/.test(new URL(request.url()).hostname))
+        requests.push(request.url())
+    })
+    for (const path of ['/', '/news']) {
+      await page.goto(path)
+      const section = page.getByRole('region', {
+        name: 'Heusser auf Instagram',
+      })
+      const profileLink = section.getByRole('link', {
+        name: /@baeckereiheusser/,
+      })
+      await expect(profileLink).toBeVisible()
+      await expect(profileLink).toHaveAttribute('href', profile)
+      await expect(profileLink).toHaveAttribute('rel', 'noopener noreferrer')
+      await expect(profileLink).toHaveAttribute('target', '_blank')
+      await expect(
+        page.getByRole('contentinfo').getByRole('link', { name: 'Instagram' })
+      ).toHaveAttribute('href', profile)
+      await section.scrollIntoViewIfNeeded()
+      const photos = section.locator('img')
+      await expect(photos).toHaveCount(3)
+      await expect
+        .poll(() =>
+          photos.evaluateAll((images: HTMLImageElement[]) =>
+            images.every(
+              (img) =>
+                img.naturalWidth > 0 &&
+                new URL(img.currentSrc).origin === location.origin
+            )
+          )
+        )
+        .toBe(true)
+    }
+    expect(requests).toEqual([])
+  })
+
   test('Neuigkeiten führen zu einem Beitrag mit Seitenpfad und zurück', async ({
     page,
   }) => {
     await page.goto('/news')
     const first = page.getByRole('main').getByRole('article').first()
-    const title = await first.getByRole('heading', { level: 2 }).innerText()
+    const title = await first.getByRole('heading').innerText()
     const date = (await first.locator('time').getAttribute('datetime')) ?? ''
     expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     const archived = await first
@@ -263,6 +305,12 @@ test.describe('Seiten', () => {
     await expect(article.getByText('Archiv', { exact: true })).toHaveCount(
       archived ? 1 : 0
     )
+    if (archived) {
+      await expect(
+        article.getByText(/Dieser Beitrag stammt aus dem Archiv/)
+      ).toBeVisible()
+      await expect(page).toHaveTitle(/Archiv/)
+    }
     const path = new URL(page.url()).pathname
     await expect(
       page.getByRole('main').locator(`a[href="${path}"]`)

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import Image from 'next/image'
+import History from '@mui/icons-material/History'
 import ArrowBack from '@mui/icons-material/ArrowBack'
 import { Breadcrumbs } from '../../../components/Hero'
 import page from '../../../components/subpage.module.css'
@@ -34,7 +35,9 @@ export async function generateMetadata({
     }
   }
 
-  const title = `${news.name} - Bäckerei Heusser`
+  const title = `${news.name}${
+    news.archived ? ' (Archiv)' : ''
+  } – Bäckerei Heusser`
   const description = news.shortDescription
   const url = `${SITE_URL}/news/${slug}`
   const image = news.image?.startsWith('/')
@@ -109,6 +112,15 @@ export default async function NewsArticlePage({
             </div>
           </div>
           <div className={styles.text}>
+            {news.archived && (
+              <aside className={styles.notice}>
+                <History />
+                <span>
+                  Dieser Beitrag stammt aus dem Archiv. Die Angaben können
+                  veraltet sein.
+                </span>
+              </aside>
+            )}
             <MarkdownDisplay
               content={stripLeadingH1(news.content || news.text)}
             />

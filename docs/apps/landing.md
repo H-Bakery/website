@@ -95,14 +95,23 @@ führt zurück zur Übersicht und kennzeichnet die aktuelle Seite.
   Adresszeile zur Anfahrt. Das Laden der Karte erfordert weiterhin die Einwilligung.
 - Die Bestellseite erklärt die Schritte bis zum Absenden der Nachricht. Der Korb
   und die telefonische Vorbestellung sind von dort direkt erreichbar.
-- Auf `/news` steht der jüngste Beitrag mit Bild und Kurztext über den übrigen
-  Meldungen. In `content/news/*.md` kennzeichnet `archived: true` ältere Meldungen
-  ausdrücklich als „Archiv“. Das gilt für die drei Beiträge von 2022. Neue
-  Meldungen erhalten diesen Zusatz nur, wenn er eingetragen ist. Die Übersicht
-  und der Artikel verwenden dieselbe Datumsanzeige mit ausgeschriebenem Monat
-  und maschinenlesbarem Datum. Bei fehlenden Beiträgen erscheint ein Hinweis.
-  Auf `/news/[slug]` folgen auf den Originaltext die Links zur Übersicht, zum
-  Kontakt und zu bis zu zwei weiteren Beiträgen.
+- Auf `/news` steht die jüngste aktuelle Meldung mit Bild und Kurztext vor den
+  weiteren Beiträgen. In `content/news/*.md` kennzeichnet `archived: true`
+  ältere Meldungen. Diese erscheinen ausschließlich im Archiv unterhalb des
+  Instagram-Bereichs. Sind alle Beiträge archiviert, wie bei den drei Meldungen
+  von 2022, beginnt die Seite mit Instagram. Fehlen Beiträge ganz, erscheint
+  außerdem ein Hinweis. Übersicht und Artikel zeigen dasselbe Datum mit
+  ausgeschriebenem Monat und maschinenlesbarem Datum. Auf `/news/[slug]`
+  kennzeichnen Seitentitel und Hinweis vor dem Originaltext archivierte Meldungen.
+  Unter dem Text stehen Links zur Übersicht, zum Kontakt und zu bis zu zwei
+  weiteren Beiträgen.
+- `components/home/InstagramSection.tsx` zeigt auf `/news#instagram` und in
+  kompakter Form auf `/#instagram` drei lokale WebP-Aufnahmen von Brotregal,
+  Theke und Torte. Bei reduzierter Bewegung bleiben die Bilder ruhig.
+  Die Fotos sind eine feste Auswahl. Die Website ruft keine Instagram-Beiträge
+  ab. Erst der Klick auf die verlinkte Fläche öffnet das Profil. Die Adresse
+  stammt wie in der Fußzeile und in den strukturierten Daten aus
+  `LEGAL.social.instagram` in `libs/shared/utils/src/lib/legal.ts`.
 - Auf `/imprint` und `/datenschutz` führt „Auf dieser Seite“ zu wichtigen Abschnitten.
   Die Schlüssel der Links in `LegalPage` müssen den IDs der jeweiligen
   `LegalSection` entsprechen. `landing-smoke.spec.ts` prüft die Ziele im Export.

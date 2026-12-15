@@ -42,7 +42,20 @@
   margin: clamp(28px, 3vw, 54px) auto 0;
   max-width: 68ch;
 }
-.text > p:first-child::first-letter {
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: #f6ebd9;
+  color: #68371c;
+  font: 1rem/1.5 var(--bakery-sans);
+  hyphens: manual;
+  text-wrap: pretty;
+  margin-bottom: 24px;
+}
+.text > p:first-of-type::first-letter {
   float: left;
   color: #87461d;
   font: normal 3.95em/0.85 var(--bakery-display);
@@ -110,7 +123,7 @@
     padding-top: 14px;
     gap: 8px;
   }
-  .text > p:first-child::first-letter {
+  .text > p:first-of-type::first-letter {
     font-size: 3.85em;
   }
 }

@@ -4,17 +4,18 @@ import { Box } from '@mui/material'
 import FacebookIcon from '@mui/icons-material/Facebook'
 import InstagramIcon from '@mui/icons-material/Instagram'
 import WhatsAppIcon from '@mui/icons-material/WhatsApp'
+import { LEGAL } from '../config/legal'
 import { createWhatsAppLink } from '../config/contact'
 
 const SOCIALS = [
   {
     label: 'Facebook',
-    link: 'https://www.facebook.com/profile.php?id=100068876322773',
+    link: LEGAL.social.facebook,
     icon: <FacebookIcon />,
   },
   {
     label: 'Instagram',
-    link: 'https://www.instagram.com/backereiheusser',
+    link: LEGAL.social.instagram,
     icon: <InstagramIcon />,
   },
   {
