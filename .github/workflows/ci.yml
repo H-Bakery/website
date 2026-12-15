@@ -27,6 +27,7 @@ jobs:
       digitale-baeckerei: ${{ steps.filter.outputs.digitale-baeckerei }}
       libs: ${{ steps.filter.outputs.libs }}
       api: ${{ steps.filter.outputs.api }}
+      marketing-video: ${{ steps.filter.outputs.marketing-video }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,6 +91,11 @@ jobs:
               - 'apps/bakery-api/**'
               - 'libs/shared/**'
               - 'package-lock.json'
+
+            # Video-Vorlagen (TASK-103): Render-Smoke-Test
+            marketing-video:
+              - 'tools/marketing-video/**'
+              - '.github/workflows/ci.yml'
 
   # Lint and type check
   quality:
@@ -546,6 +552,35 @@ jobs:
         with:
           sarif_file: 'trivy-results.sarif'
 
+  # Video-Vorlagen (TASK-103): Tests + kurzer Render-Smoke-Test (360x640, 8 s, draft).
+  # Braucht ffmpeg und die Chrome-Headless-Shell, die HyperFrames beim ersten Render laedt
+  # (wird gecacht). Laeuft nur bei Aenderungen an tools/marketing-video.
+  test-marketing-video:
+    needs: changes
+    if: needs.changes.outputs.marketing-video == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Cache HyperFrames (Chrome)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/hyperframes
+          key: hyperframes-0.10.46-${{ runner.os }}
+
+      - name: Tests und Render-Smoke-Test
+        env:
+          VIDEO_SMOKE: '1'
+        run: node --test "tools/marketing-video/test/*.test.mjs"
+
   # Final status check
   ci-status:
     needs:
@@ -556,6 +591,7 @@ jobs:
         test-e2e-management,
         test-e2e-landing,
         test-e2e-digitale-baeckerei,
+        test-marketing-video,
         build,
         security,
       ]

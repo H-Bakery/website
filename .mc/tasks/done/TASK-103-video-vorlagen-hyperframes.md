@@ -2,7 +2,7 @@
 id: TASK-103
 title: Video-Vorlagen mit HyperFrames - aus einem Backstuben-Video wird eine gebrandete Story/ein Reel
 slug: video-vorlagen-hyperframes
-status: todo
+status: done
 priority: 3
 owner: ''
 projects: []
@@ -47,3 +47,18 @@ Ein kleines Werkzeug `tools/marketing-video/` (oder Nx-Projekt, beim Bauen entsc
 - Vier Vorlagen rendern aus Beispieldaten (synthetische Produkte, eigene Testclips ohne Personen).
 - Tests: JSON-Schema, fehlende Felder → klarer Fehler, Render-Smoke-Test in CI (kurz, kleine Auflösung).
 - README mit Beispiel-Ausgaben (Standbilder) und Messwerten.
+
+## Umsetzung
+
+Gebaut als `tools/marketing-video/` (kein Nx-Projekt: reine Node-Skripte, HyperFrames per `npx` fest auf 0.10.46,
+keine neue Abhängigkeit in `package.json`). Details, JSON-Schema, Messwerte und Pi-Einschätzung stehen im README dort.
+
+- Vier Vorlagen (`morgengruss`, `verkaufsstart`, `angebot`, `ausverkauf`), je 9:16 (1080x1920) und 4:5 (1080x1350), 10-14 s.
+- CLI: `node tools/marketing-video/cli.mjs render --vorlage ... --daten x.json --aus out/` (auch `pruefen`, `vorlagen`).
+  Ausgabe je Format MP4 (H.264, stumm) + PNG-Vorschau.
+- Kein Text und keine Zahl außerhalb des JSON: Test pro Vorlage und Format; Texte sind fertige Strings.
+- Medien: ffmpeg schneidet zu, kürzt, gleicht die Farbe leicht an, entfernt den Ton. Testmedien erzeugt ffmpeg selbst.
+- Tests (`node --test`): Schema/Fehlermeldungen, Daten-Treue, CLI; CI-Job `test-marketing-video` mit Render-Smoke-Test (360x640, 8 s).
+- Renderzeit Mac: 7-8 s für 10-14 s Video (Qualität `looks`). Pi 5: Schätzung 1,5-3 min je Format für 15 s, nicht gemessen;
+  braucht auf arm64 das System-Chromium (`HYPERFRAMES_BROWSER_PATH`).
+- Nicht gebaut: Musik (stumm), echte Backstuben-Clips, Einrichtung auf dem Pi oder einem Render-Rechner.
