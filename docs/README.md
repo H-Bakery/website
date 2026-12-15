@@ -17,6 +17,7 @@
 | [fernzugriff-fahrer.md](./fernzugriff-fahrer.md)                         | Remote access for the Fahrer-App (Q8) - draft for the owner, not built                                          |
 | [finanzen-buchungen.md](./finanzen-buchungen.md)                         | Bank bookings: list + detail built; plan for categorising in the app, CSV upload, linking invoices and receipts |
 | [konzepte/navigation-verwaltung.md](./konzepte/navigation-verwaltung.md) | Umgesetztes Konzept zur Navigation der Verwaltung                                                               |
+| [research/assistent-verwaltung.md](./research/assistent-verwaltung.md)   | Recherche + Plan: Assistent-Chat in der Verwaltung über die lokale KI (TASK-096), nicht gebaut                  |
 
 Die PR-Schritte und Prüfergebnisse stehen in der [Abnahme von TASK-050](../.mc/tasks/done/TASK-050-navigation-verwaltung-aufraeumen.md).
 
