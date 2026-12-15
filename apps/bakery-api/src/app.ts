@@ -326,6 +326,17 @@ export function createApp(options: CreateAppOptions = {}): Application {
     options.beitraege
   )
   app.use('/api/beitraege/agent', beitraege.agent)
+  // TASK-102: signierte, einstündige Medien-Links für Instagram. Eigener
+  // Baustein; sobald der Router `/api/extern` (TASK-104, eigener Listener)
+  // da ist, wird er dort eingehängt und diese Zeile entfällt
+  // (docs/api/beitraege-kanaele.md). Ohne EXTERN_BASIS_URL erzeugt niemand
+  // einen Link.
+  app.use(
+    '/api/extern/medien',
+    beitraege.service.meta.extern.router((id) =>
+      beitraege.service.externMedienDatei(id)
+    )
+  )
 
   // --- Global guard: everything below needs a session (401) ---------------
   app.use('/api', requireAuth(auth))

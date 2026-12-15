@@ -379,8 +379,39 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://<Adresse der Box>/api/ei
 (`MARKETING_AGENT_TOKEN` in `/etc/bakery/bakery.env`, mindestens 32 Zeichen, sonst 503) über Loopback; beide
 Caddyfiles antworten dort von außen mit 404 und lassen für `POST /api/beitraege/medien` 101 MB zu - die
 Caddyfile also wie oben neu installieren (`install.sh`, `reload caddy`). Uploads liegen in `MEDIEN_DIR`
-(`/var/lib/bakery/medien`, von `install.sh` angelegt, Besitzer `bakery`; die API warnt beim Start laut, wenn der Ordner nicht beschreibbar ist; `backup.sh` sichert ihn off-site mit). Bis TASK-102 schreibt der Veröffentlichungslauf nur in `BEITRAEGE_TEST_LOG`.
+(`/var/lib/bakery/medien`, von `install.sh` angelegt, Besitzer `bakery`; die API warnt beim Start laut, wenn der Ordner nicht beschreibbar ist; `backup.sh` sichert ihn off-site mit). WhatsApp schreibt im Veröffentlichungslauf nur in `BEITRAEGE_TEST_LOG` (Status wird von Hand geteilt); Instagram/Facebook siehe unten (TASK-102).
 Details: [api/beitraege.md](api/beitraege.md).
+
+**Instagram und Facebook veröffentlichen (TASK-102).** Technik: [api/beitraege-kanaele.md](api/beitraege-kanaele.md).
+Ohne die folgenden Schritte meldet jeder Beitrag in diesen Kanälen „nicht eingerichtet“ (nichts wird gepostet).
+
+1. _Meta-App anlegen_ (Inhaber): <https://developers.facebook.com/apps> → App erstellen, Typ „Business“.
+   Der Entwicklermodus genügt, solange nur eigene Konten bedient werden (kein App-Review). Produkte
+   „Facebook Login for Business“ bzw. die Instagram-API hinzufügen; Rechte `instagram_basic`,
+   `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`
+   (Video zusätzlich `publish_video`).
+2. _Instagram-Business-Konto mit einer Facebook-Seite verbinden_: Instagram-App → Einstellungen →
+   Kontotyp auf „Professionell/Business“ → mit der Facebook-Seite verknüpfen (gibt es keine Seite,
+   eine nur dafür anlegen). Wer die Seite verwaltet, erzeugt das Token.
+3. _Langlebigen Seiten-Token erzeugen_: im Graph-API-Explorer ein Nutzer-Token mit den Rechten oben
+   erzeugen, per `GET /oauth/access_token?grant_type=fb_exchange_token&client_id=<App-ID>&client_secret=<Secret>&fb_exchange_token=<kurzes Token>`
+   gegen ein ca. 60 Tage gültiges tauschen und damit `GET /<Nutzer-ID>/accounts` aufrufen; das
+   `access_token` der Seite läuft nicht zeitlich ab. Dort auch `IG_USER_ID` (`GET /<Seiten-ID>?fields=instagram_business_account`)
+   und `FB_PAGE_ID` ablesen. Nie in Chat, Repo oder Log einfügen.
+4. _Auf der Box ablegen_: Token mit `sudo install -m 640 -o root -g bakery /dev/stdin /etc/bakery/meta-token`
+   (Eingabe per Stdin/Pipe, nicht als Argument). In `/etc/bakery/bakery.env`: `META_TOKEN_FILE=/etc/bakery/meta-token`,
+   `IG_USER_ID=…`, `FB_PAGE_ID=…`; für Instagram außerdem `EXTERN_BASIS_URL=https://…` (der öffentliche
+   Tunnel von TASK-104, der `/api/extern/medien/*` durchlässt). `sudo systemctl restart bakery-api`.
+5. _Prüfen_: `sudo -u bakery node /opt/bakery/dist/apps/bakery-api/bundle/cli.js meta-check` (mit der
+   Umgebung der API) oder Beiträge → Einstellungen als Inhaber. Dann den Kanal einschalten und einen
+   Testbeitrag freigeben (Inhaber-Probe).
+6. _Token erneuern_ (Hinweis „Token erneuern“ am Beitrag oder rot in den Einstellungen): wie Schritt 3,
+   neue Datei an dieselbe Stelle (`META_TOKEN_FILE` wird bei jedem Aufruf neu gelesen, kein Neustart),
+   `meta-check`, am Beitrag „erneut“. Läuft das Seiten-Token nicht ab, passiert das nur nach
+   Passwortwechsel, Entfernen der App oder Rollenänderung.
+7. _Kanal abschalten_: Beiträge → Einstellungen → Schalter aus (sofort wirksam; offene Beiträge dieses
+   Kanals werden übersprungen). Zugang endgültig kappen: Datei `/etc/bakery/meta-token` löschen und die
+   App in den Facebook-Einstellungen entfernen.
 
 **WhatsApp-Antworten (TASK-094, Standard aus).** Mit `WHATSAPP_ANTWORTEN=an` in `/etc/bakery/bakery.env`
 (und `sudo systemctl restart bakery-api`) legt die API Aufträge für den Empfänger an: eine Reaktion

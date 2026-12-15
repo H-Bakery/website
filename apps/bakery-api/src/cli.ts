@@ -65,6 +65,7 @@ import {
   loadHqConfig,
   loadHqSyncConfig,
 } from './config/env'
+import { MetaKanaele } from './services/beitraege-kanaele'
 import { ReceiptsService } from './services/receipts.service'
 import { openDatabase } from './db/database'
 import { pendingMigrations, runMigrations } from './db/migrate'
@@ -103,6 +104,7 @@ const shopOrders = require('./services/shop-orders.core')
 
 const USAGE = `Aufruf:
   cli.js create-user --username <name> --display-name <Anzeigename> --role <rolle>
+  cli.js meta-check                 (Instagram/Facebook-Token prüfen, Ablaufdatum zeigen)
   cli.js import-partners --file <partner-store.json> [--dry-run] [--update-partners]
 
   Rollen: inhaber, verkauf, backstube, backstubenleiter, fahrer
@@ -562,6 +564,30 @@ async function verifyReceiptFiles(
   }
 }
 
+/**
+ * TASK-102: `cli.js meta-check` prüft das Meta-Token (Instagram/Facebook) und
+ * zeigt das Ablaufdatum. Liest `META_TOKEN_FILE`, `IG_USER_ID`, `FB_PAGE_ID`
+ * (optional `META_APP_ID` + `META_APP_SECRET_FILE`); gibt nie das Token aus.
+ * Exit 0 = alles in Ordnung, 2 = Token läuft bald ab / Kanal nicht eingerichtet
+ * oder fehlerhaft, 1 = Fehler.
+ */
+export async function metaCheck(): Promise<number> {
+  const kanaele = new MetaKanaele()
+  let code = 0
+  for (const kanal of ['instagram', 'facebook'] as const) {
+    const s = await kanaele.status(kanal, true)
+    const label = kanal === 'instagram' ? 'Instagram' : 'Facebook'
+    console.log(`${label}: ${s.text}`)
+    if (s.zustand !== 'verbunden') code = 2
+  }
+  console.log(
+    kanaele.extern.verfuegbar
+      ? 'Öffentlicher Zugang (EXTERN_BASIS_URL): gesetzt'
+      : 'Öffentlicher Zugang (EXTERN_BASIS_URL): fehlt - Instagram kann so nicht posten'
+  )
+  return code
+}
+
 export async function main(argv: string[]): Promise<number> {
   try {
     loadEnvFile()
@@ -586,6 +612,9 @@ export async function main(argv: string[]): Promise<number> {
     }
     if (command === 'verify-receipt-files')
       return await verifyReceiptFiles(flags)
+    if (command === 'meta-check') {
+      return await metaCheck()
+    }
     if (command === 'snapshot-preorders') {
       return await snapshotPreorders(flags)
     }

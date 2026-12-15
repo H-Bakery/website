@@ -34,6 +34,8 @@ import {
   User,
 } from '../models'
 import { AdapterMap, createTestAdapter } from './beitraege-adapter'
+import { KanalStatus, MetaKanaele } from './beitraege-kanaele'
+import { ChannelError } from './meta/graph'
 import type { Failure, Result } from './preorders.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
@@ -62,6 +64,8 @@ export interface BeitraegeOptions {
   adapters?: AdapterMap
   /** Datei des Test-Adapters (Standard neben dem Medienverzeichnis). */
   testLog?: string
+  /** Instagram/Facebook (TASK-102); Standard: aus der Umgebung (`META_*`, `IG_USER_ID`, `FB_PAGE_ID`). */
+  meta?: MetaKanaele
   now?: () => Date
   /** Zeitlimit je Adapter-Aufruf (Standard 2 Minuten). */
   adapterTimeoutMs?: number
@@ -150,6 +154,8 @@ export class BeitraegeService {
   private readonly adapters: AdapterMap
   private readonly adapterTimeoutMs: number
   private lastCleanup = 0
+  /** Instagram-/Facebook-Zugang und öffentliche Medien-Links (TASK-102). */
+  readonly meta: MetaKanaele
   private sources: DaySources = {}
 
   constructor(
@@ -169,9 +175,14 @@ export class BeitraegeService {
       process.env['BEITRAEGE_TEST_LOG'] ||
       path.join(path.dirname(this.medienDir), 'beitraege-test.log')
     const test = createTestAdapter(testLog, this.now)
-    this.adapters =
-      options.adapters ??
-      Object.fromEntries(core.KANAELE.map((k: string) => [k, test]))
+    this.meta = options.meta ?? new MetaKanaele({ now: this.now })
+    // Instagram und Facebook gehen immer über die echten Adapter (ohne
+    // Einrichtung melden sie „nicht eingerichtet“ statt zu täuschen);
+    // WhatsApp bleibt der Test-Adapter (Status wird von Hand geteilt).
+    this.adapters = options.adapters ?? {
+      ...Object.fromEntries(core.KANAELE.map((k: string) => [k, test])),
+      ...this.meta.adapters(),
+    }
   }
 
   /**
@@ -198,6 +209,59 @@ export class BeitraegeService {
   /** `app.ts` hängt die Quellen für den Tageskontext ein (Backzettel, Kalender). */
   useSources(sources: DaySources): void {
     this.sources = sources
+  }
+
+  /** Für den Router der öffentlichen Medien-Links: die Datei zu einer Medien-ID. */
+  async externMedienDatei(
+    id: number
+  ): Promise<{ path: string; mime: string; size: number } | null> {
+    const result = await this.mediumFile(id)
+    return result.ok ? result.data : null
+  }
+
+  /** Zustand der Kanäle für die Einstellungen (nur Inhaber). */
+  async kanalStatus(fresh = false): Promise<KanalStatus[]> {
+    const settings = await this.loadSettings()
+    const [instagram, facebook] = await Promise.all([
+      this.meta.status('instagram', fresh),
+      this.meta.status('facebook', fresh),
+    ])
+    const list: KanalStatus[] = [
+      {
+        kanal: 'whatsapp',
+        zustand: 'manuell',
+        text: 'Von Hand: „Für WhatsApp-Status teilen“ am Beitrag.',
+        ablauf: null,
+      },
+      instagram,
+      facebook,
+    ]
+    return list.map((k) => ({
+      ...k,
+      eingeschaltet: !!settings.kanaele[k.kanal],
+    }))
+  }
+
+  /** Veröffentlichungen eines Kanals in den letzten 24 Stunden (nicht von Hand). */
+  private async countLast24h(kanal: string, at: Date): Promise<number> {
+    const rows = await Beitrag.findAll({
+      where: {
+        updatedAt: { [Op.gte]: new Date(at.getTime() - 24 * 3600 * 1000) },
+        status: { [Op.in]: ['veroeffentlicht', 'fehler'] },
+      },
+    })
+    let n = 0
+    for (const r of rows) {
+      const e = parseJson<Record<string, any>>(r.ergebnisse, {})[kanal]
+      if (
+        e?.ok &&
+        !e.manuell &&
+        e.at &&
+        new Date(e.at) >= new Date(at.getTime() - 24 * 3600 * 1000)
+      )
+        n += 1
+    }
+    return n
   }
 
   // ------------------------------------------------------------- Einstellungen
@@ -1618,6 +1682,17 @@ export class BeitraegeService {
         ergebnisse[kanal] = { ok: false, fehler: 'Kein Adapter eingerichtet' }
         continue
       }
+      if (
+        (kanal === 'instagram' || kanal === 'facebook') &&
+        (await this.countLast24h(kanal, at)) >= this.meta.tageslimit
+      ) {
+        ergebnisse[kanal] = {
+          ok: false,
+          fehler: `Tagesgrenze erreicht (höchstens ${this.meta.tageslimit} Beiträge je 24 Stunden) - später erneut versuchen.`,
+          at: at.toISOString(),
+        }
+        continue
+      }
       try {
         const out = await this.publishWithTimeout(adapter, {
           beitragId: row.id,
@@ -1625,6 +1700,7 @@ export class BeitraegeService {
           kanal,
           text: texte[kanal] ?? '',
           medien,
+          fortsetzen: previous[kanal]?.zustand,
         })
         ergebnisse[kanal] = {
           ok: true,
@@ -1639,15 +1715,28 @@ export class BeitraegeService {
           `[WARN] Beiträge: Veröffentlichen von ${row.id} in ${kanal} fehlgeschlagen:`,
           timedOut
             ? 'Zeitüberschreitung'
+            : error instanceof ChannelError
+            ? `${error.name}:${error.kind}`
             : error instanceof Error
             ? error.name
             : 'Error'
         )
+        // Nur ein bewusst formulierter Text eines ChannelError darf gespeichert werden.
         ergebnisse[kanal] = {
           ok: false,
           fehler: timedOut
             ? 'Zeitüberschreitung'
+            : error instanceof ChannelError
+            ? error.userMessage
             : 'Veröffentlichen fehlgeschlagen',
+          ...(error instanceof ChannelError && error.kind === 'token'
+            ? { tokenErneuern: true }
+            : {}),
+          ...(error instanceof ChannelError && error.zustand
+            ? { zustand: error.zustand }
+            : previous[kanal]?.zustand
+            ? { zustand: previous[kanal].zustand }
+            : {}),
           at: at.toISOString(),
         }
       }

@@ -18,6 +18,7 @@ import {
   BeitragMedium,
   User,
 } from '../../src/models'
+import { createTestAdapter } from '../../src/services/beitraege-adapter'
 import { bearer, createUser, login, sessionFor } from '../helpers/auth'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
 import { makeProductsDir, removeTempDirs, tempDir } from '../helpers/hqProducts'
@@ -63,7 +64,19 @@ beforeAll(async () => {
     app: {
       hqProducts: { productsDir, writeDir: null },
       preorders: { productsDir, now: () => NOW },
-      beitraege: { token: TOKEN, medienDir, testLog },
+      // TASK-102: Instagram/Facebook gehen sonst über die echten Adapter;
+      // diese Datei prüft den Ablauf mit dem Test-Adapter für alle Kanäle.
+      beitraege: {
+        token: TOKEN,
+        medienDir,
+        testLog,
+        adapters: Object.fromEntries(
+          ['whatsapp', 'instagram', 'facebook'].map((k) => [
+            k,
+            createTestAdapter(testLog, () => NOW),
+          ])
+        ),
+      },
     },
   })
   for (const role of [

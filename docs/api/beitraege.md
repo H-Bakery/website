@@ -3,8 +3,8 @@
 Entwürfe für Social-Media-Kanäle (Morgengruß, Verkaufsstart, Angebot, Ausverkauf, Story, Sonstiges).
 Den Text schreibt der Marketing-Agent (lokale KI, TASK-100) oder eine Person; **freigeben darf nur ein
 Mensch** mit einer der eingestellten Rollen. Danach veröffentlicht ein Job über Kanal-Adapter - in dieser
-Aufgabe nur der Adapter „Test“ (eine JSON-Zeile je Beitrag und Kanal in `BEITRAEGE_TEST_LOG`); die echten
-Kanäle (Instagram, Facebook, WhatsApp-Kanal) folgen mit TASK-102. Bis dahin teilt man WhatsApp-Status von
+Aufgabe nur der Adapter „Test“ (eine JSON-Zeile je Beitrag und Kanal in `BEITRAEGE_TEST_LOG`); Instagram und
+Facebook veröffentlichen echt, siehe [beitraege-kanaele.md](./beitraege-kanaele.md) (TASK-102). WhatsApp-Status teilt man von
 Hand (siehe unten).
 
 Code: Regeln `src/services/beitraege.core.js` (abhängigkeitsfrei), Dienst und Job

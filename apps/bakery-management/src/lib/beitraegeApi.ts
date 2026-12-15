@@ -159,6 +159,28 @@ export async function getBeitraegeSettings(): Promise<BeitraegeSettings> {
   return res?.data as BeitraegeSettings
 }
 
+export interface KanalStatus {
+  kanal: BeitragKanal
+  zustand:
+    | 'verbunden'
+    | 'laeuft_ab'
+    | 'abgelaufen'
+    | 'nicht_eingerichtet'
+    | 'fehler'
+    | 'manuell'
+  text: string
+  ablauf: string | null
+  eingeschaltet?: boolean
+}
+
+/** Zustand der Kanäle (TASK-102, nur Inhaber): verbunden / Token läuft ab am … */
+export async function getKanalStatus(fresh = false): Promise<KanalStatus[]> {
+  const res = await apiClient.get<KanalStatus[]>(
+    `${BASE}/kanaele-status${fresh ? '?neu=1' : ''}`
+  )
+  return (res?.data as KanalStatus[]) ?? []
+}
+
 export async function saveBeitraegeSettings(
   settings: Partial<Omit<BeitraegeSettings, 'darfFreigeben' | 'automatisch'>>
 ): Promise<BeitraegeSettings> {

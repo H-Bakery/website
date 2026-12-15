@@ -339,6 +339,14 @@ export function createBeitraegeRouters(
       res.json({ success: true, data: result.data })
     })
   )
+  api.get(
+    '/kanaele-status',
+    requireRole('inhaber'),
+    asyncHandler(async (req, res) => {
+      const fresh = req.query['neu'] === '1'
+      res.json({ success: true, data: await service.kanalStatus(fresh) })
+    })
+  )
   api.put(
     '/einstellungen',
     requireRole('inhaber'),

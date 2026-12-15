@@ -15,6 +15,12 @@ export interface PublishInput {
   text: string
   /** Pfade der Mediendateien (nur lesen). */
   medien: { id: number; typ: string; mime: string; pfad: string }[]
+  /**
+   * Zustand aus dem gespeicherten Kanalergebnis des letzten Versuchs (z. B. die
+   * Container-ID bei Instagram), damit ein Neuversuch - auch nach einem
+   * Neustart - dort weitermacht, statt neu anzulegen.
+   */
+  fortsetzen?: Record<string, unknown>
 }
 
 export interface PublishOutput {
