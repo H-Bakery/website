@@ -95,6 +95,16 @@
 		respond "Nicht gefunden." 404
 	}
 
+	# Assistent (TASK-096): Antwort als Server-Sent Events - nicht zwischenspeichern,
+	# sonst erscheint der Text erst am Ende.
+	handle /api/assistent/* {
+		reverse_proxy 127.0.0.1:5000 {
+			flush_interval -1
+			# der Strom wird nicht komprimiert (`encode` gilt für die ganze Seite)
+			header_down Content-Encoding identity
+		}
+	}
+
 	handle /api/* {
 		reverse_proxy 127.0.0.1:5000
 	}

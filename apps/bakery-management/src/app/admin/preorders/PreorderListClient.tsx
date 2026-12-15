@@ -454,6 +454,7 @@ export default function PreorderListClient({
         />
       ) : (
         <PageSection
+          data-assist-anker="vorbestellungen-liste"
           title={countTitle}
           description={countLine}
           variant={tableFits ? 'card' : 'plain'}

@@ -25,6 +25,10 @@ import helmet from 'helmet'
 import { Sequelize } from 'sequelize'
 
 import { AuthServiceOptions, createAuthService } from './auth/auth.service'
+import {
+  AssistentRouterOptions,
+  createAssistentRouter,
+} from './routes/assistent.routes'
 import { STATION_TOKEN_HEADER, requireAuth } from './auth/middleware'
 import { loggerMiddleware } from './middleware/logger.middleware'
 import {
@@ -188,6 +192,8 @@ export interface CreateAppOptions {
    * `WHATSAPP_EINGANG_TOKEN`; ohne Token antwortet der Endpunkt 503.
    */
   eingang?: EingangRouterOptions
+  /** Assistent in der Verwaltung (TASK-096): Modell, Datum, Basis-URL, Log (Tests). */
+  assistent?: AssistentRouterOptions
 }
 
 export function createApp(options: CreateAppOptions = {}): Application {
@@ -318,6 +324,14 @@ export function createApp(options: CreateAppOptions = {}): Application {
   app.use('/api/deliveries', preorders.deliveries)
   app.use('/api/orders', preorders.orders)
   app.use('/api/eingang', eingang.inbox)
+  // TASK-096: Assistent (nur inhaber, persönliche Sitzung); liest nur GET über Loopback
+  app.use(
+    '/api/assistent',
+    createAssistentRouter({
+      llm: options.eingang?.llm,
+      ...options.assistent,
+    }).router
+  )
   // B8: tours, stops, drivers, depot on the same prefix (no path overlap
   // with the alias: /pickup-points*, /preorders*). The Sammelstelle stop
   // reads its handover list from the preorders; an address change of a

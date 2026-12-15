@@ -663,6 +663,7 @@ export default function MonatsanalyseClient({
           </PrintOnlyLine>
 
           <KeyFigures
+            data-assist-anker="finanzen-monat-kennzahlen"
             aria-label={`Kennzahlen ${report.label}`}
             items={keyFigures(report, complete)}
           />

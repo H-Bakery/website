@@ -158,6 +158,7 @@ export default function DayReportClient({
       }
     >
       <KeyFigures
+        data-assist-anker="kasse-kennzahlen"
         aria-label="Kennzahlen des Tages"
         items={[
           { label: 'Umsatz', value: formatEuro(report.revenue) },
@@ -206,7 +207,7 @@ export default function DayReportClient({
           alignItems: 'start',
         }}
       >
-        <PageSection title="Stundenverlauf">
+        <PageSection title="Stundenverlauf" data-assist-anker="kasse-stunden">
           {report.hours.length === 0 ? (
             <Typography color="text.secondary">Keine Bons.</Typography>
           ) : (

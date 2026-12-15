@@ -417,6 +417,28 @@ Schlüssel hineinschreiben - nicht per Kommandozeile, sie landet sonst im Shell-
 - **Prüfen gegen das echte Modell** (nicht in CI, erfundene Nachrichten): `node tools/llm-probe/probe.js
 --base-url … --model … --key-file …`, siehe `tools/llm-probe/README.md`.
 
+**Assistent in der Verwaltung (TASK-096, Standard aus).** Chat in der Verwaltung für den Inhaber (Knopf „Assistent“
+in der Kopfzeile, Strg/Cmd+K). Er braucht **dasselbe Modell** wie die KI-Vorschläge - es gibt keine eigene
+Einrichtung: sind `LLM_BASE_URL`, `LLM_MODEL` und `LLM_API_KEY_FILE` gesetzt (siehe oben), erscheint der Knopf nach
+dem nächsten Laden der Verwaltung; ohne sie gibt es ihn nicht (`GET /api/assistent/status` → `aktiv: false`).
+Vertrag, Werkzeuge und Grenzen: [docs/api/assistent.md](api/assistent.md).
+
+- **Caddy:** die Antwort kommt als Strom (Server-Sent Events). `deploy/caddy/Caddyfile` und `Caddyfile.lan-http`
+  haben dafür einen eigenen Block `handle /api/assistent/*` mit `flush_interval -1` und ohne Antwortkompression -
+  nach einem Update `sudo /opt/bakery/bin/install.sh && sudo systemctl reload caddy` (wie beim WhatsApp-Eingang). Ohne
+  das erscheint die Antwort erst am Ende.
+- **Ausschalten:** `LLM_BASE_URL` leeren und `bakery-api` neu starten (schaltet auch die KI-Vorschläge aus), oder den
+  Schlüssel der Bäckerei am Modell-Rechner sperren - dann meldet der Assistent „nicht erreichbar“ und die Verwaltung
+  bietet nur die Seitensuche ohne Modell an.
+- **Last:** höchstens eine Frage zugleich (die zweite bekommt „beschäftigt“), 20 Fragen je Stunde und Nutzer, 90 s je
+  Frage; der Modell-Rechner wird geteilt. Der Assistent (1 Lauf) und die WhatsApp-Freitexte (TASK-095, höchstens 2
+  zugleich) teilen sich denselben Modell-Rechner: zusammen **höchstens 3 gleichzeitige Anfragen** der Bäckerei.
+- **Datenschutz:** nie an das Modell gehen Löhne, Steuern, Bankdaten, IBANs, Passwörter, Telefonnummern, Anschriften
+  und Notizen (feste Werkzeugliste, Pfad-Allowlist und Schlüssel-Sperrliste in `assistent-tools.ts`). Dienstplan-Namen
+  und -zeiten gehen mit (Entscheidung des Inhabers 2026-12-15). Im Journal steht je Frage eine Zeile ohne Inhalt:
+  `[assistent] nutzer=… dauer=…ms runden=… werkzeuge=… token=… unbelegt=… ausgang=…` (`unbelegt` = Zahl der Zahlen in der Antwort, die in keinem Ergebnis stehen).
+- **Prüfen gegen das echte Modell** (nicht in CI, erfundene Daten): `node tools/assistent-probe/probe.js --base-url … --model … --key-file …`.
+
 **Öffnungszeiten für 💤 / 👀** stellt der **Inhaber** in der Verwaltung ein (Vorbestellungen →
 WhatsApp-Eingang, ganz unten; „Ladenzeiten übernehmen“ füllt die Zeiten der App ein). Ruhetage und
 Feiertage aus dem Bäckereikalender zählen immer als geschlossen. **Ohne gespeicherte Einstellung gibt es

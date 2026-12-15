@@ -719,6 +719,7 @@ export default function FinanceClient() {
       {rangeError && <Alert severity="error">{rangeError}</Alert>}
 
       <KeyFigures
+        data-assist-anker="finanzen-kennzahlen"
         aria-label="Kennzahlen des Zeitraums"
         items={[
           {

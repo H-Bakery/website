@@ -504,6 +504,7 @@ export default function RestAuswertungClient() {
           )}
 
           <PageSection
+            data-assist-anker="rest-auswertung"
             title={`Rest je Posten (${data.items.length})`}
             disablePadding
             detailsLabel="So wird gerechnet"

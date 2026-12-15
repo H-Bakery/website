@@ -173,7 +173,10 @@ export function KennzahlenKacheln({
   editTarget: (tile: WochenKachel) => void
 }) {
   return (
-    <PageSection title="Kennzahlen der Woche">
+    <PageSection
+      title="Kennzahlen der Woche"
+      data-assist-anker="kennzahlen-kacheln"
+    >
       <Stack spacing={2}>
         <Box sx={CARD_GRID}>
           {data.kacheln.map((tile) => (

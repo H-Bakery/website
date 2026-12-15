@@ -6,6 +6,7 @@ import type { PilotRole } from '../../lib/roles'
 let mockPathname = '/admin'
 jest.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: jest.fn() }),
 }))
 

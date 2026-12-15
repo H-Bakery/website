@@ -403,7 +403,12 @@ export default function BackzettelOverviewClient({
       )}
 
       {!allFailed && (
-        <PageSection title="Nächste Tage" disablePadding actions={jumpForm}>
+        <PageSection
+          title="Nächste Tage"
+          disablePadding
+          actions={jumpForm}
+          data-assist-anker="backzettel-tage"
+        >
           {loading && entries.length === 0 ? (
             <LoadingState label="Backzettel werden geladen …" />
           ) : (

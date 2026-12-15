@@ -11,6 +11,7 @@ import { fakeSession, WithSession } from '../../lib/testing/fakeSession'
 let mockPathname = '/admin/reports'
 jest.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: jest.fn() }),
 }))
 

@@ -353,6 +353,7 @@ export default function HeuteClient({ latestReport, reportsAvailable }: Props) {
       {today && (
         <Box
           key={today}
+          data-assist-anker="heute-karten"
           sx={{
             display: 'grid',
             gridTemplateColumns: {

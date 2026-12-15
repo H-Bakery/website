@@ -35,6 +35,8 @@ export interface PageSectionProps {
   /** Sprungziel am Abschnitt. */
   anchorId?: string
   'data-testid'?: string
+  /** Sprungziel des Assistenten (`?assist=`), siehe `AssistHighlight`. */
+  'data-assist-anker'?: string
 }
 
 export function PageSection({
@@ -52,6 +54,7 @@ export function PageSection({
   id,
   anchorId,
   'data-testid': testId,
+  'data-assist-anker': assistAnker,
 }: PageSectionProps) {
   const autoId = React.useId()
   const baseId = id ?? anchorId ?? `section-${autoId.replace(/:/g, '')}`
@@ -169,6 +172,7 @@ export function PageSection({
       id={anchorId}
       aria-labelledby={title ? headingId : undefined}
       data-testid={testId}
+      data-assist-anker={assistAnker}
       data-print={printHidden ? 'hide' : undefined}
       sx={{
         minWidth: 0,

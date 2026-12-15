@@ -779,7 +779,7 @@ export default function EingangClient() {
       ) : !entries ? (
         <LoadingState label="Eingang wird geladen …" />
       ) : (
-        <Stack spacing={1.5}>
+        <Stack spacing={1.5} data-assist-anker="eingang-offen">
           {error && <Alert severity="warning">{error}</Alert>}
           {isOwner && <KiStatistik />}
           {replies.length > 0 && (
