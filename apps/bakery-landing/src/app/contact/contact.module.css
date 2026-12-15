@@ -1,0 +1,116 @@
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(40px, 7vw, 110px);
+}
+.columns h2 {
+  font-size: clamp(2rem, 3.2vw, 3.1rem);
+}
+.links {
+  padding: 0;
+  margin: 15px 0 0;
+  list-style: none;
+}
+.links a {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  font-size: clamp(1.05rem, 1.4vw, 1.3rem);
+  line-height: 1.45;
+  padding: 13px 0;
+  min-height: 72px;
+  border-bottom: 1px solid #e4d7c7;
+}
+.links a > svg:first-child {
+  background: #f4e6d3;
+  color: #804018;
+  border-radius: 50%;
+  font-size: 46px;
+  padding: 11px;
+}
+.links strong {
+  display: block;
+  font-size: 0.9rem;
+  color: #7d4726;
+}
+.links a > svg:last-child {
+  margin-left: auto;
+  color: #87461d;
+}
+.links a:hover span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.links a:hover strong {
+  text-decoration: none;
+}
+.schedule {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 18px 0;
+  font-size: 1rem;
+  scroll-margin-top: 104px;
+}
+.schedule th,
+.schedule td {
+  border-bottom: 1px solid #e4d7c7;
+  padding-block: 10px;
+}
+.schedule th {
+  text-align: left;
+  font-weight: 500;
+  padding-right: 6px;
+}
+.schedule td {
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.note {
+  font-size: 0.95rem;
+}
+.directions {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  border-top: 1px solid #e4d7c7;
+  align-items: center;
+  scroll-margin-top: 84px;
+}
+.directions h2 + p {
+  margin-top: 18px;
+}
+.directions address {
+  font-style: normal;
+  font-weight: 600;
+  margin-block: 16px 22px;
+}
+.map {
+  border-radius: 22px;
+  overflow: hidden;
+}
+.order {
+  background: #f4e6d3;
+  padding-block: 44px;
+}
+.order > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: center;
+  justify-content: space-between;
+}
+.order p {
+  margin-top: 12px;
+}
+@media (max-width: 800px) {
+  .columns {
+    grid-template-columns: 100%;
+    gap: 36px;
+  }
+  .links a {
+    gap: 10px;
+  }
+  .links a > svg:first-child {
+    font-size: 40px;
+    padding: 9px;
+  }
+}

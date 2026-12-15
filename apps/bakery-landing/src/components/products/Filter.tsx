@@ -1,12 +1,11 @@
 import React from 'react'
-import { Box, ButtonBase, Grid, Typography } from '@mui/material'
+import { Box, ButtonBase } from '@mui/material'
 import Brot from '../icons/products/Brot'
 import Broetchen from '../icons/products/Broetchen'
 import Teilchen from '../icons/products/Teilchen'
 import Kuchen from '../icons/products/Kuchen'
 import Torten from '../icons/products/Torten'
 import GridViewIcon from '@mui/icons-material/GridView'
-import BakeryDiningIcon from '@mui/icons-material/BakeryDining'
 import LunchDiningIcon from '@mui/icons-material/LunchDining'
 
 /** Die Kachel, die keine Kategorie auswählt. */
@@ -16,8 +15,18 @@ export const ALL_CATEGORIES = 'Alle'
 export const FILTERS = [
   { label: ALL_CATEGORIES, icon: <GridViewIcon /> },
   { label: 'Brot', icon: <Brot /> },
-  { label: 'Baguette', icon: <BakeryDiningIcon /> },
-  { label: 'Brötchen', icon: <Broetchen /> },
+  { label: 'Baguette', icon: <Broetchen /> },
+  {
+    label: 'Brötchen',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="currentColor">
+        <path
+          fillRule="evenodd"
+          d="M1 14a11 10 0 0 1 22 0c0 3-2 5-5 5H6c-3 0-5-2-5-5Zm5-5q3 1 5 3l-3 4 4-3 4 3-3-4q2-2 5-3-3 0-6 2-3-2-6-2Z"
+        />
+      </svg>
+    ),
+  },
   { label: 'Teilchen', icon: <Teilchen /> },
   { label: 'Snacks', icon: <LunchDiningIcon /> },
   { label: 'Kuchen', icon: <Kuchen /> },
@@ -38,48 +47,51 @@ interface Props {
  */
 const Filter: React.FC<Props> = ({ value, onChange }) => (
   <Box role="group" aria-label="Kategorie" sx={styles.root}>
-    <Grid container spacing={2}>
-      {FILTERS.map((item) => {
-        const active = item.label === value
-        return (
-          <Grid key={item.label} item xs={4} sm={3} md={1.5}>
-            <ButtonBase
-              aria-pressed={active}
-              onClick={() => onChange(item.label)}
-              className={active ? 'active' : undefined}
-              sx={styles.item}
-            >
-              <Box component="span" aria-hidden="true" sx={styles.icon}>
-                {item.icon}
-              </Box>
-              <Typography component="span" sx={styles.label}>
-                {item.label}
-              </Typography>
-            </ButtonBase>
-          </Grid>
-        )
-      })}
-    </Grid>
+    {FILTERS.map((item) => {
+      const active = item.label === value
+      return (
+        <ButtonBase
+          key={item.label}
+          aria-pressed={active}
+          onClick={() => onChange(item.label)}
+          className={active ? 'active' : undefined}
+          sx={styles.item}
+        >
+          <Box component="span" aria-hidden="true" sx={styles.icon}>
+            {item.icon}
+          </Box>
+          <span>{item.label}</span>
+        </ButtonBase>
+      )
+    })}
   </Box>
 )
 
 const styles = {
   root: {
-    mb: 4,
+    display: 'grid',
+    gridTemplateColumns: {
+      xs: 'repeat(4, minmax(0, 1fr))',
+      md: 'repeat(8, minmax(0, 1fr))',
+    },
+    gap: { xs: 0.75, sm: 1.5 },
+    mb: 3.5,
   },
   item: {
     width: '100%',
     height: '100%',
-    borderRadius: '8px',
-    boxShadow: 1,
-    px: 1,
-    py: 2,
+    borderRadius: '14px',
+    border: '1px solid #e1d3c3',
+    font: '600 clamp(.78rem, 3.45vw, 1rem)/1.35 var(--bakery-sans)',
+    overflowWrap: 'anywhere',
+    px: 0.25,
+    py: { xs: 1.2, sm: 1.75 },
     display: 'flex',
     flexDirection: 'column',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 1,
-    bgcolor: 'background.default',
+    gap: 0.75,
+    bgcolor: '#fffcf6',
     color: 'text.primary',
     transition: 'all ease-in-out 200ms',
 
@@ -117,12 +129,6 @@ const styles = {
       width: 24,
       height: 24,
     },
-  },
-  label: {
-    fontSize: '1rem',
-    lineHeight: 1.4,
-    fontWeight: 'inherit',
-    color: 'inherit',
   },
 }
 

@@ -19,7 +19,11 @@ const MobileItem: React.FC<Props> = (props) => {
       component={Link}
       href={path}
       aria-current={isActive ? 'page' : undefined}
-      className={['menu-item', cta && 'cta', isActive && 'active']
+      className={[
+        'menu-item',
+        cta && 'cta',
+        (isActive || pathname?.startsWith(`${path}/`)) && 'active',
+      ]
         .filter(Boolean)
         .join(' ')}
       sx={styles}

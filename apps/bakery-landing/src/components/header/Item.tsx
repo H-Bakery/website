@@ -12,13 +12,18 @@ interface Props {
 }
 
 export default function Item({ label, path, cta }: Props) {
-  const active = usePathname() === path
+  const pathname = usePathname()
+  const active = pathname === path
   return (
     <Box
       component={Link}
       href={path}
       aria-current={active ? 'page' : undefined}
-      className={['menu-item', cta && 'cta', active && 'active']
+      className={[
+        'menu-item',
+        cta && 'cta',
+        (active || pathname?.startsWith(`${path}/`)) && 'active',
+      ]
         .filter(Boolean)
         .join(' ')}
       sx={{

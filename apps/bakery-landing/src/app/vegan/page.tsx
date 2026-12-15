@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import page from '../../components/subpage.module.css'
+import ArrowForward from '@mui/icons-material/ArrowForward'
 import Link from 'next/link'
 import VeganSection from '../../components/home/VeganSection'
 import EnhancedProductCard from '../../components/home/products/EnhancedProductCard'
@@ -59,17 +61,21 @@ export default function VeganPage() {
             </div>
           </>
         )}
-        <h2>Fragen zu Zutaten und Allergenen</h2>
-        <p>
-          Sie möchten wissen, was in Ihrem Lieblingsbrot steckt? Nennen Sie uns
-          das Brot oder Gebäck an der Theke oder am Telefon. Wir beantworten
-          Ihre Fragen vor der Bestellung.
-        </p>
-        <p>
-          Die vegane Kennzeichnung bezieht sich auf die Zutaten. Sie gibt keine
-          Auskunft über mögliche Spuren von Allergenen.
-        </p>
-        <Link href="/contact">Kontakt und Öffnungszeiten</Link>
+        <div className={styles.info}>
+          <h2>Fragen zu Zutaten und Allergenen</h2>
+          <p>
+            Sie möchten wissen, was in Ihrem Lieblingsbrot steckt? Nennen Sie
+            uns das Brot oder Gebäck an der Theke oder am Telefon. Wir
+            beantworten Ihre Fragen vor der Bestellung.
+          </p>
+          <p>
+            Die vegane Kennzeichnung bezieht sich auf die Zutaten. Sie gibt
+            keine Auskunft über mögliche Spuren von Allergenen.
+          </p>
+          <Link className={page.link} href="/contact">
+            Kontakt und Öffnungszeiten <ArrowForward />
+          </Link>
+        </div>
       </div>
     </>
   )

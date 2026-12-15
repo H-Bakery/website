@@ -105,7 +105,7 @@ const EnhancedProductCard: React.FC<Product> = (product) => {
 
         <CardContent sx={styles.content}>
           {/* Product Name */}
-          <Typography variant="h6" component="h3" sx={styles.name}>
+          <Typography variant="inherit" component="h3" sx={styles.name}>
             {product.name}
           </Typography>
 
@@ -127,7 +127,7 @@ const EnhancedProductCard: React.FC<Product> = (product) => {
               label={product.category}
               sx={styles.categoryChip}
             />
-            <Typography variant="h6" component="p" sx={styles.price}>
+            <Typography variant="inherit" component="p" sx={styles.price}>
               {formatPrice(product.price)}
             </Typography>
           </Box>
@@ -160,11 +160,13 @@ const styles = {
     },
     '& [role="group"]': { justifyContent: 'center' },
     transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-    '&:hover': {
-      transform: 'translateY(-6px)',
-      boxShadow: '0 12px 28px rgba(107, 68, 35, 0.15)', // Warm brown shadow
-      '& .MuiCardMedia-root img': {
-        transform: 'scale(1.05)',
+    '@media (hover: hover) and (prefers-reduced-motion: no-preference)': {
+      '&:hover': {
+        transform: 'translateY(-5px)',
+        boxShadow: '0 12px 28px rgba(107, 68, 35, 0.15)', // Warm brown shadow
+        '& .MuiCardMedia-root img': {
+          transform: 'scale(1.05)',
+        },
       },
     },
   },
@@ -180,7 +182,7 @@ const styles = {
     position: 'relative',
     height: 200,
     overflow: 'hidden',
-    backgroundColor: '#f5ecde',
+    background: 'radial-gradient(ellipse at 60% 35%,#fffdf9, #f3e7d4 90%)',
   },
   imageWrapper: {
     position: 'relative', // Bezugsrahmen für das `fill`-Bild
@@ -244,6 +246,8 @@ const styles = {
   footer: {
     display: 'flex',
     justifyContent: 'space-between',
+    gap: 1,
+    flexWrap: 'wrap',
     alignItems: 'center',
     marginTop: 'auto',
   },

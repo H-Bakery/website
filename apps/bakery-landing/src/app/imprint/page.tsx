@@ -19,9 +19,17 @@ export default function ImprintPage() {
   return (
     <LegalPage
       title="Impressum"
+      links={{
+        anbieter: 'Anbieter',
+        kontakt: 'Kontakt',
+        beruf: 'Berufsrecht',
+        schlichtung: 'Streitschlichtung',
+        haftung: 'Haftung',
+        urheberrecht: 'Urheberrecht',
+      }}
       icon={<GavelIcon sx={{ mr: 0.5 }} fontSize="small" />}
     >
-      <LegalSection title="Angaben gemäß § 5 DDG">
+      <LegalSection id="anbieter" title="Angaben gemäß § 5 DDG">
         <P>
           {LEGAL.companyName}
           <br />
@@ -35,7 +43,7 @@ export default function ImprintPage() {
         </P>
       </LegalSection>
 
-      <LegalSection title="Kontakt">
+      <LegalSection id="kontakt" title="Kontakt">
         <P>
           Telefon: <Link href={LEGAL.phoneHref}>{LEGAL.phone}</Link>
           <br />
@@ -53,7 +61,10 @@ export default function ImprintPage() {
         </P>
       </LegalSection>
 
-      <LegalSection title="Berufsbezeichnung und berufsrechtliche Regelungen">
+      <LegalSection
+        id="beruf"
+        title="Berufsbezeichnung und berufsrechtliche Regelungen"
+      >
         <P>
           Berufsbezeichnung: {craft.profession}
           <br />
@@ -91,14 +102,17 @@ export default function ImprintPage() {
         </P>
       </LegalSection>
 
-      <LegalSection title="Verbraucherstreitbeilegung / Universalschlichtungsstelle">
+      <LegalSection
+        id="schlichtung"
+        title="Verbraucherstreitbeilegung / Universalschlichtungsstelle"
+      >
         <P>
           Wir sind nicht bereit oder verpflichtet, an Streitbeilegungsverfahren
           vor einer Verbraucherschlichtungsstelle teilzunehmen (§ 36 VSBG).
         </P>
       </LegalSection>
 
-      <LegalSection title="Haftung für Inhalte">
+      <LegalSection id="haftung" title="Haftung für Inhalte">
         <P>
           Als Diensteanbieter sind wir für eigene Inhalte auf diesen Seiten nach
           den allgemeinen Gesetzen verantwortlich. Wir sind jedoch nicht
@@ -129,7 +143,7 @@ export default function ImprintPage() {
         </P>
       </LegalSection>
 
-      <LegalSection title="Urheberrecht">
+      <LegalSection id="urheberrecht" title="Urheberrecht">
         <P>
           Die durch die Seitenbetreiber erstellten Inhalte und Werke auf diesen
           Seiten unterliegen dem deutschen Urheberrecht. Die Vervielfältigung,

@@ -19,7 +19,7 @@ describe('About Page', () => {
   it('renders breadcrumb navigation with link to home', () => {
     renderWithTheme(<AboutPage />)
 
-    const breadcrumbs = screen.getByLabelText('breadcrumb')
+    const breadcrumbs = screen.getByRole('navigation', { name: 'Seitenpfad' })
     const homeLink = within(breadcrumbs).getByRole('link', {
       name: /Startseite/,
     })
@@ -127,15 +127,13 @@ describe('About Page', () => {
     expect(productsLink).toHaveAttribute('href', '/products')
   })
 
-  it('lazy-loads below-the-fold images', () => {
+  it('lädt das historische Titelbild sofort und das Foto des Rundgangs später', () => {
     renderWithTheme(<AboutPage />)
-
-    const images = screen.getAllByRole('img')
-    expect(images.length).toBeGreaterThanOrEqual(2)
-    images.forEach((img) => {
-      expect(img).toHaveAttribute('loading', 'lazy')
-      expect(img).toHaveAttribute('decoding', 'async')
-    })
+    const photo = screen.getByRole('img', { name: /Backofen/ })
+    expect(photo).toHaveAttribute('loading', 'eager')
+    const tour = screen.getByRole('img', { name: /Verkaufstheke/ })
+    expect(tour).toHaveAttribute('loading', 'lazy')
+    expect(tour).toHaveAttribute('decoding', 'async')
   })
 
   it('has proper semantic heading structure', () => {

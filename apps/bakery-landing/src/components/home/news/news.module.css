@@ -1,0 +1,58 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(24px, 2.5vw, 42px);
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: 100%;
+}
+.image {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.44;
+  overflow: hidden;
+  border-radius: 20px;
+  margin-bottom: 26px;
+  background: #f5ebdb;
+}
+.image img {
+  object-fit: cover;
+  transition: transform 0.6s;
+}
+.card h2 {
+  font: normal clamp(1.75rem, 2.7vw, 2.75rem) / 1.12 var(--bakery-display);
+  letter-spacing: -0.04em;
+  margin-bottom: 12px;
+  hyphens: auto;
+}
+.card h2 + p {
+  margin-bottom: 12px;
+}
+.card span {
+  margin-top: auto;
+  gap: 8px;
+  border-bottom: 1px solid #ba9276;
+}
+.card:is(:hover, :focus-visible) span {
+  border-color: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card:is(:hover, :focus-visible) img {
+    transform: scale(1.06);
+  }
+}
+@media (max-width: 740px) {
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+  .image {
+    margin-bottom: 20px;
+  }
+  .card h2 {
+    font-size: 2rem;
+  }
+}

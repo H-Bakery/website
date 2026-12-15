@@ -4,7 +4,6 @@ import {
   Box,
   BoxProps,
   Button,
-  Container,
   Grid,
   Typography,
   Pagination,
@@ -23,6 +22,7 @@ import ClearIcon from '@mui/icons-material/Clear'
 import SearchIcon from '@mui/icons-material/Search'
 import SortIcon from '@mui/icons-material/Sort'
 import EnhancedProductCard from './EnhancedProductCard'
+import pageStyles from '../../subpage.module.css'
 import Filter, { ALL_CATEGORIES, FILTERS } from '../../products/Filter'
 import { HEADER_SPACE } from '../../header'
 import { Product } from '../../../types/product'
@@ -380,13 +380,14 @@ const Products: React.FC<Props> = (props) => {
   return (
     <Box
       sx={{
-        py: 4,
+        pt: { xs: 2.5, md: 4 },
+        pb: { xs: 5, md: 9 },
         ...sx,
       }}
       component="section"
       aria-label="Produkt Liste"
     >
-      <Container>
+      <div className={pageStyles.width}>
         {header ||
           (title && (
             <Box sx={{ mb: 3 }}>
@@ -413,6 +414,19 @@ const Products: React.FC<Props> = (props) => {
             sx={{
               display: 'flex',
               flexDirection: { xs: 'column', sm: 'row' },
+              '& .MuiOutlinedInput-root': {
+                bgcolor: '#fffcf6',
+                borderRadius: '14px',
+                minHeight: 50,
+                fontFamily: 'var(--bakery-sans)',
+                '& fieldset': { borderColor: '#a58a72' },
+              },
+              '& .MuiInputLabel-root': {
+                fontFamily: 'var(--bakery-sans)',
+                fontSize: '1.1rem',
+              },
+              '& svg': { color: 'primary.main' },
+              '& input::placeholder': { color: 'text.secondary', opacity: 1 },
               justifyContent: 'space-between',
               alignItems: { xs: 'stretch', sm: 'center' },
               mb: 3,
@@ -421,12 +435,13 @@ const Products: React.FC<Props> = (props) => {
           >
             <TextField
               label="Produkte suchen"
+              placeholder="z. B. Brot oder vegan"
               variant="outlined"
               size="small"
               value={searchTerm}
               inputRef={searchInputRef}
               onChange={(e) => changeSearch(e.target.value)}
-              sx={{ flexGrow: 1, maxWidth: { sm: 300 } }}
+              sx={{ flexGrow: 1 }}
               InputProps={{
                 startAdornment: (
                   <InputAdornment position="start">
@@ -448,7 +463,7 @@ const Products: React.FC<Props> = (props) => {
               }}
             />
 
-            <FormControl size="small" sx={{ minWidth: 200 }}>
+            <FormControl size="small" sx={{ minWidth: 250 }}>
               <InputLabel id="sort-select-label" shrink>
                 Sortieren nach
               </InputLabel>
@@ -489,7 +504,7 @@ const Products: React.FC<Props> = (props) => {
               <Typography
                 ref={resultsHeadingRef}
                 component="h2"
-                variant="h6"
+                variant="inherit"
                 tabIndex={-1}
                 sx={styles.resultsHeading}
               >
@@ -504,6 +519,12 @@ const Products: React.FC<Props> = (props) => {
                 variant="body2"
                 color="text.secondary"
                 aria-hidden="true"
+                sx={{
+                  font: {
+                    xs: '.88rem var(--bakery-sans)',
+                    sm: '1rem var(--bakery-sans)',
+                  },
+                }}
               >
                 {countLabel(filteredItems.length)}
                 {totalPages > 1 && ` · Seite ${safePage} von ${totalPages}`}
@@ -599,7 +620,7 @@ const Products: React.FC<Props> = (props) => {
             />
           </Box>
         )}
-      </Container>
+      </div>
     </Box>
   )
 }
@@ -610,10 +631,12 @@ const styles = {
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'baseline',
-    columnGap: 2,
+    columnGap: 1,
     mb: 2,
   },
   resultsHeading: {
+    font: 'normal clamp(1.75rem, 3vw, 2.75rem)/1.15 var(--bakery-display)',
+    letterSpacing: '-.035em',
     // Ziel nach einem Seitenwechsel (Scrollen und Fokus, tabIndex -1). Der
     // Header ist fixiert: beim Hochscrollen nicht darunter verschwinden.
     scrollMarginTop: {

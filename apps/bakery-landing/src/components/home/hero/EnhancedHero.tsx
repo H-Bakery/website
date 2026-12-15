@@ -1,14 +1,12 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import ArrowForward from '@mui/icons-material/ArrowForward'
 import ArrowBack from '@mui/icons-material/ArrowBack'
-import AccessTimeRounded from '@mui/icons-material/AccessTimeRounded'
-import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded'
 import Leaf from '../../icons/Leaf'
-import { getOpenStatus, type OpenStatus } from '../../../utils/openingHours'
+import OpeningStatus from './OpeningStatus'
 import styles from './hero.module.css'
 
 const scenes = [
@@ -16,35 +14,6 @@ const scenes = [
   { file: 'croissants', alt: 'Goldbraune Croissants auf einem Holztisch' },
   { file: 'brezeln', alt: 'Drei Laugenbrezeln mit grobem Salz' },
 ]
-
-function getStatusLabel(status: OpenStatus | null) {
-  switch (status?.kind) {
-    case undefined:
-      return { title: 'Öffnungszeiten ansehen' }
-    case 'open':
-      return { title: 'Jetzt geöffnet', detail: `Heute ${status.todayHours}` }
-    case 'opens-later':
-      return {
-        title: 'Jetzt geschlossen',
-        detail: `Öffnet heute um ${status.opens}\u00a0Uhr`,
-      }
-    case 'feiertag':
-      // Für Feiertage sind keine Öffnungszeiten hinterlegt.
-      return {
-        title: `Heute Feiertag (${status.name})`,
-        detail: 'Öffnungszeiten bitte telefonisch erfragen',
-      }
-    case 'ruhetag':
-    case 'closed-for-today':
-      return {
-        title:
-          status.kind === 'ruhetag' ? 'Heute Ruhetag' : 'Jetzt geschlossen',
-        detail: status.next
-          ? `Öffnet ${status.next.day} um ${status.next.time}\u00a0Uhr`
-          : undefined,
-      }
-  }
-}
 
 function BakerySeal() {
   return (
@@ -87,16 +56,6 @@ function BakerySeal() {
 
 export default function EnhancedHero() {
   const [active, setActive] = useState(0)
-  const [status, setStatus] = useState<OpenStatus | null>(null)
-  const { title, detail } = getStatusLabel(status)
-
-  useEffect(() => {
-    const update = () => setStatus(getOpenStatus())
-    update()
-    const timer = window.setInterval(update, 60000)
-    return () => window.clearInterval(timer)
-  }, [])
-
   const step = (delta: number) => {
     setActive((index) => (index + delta + scenes.length) % scenes.length)
   }
@@ -146,19 +105,7 @@ export default function EnhancedHero() {
               <Leaf /> Vegan
             </a>
           </div>
-          <a
-            className={styles.hours}
-            data-status={status?.kind}
-            href="#location-hours"
-          >
-            <AccessTimeRounded />
-            <span aria-live="polite" aria-atomic="true">
-              <strong>{title}</strong>
-              {detail && <span>{detail}</span>}
-            </span>
-            <KeyboardArrowDownRounded />
-            <span className={styles.srOnly}>Zu den Öffnungszeiten</span>
-          </a>
+          <OpeningStatus href="#location-hours" />
         </div>
       </div>
       <div

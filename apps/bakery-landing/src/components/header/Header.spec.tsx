@@ -80,6 +80,23 @@ describe('Header', () => {
     )
   })
 
+  it.each([
+    ['/news/musterbeitrag', 'Neuigkeiten'],
+    ['/products/1', 'Sortiment'],
+  ])(
+    'hebt für %s den Bereich hervor und belässt aria-current auf der tatsächlichen Seite',
+    (path, label) => {
+      mockUsePathname.mockReturnValue(path)
+      renderWithTheme(<Header />)
+      const link = within(desktopNav()).getByRole('link', {
+        name: label,
+        hidden: true,
+      })
+      expect(link).toHaveClass('active')
+      expect(link).not.toHaveAttribute('aria-current')
+    }
+  )
+
   it('hat einen Hamburger mit mindestens 44x44 Trefferfläche', () => {
     renderWithTheme(<Header />)
 

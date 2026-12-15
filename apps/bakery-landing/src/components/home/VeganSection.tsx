@@ -1,3 +1,4 @@
+import { Breadcrumbs } from '../Hero'
 import Link from 'next/link'
 import ArrowForward from '@mui/icons-material/ArrowForward'
 import Leaf from '../icons/Leaf'
@@ -15,6 +16,7 @@ export default function VeganSection({
   const Heading = standalone ? 'h1' : 'h2'
   return (
     <section id="vegan" aria-labelledby="vegan-title" className={styles.banner}>
+      {standalone && <Breadcrumbs current="Vegan" />}
       <div className={styles.copy}>
         <span>
           <Leaf /> Rein pflanzlich

@@ -1,87 +1,60 @@
-import React from 'react'
-import { Box, Container, Typography, Breadcrumbs, Link } from '@mui/material'
-import HomeIcon from '@mui/icons-material/Home'
+import type { ReactNode } from 'react'
 import Hero from '../Hero'
+import page from '../subpage.module.css'
+import styles from './legal.module.css'
 
 interface LegalPageProps {
   title: string
-  icon: React.ReactNode
-  children: React.ReactNode
+  icon: ReactNode
+  links: Record<string, string>
+  children: ReactNode
 }
 
-/** Gemeinsames Layout für Impressum & Datenschutzerklärung */
-export function LegalPage({ title, icon, children }: LegalPageProps) {
+export function LegalPage({ title, icon, links, children }: LegalPageProps) {
   return (
-    <>
-      <Container maxWidth="lg" sx={{ py: 4 }}>
-        <Box sx={{ mb: 4 }}>
-          <Breadcrumbs aria-label="breadcrumb">
-            <Link
-              underline="hover"
-              color="inherit"
-              href="/"
-              sx={{ display: 'flex', alignItems: 'center' }}
-            >
-              <HomeIcon sx={{ mr: 0.5 }} fontSize="small" />
-              Startseite
-            </Link>
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                color: 'text.primary',
-              }}
-            >
-              {icon}
-              {title}
-            </Box>
-          </Breadcrumbs>
-        </Box>
-      </Container>
-
+    <div className={page.page}>
       <Hero title={title} />
-
-      <Container
-        component="article"
-        maxWidth="md"
-        sx={{
-          py: 6,
-          '& a': { color: 'primary.main', wordBreak: 'break-word' },
-        }}
-      >
-        {children}
-      </Container>
-    </>
+      <div className={`${styles.layout} ${page.width} ${page.block}`}>
+        <nav className={styles.nav} aria-label="Auf dieser Seite">
+          <div>{icon}Auf dieser Seite</div>
+          {Object.entries(links).map(([id, label]) => (
+            <a key={id} href={`#${id}`}>
+              {label}
+            </a>
+          ))}
+        </nav>
+        <article className={styles.article}>
+          {children}
+          <a className={page.link} href="#inhalt">
+            Nach oben ↑
+          </a>
+        </article>
+      </div>
+    </div>
   )
 }
 
 interface SectionProps {
+  id?: string
   title: string
-  children: React.ReactNode
+  children: ReactNode
   level?: 'h2' | 'h3'
 }
 
-export function LegalSection({ title, children, level = 'h2' }: SectionProps) {
-  const isSub = level === 'h3'
+export function LegalSection({
+  id,
+  title,
+  children,
+  level: Heading = 'h2',
+}: SectionProps) {
   return (
-    <Box component="section" sx={{ mt: isSub ? 3 : 5 }}>
-      <Typography
-        variant={isSub ? 'h6' : 'h5'}
-        component={level}
-        gutterBottom
-        sx={{ fontWeight: 700 }}
-      >
-        {title}
-      </Typography>
+    <section id={id}>
+      <Heading>{title}</Heading>
       {children}
-    </Box>
+    </section>
   )
 }
 
-export function P({ children }: { children: React.ReactNode }) {
-  return (
-    <Typography variant="body1" paragraph>
-      {children}
-    </Typography>
-  )
+export function P({ children }: { children: ReactNode }) {
+  return <p>{children}</p>
 }

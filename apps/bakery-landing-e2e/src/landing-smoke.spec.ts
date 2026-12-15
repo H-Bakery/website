@@ -239,7 +239,47 @@ test.describe('Sortiment', () => {
 })
 
 test.describe('Seiten', () => {
+  test('Neuigkeiten führen zu einem Beitrag mit Seitenpfad und zurück', async ({
+    page,
+  }) => {
+    await page.goto('/news')
+    const first = page.getByRole('main').getByRole('article').first()
+    const title = await first.getByRole('heading', { level: 2 }).innerText()
+    await first.getByRole('link').click()
+    await expect(page).toHaveURL(/\/news\/[^/]+$/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Seitenpfad' })
+        .getByRole('link', { name: 'Neuigkeiten' })
+    ).toHaveAttribute('href', '/news')
+    await page.getByRole('link', { name: 'Alle Neuigkeiten' }).click()
+    await expect(page).toHaveURL(/\/news$/)
+  })
+
+  for (const path of ['/datenschutz', '/imprint']) {
+    test(`Sprunglinks auf ${path} führen zu sichtbaren Abschnitten`, async ({
+      page,
+    }) => {
+      await page.goto(path)
+      const links = page
+        .getByRole('navigation', { name: 'Auf dieser Seite' })
+        .getByRole('link')
+      for (const href of await links.evaluateAll((items) =>
+        items.map((item) => item.getAttribute('href'))
+      )) {
+        if (!href?.startsWith('#')) throw new Error('Sprungziel fehlt')
+        await expect(page.locator(href).locator('h2')).toHaveCount(1)
+      }
+      await links.last().click()
+      await expect(page.locator('section:target h2')).toBeInViewport()
+      await page.getByRole('link', { name: /Nach oben/ }).click()
+      await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
+    })
+  }
+
   test('Kontakt nennt Öffnungszeiten', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-15T17:00:00Z'))
     await page.goto('/contact')
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'Kontakt'
@@ -248,6 +288,32 @@ test.describe('Seiten', () => {
     await expect(main).toContainText('Öffnungszeiten')
     await expect(main).toContainText('Montag')
     await expect(main).toContainText('Samstag')
+    await main
+      .getByRole('link', { name: /Jetzt geschlossen Öffnet Mittwoch/ })
+      .click()
+    await expect(
+      main.getByRole('table', { name: 'Öffnungszeiten der Woche' })
+    ).toBeInViewport()
+    await main.getByRole('link', { name: /^Adresse/ }).click()
+    await expect(
+      main.getByRole('heading', { name: 'So finden Sie uns' })
+    ).toBeInViewport()
+  })
+
+  test('Offline-Seite zeigt Öffnungszeiten und Kontakt ohne weitere Downloads', async ({
+    page,
+  }) => {
+    await page.goto('/offline.html')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Sie sind offline'
+    )
+    await expect(page.getByRole('table')).toContainText('Telefon')
+    await expect(
+      page.locator('link[rel="stylesheet"], script[src], img')
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Seite neu laden' })
+    ).toBeVisible()
   })
 
   test('unbekannte Adresse liefert die 404-Seite mit Weg zurück', async ({
@@ -336,7 +402,9 @@ test('Vegane Auswahl und Suchmaschinendaten sind im statischen HTML verlinkt', a
 
     await page.locator('main a[href^="/products/"]').first().click()
     await expect(
-      page.getByRole('main').getByText('Vegan', { exact: true })
+      page
+        .getByRole('article')
+        .getByRole('link', { name: 'Vegan', exact: true })
     ).toBeVisible()
   } else {
     expect(list).toBeUndefined()

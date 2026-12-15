@@ -70,6 +70,31 @@ erhält keine Vegan-Kennzeichnung. Änderungen werden mit dem nächsten Build si
 - `landing-smoke.spec.ts` prüft Bildwechsel, Brotplan sowie den Weg von der Startseite
   über die vegane Auswahl zum Produkt mit deaktiviertem JavaScript.
 
+## Unterseiten und Navigation
+
+Die öffentlichen Unterseiten verwenden `components/subpage.module.css` für Schrift,
+Farben, Seitenbreite, Links und Sprungziele. `components/Hero.tsx` liefert den
+Seitenkopf mit Bild oder Ofenwappen und den Seitenpfad. Auf einer Produkt- oder
+Beitragsseite bleibt der zugehörige Bereich im Menü hervorgehoben. Der Seitenpfad
+führt zurück zur Übersicht und kennzeichnet die aktuelle Seite.
+
+- Auf `/about` steht das historische Foto direkt am Anfang. Der Link zur Geschichte
+  führt zur Zeitleiste unterhalb des Rundgangs.
+- Auf `/contact` nutzt der Öffnungsstatus dieselbe Komponente wie auf der Startseite
+  (`components/home/hero/OpeningStatus.tsx`). Er führt zur Wochentabelle, die
+  Adresszeile zur Anfahrt. Das Laden der Karte erfordert weiterhin die Einwilligung.
+- Die Bestellseite erklärt die Schritte bis zum Absenden der Nachricht. Der Korb
+  und die telefonische Vorbestellung sind von dort direkt erreichbar.
+- Die Beiträge auf `/news` und `/news/[slug]` zeigen Datum und Kategorie.
+  Die Detailansicht enthält genau eine Hauptüberschrift und Links zur Übersicht
+  und zum Kontakt.
+- Auf `/imprint` und `/datenschutz` führt „Auf dieser Seite“ zu wichtigen Abschnitten.
+  Die Schlüssel der Links in `LegalPage` müssen den IDs der jeweiligen
+  `LegalSection` entsprechen. `landing-smoke.spec.ts` prüft die Ziele im Export.
+- Die eigenständige `public/offline.html` verwendet nur eingebettetes CSS und
+  Systemschriften. Sie lädt beim Wechsel zurück in den Onlinebetrieb die Seite neu.
+  Ihre statischen Kontaktangaben und Zeiten sind bei Änderungen mitzuprüfen.
+
 ## Sortiment (`/products`)
 
 One component holds the whole listing: `components/home/products/index.tsx` (`Products` with
@@ -80,6 +105,10 @@ categories would match.
 - **Category tiles** (`components/products/Filter.tsx`) are toggle buttons (`aria-pressed`) in a
   group „Kategorie“: reachable with Tab, Enter/Space selects. The value is the label as it stands
   on the product (`Brot`, `Brötchen`, …).
+- Auf der Detailseite steht die Bestellmöglichkeit neben dem Preis. Ein vorhandenes
+  Vegan-Kennzeichen führt zur veganen Auswahl. Fehlt selbst eine Kategorieillustration,
+  erscheint im Bildrahmen ein neutrales Symbol. Ähnliche Produkte und Alternativen
+  nutzen dieselben Karten wie das Sortiment.
 - **Search** (`searchProducts`, `normalizeSearch`): every word must appear in the name or the
   category; case, umlauts and ß don't matter (`broetchen` = `Brötchen`, `weissbrot` = `Weißbrot`),
   hyphens in names don't count (`kirschtorte`). Only if that finds nothing does the bare vowel

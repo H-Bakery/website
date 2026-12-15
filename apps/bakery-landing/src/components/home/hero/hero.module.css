@@ -164,6 +164,8 @@
 }
 
 .hours {
+  --honey: #ffce83;
+  font-family: var(--bakery-sans);
   min-height: 80px;
   margin-top: 20px;
   gap: 14px;

@@ -1,49 +1,54 @@
-import { Box, Container, Typography } from '@mui/material'
-import React from 'react'
-import Divider from './icons/brand/Divider'
+import Link from 'next/link'
+import type { ReactNode } from 'react'
+import styles from './subpage.module.css'
 
-interface Props {
-  title: string
+interface BreadcrumbProps {
+  current: string
+  parent?: { href: string; label: string }
 }
 
-const Hero: React.FC<Props> = (props) => {
-  const { title } = props
-
+export function Breadcrumbs({ current, parent }: BreadcrumbProps) {
   return (
-    <Box
-      sx={{
-        // Den Platz des fixierten Headers reserviert der Header selbst
-        // (HEADER_SPACE); hier nur noch der Abstand zum Titel
-        pt: { xs: 6, md: 7 },
-        pb: 3,
-      }}
-    >
-      <Container
-        sx={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-
-          '& svg': {
-            maxWidth: '80vw',
-          },
-        }}
-      >
-        <Typography
-          variant="h3"
-          component="h1"
-          textAlign="center"
-          sx={{
-            fontSize: { xs: '8vw', md: '3rem' },
-            mb: 2,
-          }}
-        >
-          {title}
-        </Typography>
-        <Divider />
-      </Container>
-    </Box>
+    <nav aria-label="Seitenpfad" className={styles.crumbs}>
+      <Link href="/">Startseite</Link>
+      {parent && <Link href={parent.href}>{parent.label}</Link>}
+      <span aria-current="page">{current}</span>
+    </nav>
   )
 }
 
-export default Hero
+interface Props {
+  title: string
+  current?: string
+  image?: keyof typeof images
+  children?: ReactNode
+}
+
+const images = {
+  croissants: '/assets/images/bakery/croissants.webp',
+  brezeln: '/assets/images/bakery/brezeln.webp',
+  laden: '/assets/images/optimized/bakery/artisan-croissants-original.webp',
+}
+
+export default function Hero({
+  title,
+  current = title,
+  image,
+  children,
+}: Props) {
+  return (
+    <div className={styles.hero} data-image={image}>
+      {image && (
+        <div
+          className={styles.photo}
+          style={{ backgroundImage: `url(${images[image]})` }}
+        />
+      )}
+      <div className={styles.width}>
+        <Breadcrumbs current={current} />
+        <h1>{title}</h1>
+        {children}
+      </div>
+    </div>
+  )
+}

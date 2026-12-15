@@ -1,7 +1,4 @@
-import React from 'react'
-import { Box, Container, Breadcrumbs, Link } from '@mui/material'
-import HomeIcon from '@mui/icons-material/Home'
-import NewspaperIcon from '@mui/icons-material/Newspaper'
+import page from '../../components/subpage.module.css'
 import News from '../../components/home/news'
 import Hero from '../../components/Hero'
 import { getAllNews } from '../../services/newsService'
@@ -19,41 +16,11 @@ export default function NewsPage() {
   const news = getAllNews()
 
   return (
-    <>
-      <Container maxWidth="lg" sx={{ py: 4 }}>
-        {/* Breadcrumb Navigation */}
-        <Box sx={{ mb: 4 }}>
-          <Breadcrumbs aria-label="breadcrumb">
-            <Link
-              underline="hover"
-              color="inherit"
-              href="/"
-              sx={{ display: 'flex', alignItems: 'center' }}
-            >
-              <HomeIcon sx={{ mr: 0.5 }} fontSize="small" />
-              Startseite
-            </Link>
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                color: 'text.primary',
-              }}
-            >
-              <NewspaperIcon sx={{ mr: 0.5 }} fontSize="small" />
-              Neuigkeiten
-            </Box>
-          </Breadcrumbs>
-        </Box>
-      </Container>
-
+    <div className={page.page}>
       <Hero title="Neuigkeiten" />
-
-      <Container maxWidth="lg" sx={{ py: 4 }}>
-        <Box mb={6}>
-          <News news={news} />
-        </Box>
-      </Container>
-    </>
+      <div className={`${page.width} ${page.block}`}>
+        <News news={news} />
+      </div>
+    </div>
   )
 }
