@@ -79,11 +79,11 @@ Rechners: Ergebnisse werden hier unter „Probelauf“ nachgetragen.
 Gegen das echte lokale Modell, 88 **synthetische** Nachrichten (49 zum Abstimmen, 18 zurückgehalten,
 21 schwere Fälle), Katalog = 113 aktive hq-Produkte als ID-Aufzählung, `reasoning_effort: "none"`:
 
-| Satz | Bestellung erkannt (Precision/Recall) | falsch als Bestellung | Produkt + Menge | Datum | Uhrzeit |
-|---|---|---|---|---|---|
-| abgestimmt (49) | 1,00 / 1,00 | 0/14 | 35/35 | 35/35 | 35/35 |
-| zurückgehalten (18) | 1,00 / 1,00 | 0/4 | 14/14 | 13/14 | 14/14 |
-| schwer (21, einmal) | 1,00 / 1,00 | 0/5 | 16/16 | 15/16 | 14/16 |
+| Satz                | Bestellung erkannt (Precision/Recall) | falsch als Bestellung | Produkt + Menge | Datum | Uhrzeit |
+| ------------------- | ------------------------------------- | --------------------- | --------------- | ----- | ------- |
+| abgestimmt (49)     | 1,00 / 1,00                           | 0/14                  | 35/35           | 35/35 | 35/35   |
+| zurückgehalten (18) | 1,00 / 1,00                           | 0/4                   | 14/14           | 13/14 | 14/14   |
+| schwer (21, einmal) | 1,00 / 1,00                           | 0/5                   | 16/16           | 15/16 | 14/16   |
 
 - Schema in 88/88 Fällen eingehalten, nie eine ID außerhalb der Aufzählung. `low` statt `none`
   bringt kaum etwas bei ~30 % mehr Dauer. Dauer p50 6–8 s, p90 8–13 s bei voll belegtem Server
