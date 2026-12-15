@@ -275,6 +275,14 @@ check "gemeinsamer Block: /api -> 5000, sonst -> 4201" sh -c "sed -n '/^# >>> ge
 check "Mikrofon nur für dieselbe Origin" grep -Fq 'Permissions-Policy "camera=(), microphone=(self), geolocation=(), payment=(), usb=()"' "$CADDY_DIR/Caddyfile"
 check "HTTPS-Caddyfile setzt HSTS" sh -c "grep -v '^[[:space:]]*#' '$CADDY_DIR/Caddyfile' | grep -q 'Strict-Transport-Security'"
 check "LAN-HTTP ohne HSTS, ohne TLS, auf :80" sh -c "! grep -v '^[[:space:]]*#' '$CADDY_DIR/Caddyfile.lan-http' | grep -q 'Strict-Transport-Security\|tls ' && grep -q '^:80 {' '$CADDY_DIR/Caddyfile.lan-http' && grep -q 'auto_https off' '$CADDY_DIR/Caddyfile.lan-http'"
+# Tunnel-Ausgang (TASK-104): derselbe Block in beiden Caddyfiles, nur auf Loopback, nur /api/extern/*
+check "extern-Block in beiden Caddyfiles gleich" sh -c "test -n \"\$(sed -n '/^# >>> extern/,/^# <<< extern/p' '$CADDY_DIR/Caddyfile')\" && test \"\$(sed -n '/^# >>> extern/,/^# <<< extern/p' '$CADDY_DIR/Caddyfile')\" = \"\$(sed -n '/^# >>> extern/,/^# <<< extern/p' '$CADDY_DIR/Caddyfile.lan-http')\""
+for cf in Caddyfile Caddyfile.lan-http; do
+  EXTERN_BLOCK="$(sed -n '/^# >>> extern/,/^# <<< extern/p' "$CADDY_DIR/$cf" | grep -v '^[[:space:]]*#')"
+  check "$cf: Tunnel-Ausgang nur auf 127.0.0.1:8081" sh -c "printf '%s' '$EXTERN_BLOCK' | grep -Fq 'http://127.0.0.1:8081 {' && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'bind 127.0.0.1'"
+  check "$cf: Tunnel-Ausgang lässt nur /api/extern durch, Rest 404" sh -c "printf '%s' '$EXTERN_BLOCK' | grep -Fq '@extern path /api/extern /api/extern/*' && test \"\$(printf '%s' '$EXTERN_BLOCK' | grep -c 'reverse_proxy')\" = 1 && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'respond \"Nicht gefunden.\" 404'"
+  check "$cf: Tunnel-Ausgang ohne Zugriffsprotokoll" sh -c "! printf '%s' '$EXTERN_BLOCK' | grep -Eq '^[[:space:]]*log'"
+done
 # X-Forwarded-* nur von einem Proxy auf der Box (tailscale serve -> 127.0.0.1:80), sonst
 # überschreibt Caddy X-Forwarded-Proto mit http und die Spracheingabe antwortet 403.
 for cf in Caddyfile Caddyfile.lan-http; do
@@ -282,6 +290,7 @@ for cf in Caddyfile Caddyfile.lan-http; do
 done
 if command -v caddy >/dev/null 2>&1; then
   expect 0 "caddy adapt Caddyfile.lan-http" caddy adapt --adapter caddyfile --config "$CADDY_DIR/Caddyfile.lan-http"
+  check "caddy adapt Caddyfile.lan-http: Tunnel-Ausgang lauscht nur auf 127.0.0.1:8081" sh -c "caddy adapt --adapter caddyfile --config '$CADDY_DIR/Caddyfile.lan-http' 2>/dev/null | grep -Fq '127.0.0.1:8081'"
   check "caddy adapt Caddyfile.lan-http: trusted_proxies 127.0.0.1/32 + ::1" sh -c "caddy adapt --adapter caddyfile --config '$CADDY_DIR/Caddyfile.lan-http' 2>/dev/null | grep -o '\"trusted_proxies\":{[^}]*}' | grep -Fq '\"ranges\":[\"127.0.0.1/32\",\"::1\"]'"
 fi
 

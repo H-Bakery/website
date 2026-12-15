@@ -399,6 +399,8 @@ jobs:
             bakery-landing,
             bakery-partybrezel,
             bakery-digitale-baeckerei,
+            bakery-app,
+            bakery-partner,
             bakery-api,
           ]
     steps:

@@ -22,6 +22,8 @@
  *   InboxEntry                                   eingang_entries (TASK-093 WhatsApp-Eingang)
  *   InboxMessage, InboxOutbox, AppSetting        eingang_messages, eingang_outbox, app_settings
  *                                                (TASK-094 WhatsApp-Antworten)
+ *   ExternSession, ExternRefreshToken            extern_sessions, extern_refresh_tokens
+ *                                                (TASK-104 öffentlicher Zugang)
  *
  * The legacy models (Cash, Chat, Product, Order, Inventory, Recipe, ...) were
  * deleted with the unmounted code in B12; their tables may still sit in an old
@@ -76,6 +78,8 @@ import { default as InboxMessage } from './InboxMessage'
 import { default as InboxKiCounter } from './InboxKiCounter'
 import { default as InboxOutbox } from './InboxOutbox'
 import { default as AppSetting } from './AppSetting'
+import { default as ExternSession } from './ExternSession'
+import { default as ExternRefreshToken } from './ExternRefreshToken'
 
 // Sequelize instance - set during initializeModels
 let _sequelize: Sequelize | undefined
@@ -137,6 +141,8 @@ export {
   InboxOutbox,
   InboxKiCounter,
   AppSetting,
+  ExternSession,
+  ExternRefreshToken,
 }
 
 /** The models `initializeModels()` sets up, in dependency order. */
@@ -187,6 +193,8 @@ export const PILOT_MODELS = [
   InboxOutbox,
   InboxKiCounter,
   AppSetting,
+  ExternSession,
+  ExternRefreshToken,
 ] as const
 
 export async function initializeModels(seq: Sequelize): Promise<void> {

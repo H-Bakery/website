@@ -19,7 +19,7 @@
  */
 import * as path from 'path'
 
-import express, { Application } from 'express'
+import express, { Application, RequestHandler } from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import { Sequelize } from 'sequelize'
@@ -64,6 +64,7 @@ import {
   createInvoicesRouter,
   InvoicesRouterOptions,
 } from './routes/invoices.routes'
+import { createExternModule, ExternOptions } from './routes/extern.routes'
 import { createRecipesRouter } from './routes/recipes.routes'
 import { createProductInfoRouter } from './routes/product-info.routes'
 import { RecipesOptions } from './services/recipes.service'
@@ -194,6 +195,12 @@ export interface CreateAppOptions {
   eingang?: EingangRouterOptions
   /** Assistent in der Verwaltung (TASK-096): Modell, Datum, Basis-URL, Log (Tests). */
   assistent?: AssistentRouterOptions
+  /**
+   * Öffentlicher Zugang für Partner und Kunden (TASK-104, `/api/extern`).
+   * Standard: Schalter `EXTERN_API`, Origins `EXTERN_CORS_ORIGINS`; ohne
+   * `EXTERN_API=an` antwortet der ganze Pfad 404.
+   */
+  extern?: ExternOptions
 }
 
 export function createApp(options: CreateAppOptions = {}): Application {
@@ -203,13 +210,24 @@ export function createApp(options: CreateAppOptions = {}): Application {
 
   const auth = createAuthService(options.auth)
 
+  // `/api/extern` (TASK-104) hat eigenes CORS, eigenen Körper-Parser und ein
+  // eigenes Zugriffsprotokoll - die Verwaltung teilt nichts davon mit ihm.
+  const notExtern =
+    (handler: RequestHandler): RequestHandler =>
+    (req, res, next) =>
+      req.path === '/api/extern' || req.path.startsWith('/api/extern/')
+        ? next()
+        : handler(req, res, next)
+
   app.use(helmet())
   app.use(
-    cors({
-      origin: options.corsOrigins ?? false,
-      methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-      allowedHeaders: ['Content-Type', 'Authorization', STATION_TOKEN_HEADER],
-    })
+    notExtern(
+      cors({
+        origin: options.corsOrigins ?? false,
+        methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
+        allowedHeaders: ['Content-Type', 'Authorization', STATION_TOKEN_HEADER],
+      })
+    )
   )
   // W4 verification round 2: API answers carry names, phone numbers and
   // money. Without this, Chrome kept them in its disk cache on the shared
@@ -218,9 +236,9 @@ export function createApp(options: CreateAppOptions = {}): Application {
     res.setHeader('Cache-Control', 'no-store')
     next()
   })
-  app.use(express.json({ limit: options.jsonLimit ?? '200kb' }))
+  app.use(notExtern(express.json({ limit: options.jsonLimit ?? '200kb' })))
   if (options.logRequests !== false) {
-    app.use(loggerMiddleware)
+    app.use(notExtern(loggerMiddleware))
   }
 
   // --- No session required (D5) -------------------------------------------
@@ -285,6 +303,16 @@ export function createApp(options: CreateAppOptions = {}): Application {
     options.eingang
   )
   app.use('/api/eingang/whatsapp', eingang.ingest)
+
+  // TASK-104: der öffentliche Zugang für Partner/Kunden - vor dem Guard, weil er
+  // keine Verwaltungssitzung kennt, und mit eigenen Tokens. Schalter aus = 404.
+  const extern = createExternModule({
+    products: () => hqProducts.service.read.list() as unknown[],
+    accessLog: options.logRequests !== false,
+    ...options.extern,
+  })
+  app.locals['extern'] = extern
+  app.use('/api/extern', extern.router)
 
   // --- Global guard: everything below needs a session (401) ---------------
   app.use('/api', requireAuth(auth))

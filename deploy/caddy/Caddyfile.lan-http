@@ -108,3 +108,38 @@
 :80 {
 	import bakery_site
 }
+
+# >>> extern: in Caddyfile und Caddyfile.lan-http gleich halten
+# (deploy/tests/run-tests.sh vergleicht diesen Block).
+#
+# Ausgang des Tunnels für den öffentlichen Zugang (TASK-104, docs/runbook.md
+# "Öffentlicher Zugang"). Der Tunnel (`cloudflared` oder `tailscale funnel`)
+# zeigt auf http://127.0.0.1:8081 - nur auf diese Loopback-Adresse, nie auf
+# die Haupt-Site: Das ist die einzige Tür von außen. Sie lässt NUR
+# /api/extern/* zur API durch; alles andere (auch /api/auth, /health, die
+# Verwaltung) beantwortet Caddy hier mit 404, bevor es die API sieht. Kein
+# TLS (der Tunnel terminiert es), kein Zugriffsprotokoll (URLs können
+# Eingaben enthalten), kleiner Körper (die API begrenzt zusätzlich auf 32 kB).
+# Ohne EXTERN_API=an in /etc/bakery/bakery.env antwortet auch /api/extern/* 404.
+http://127.0.0.1:8081 {
+	bind 127.0.0.1
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+	request_body {
+		max_size 64KB
+	}
+
+	@extern path /api/extern /api/extern/*
+	handle @extern {
+		reverse_proxy 127.0.0.1:5000
+	}
+
+	handle {
+		respond "Nicht gefunden." 404
+	}
+}
+# <<< extern

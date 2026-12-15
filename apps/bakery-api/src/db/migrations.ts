@@ -200,4 +200,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270920000000-whatsapp-ki.js',
     module: require('../../migrations/20270920000000-whatsapp-ki.js'),
   },
+  {
+    // TASK-104: extern_sessions + extern_refresh_tokens - Sitzungen der
+    // externen Konten (Partner, Kunden-App), getrennt von der Verwaltung, additive
+    name: '20271001000000-extern-zugang.js',
+    module: require('../../migrations/20271001000000-extern-zugang.js'),
+  },
 ]

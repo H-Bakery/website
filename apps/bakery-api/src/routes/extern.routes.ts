@@ -1,0 +1,352 @@
+/**
+ * `/api/extern/*` - der öffentliche, schmale Zugang für Partner (TASK-106)
+ * und später Kunden (TASK-105). Eigener Router, **keine** gemeinsame Sitzung,
+ * kein Cookie und keine Rolle mit der Verwaltung (`docs/api/extern.md`).
+ *
+ *   GET  /oeffentlich/sortiment       Produkte + Preise (Positivliste), ohne Anmeldung
+ *   GET  /oeffentlich/oeffnungszeiten Öffnungszeiten je Wochentag, ohne Anmeldung
+ *   POST /auth/refresh                { refreshToken } -> { success, data: { token, refreshToken, expiresIn } }
+ *   POST /auth/logout                 { refreshToken } -> beendet die Sitzung
+ *   /<art>/…                          Router der Kontoart (`kinds`): erst `public`
+ *                                     (Anmeldung, Einladung), dann hinter dem
+ *                                     Token-Guard `private`
+ *
+ * Schalter `EXTERN_API=an` (Standard aus): aus = der ganze Pfad antwortet 404,
+ * als gäbe es ihn nicht. Der Router hängt **vor** dem globalen Guard von
+ * `app.ts`, prüft aber nur externe Tokens - ein Verwaltungs-Token gilt hier
+ * nicht, ein externes nirgends sonst (Tests in beide Richtungen).
+ *
+ * Schutz: CORS nur für `EXTERN_CORS_ORIGINS`, Rate-Limit je IP und je Konto,
+ * 32-kB-Körper, Fehler ohne interne Details, ein eigenes Zugriffsprotokoll
+ * **ohne Query und ohne Körper** (keine Kundendaten in Logs).
+ */
+import cors from 'cors'
+import express, { ErrorRequestHandler, RequestHandler, Router } from 'express'
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
+
+import { asyncHandler, bearerToken } from '../auth/middleware'
+import { AppSetting } from '../models'
+import type { ExternKind } from '../models/ExternSession'
+import { audit, auditQuietly } from '../auth/audit'
+import {
+  createExternAuth,
+  ExternAuthOptions,
+  ExternAuthService,
+  ExternKindHooks,
+} from '../services/extern-auth.service'
+import { sendError } from '../utils/http-error'
+
+/* eslint-disable @typescript-eslint/no-var-requires */
+const publicCore = require('../services/extern-public.core')
+const waCore = require('../services/whatsapp-antworten.core')
+const openingTable = require('../services/opening-hours.core')
+/* eslint-enable @typescript-eslint/no-var-requires */
+
+/** Schlüssel der Einstellung (dieselbe wie beim WhatsApp-Eingang). */
+const OPENING_HOURS_KEY = 'whatsapp_oeffnungszeiten'
+const BODY_LIMIT = '32kb'
+
+/** Eine Kontoart: ihre Prüfung und ihre Router. */
+export interface ExternKindModule {
+  hooks: ExternKindHooks
+  /** Ohne Anmeldung (Login, Einladung einlösen). */
+  public?: Router
+  /** Hinter dem Token-Guard der Art. */
+  private?: Router
+}
+
+export interface ExternRateLimitOptions {
+  windowMs?: number
+  /** Anfragen je IP und Fenster (Standard 240 je Minute). */
+  ipMax?: number
+  /** Anfragen je Konto und Fenster (Standard 240 je Minute). */
+  accountMax?: number
+}
+
+export interface ExternOptions {
+  /** Standard: `EXTERN_API === 'an'`. */
+  enabled?: boolean
+  /** Erlaubte Origins (Standard: `EXTERN_CORS_ORIGINS`, Komma-getrennt). */
+  corsOrigins?: string[]
+  rateLimit?: ExternRateLimitOptions
+  /** Zugriffsprotokoll (Standard an; `app.ts` schaltet es mit `logRequests: false` ab). */
+  accessLog?: boolean
+  auth?: ExternAuthOptions
+  /**
+   * Die Kontoarten. Jede bekommt den Sitzungsdienst, um Sitzungen auszustellen
+   * (Anmeldung) und zu beenden (Sperren).
+   */
+  kinds?: Partial<
+    Record<ExternKind, (auth: ExternAuthService) => ExternKindModule>
+  >
+  /** Produkte des freigegebenen hq-Standes (`app.ts` reicht den Katalog durch). */
+  products?: () => unknown[]
+}
+
+export interface ExternModule {
+  enabled: boolean
+  router: Router
+  auth: ExternAuthService
+  /** Guard einer Kontoart - für Router, die `app.ts` selbst einhängt. */
+  requireExtern: (kind: ExternKind) => RequestHandler
+}
+
+export function externEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env['EXTERN_API'] ?? '').trim().toLowerCase() === 'an'
+}
+
+export function externCorsOrigins(
+  env: NodeJS.ProcessEnv = process.env
+): string[] {
+  return (env['EXTERN_CORS_ORIGINS'] ?? '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+}
+
+function bodyOf(req: express.Request): Record<string, unknown> {
+  return req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+    ? (req.body as Record<string, unknown>)
+    : {}
+}
+
+/** Zugriffsprotokoll: Methode, Pfad ohne Query, Status, Dauer - sonst nichts. */
+const accessLog: RequestHandler = (req, res, next) => {
+  const started = Date.now()
+  res.on('finish', () => {
+    const line = `[extern] ${req.method} ${req.baseUrl}${req.path} - ${
+      res.statusCode
+    } - ${Date.now() - started}ms`
+    if (res.statusCode >= 500) console.error(line)
+    else console.log(line)
+  })
+  next()
+}
+
+function limiter(
+  windowMs: number,
+  limit: number,
+  keyOf: (req: express.Request) => string
+): RequestHandler {
+  return rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: keyOf,
+    handler: (_req, res) => {
+      sendError(
+        res,
+        429,
+        'too_many_requests',
+        'Zu viele Anfragen. Bitte kurz warten und erneut versuchen.'
+      )
+    },
+  })
+}
+
+/** Fehler ohne interne Details: bekannte Fälle mit Text, sonst allgemein. */
+const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
+  if (res.headersSent) {
+    next(error)
+    return
+  }
+  const type = (error as { type?: string } | null)?.type
+  if (type === 'entity.too.large') {
+    sendError(res, 413, 'payload_too_large', 'Die Anfrage ist zu groß.')
+    return
+  }
+  if (type === 'entity.parse.failed' || type === 'encoding.unsupported') {
+    sendError(res, 400, 'bad_request', 'Die Anfrage ist ungültig.')
+    return
+  }
+  // Nur Name und Pfad: Meldungen von Datenbank und Parsern können Werte enthalten.
+  console.error(
+    `[extern] Fehler ${(error as Error | null)?.name ?? 'Error'} bei ${
+      req.method
+    } ${req.baseUrl}${req.path}`
+  )
+  sendError(res, 500, 'internal_error', 'Interner Serverfehler.')
+}
+
+export function createExternModule(options: ExternOptions = {}): ExternModule {
+  const enabled = options.enabled ?? externEnabled()
+  const router = Router()
+  const auth = createExternAuth(options.auth)
+  const kinds: Partial<Record<ExternKind, ExternKindModule>> = {}
+  for (const [kind, factory] of Object.entries(options.kinds ?? {}) as Array<
+    [ExternKind, (a: ExternAuthService) => ExternKindModule]
+  >) {
+    kinds[kind] = factory(auth)
+    auth.registerKind(kind, kinds[kind].hooks)
+  }
+
+  const requireExtern = (kind: ExternKind): RequestHandler =>
+    asyncHandler(async (req, res, next) => {
+      const principal = await auth.verifyAccessToken(bearerToken(req))
+      if (!principal || principal.kind !== kind) {
+        sendError(res, 401, 'unauthorized', 'Bitte melden Sie sich an.')
+        return
+      }
+      req.extern = principal
+      next()
+    })
+
+  if (!enabled) {
+    router.use((req, res) => {
+      sendError(
+        res,
+        404,
+        'not_found',
+        `Unbekannter Endpunkt: ${req.method} /api/extern${req.path}`
+      )
+    })
+    return { enabled, router, auth, requireExtern }
+  }
+
+  const origins = options.corsOrigins ?? externCorsOrigins()
+  const windowMs = options.rateLimit?.windowMs ?? 60 * 1000
+  const ipMax = options.rateLimit?.ipMax ?? 240
+  const accountMax = options.rateLimit?.accountMax ?? 240
+
+  if (options.accessLog !== false) router.use(accessLog)
+  router.use(
+    cors({
+      origin: origins.length > 0 ? origins : false,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+      maxAge: 600,
+    })
+  )
+  router.use(
+    limiter(windowMs, ipMax, (req) => `ip:${ipKeyGenerator(req.ip ?? 'x')}`)
+  )
+  router.use(express.json({ limit: BODY_LIMIT }))
+
+  // ------------------------------------------------------------ öffentlich
+  router.get('/oeffentlich/sortiment', (_req, res) => {
+    const products = publicCore.publicAssortment(options.products?.() ?? [])
+    res.setHeader('Cache-Control', 'public, max-age=60')
+    res.json({ success: true, data: products, count: products.length })
+  })
+
+  router.get(
+    '/oeffentlich/oeffnungszeiten',
+    asyncHandler(async (_req, res) => {
+      let hours: unknown = null
+      let source = 'standard'
+      const row = await AppSetting.findByPk(OPENING_HOURS_KEY)
+      if (row) {
+        try {
+          const checked = waCore.normalizeOpeningHours(JSON.parse(row.value))
+          if (checked.ok) {
+            hours = checked.hours
+            source = 'eingestellt'
+          }
+        } catch {
+          // kaputte Einstellung: Standardzeiten
+        }
+      }
+      if (!hours) {
+        const table: Record<string, unknown> = {}
+        for (let wd = 1; wd <= 7; wd += 1) {
+          table[String(wd)] = openingTable.openingHoursForWeekday(wd)
+        }
+        hours = table
+      }
+      res.setHeader('Cache-Control', 'public, max-age=60')
+      res.json({
+        success: true,
+        data: { zeiten: publicCore.publicOpeningHours(hours), quelle: source },
+      })
+    })
+  )
+
+  // ------------------------------------------------- Token erneuern/beenden
+  const refreshLimit = limiter(
+    windowMs,
+    30,
+    (req) => `refresh:${ipKeyGenerator(req.ip ?? 'x')}`
+  )
+  router.post(
+    '/auth/refresh',
+    refreshLimit,
+    asyncHandler(async (req, res) => {
+      const result = await auth.rotateRefreshToken(bodyOf(req)['refreshToken'])
+      if (!('issued' in result)) {
+        if (result.superseded) {
+          sendError(
+            res,
+            409,
+            'refresh_superseded',
+            'Die Sitzung wurde gerade schon erneuert (anderes Fenster). Bitte das neue Token verwenden.'
+          )
+          return
+        }
+        if (result.reuse) {
+          await auditQuietly(
+            null,
+            'extern_refresh_reuse',
+            `extern_${result.kind}`,
+            result.accountId,
+            { kind: result.kind },
+            { userId: null }
+          )
+        }
+        sendError(
+          res,
+          401,
+          'unauthorized',
+          'Sitzung abgelaufen. Bitte melden Sie sich erneut an.'
+        )
+        return
+      }
+      res.json({ success: true, data: result.issued })
+    })
+  )
+
+  router.post(
+    '/auth/logout',
+    asyncHandler(async (req, res) => {
+      const session = await auth.findSessionByRefreshToken(
+        bodyOf(req)['refreshToken']
+      )
+      if (session && !session.revokedAt) {
+        await auth.revokeSession(session, 'logout')
+        await audit(
+          null,
+          'extern_logout',
+          `extern_${session.kind}`,
+          session.accountId,
+          { kind: session.kind },
+          { userId: null }
+        )
+      }
+      res.json({ success: true, message: 'Abgemeldet.' })
+    })
+  )
+
+  // -------------------------------------------------------- Kontoarten
+  const perAccount = limiter(windowMs, accountMax, (req) =>
+    req.extern ? `acc:${req.extern.kind}:${req.extern.accountId}` : 'acc:?'
+  )
+  for (const [kind, module] of Object.entries(kinds) as Array<
+    [ExternKind, ExternKindModule]
+  >) {
+    if (module.public) router.use(`/${kind}`, module.public)
+    if (module.private) {
+      router.use(`/${kind}`, requireExtern(kind), perAccount, module.private)
+    }
+  }
+
+  router.use((req, res) => {
+    sendError(
+      res,
+      404,
+      'not_found',
+      `Unbekannter Endpunkt: ${req.method} /api/extern${req.path}`
+    )
+  })
+  router.use(errorHandler)
+  return { enabled, router, auth, requireExtern }
+}

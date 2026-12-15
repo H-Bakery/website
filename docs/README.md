@@ -15,6 +15,7 @@
 | [testing/e2e.md](./testing/e2e.md)                                       | Playwright suites and the synthetic catalogue                                                                   |
 | [brand-identity.md](./brand-identity.md)                                 | Brand and website guide                                                                                         |
 | [fernzugriff-fahrer.md](./fernzugriff-fahrer.md)                         | Remote access for the Fahrer-App (Q8) - draft for the owner, not built                                          |
+| [apps/extern.md](./apps/extern.md) · [api/extern.md](./api/extern.md)    | Öffentlicher Zugang für Kunden-App und Partnerportal: Gerüst, API, Pages-Build, Tunnel (TASK-104)               |
 | [finanzen-buchungen.md](./finanzen-buchungen.md)                         | Bank bookings: list + detail built; plan for categorising in the app, CSV upload, linking invoices and receipts |
 | [konzepte/navigation-verwaltung.md](./konzepte/navigation-verwaltung.md) | Umgesetztes Konzept zur Navigation der Verwaltung                                                               |
 | [research/assistent-verwaltung.md](./research/assistent-verwaltung.md)   | Recherche + Plan: Assistent-Chat in der Verwaltung über die lokale KI (TASK-096), nicht gebaut                  |
