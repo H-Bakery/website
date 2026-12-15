@@ -9,9 +9,8 @@ Vorlage für die Bau-Sessions: Tokens, Bausteine, Screens.
 | `prototyp-kunden.html`  | Kunden-App, klickbar (ab 760 px im Handyrahmen, darunter vollflächig)    |
 | `prototyp-partner.html` | Partner-Portal, klickbar, Desktop/Tablet/Handy; unten rechts Partnerwahl |
 | `prototyp-theke.html`   | Theke „Kundenkarte scannen“ (Tablet quer und Handy)                      |
-| `tokens.css`            | **Quelle der Tokens** (CSS-Variablen, Schriften, Zackenrand, Fokus)      |
+| `tokens.css`            | **Quelle der Tokens** (CSS-Variablen, Zackenrand, Fokus)                 |
 | `tokens.json`           | dieselben Werte für Code ohne CSS (Manifest, MUI-Theme, Tests)           |
-| `fonts/`                | selbst gehostete Schriften (SIL OFL), nur Latin-Subset                   |
 | `screenshots/`          | Handy (390 px, 2x) und Desktop                                           |
 
 Die Prototypen sind reines HTML/CSS mit wenig JS, ohne Build. Sie laden Fotos, Wappen und
@@ -59,27 +58,30 @@ Alle Werte stehen in `tokens.css` (Variablen `--hb-*`) und `tokens.json`. Die Ch
 | -------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--hb-ofen`          | `#2a1812` | dunkle Flächen: Kopf Kunden-App, Seitenleiste Partner, Korbleiste                                                                                                                     |
 | `--hb-ofen-2`        | `#3a241c` | angehobene Fläche auf Dunkel (aktiver Navigationspunkt)                                                                                                                               |
-| `--hb-kruste`        | `#5a2e2a` | Überschriften Kunde, Hauptknopf Kunde auf Hell                                                                                                                                        |
-| `--hb-rinde`         | `#7b341e` | Hauptknopf Partner, Logo auf Weiß (Farbe des Schriftzugs)                                                                                                                             |
-| `--hb-text`          | `#3b2b28` | Fließtext                                                                                                                                                                             |
+| `--hb-kruste`        | `#5a2e2a` | = `--dark-brown` der Webseite: Überschriften, Hauptknopf Kunde auf Hell                                                                                                               |
+| `--hb-rinde`         | `#87461d` | Dachzeilen-Braun der Webseite: Hauptknopf Partner, Logo auf Weiß                                                                                                                      |
+| `--hb-text`          | `#3b2b28` | = `--text`: Fließtext                                                                                                                                                                 |
 | `--hb-text-2`        | `#6b5a4e` | Nebentext                                                                                                                                                                             |
-| `--hb-aprikose`      | `#ffce83` | Akzent auf Dunkel: Logo, Hauptknopf auf Dunkel, aktiver Marker                                                                                                                        |
+| `--hb-aprikose`      | `#ffce83` | „honey“ der Webseite: Logo, Hauptknopf auf Dunkel, aktiver Marker                                                                                                                     |
 | `--hb-tuete`         | `#e9d3ae` | Tütenpapier: Stempelkarte, Bestellzettel, Lieferliste                                                                                                                                 |
 | `--hb-tuete-hell`    | `#f4e6cc` | Hinweisflächen, Bildhintergrund Produkt                                                                                                                                               |
-| `--hb-mehl`          | `#fff8ee` | heller Grund Kunden-App                                                                                                                                                               |
+| `--hb-mehl`          | `#fdf9f1` | = `--bakery-paper`: heller Grund Kunden-App                                                                                                                                           |
 | `--hb-grund`         | `#f6f2ec` | heller Grund Partner                                                                                                                                                                  |
 | `--hb-papier`        | `#ffffff` | Karten, Tabellen, Lieferschein                                                                                                                                                        |
 | `--hb-linie`         | `#e4dbcf` | Haarlinien; `--hb-linie-stark` `#cbbda9` für Eingabefelder                                                                                                                            |
 | `--hb-himbeere-tief` | `#a02e94` | **nur Gutscheine/Rabatte**: Fläche mit Weiß, Text auf Hell                                                                                                                            |
-| `--hb-himbeere`      | `#d038ba` | Marken-Highlight, nur groß oder dekorativ (mit Weiß nur 4,2:1)                                                                                                                        |
+| `--hb-himbeere`      | `#d038ba` | = `--brand-highlight`, nur Rabatte, groß/dekorativ (mit Weiß 4,2:1)                                                                                                                   |
+| `--hb-blatt`         | `#375336` | = `--bakery-leaf`: vegan-Hinweis, Deko                                                                                                                                                |
 | Zustände             |           | ok `#2f6b3a`/`#e8f3e6`, Hinweis `#8a5a00`/`#fff4dc`, Fehler `#b3261e`/`#fdecea`                                                                                                       |
 | Diagramm             |           | verkauft `#9a4a26`, zurückgenommen `#d9a15a` (geprüft mit dem dataviz-Validator, Paar besteht CVD; Hellton < 3:1 zur Fläche, deshalb stehen die Werte immer auch als Text/Tabelle da) |
 
 Regeln:
 
-- **Himbeere heißt Rabatt.** Sie kommt nur auf Gutscheinen, Prämien und Rabatt-Störern vor, nie auf
-  normalen Knöpfen. So erkennt man einen Vorteil sofort (brand-identity.md: Highlight für
-  Rabatt-Badges, Promo-Banner).
+- **Farben der Webseite.** Alle Grundfarben kommen aus `apps/bakery-landing/src/app/global.css`
+  und den Modulen der Startseite (Hero, Öffnungszeiten, Produktkarten), Inhaberentscheidung
+  2026-12-16. Neu sind nur Tütenpapier, Zustände und die Diagrammfarben.
+- **Himbeere heißt Rabatt** (Inhaber, 2026-12-16). Sie kommt nur auf Gutscheinen, Prämien und
+  Rabatt-Störern vor, nie auf normalen Knöpfen. So erkennt man einen Vorteil sofort.
 - Hauptknopf Kunde: Kruste auf Hell, Aprikose auf Dunkel. Hauptknopf Partner: Rinde.
 - Zustände tragen immer Icon **und** Text.
 
@@ -94,22 +96,24 @@ Kontraste (WCAG, gerechnet):
 | Aprikose auf Ofen                   | 11,6:1      | Logo, Knopf, Datum auf Dunkel    |
 | `#e7cfae` auf Ofen                  | 11,3:1      | Nebentext auf Dunkel             |
 | Weiß auf Himbeere-tief              | 6,3:1       | Gutschein-Abschnitt              |
-| Weiß auf Rinde                      | 8,9:1       | Hauptknopf Partner               |
+| Weiß auf Rinde                      | 7,2:1       | Hauptknopf Partner               |
 | Zustandsfarben auf ihrem Grund      | 5,4–5,7:1   | Status-Pillen, Banner            |
 | Weiß auf Verwaltungsblau `#1565c0`  | 5,8:1       | Theke                            |
 
 ### Typografie
 
-| Rolle            | Schrift                         | Warum                                                                                          |
-| ---------------- | ------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Display Kunde    | **Young Serif** 400             | runde, kräftige Serife mit Mediävalziffern: warm, ein bisschen altmodisch, wie ein Ladenschild |
-| Display Partner  | **Source Serif 4** 600, opsz 60 | ruhige Buchschrift für Seitentitel und große Zahlen: Briefkopf statt Dashboard                 |
-| Text, UI, Zahlen | **Figtree** 400/600/750         | klar, freundlich, große x-Höhe, Tabellenziffern (`tnum`), Null ohne Schrägstrich               |
-| Logo             | Heusser-Schriftzug als SVG      | nie als Schrift setzen                                                                         |
+Die Schriften der **Webseite**, keine neuen (Inhaber, 2026-12-16). Beide sind Systemschriften: keine
+Schriftdateien, kein Abruf bei Dritten, nichts zu laden.
 
-Hinweis zu brand-identity.md: dort stehen Cinzel/Merriweather/Pacifico, die Landing nutzt Georgia
-und den Schriftzug. Für die beiden Apps schlage ich die drei Schriften oben vor (Cinzel ist in
-Versalien gebaut und am Handy zu schmal, Merriweather in UI-Größen zu schwer). Offene Frage 1.
+| Rolle            | Schrift                                                | Quelle                                         |
+| ---------------- | ------------------------------------------------------ | ---------------------------------------------- |
+| Display (beide)  | `Georgia, 'Times New Roman', serif`, Gewicht 400       | `--bakery-display` (Hero-Titel, Überschriften) |
+| Text, UI, Zahlen | `'Helvetica Neue', Arial, sans-serif`, 400 / 600 / 700 | `--bakery-sans` (Fließtext, Knöpfe, Kicker)    |
+| Logo             | Heusser-Schriftzug als SVG                             | nie als Schrift setzen                         |
+
+Georgia hat Mediävalziffern (`1000 g`, `4,20 €` mit Ober- und Unterlängen). Das passt zu
+Überschriften und großen Preisen auf der Kundenseite wie auf der Webseite. In Tabellen, Summen,
+Zählern und Codes stehen Zahlen deshalb immer in der Textschrift mit `tabular-nums`.
 
 Größen:
 
@@ -204,8 +208,8 @@ Bäckerei gibt: `i-tuete` (Brötchentüte mit Zacken, Reiter „Bestellen“), `
 
 ## 4. Texte
 
-- **Kunde: „Sie“** (wie die WhatsApp-Antworten, Inhaberentscheidung 2026-12-15). brand-identity.md
-  erlaubt „Du“ für Stammkunden; siehe offene Frage 2. Kurz, warm, ohne Ausrufezeichen-Kaskaden.
+- **Kunde: „Sie“** (Inhaber, 2026-12-16; wie die WhatsApp-Antworten). Kurz, warm, ohne
+  Ausrufezeichen-Kaskaden.
 - **Partner: „Sie“**, sachlich. **Theke:** Anweisungen im Imperativ („Brot buchen, dann …“).
 - Fehler sagen, was passiert ist und was jetzt zu tun ist, ohne Entschuldigung. Leere Zustände laden
   zu einer Handlung ein.
@@ -214,7 +218,10 @@ Bäckerei gibt: `i-tuete` (Brötchentüte mit Zacken, Reiter „Bestellen“), `
 | Wort                    | Bedeutung                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------ |
 | Stempel geben           | Theke bucht Stempel; der Kunde „erhält“ einen Stempel                          |
-| Prämie                  | Belohnung der vollen Karte (z. B. Gratis-Kaffee)                               |
+| Tagesbrot               | das Brot des Tages; die eine Stempelkarte zum Start heißt „Tagesbrot-Karte“    |
+| In die Kasse            | Kassenhinweis je Gutschein/Prämie, Freitext des Inhabers, Theke zeigt ihn      |
+| Prüfcode                | 6 Ziffern unter dem QR, wechselt jede Minute; zum Eintippen an der Theke       |
+| Prämie                  | Belohnung der vollen Karte (zum Start: Gratis-Tagesbrot)                       |
 | Gutschein / einlösen    | Rabatt-Coupon (kein Wertgutschein); einlösen = an der Theke                    |
 | Vorbestellen            | Kunde; Ergebnis heißt „Bestellung“, Status Eingegangen → Bestätigt / Rückfrage |
 | Bestellung senden       | Knopf und Bestätigung („Bestellung gesendet“)                                  |
@@ -248,10 +255,10 @@ Bäckerei gibt: `i-tuete` (Brötchentüte mit Zacken, Reiter „Bestellen“), `
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OfenKopf`          | Espresso-Kopf mit Logo, Öffnungsstatus-Pille (geöffnet bis / öffnet um), Gruß nach Tageszeit, Datum                                                                                                                                                                             |
 | `Stempelkarte`      | Tütenpapier, Zackenrand unten, Titel, Zähler-Pille, 2 × 5 Felder (9 Stempel + Prämienfeld), Satz „Noch N Stempel bis …“, Knopf „Zeigen“. Felder: leer (Ziffer), gestempelt (Abdruck, feste Schräglage), neu (Animation), Prämie (gestrichelt), Prämie bereit (Himbeere gefüllt) |
-| `KartenWahl`        | Segment-Umschalter Kaffee/Brot (eine Karte je Regel)                                                                                                                                                                                                                            |
+| `TagesbrotHinweis`  | „Heute ist Tagesbrot: …“ über der Karte (aus dem Sortiment); zum Start gibt es nur eine Karte. Das Datenmodell kann mehrere Karten, die Oberfläche zeigt dann einen Umschalter                                                                                                  |
 | `QRTafel`           | weißes Feld, QR 180 px, Nummer, „Funktioniert auch ohne Internet“                                                                                                                                                                                                               |
-| `QRVollbild`        | Weiß, QR 264 px mit Ruhezone, Nummer groß, Schließen 48 px; Bildschirm-Helligkeit nicht steuerbar → Hinweis nur wenn Scan scheitert                                                                                                                                             |
-| `Ticket`            | Gutschein: Abschnitt in Himbeere (Wert in Young Serif), Rumpf (Titel, Bedingung, gültig bis); Zustände aktiv, eingelöst (grau + grüner Stempel „Eingelöst 12.12.“), abgelaufen (wie eingelöst, Stempel „Abgelaufen“)                                                            |
+| `QRVollbild`        | Weiß, QR 264 px mit Ruhezone, Nummer groß, Prüfcode (wechselt jede Minute), Schließen 48 px; Bildschirm-Helligkeit nicht steuerbar → Hinweis nur wenn Scan scheitert                                                                                                            |
+| `Ticket`            | Gutschein: Abschnitt in Himbeere (Wert in Georgia), Rumpf (Titel, Bedingung, gültig bis); Zustände aktiv, eingelöst (grau + grüner Stempel „Eingelöst 12.12.“), abgelaufen (wie eingelöst, Stempel „Abgelaufen“)                                                                |
 | `GutscheinVollbild` | Himbeere oben, Zackenkante, QR + Code, Bedingungen als Liste                                                                                                                                                                                                                    |
 | `Angebot`           | Foto, Störer „Angebot der Woche“ (Aprikose, −4°), Name, Preis neu/alt, Knopf                                                                                                                                                                                                    |
 | `Öffnungszeiten`    | Tabelle, heute markiert, Ruhetag in Nebentext                                                                                                                                                                                                                                   |
@@ -271,9 +278,9 @@ Bäckerei gibt: `i-tuete` (Brötchentüte mit Zacken, Reiter „Bestellen“), `
 | Baustein           | Beschreibung                                                                                                                                                                                              |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Seitenleiste`     | Espresso, Logo + „Partner“, Knopf „Neue Bestellung“ (Aprikose), Navigation mit Aprikose-Marker links, Konto unten. Tablet (≤ 1100 px): 84 px Icon-Leiste. Handy (≤ 760 px): Kopfzeile + untere Navigation |
-| `Seitenkopf`       | Titel (Source Serif 40), Satz darunter, Aktion rechts; optional Krümelpfad                                                                                                                                |
+| `Seitenkopf`       | Titel (Georgia 40), Satz darunter, Aktion rechts; optional Krümelpfad                                                                                                                                     |
 | `NächsteLieferung` | Ofenblock links (Datum groß, Fenster in Aprikose, Satz, Aktion), Tüten-Liste rechts mit Zackenkante, Status; Handy: untereinander                                                                         |
-| `Fläche`           | weiße Karte, Radius 12, Haarlinie; Kopf mit Titel (Source Serif 19) + stiller Link                                                                                                                        |
+| `Fläche`           | weiße Karte, Radius 12, Haarlinie; Kopf mit Titel (Georgia 19) + stiller Link                                                                                                                             |
 | `Tabelle`          | Kopf 13 px, Zeilen 15 px, Zahlen rechts; Zeile klickbar; Handy: wird zu Karten (Grid-Areas, je Seite festgelegt)                                                                                          |
 | `Filterreiter`     | grauer Trog, aktiver Reiter weiß                                                                                                                                                                          |
 | `Lieferschein`     | Blatt mit Zackenkante oben, Kopf (Logo, Absender, „Lieferschein“ + Nummer), Meta (Empfänger, geliefert, bestellt), Posten, Summen (netto, USt., gesamt), Notiz                                            |
@@ -290,16 +297,16 @@ Bäckerei gibt: `i-tuete` (Brötchentüte mit Zacken, Reiter „Bestellen“), `
 
 ### Theke (Verwaltung, MUI)
 
-| Baustein             | Beschreibung                                                                                                                                        |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Scanner`            | Kamerabild, weißer Sucher mit Ecken, Scanlinie, Satz unten; daneben „Scannt nicht?“ mit Nummernfeld (Großbuchstaben, gesperrt)                      |
-| `ThekenLog`          | „Heute an dieser Theke“: Zeit + Karte + Buchung (Audit sichtbar machen)                                                                             |
-| `KundenkarteAnsicht` | dieselbe `Stempelkarte` wie in der App; geplante neue Stempel blau umrandet mit Plus                                                                |
-| `StempelStufen`      | 1/2/3 als große Umschalter (72 px), über dem Tageslimit deaktiviert + „Limit“, Satz „Heute schon N …“                                               |
-| `GutscheinZeile`     | Himbeer-Wert, Titel, gültig bis, „Einlösen“                                                                                                         |
-| `Erfolg`             | grüner Kreis, Was ist passiert, Stand der Karte                                                                                                     |
-| `KassenKasten`       | **Pflicht nach jeder Buchung**: Bernstein-Rahmen, „Jetzt in die Kasse“, Anweisung groß (30 px), Tastenfolge als `kbd`; Variante „Nichts extra“ grau |
-| `Rückgängig`         | 60 Sekunden nach jeder Buchung                                                                                                                      |
+| Baustein             | Beschreibung                                                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Scanner`            | Kamerabild, weißer Sucher mit Ecken, Scanlinie, Satz unten; daneben „Scannt nicht?“ mit Kartennummer + Prüfcode (Großbuchstaben, gesperrt)                                     |
+| `ThekenLog`          | „Heute an dieser Theke“: Zeit + Karte + Buchung (Audit sichtbar machen)                                                                                                        |
+| `KundenkarteAnsicht` | dieselbe `Stempelkarte` wie in der App; geplante neue Stempel blau umrandet mit Plus                                                                                           |
+| `StempelStufen`      | 1/2/3 als große Umschalter (72 px), über dem Tageslimit (Stempelregel, Beispiel 2) deaktiviert + „Limit“, Satz „Heute schon N …“                                               |
+| `GutscheinZeile`     | Himbeer-Wert, Titel, gültig bis, „Einlösen“                                                                                                                                    |
+| `Erfolg`             | grüner Kreis, Was ist passiert, Stand der Karte                                                                                                                                |
+| `KassenKasten`       | **Pflicht nach jeder Buchung**: Bernstein-Rahmen, „Jetzt in die Kasse“, Anweisung groß (30 px), darunter der Kassenhinweis des Inhabers wörtlich; Variante „Nichts extra“ grau |
+| `Rückgängig`         | 60 Sekunden nach jeder Buchung                                                                                                                                                 |
 
 ---
 
@@ -311,8 +318,8 @@ Bäckerei gibt: `i-tuete` (Brötchentüte mit Zacken, Reiter „Bestellen“), `
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | Erster Start       | Wappen, Schriftzug, „Ihre Stempelkarte ist fertig.“, leere Karte schiebt sich hoch                                                                                        | Los geht’s                           | Karte wird lokal angelegt (ID + Geheimnis) und angemeldet                                            |
 | Start              | Ofenkopf mit Öffnungsstatus und Gruß, Stempelkarte (überlappt Kopf), Angebot der Woche, ein Gutschein, Öffnungszeiten, Installationskarte (nur solange nicht installiert) | Zeigen → QR, Vorbestellen, Gutschein | `oeffentlich/oeffnungszeiten`, `oeffentlich/sortiment` (Angebot), `kunde/karten`, `kunde/gutscheine` |
-| Karte              | Umschalter je Karte, große Stempelkarte, QR-Tafel, So funktioniert’s (aus der Regel: Anzahl, Tageslimit, Prämie), Zuletzt (Verlauf)                                       | Groß zeigen                          | `kunde/karten`, `kunde/karten/:id/verlauf`                                                           |
-| QR-Vollbild        | Weißer Grund, QR, Nummer, offline-Hinweis                                                                                                                                 | Schließen                            | lokal (offline!)                                                                                     |
+| Karte              | Tagesbrot-Hinweis, große Stempelkarte, QR-Tafel, So funktioniert’s (aus der Regel: Anzahl, Tageslimit, Prämie), Zuletzt (Verlauf)                                         | Groß zeigen                          | `kunde/karten`, `kunde/karten/:id/verlauf`                                                           |
+| QR-Vollbild        | Weißer Grund, QR, Nummer, Prüfcode, offline-Hinweis                                                                                                                       | Schließen                            | lokal (offline!)                                                                                     |
 | Gutscheine         | Liste aktiver Tickets, darunter „Schon eingelöst“                                                                                                                         | Ticket → Einlösen                    | `kunde/gutscheine`                                                                                   |
 | Gutschein einlösen | Himbeer-Kopf mit Wert, QR (Karte + Gutschein), Code, Bedingungen                                                                                                          | Schließen                            | lokal + Server prüft beim Scan                                                                       |
 | Vorbestellen       | Kategorie-Chips, Hinweis zum Vorlauf, Produktzeilen mit Stepper, Korbleiste                                                                                               | + / −, Weiter                        | `oeffentlich/sortiment`                                                                              |
@@ -326,17 +333,24 @@ Start) ohne Reiter.
 
 ### Partner (`/partner/`)
 
-| Screen          | Inhalt                                                                                                                                                                                           | Aktionen                                 | Daten                                                      |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- | ---------------------------------------------------------- |
-| Anmelden        | Foto (Croissants) mit Schriftzug und Satz, Formular                                                                                                                                              | Anmelden                                 | `partner/anmelden`                                         |
-| Einladung       | „Willkommen, {Name}.“, Passwort festlegen, Regeln mit Haken live, Gültigkeit des Links                                                                                                           | Passwort speichern und anmelden          | `partner/einladung/:token`                                 |
-| Übersicht       | Gruß + Name, nächste Lieferung (Backschrank) bzw. Abholung (Verein), offene Rechnungen, Backschrank-Kurzform (nur Art `backschrank`), zuletzt bestellt mit „Nochmal“                             | Lieferschein, Neue Bestellung, Nochmal   | `partner/uebersicht`                                       |
-| Bestellungen    | Reiter Kommende/Frühere, Suche, Tabelle (Nr + Anlass, Datum, Inhalt, Betrag, Status, Nochmal bestellen)                                                                                          | Zeile → Lieferschein                     | `partner/bestellungen`                                     |
-| Lieferschein    | Blatt mit Posten und Summen, Verlauf, Rechnung (PDF), Nochmal bestellen                                                                                                                          | Nochmal bestellen                        | `partner/bestellungen/:id`                                 |
-| Neue Bestellung | Bei Kopie: Banner „Kopie von B-1042“ + Leeren; Wann (Kalender, Lieferfenster/Abholung, Anlass, Notiz), Was (Suche, Artikel nach Gruppen mit Partnerpreis, Menge, Summe), Zusammenfassung klebend | Bestellung senden → Toast + Bestellungen | `partner/sortiment`, `partner/bestellungen` POST → Eingang |
-| Rechnungen      | Summenleiste, Filter Alle/Offen/Bezahlt, Jahr, Tabelle mit Status und PDF (ZUGFeRD)                                                                                                              | PDF                                      | `partner/rechnungen`, `…/:id/pdf`                          |
-| Backschrank     | Zeitraum, 4 Kennzahlen, Wochen-Diagramm mit Tabelle, je Artikel (Quote-Balken, Umsatz), letzte Besuche                                                                                           | Diagramm/Tabelle                         | `partner/backschrank` (Zahlen aus `partner-stats.core.js`) |
-| Zustände        | Leer, lädt, Anmeldung fehlgeschlagen, Tag voll, keine Verbindung, gesendet                                                                                                                       |                                          |                                                            |
+| Screen          | Inhalt                                                                                                                                                                                                        | Aktionen                                 | Daten                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------- |
+| Anmelden        | Foto (Croissants) mit Schriftzug und Satz, Formular                                                                                                                                                           | Anmelden                                 | `partner/anmelden`                                         |
+| Einladung       | „Willkommen, {Name}.“, Passwort festlegen, Regeln mit Haken live, Gültigkeit des Links                                                                                                                        | Passwort speichern und anmelden          | `partner/einladung/:token`                                 |
+| Übersicht       | Gruß + Name, nächste Lieferung (Backschrank) bzw. Abholung (Verein), offene Rechnungen, Backschrank-Kurzform (nur Art `backschrank`), zuletzt bestellt mit „Nochmal“                                          | Lieferschein, Neue Bestellung, Nochmal   | `partner/uebersicht`                                       |
+| Bestellungen    | Reiter Kommende/Frühere, Suche, Tabelle (Nr + Anlass, Datum, Inhalt, Betrag, Status, Nochmal bestellen)                                                                                                       | Zeile → Lieferschein                     | `partner/bestellungen`                                     |
+| Lieferschein    | Blatt mit Posten und Summen, Verlauf, Rechnung (PDF), Nochmal bestellen                                                                                                                                       | Nochmal bestellen                        | `partner/bestellungen/:id`                                 |
+| Neue Bestellung | Bei Kopie: Banner „Kopie von B-1042“ + Leeren; Wann (Kalender, Lieferfenster des Partners/Abholung, Anlass, Notiz), Was (Suche, Artikel nach Gruppen mit Partnerpreis, Menge, Summe), Zusammenfassung klebend | Bestellung senden → Toast + Bestellungen | `partner/sortiment`, `partner/bestellungen` POST → Eingang |
+| Rechnungen      | Summenleiste, Filter Alle/Offen/Bezahlt, Jahr, Tabelle mit Status und PDF (ZUGFeRD)                                                                                                                           | PDF                                      | `partner/rechnungen`, `…/:id/pdf`                          |
+| Backschrank     | Zeitraum, 4 Kennzahlen, Wochen-Diagramm mit Tabelle, je Artikel (Quote-Balken, Umsatz), letzte Besuche                                                                                                        | Diagramm/Tabelle                         | `partner/backschrank` (Zahlen aus `partner-stats.core.js`) |
+| Zustände        | Leer, lädt, Anmeldung fehlgeschlagen, Tag voll, keine Verbindung, gesendet                                                                                                                                    |                                          |                                                            |
+
+**Lieferfenster** (Inhaber, 2026-12-16; Beispiel Backschrank-Partner): Lieferung jeden Tag außer
+montags (Ruhetag), morgens zur Ladenöffnung des Partners, meist mittags eine Nachlieferung. Je
+Partner einstellbar in der Verwaltung: ein Morgenfenster (Pflicht) und ein optionales Mittagsfenster
+(von–bis). Das Portal zeigt nur die Fenster dieses Partners, dazu „Abholung an der Theke“. Auf der
+Übersicht stehen beide Fenster der nächsten Lieferung; in „Letzte Besuche“ heißen sie „Lieferung“
+(morgens) und „Nachlieferung“ (mittags).
 
 Verein und Backschrank teilen alle Screens; der Backschrank-Punkt fehlt bei anderen Arten
 (`body[data-art]` im Prototyp; im Bau: Rolle aus dem Token).
@@ -345,33 +359,39 @@ Verein und Backschrank teilen alle Screens; der Backschrank-Punkt fehlt bei ande
 
 | Screen              | Inhalt                                                                                                     |
 | ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Scannen             | Kamera mit Sucher, Nummer eintippen, Log der Theke heute                                                   |
+| Scannen             | Kamera mit Sucher, Nummer + Prüfcode eintippen, Log der Theke heute                                        |
 | Karte erkannt       | Karte wie beim Kunden + Vorschau der neuen Stempel, Stempel-Stufen mit Tageslimit, Gutscheine dieser Karte |
 | Stempel gebucht     | Erfolg, Kassenkasten „Nichts extra“, Nächste Karte, Rückgängig                                             |
-| Gutschein eingelöst | Erfolg, Kassenkasten mit Rabatt und Tastenfolge, daneben Beispiel Prämie                                   |
+| Gutschein eingelöst | Erfolg, Kassenkasten mit Rabatt und Kassenhinweis, daneben Beispiel Prämie                                 |
 | Fehler              | Schon eingelöst (wann), Tageslimit, abgelaufen, unbekannt, keine Verbindung                                |
 
-Die Tastenfolge im Kassenkasten (`Rabatt %` → `1` `0`) ist ein Platzhalter: Der Inhaber trägt je
-Gutschein/Prämie einen Kassenhinweis ein (Feld „In die Kasse“), die Theke zeigt ihn wörtlich.
+Kassenhinweis (Inhaber, 2026-12-16): Die Tasten der Vectron sind nicht bekannt. Der Inhaber trägt
+je Gutschein und je Prämie einen Freitext ein (Feld „In die Kasse“, z. B. „Brot buchen, dann
+Rabatt 10 % auf den Artikel.“), die Theke zeigt ihn wörtlich mit dem Zusatz, woher er kommt. Fehlt
+er, zeigt die Theke nur die Überschrift (z. B. „10 % Rabatt auf ein Brot“).
+
+**QR und Prüfcode.** Der QR enthält Kartennummer + einen kurzlebigen, signierten Code, den das
+Handy ohne Netz aus dem Karten-Geheimnis berechnet (wechselt jede Minute). Die Kartennummer allein
+reicht für keine Buchung; Stempel und Einlösen gehen nur über die Theke mit Verwaltungs-Sitzung.
 
 ---
 
 ## 7. Hinweise für den Bau
 
 - **Tokens zuerst:** `tokens.css` in die gemeinsame Lib aus TASK-104 übernehmen (dort die
-  Design-Tokens ersetzen oder darauf abbilden). Schriften aus `fonts/` mitnehmen, `@font-face` mit
-  `font-display: swap`, Preload nur für Figtree 400 und die Display-Schrift der jeweiligen App.
+  Design-Tokens ersetzen oder darauf abbilden). Schriften: nur die Systemschriften der Webseite,
+  keine `@font-face`, kein Preload.
 - Kunden-App und Partner brauchen kein MUI. Wenn doch MUI: Theme aus `tokens.json` erzeugen
   (Radius, Farben, `fontFamily`), Zacken/Stempel/Ticket bleiben eigene CSS-Bausteine.
 - Die Theke lebt in der Verwaltung (MUI-Theme dort). Aus der Familie kommt nur `Stempelkarte`
-  (gleiche Komponente wie in der App, Lib) plus Young Serif/Figtree für diese Karte.
+  (gleiche Komponente wie in der App, Lib) mit Georgia für den Kartentitel.
 - **Offline:** Karte, QR und Kartennummer im Service-Worker-Cache bzw. `localStorage`/IndexedDB;
   QR wird lokal erzeugt (kein Netz). Sortiment zeigt im Offline-Fall den letzten Stand mit Hinweis
   und sperrt „Bestellung senden“.
 - **Stempel-Filter:** `#tinte` ist teuer auf alten Handys. Bei mehr als 2 Karten oder wenn
   `prefers-reduced-motion` gesetzt ist, reicht eine vorberechnete SVG-Variante ohne Filter.
 - **Manifest:** Name „Bäckerei Heusser“, Kurzname „Heusser“, `theme_color #2a1812`,
-  `background_color #fff8ee`, Icon = Wappen auf Ofen mit warmem Lichtschein (wie `.app-icon`),
+  `background_color #fdf9f1`, Icon = Wappen auf Ofen mit warmem Lichtschein (wie `.app-icon`),
   maskierbar mit 20 % Rand.
 - Handy-Breiten: Kunde für 360–430 px gebaut, darüber mittig mit max. 480 px. Partner: ≥ 1100
   Seitenleiste, 761–1100 Icon-Leiste, ≤ 760 Kopf + untere Navigation, Tabellen als Karten.
@@ -380,16 +400,23 @@ Gutschein/Prämie einen Kassenhinweis ein (Feld „In die Kasse“), die Theke z
 
 ---
 
-## 8. Offene Fragen an den Inhaber (Default in Klammern)
+## 8. Entscheidungen des Inhabers (2026-12-16)
 
-1. **Schriften** für die Apps: Young Serif / Source Serif 4 / Figtree statt Cinzel/Merriweather aus
-   brand-identity.md? (Default: ja, nur für Kunden-App und Partner; Landing bleibt.)
-2. **Du oder Sie** in der Kunden-App? (Default: Sie, wie WhatsApp.)
-3. **Himbeere** nur für Rabatte – passt das als Regel? (Default: ja.)
-4. Stempelregeln: eine Kaffee- und eine Brotkarte, 10 Felder, 3 pro Tag? (Default wie im Prototyp,
-   in der Verwaltung einstellbar.)
-5. Kassenhinweise: Wie heißen die Rabatt-Tasten an der Vectron genau? (Default: Freitext je Gutschein.)
-6. Partner-Lieferfenster: feste Fenster je Partner oder frei? (Default: aus den Liefertagen des Partners.)
+1. **Schriften und Farben** wie die aktuelle Webseite (Landing nach dem Redesign): Georgia +
+   Helvetica Neue, Farben aus `global.css`. Keine neuen Schriften. Die Leitbilder Tütenpapier-
+   Stempelkarte und Lieferschein bleiben.
+2. **Anrede: Sie.**
+3. **Himbeere** nur für Rabatte: ja.
+4. **Stempelkarte:** zum Start **eine** Karte, für das **Tagesbrot**. Keine Kaffeekarte zum Start.
+   Das Modell kann mehrere Karten, die Oberfläche zeigt eine. Felder, Tageslimit und Prämie stellt
+   der Inhaber ein (Prototyp: 10 Felder, höchstens 2 am Tag, Prämie Gratis-Tagesbrot).
+5. **Kasse:** Vectron-Tasten unbekannt → Freitext „In die Kasse“ je Gutschein/Prämie, vom Inhaber
+   gepflegt.
+6. **Lieferfenster Partner:** täglich außer montags, morgens zur Ladenöffnung, meist mittags eine
+   Nachlieferung. Je Partner einstellbar (Morgenfenster + optionales Mittagsfenster).
+
+Noch offen: Zahl der Felder, Tageslimit und genaue Prämie der Tagesbrot-Karte (stellt der Inhaber
+in der Verwaltung ein; die Werte oben sind Vorschläge).
 
 ---
 
@@ -398,6 +425,6 @@ Gutschein/Prämie einen Kassenhinweis ein (Feld „In die Kasse“), die Theke z
 In `screenshots/` (WebP) und als PNG im Scratchpad der Design-Session. Handy = 390 × 844 bei 2x,
 Desktop = 1440 × 960, Tablet/Theke = 1180 × 820.
 
-| Kunden-App                                                                                                                                                                                                                                                                      | Partner                                                                                                                                                                                                                                               | Theke                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `kunde-start.webp`, `kunde-karte.webp`, `kunde-qr.webp`, `kunde-gutscheine.webp`, `kunde-gutschein.webp`, `kunde-sortiment.webp`, `kunde-warenkorb.webp`, `kunde-status.webp`, `kunde-installieren.webp`, `kunde-willkommen.webp`, `kunde-zustaende.webp`, `kunde-desktop.webp` | `partner-anmelden.webp`, `partner-uebersicht.webp`, `partner-uebersicht-verein.webp`, `partner-bestellungen.webp`, `partner-lieferschein.webp`, `partner-nochmal.webp`, `partner-rechnungen.webp`, `partner-backschrank.webp`, `partner-handy-*.webp` | `theke-scan.webp`, `theke-karte.webp`, `theke-gutschein.webp`, `theke-fehler.webp`, `theke-handy-karte.webp` |
+| Kunden-App                                                                                                                                                                                                                                                                      | Partner                                                                                                                                                                                                                                               | Theke                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `kunde-start.webp`, `kunde-karte.webp`, `kunde-qr.webp`, `kunde-gutscheine.webp`, `kunde-gutschein.webp`, `kunde-sortiment.webp`, `kunde-warenkorb.webp`, `kunde-status.webp`, `kunde-installieren.webp`, `kunde-willkommen.webp`, `kunde-zustaende.webp`, `kunde-desktop.webp` | `partner-anmelden.webp`, `partner-uebersicht.webp`, `partner-uebersicht-verein.webp`, `partner-bestellungen.webp`, `partner-lieferschein.webp`, `partner-nochmal.webp`, `partner-rechnungen.webp`, `partner-backschrank.webp`, `partner-handy-*.webp` | `theke-scan.webp`, `theke-handy-scan.webp`, `theke-karte.webp`, `theke-gutschein.webp`, `theke-fehler.webp`, `theke-handy-karte.webp` |

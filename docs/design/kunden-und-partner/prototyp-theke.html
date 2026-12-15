@@ -233,10 +233,12 @@
       }
       .eintippen {
         display: flex;
+        flex-wrap: wrap;
         gap: 10px;
       }
       .eintippen input {
-        flex: 1;
+        flex: 1 1 9em;
+        min-width: 0;
         min-height: 56px;
         font: 500 22px/1 var(--v-font);
         letter-spacing: 0.12em;
@@ -244,6 +246,9 @@
         padding: 0 14px;
         border-radius: 8px;
         border: 1px solid #b9c0ca;
+      }
+      .eintippen input.code {
+        flex: 0 1 7.5em;
       }
       .eintippen input:focus {
         outline: 2px solid var(--v-primary);
@@ -297,13 +302,13 @@
         font: 400 26px/1.1 var(--hb-font-kunde);
       }
       .karte-kopf span {
-        font: 750 15px/1 var(--hb-font-ui);
+        font: 700 15px/1 var(--hb-font-ui);
         background: rgba(255, 248, 238, 0.65);
         padding: 7px 11px;
         border-radius: 99px;
       }
       .karten-nr {
-        font: 750 14px/1 var(--hb-font-ui);
+        font: 700 14px/1 var(--hb-font-ui);
         letter-spacing: 0.08em;
         opacity: 0.75;
         margin-top: 4px;
@@ -461,6 +466,10 @@
       .kasse .wie {
         font-size: 15px;
         color: #5c3b12;
+      }
+      .kasse .quelle {
+        font-size: 13px;
+        color: #6b4a1f;
       }
       .kasse kbd {
         font: 600 14px/1 var(--v-font);
@@ -973,7 +982,8 @@
                 margin-bottom: 12px;
               "
             >
-              Die Nummer steht unter dem QR-Code, z. B. K7Q4-M2.
+              Nummer und Prüfcode stehen unter dem QR-Code. Der Prüfcode
+              wechselt jede Minute.
             </p>
             <form
               class="eintippen"
@@ -982,6 +992,13 @@
               <input
                 aria-label="Kartennummer"
                 value="K7Q4-M2"
+                autocomplete="off"
+              />
+              <input
+                aria-label="Prüfcode"
+                class="code"
+                value="482913"
+                inputmode="numeric"
                 autocomplete="off"
               />
               <button class="knopf" type="submit">Öffnen</button>
@@ -1015,7 +1032,7 @@
           <div class="karten-wrap">
             <div class="hb-kunde-karte hb-zacken-unten">
               <div class="karte-kopf">
-                <b>Kaffeekarte</b><span id="zaehler">7 von 10</span>
+                <b>Tagesbrot-Karte</b><span id="zaehler">7 von 10</span>
               </div>
               <p class="karten-nr">K7Q4-M2</p>
               <ul class="felder" id="felder"></ul>
@@ -1036,7 +1053,7 @@
                 aria-pressed="true"
                 data-n="1"
               >
-                1<small>Kaffee</small>
+                1<small>Tagesbrot</small>
               </button>
               <button
                 class="stufe"
@@ -1044,14 +1061,14 @@
                 aria-pressed="false"
                 data-n="2"
               >
-                2<small>Kaffee</small>
+                2<small>Tagesbrote</small>
               </button>
               <button class="stufe" type="button" disabled data-n="3">
                 3<small>Limit</small>
               </button>
             </div>
             <p class="limit">
-              Heute schon 1 Stempel auf dieser Karte. Höchstens 3 am Tag.
+              Heute noch kein Stempel auf dieser Karte. Höchstens 2 am Tag.
             </p>
             <a class="knopf breit" href="#gebucht" id="geben"
               ><svg class="hb-icon"><use href="#i-stempel" /></svg>1 Stempel
@@ -1100,7 +1117,7 @@
               ><svg class="hb-icon"><use href="#i-info" /></svg>In die
               Kasse</span
             >
-            <p class="was">Nichts extra. Den Kaffee ganz normal buchen.</p>
+            <p class="was">Nichts extra. Das Tagesbrot ganz normal buchen.</p>
           </div>
           <a class="knopf breit" href="#scan"
             ><svg class="hb-icon"><use href="#i-kamera" /></svg>Nächste Karte
@@ -1113,7 +1130,7 @@
         <div class="karten-wrap nur-gross">
           <div class="hb-kunde-karte hb-zacken-unten">
             <div class="karte-kopf">
-              <b>Kaffeekarte</b><span>8 von 10</span>
+              <b>Tagesbrot-Karte</b><span>8 von 10</span>
             </div>
             <p class="karten-nr">K7Q4-M2</p>
             <ul class="felder" data-n="8"></ul>
@@ -1143,10 +1160,10 @@
               Kasse</span
             >
             <p class="was">10 % Rabatt auf ein Brot</p>
-            <p class="wie">
-              Brot buchen, dann <kbd>Rabatt %</kbd> und <kbd>1</kbd
-              ><kbd>0</kbd>. Ohne diesen Schritt zahlt der Kunde den vollen
-              Preis.
+            <p class="wie">Brot buchen, dann Rabatt 10 % auf den Artikel.</p>
+            <p class="quelle">
+              Text vom Inhaber (Gutschein-Einstellungen). Ohne diesen Schritt
+              zahlt der Kunde den vollen Preis.
             </p>
           </div>
           <a class="knopf breit" href="#scan"
@@ -1169,11 +1186,11 @@
               ><svg class="hb-icon"><use href="#i-warnung" /></svg>Jetzt in die
               Kasse</span
             >
-            <p class="was" style="font-size: 24px">1 Kaffee mit 100 % Rabatt</p>
+            <p class="was" style="font-size: 24px">1 Tagesbrot gratis</p>
             <p class="wie">
-              Kaffee buchen, dann <kbd>Rabatt %</kbd> und <kbd>1</kbd
-              ><kbd>0</kbd><kbd>0</kbd>.
+              Tagesbrot buchen, dann 100 % Rabatt auf den Artikel.
             </p>
+            <p class="quelle">Text vom Inhaber (Stempelregel).</p>
           </div>
         </div>
       </div>
@@ -1197,7 +1214,7 @@
           <div>
             <b>Tageslimit erreicht</b
             ><span
-              >Diese Karte hat heute schon 3 Stempel. Morgen geht es
+              >Diese Karte hat heute schon 2 Stempel. Morgen geht es
               weiter.</span
             >
           </div>
@@ -1248,7 +1265,7 @@
           if (i === 9)
             h += `<li class="feld praemie"><svg viewBox="0 0 48 48" aria-hidden="true"><use href="#s-praemie"/></svg></li>`
           else if (i < n)
-            h += `<li class="feld"><svg viewBox="0 0 48 48" style="transform:rotate(${DREH[i]}deg)" aria-hidden="true"><use href="#s-kaffee"/></svg></li>`
+            h += `<li class="feld"><svg viewBox="0 0 48 48" style="transform:rotate(${DREH[i]}deg)" aria-hidden="true"><use href="#s-brot"/></svg></li>`
           else if (i < n + plus)
             h += `<li class="feld vorschau" aria-label="neuer Stempel"></li>`
           else h += `<li class="feld leer">${i + 1}</li>`
