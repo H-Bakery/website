@@ -3,7 +3,7 @@ const BASE = "/partner"
 // /app und /partner teilen eine Origin (und damit den Cache-Speicher): jede App
 // räumt nur Caches mit ihrem eigenen Präfix auf, nie die der anderen oder fremde.
 const PREFIX = 'bakery-extern' + BASE.replace(/[^A-Za-z0-9]+/g, '-') + '-'
-const CACHE = PREFIX + "mxpq518l"
+const CACHE = PREFIX + "mxpq91ot"
 const SHELL = [BASE + '/', BASE + '/offline.html', BASE + '/icon.svg', BASE + '/manifest.webmanifest']
 
 self.addEventListener('install', (event) => {
