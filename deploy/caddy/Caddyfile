@@ -54,7 +54,31 @@
 (bakery_site) {
 	# Nur aus dem LAN (und über Tailscale, O4). Alles andere wird ohne Antwort getrennt.
 	@outside not remote_ip private_ranges 100.64.0.0/10
-	abort @outside
+	# `abort` allein genügt nicht: Caddy sortiert die Direktive NACH `handle`, ein
+	# davor stehendes `handle { ... }` (ohne Matcher) finge jede Anfrage ab. Darum
+	# jeweils `handle @x { abort }` - `handle`-Blöcke laufen in Schreibreihenfolge.
+	handle @outside {
+		abort
+	}
+
+	# Ein Tunnel, der versehentlich auf diese Site zeigt, darf die Verwaltung nie
+	# öffnen: Anfragen mit den Kopfzeilen von Cloudflare oder Tailscale Funnel
+	# kommen aus dem Internet und werden getrennt (auch wenn die Quelladresse
+	# des Tunnel-Prozesses lokal aussieht). `Tailscale-Funnel-Request` ist aus
+	# der Funnel-Implementierung bekannt, steht aber nicht in der Doku - das
+	# Runbook prüft es beim Einrichten (`tcpdump`/Testanfrage).
+	@tunnel_cf_ip header Cf-Connecting-Ip *
+	handle @tunnel_cf_ip {
+		abort
+	}
+	@tunnel_cf_ray header Cf-Ray *
+	handle @tunnel_cf_ray {
+		abort
+	}
+	@tunnel_funnel header Tailscale-Funnel-Request *
+	handle @tunnel_funnel {
+		abort
+	}
 
 	header {
 		X-Content-Type-Options "nosniff"
@@ -99,7 +123,10 @@
 	# Der Empfänger des WhatsApp-Eingangs (TASK-093) läuft auf der Box und ruft
 	# die API direkt auf 127.0.0.1:5000 auf - von außen gibt es den Pfad nicht
 	# (nur ein Token schützt ihn, und im LAN-HTTP-Betrieb läuft er im Klartext).
-	@eingang_ingest path /api/eingang/whatsapp /api/eingang/whatsapp/*
+	# Zusätzlich auf dem rohen Request-Target (siehe Block "extern"): `path`
+	# sieht nur den bereinigten Pfad. Ungewöhnliche Schreibweisen im Pfad
+	# (`..`, %2e, %2f, %5c, `;`, `//`) kennt kein legitimer Aufruf der Verwaltung.
+	@eingang_ingest expression `path('/api/eingang/whatsapp', '/api/eingang/whatsapp/*') || {http.request.uri}.matches("(?i)^[^?]*(eingang(/|%2f)+whatsapp|\\.\\.|%2e|%2f|%5c|;|//)")`
 	handle @eingang_ingest {
 		respond "Nicht gefunden." 404
 	}
@@ -166,3 +193,61 @@ intern.{$BAKERY_DOMAIN} {
 }
 
 # http:// leitet Caddy automatisch auf https:// um.
+
+# >>> extern: in Caddyfile und Caddyfile.lan-http gleich halten
+# (deploy/tests/run-tests.sh vergleicht diesen Block).
+#
+# Ausgang des Tunnels für den öffentlichen Zugang (TASK-104, docs/runbook.md
+# "Öffentlicher Zugang"). Der Tunnel (`cloudflared` oder `tailscale funnel`)
+# zeigt auf http://127.0.0.1:8081 - nur auf diese Loopback-Adresse, nie auf
+# die Haupt-Site. Zwei Sicherungen hintereinander:
+#   1. Positivliste auf dem ROHEN Request-Target. `path` bzw. `path_regexp`
+#      sehen den bereinigten Pfad, `reverse_proxy` schickt aber das Original
+#      weiter - so kamen `/health/../api/extern/x`, `//api/extern/x`,
+#      `/api/users/..%2fextern%2fx` an einer Pfadprüfung vorbei. Deshalb prüft
+#      der Ausdruck die rohe URI: nur `/api/extern` + Segmente ohne führenden
+#      Punkt, ohne %-Kodierung, ohne `//`. Alles andere: 404.
+#   2. Das Ziel ist NICHT die Haupt-API (:5000), sondern der eigene Listener
+#      127.0.0.1:5001 (EXTERN_PORT), der nur den extern-Router kennt. Selbst
+#      ein Fehler in 1. erreicht keine Verwaltungs-Route.
+# `http://:8081` (ohne Host) antwortet auf jeden Host-Header, den der Tunnel
+# durchreicht (api.<domain>); `bind` hält den Port trotzdem auf Loopback.
+# Kein TLS (der Tunnel terminiert es), kein Zugriffsprotokoll (URLs können
+# Eingaben enthalten), kleiner Körper (die API begrenzt zusätzlich auf 32 kB).
+# Ohne EXTERN_API=an in /etc/bakery/bakery.env startet der Listener :5001 nicht;
+# Caddy beantwortet /api/extern/* dann selbst mit 404 (handle_errors, statt 502).
+http://:8081 {
+	bind 127.0.0.1
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+	request_body {
+		max_size 64KB
+	}
+
+	@extern expression `{http.request.uri}.matches("^/api/extern(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
+	handle @extern {
+		# Die Client-IP für die IP-Bremsen kommt von Cloudflare. Ein
+		# mitgeschicktes X-Forwarded-For wird ersetzt, nicht ergänzt - so kann es
+		# niemand fälschen. Fehlt Cf-Connecting-Ip (z. B. Tailscale Funnel), ist der
+		# Wert leer und die API sieht 127.0.0.1: alle teilen sich dann ein Limit
+		# (docs/runbook.md, Prüfschritt "echte Client-IP").
+		reverse_proxy 127.0.0.1:5001 {
+			header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
+		}
+	}
+
+	handle {
+		respond "Nicht gefunden." 404
+	}
+
+	# Ist der extern-Listener nicht da (EXTERN_API=aus: er startet gar nicht), würde
+	# Caddy mit 502 antworten. Von außen soll das wie "gibt es nicht" aussehen.
+	handle_errors {
+		respond "Nicht gefunden." 404
+	}
+}
+# <<< extern

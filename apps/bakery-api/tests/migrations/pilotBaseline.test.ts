@@ -71,6 +71,7 @@ const ZE_BREAKS = '20270815000000-ze-session-breaks.js'
 const EINGANG = '20270901000000-eingang.js'
 const WHATSAPP_ANTWORTEN = '20270910000000-whatsapp-antworten.js'
 const WHATSAPP_KI = '20270920000000-whatsapp-ki.js'
+const EXTERN = '20271001000000-extern-zugang.js'
 const KASSENPFLEGE = '20270925000000-kassenpflege.js'
 const BEITRAEGE = '20271001000100-beitraege.js'
 const BEITRAEGE_HERKUNFT = '20271001000200-beitrag-medien-herkunft.js'
@@ -164,6 +165,7 @@ describe('pilot baseline on a fresh database', () => {
       WHATSAPP_ANTWORTEN,
       WHATSAPP_KI,
       KASSENPFLEGE,
+      EXTERN,
       BEITRAEGE,
       BEITRAEGE_HERKUNFT,
     ])
@@ -210,6 +212,8 @@ describe('pilot baseline on a fresh database', () => {
         'eingang_outbox',
         'eingang_ki_counters',
         'app_settings',
+        'extern_sessions',
+        'extern_refresh_tokens',
         'beitraege',
         'beitrag_anlaesse',
         'beitrag_medien',
@@ -778,6 +782,10 @@ describe('pilot baseline down()', () => {
   it('drops every baseline table (after B7 and B3 auth are undone)', async () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, quiet)
+    await MIGRATIONS.find((m) => m.name === EXTERN)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
     await MIGRATIONS.find((m) => m.name === KASSENPFLEGE)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize

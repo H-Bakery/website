@@ -1,7 +1,9 @@
 name: Deploy to GitHub Pages
 
 # Veröffentlicht die Landingpage und - unter /digitale-baeckerei/ - die Digitale
-# Bäckerei. Ablauf, Wächter und die Anleitung für das Secret:
+# Bäckerei sowie (TASK-104) die Kunden-App unter /app/ und das Partnerportal
+# unter /partner/. Deren API-Adresse kommt aus der Repository-Variable
+# EXTERN_API_URL (Abschnitt "Öffentlicher Zugang" in docs/runbook.md). Ablauf, Wächter und die Anleitung für das Secret:
 # docs/apps/digitale-baeckerei.md (Abschnitte "Deploy" und "Anleitung:
 # hq-Lesezugriff für den Deploy").
 #
@@ -194,6 +196,48 @@ jobs:
           test -f apps/bakery-landing/out/index.html
           test -f "$ziel/index.html"
           test -f "$ziel/model/twin.glb"
+
+      # Kunden-App und Partnerportal (TASK-104): statische Exporte, die ihre Daten
+      # von der schmalen öffentlichen API holen. Die Adresse (Tunnel) steht in der
+      # Repository-Variable EXTERN_API_URL; ohne sie wird eine ungültige Adresse
+      # (".invalid") eingebaut - die Apps melden dann "keine Verbindung", und die
+      # Landingpage wird trotzdem veröffentlicht.
+      - name: Build Kunden-App und Partnerportal
+        env:
+          NX_DAEMON: 'false'
+          NODE_ENV: production
+          EXTERN_API_URL: ${{ vars.EXTERN_API_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EXTERN_API_URL:-}" ]; then
+            echo "::warning title=EXTERN_API_URL fehlt::Die Repository-Variable EXTERN_API_URL ist nicht gesetzt. Kunden-App und Partnerportal werden gebaut, erreichen aber keine API."
+            EXTERN_API_URL="https://api.invalid"
+          fi
+          case "$EXTERN_API_URL" in
+            https://*) ;;
+            *) echo "::error::EXTERN_API_URL muss mit https:// beginnen."; exit 1 ;;
+          esac
+          export NEXT_PUBLIC_EXTERN_API_URL="${EXTERN_API_URL%/}"
+          EXTERN_BASE_PATH=/app npx nx build bakery-app --skip-nx-cache
+          EXTERN_BASE_PATH=/partner npx nx build bakery-partner --skip-nx-cache
+
+      - name: Kunden-App und Partnerportal unter /app/ und /partner/ einhängen
+        run: |
+          set -euo pipefail
+          for pair in "app:bakery-app" "partner:bakery-partner"; do
+            pfad="${pair%%:*}"
+            projekt="${pair##*:}"
+            ziel="apps/bakery-landing/out/$pfad"
+            if [ -e "$ziel" ]; then
+              echo "::error::$ziel gibt es schon - die Landingpage hat selbst einen Pfad /$pfad."
+              exit 1
+            fi
+            cp -R "apps/$projekt/out" "$ziel"
+            test -f "$ziel/index.html"
+            test -f "$ziel/manifest.webmanifest"
+            test -f "$ziel/sw.js"
+            grep -q "\"start_url\": \"/$pfad/\"" "$ziel/manifest.webmanifest"
+          done
 
       - name: Prepare for GitHub Pages
         run: |

@@ -1,0 +1,43 @@
+// @ts-check
+
+/**
+ * Partner-App (Bäckerei Heusser Partner): rein statischer Export für GitHub Pages (TASK-104), kein withNx().
+ * Der Basis-Pfad kommt aus EXTERN_BASE_PATH (z. B. `/partner`), die API-Adresse aus
+ * NEXT_PUBLIC_EXTERN_API_URL (Bauzeit-Variable). `externalDir`: die gemeinsame
+ * Lib libs/shared/extern-client liegt außerhalb dieses Ordners.
+ */
+
+/** @param {string | undefined} raw */
+function normalizeBasePath(raw) {
+  const value = (raw || '').trim().replace(/\/+$/, '')
+  if (value === '') return ''
+  if (!/^(\/[A-Za-z0-9._-]+)+$/.test(value)) {
+    throw new Error(
+      `EXTERN_BASE_PATH muss mit "/" beginnen und darf nur Buchstaben, Ziffern, ".", "_" und "-" enthalten (bekommen: "${raw}")`
+    )
+  }
+  return value
+}
+
+const basePath = normalizeBasePath(process.env.EXTERN_BASE_PATH)
+
+/** @type {import('next').NextConfig} */
+const config = {
+  output: 'export',
+  images: { unoptimized: true },
+  basePath,
+  assetPrefix: basePath || undefined,
+  trailingSlash: true,
+  experimental: { externalDir: true },
+  env: {
+    NEXT_PUBLIC_EXTERN_BASE_PATH: basePath,
+    NEXT_PUBLIC_EXTERN_API_URL: (
+      process.env.NEXT_PUBLIC_EXTERN_API_URL || ''
+    ).trim(),
+  },
+  poweredByHeader: false,
+  reactStrictMode: true,
+  devIndicators: false,
+}
+
+module.exports = config

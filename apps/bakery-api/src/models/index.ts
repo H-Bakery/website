@@ -22,6 +22,8 @@
  *   InboxEntry                                   eingang_entries (TASK-093 WhatsApp-Eingang)
  *   InboxMessage, InboxOutbox, AppSetting        eingang_messages, eingang_outbox, app_settings
  *                                                (TASK-094 WhatsApp-Antworten)
+ *   ExternSession, ExternRefreshToken            extern_sessions, extern_refresh_tokens
+ *                                                (TASK-104 öffentlicher Zugang)
  *   Beitrag, BeitragMedium, BeitragAnlass        beitraege, beitrag_medien, beitrag_anlaesse
  *                                                (TASK-101 Beiträge)
  *
@@ -78,6 +80,8 @@ import { default as InboxMessage } from './InboxMessage'
 import { default as InboxKiCounter } from './InboxKiCounter'
 import { default as InboxOutbox } from './InboxOutbox'
 import { default as AppSetting } from './AppSetting'
+import { default as ExternSession } from './ExternSession'
+import { default as ExternRefreshToken } from './ExternRefreshToken'
 import { default as Beitrag } from './Beitrag'
 import { default as BeitragMedium } from './BeitragMedium'
 import { default as BeitragAnlass } from './BeitragAnlass'
@@ -142,6 +146,8 @@ export {
   InboxOutbox,
   InboxKiCounter,
   AppSetting,
+  ExternSession,
+  ExternRefreshToken,
   Beitrag,
   BeitragMedium,
   BeitragAnlass,
@@ -195,6 +201,8 @@ export const PILOT_MODELS = [
   InboxOutbox,
   InboxKiCounter,
   AppSetting,
+  ExternSession,
+  ExternRefreshToken,
   BeitragMedium,
   BeitragAnlass,
   Beitrag,

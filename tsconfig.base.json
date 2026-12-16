@@ -20,6 +20,9 @@
       ],
       "@bakery/shared/contexts": ["libs/shared/contexts/src/index.ts"],
       "@bakery/shared/data-access": ["libs/shared/data-access/src/index.ts"],
+      "@bakery/shared/extern-client": [
+        "libs/shared/extern-client/src/index.ts"
+      ],
       "@bakery/shared/data-mocks": ["libs/shared/data-mocks/src/index.ts"],
       "@bakery/shared/hq-products": ["libs/shared/hq-products/src/index.js"],
       "@bakery/shared/legal": ["libs/shared/utils/src/lib/legal.ts"],
