@@ -193,10 +193,13 @@ function EditDialog({
 export function BeitragCard({
   beitrag,
   canApprove,
+  canApprovePublic = canApprove,
   onChanged,
 }: {
   beitrag: Beitrag
   canApprove: boolean
+  /** Darf für Instagram/Facebook freigeben und bestätigen (strengere Liste). */
+  canApprovePublic?: boolean
   onChanged: (b: Beitrag) => void
 }) {
   const media = useMedium(beitrag.id, beitrag.medien[0])
@@ -287,15 +290,30 @@ export function BeitragCard({
           <Alert severity="warning">Das Bild oder Video lädt nicht.</Alert>
         )}
         <BeitragVorschau beitrag={beitrag} mediaUrl={media.url} />
-        {beitrag.kanaele.length > 0 && beitrag.ergebnisse && (
+        {beitrag.ergebnisse && (
           <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
-            {beitrag.kanaele.map((kanal) => {
+            {[
+              ...beitrag.kanaele,
+              // abgewählte Kanäle mit unklarem Ausgang bleiben sichtbar
+              ...(Object.keys(beitrag.ergebnisse) as BeitragKanal[]).filter(
+                (k) =>
+                  !beitrag.kanaele.includes(k) &&
+                  beitrag.ergebnisse?.[k] &&
+                  !beitrag.ergebnisse[k]?.ok &&
+                  (beitrag.ergebnisse[k]?.unsicher ||
+                    beitrag.ergebnisse[k]?.zustand?.unsicher)
+              ),
+            ].map((kanal) => {
               const r = beitrag.ergebnisse?.[kanal]
               if (!r) return null
+              const abgewaehlt = !beitrag.kanaele.includes(kanal)
+              const oeffentlich = kanal === 'instagram' || kanal === 'facebook'
+              const mayConfirm = oeffentlich ? canApprovePublic : canApprove
               return (
                 <li key={kanal}>
                   <Typography variant="body2">
-                    {KANAL_LABELS[kanal]}:{' '}
+                    {KANAL_LABELS[kanal]}
+                    {abgewaehlt ? ' (abgewählt)' : ''}:{' '}
                     {r.ok
                       ? r.manuell
                         ? 'von Hand geteilt'
@@ -310,7 +328,7 @@ export function BeitragCard({
                         severity="warning"
                         sx={{ mt: 0.5 }}
                         action={
-                          canApprove ? (
+                          mayConfirm ? (
                             <Button
                               color="inherit"
                               size="small"

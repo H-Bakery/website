@@ -228,6 +228,17 @@ export default function BeitraegeClient() {
               key={b.id}
               beitrag={b}
               canApprove={Boolean(settings?.darfFreigeben)}
+              canApprovePublic={Boolean(
+                settings?.darfFreigeben &&
+                  (isOwner ||
+                    (
+                      settings.freigabeRollenOeffentlich ?? ['inhaber']
+                    ).includes(
+                      role === 'backstubenleiter'
+                        ? 'backstube'
+                        : (role as 'backstube' | 'verkauf')
+                    ))
+              )}
               onChanged={replace}
             />
           ))}

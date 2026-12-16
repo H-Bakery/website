@@ -9,6 +9,10 @@ import * as path from 'path'
 import request from 'supertest'
 import sharp from 'sharp'
 
+import {
+  createExternApp,
+  type ExternModule,
+} from '../../src/routes/extern.routes'
 import { ExternMedien } from '../../src/services/extern-medien'
 import { MetaKanaele } from '../../src/services/beitraege-kanaele'
 import {
@@ -106,6 +110,7 @@ beforeAll(async () => {
   })
   api = await createTestApp({
     app: {
+      extern: { enabled: true },
       hqProducts: { productsDir, writeDir: null },
       preorders: { productsDir, now: () => NOW },
       beitraege: {
@@ -337,6 +342,33 @@ describe('Öffentlicher Medien-Link und Bilder für Instagram', () => {
       now: () => new Date(NOW.getTime() - 2 * 3600 * 1000),
     }).token({ medienId: m.id, beitragId: id, variante: 'original' })
     expect((await get(late)).status).toBe(404)
+  })
+
+  it('TASK-104: der Medien-Link läuft über den Extern-Router und den eigenen Listener (:5001-App)', async () => {
+    const m = await upload()
+    const id = await draft([m.id])
+    await request(api.app)
+      .post(`/api/beitraege/${id}/freigeben`)
+      .set(tokens['inhaber'])
+    await runJob()
+    const url = e().oeffentlicheMedienUrl(m.id, {
+      beitragId: id,
+      variante: 'feed',
+    })!
+    expect(url).toMatch(/^https:\/\/beispiel\.test\/api\/extern\/medien\//)
+    const token = url.split('/').pop()!
+    const externApp = createExternApp(api.app.locals['extern'] as ExternModule)
+    const ok = await request(externApp).get(`/api/extern/medien/${token}`)
+    expect(ok.status).toBe(200)
+    expect(ok.headers['content-type']).toMatch(/image\/jpeg/)
+    expect(
+      (await request(externApp).get('/api/extern/medien/murks')).status
+    ).toBe(404)
+    // nur lesen: POST wird abgewiesen, und auf dem Listener gibt es nichts anderes als /api/extern
+    expect(
+      (await request(externApp).post(`/api/extern/medien/${token}`)).status
+    ).toBe(405)
+    expect((await request(externApp).get('/api/beitraege')).status).toBe(404)
   })
 
   it('B1/B2: Feed-Bild: sRGB-JPEG, höchstens 1440 px, Seitenverhältnis 4:5 bis 1,91:1 (aufgefüllt, nicht beschnitten); Story 9:16', async () => {

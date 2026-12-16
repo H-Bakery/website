@@ -137,21 +137,13 @@ fremdes Medium oder fehlende Datei antworten gleich mit 404.
 keine Links; die API warnt beim Start laut, der Instagram-Adapter meldet „öffentlicher Zugang fehlt“ und
 postet nichts. Ohne `EXTERN_BASIS_URL` ist die Funktion aus (keine Warnung).
 
-**Integration mit TASK-104** (`/api/extern`, eigener Listener `127.0.0.1:5001`, Caddy-Positivliste,
-Schalter `EXTERN_API=an`; PR #268): Der Baustein ist ein reiner Express-Router (`GET /:token`) ohne
-eigene Sitzung. Bis #268 gemergt ist, hängt `app.ts` ihn selbst vor dem Sitzungs-Guard unter
-`/api/extern/medien` ein. Beim Zusammenführen:
-
-1. In `extern.routes.ts` eine Option `medien?: Router` ergänzen und `router.use('/medien', options.medien)`
-   **vor** den Kontoart-Routern und dem Token-Guard einhängen (öffentlich, aber signiert). Rate-Limit und
-   Fehlerformat von `/api/extern` gelten dann auch dort.
-2. In `app.ts` `medien: beitraege.service.meta.extern.router(link => beitraege.service.externMedienDatei(link))`
-   an den Extern-Router geben und den direkten `app.use('/api/extern/medien', …)` löschen. Der Router muss in
-   der Instanz laufen, die der Listener auf 5001 bedient (gleiche `BeitraegeService`-Instanz oder
-   `EXTERN_MEDIEN_SECRET(_FILE)`, das prozessübergreifend gleich ist).
-3. Die Caddy-Positivliste des öffentlichen Blocks um `path /api/extern/medien/*` (nur `GET`) erweitern.
-   Das ist der einzige Weg, auf dem eine Mediendatei von außen erreichbar ist; `EXTERN_BASIS_URL` ist der
-   Hostname dieses öffentlichen Blocks.
+**Integration mit TASK-104 (#268, gemergt):** `app.ts` reicht den Router als Option `medien` an
+`createExternModule`; er hängt dort vor dem Token-Guard und den Kontoart-Routern (nur GET/HEAD, eigenes Rate-Limit 60 je Minute und IP,
+das Token landet nicht im Zugriffsprotokoll). Damit läuft er im Hauptprozess unter `/api/extern/medien/<token>` **und** auf dem
+eigenen Listener `127.0.0.1:EXTERN_PORT` (:5001), den der Tunnel erreicht. Die Caddy-Positivliste (`deploy/caddy/Caddyfile`, Block „extern“)
+lässt `/api/extern/medien/<token>` bereits durch (Token-Zeichen `A-Za-z0-9._~-`). Voraussetzungen: `EXTERN_API=an`, `EXTERN_BASIS_URL` =
+öffentlicher Hostname des Tunnels (ohne Pfad) und `EXTERN_MEDIEN_SECRET_FILE`; ohne `EXTERN_API=an` antwortet der ganze Pfad 404. Test:
+`tests/integration/beitraegeKanaele.test.ts` („TASK-104 …“) ruft den Link über `createExternApp` ab.
 
 ## WhatsApp-Status vollautomatisch (nicht gebaut)
 
