@@ -338,6 +338,7 @@ else
     ext_code() { curl -s -o /dev/null -w '%{http_code}' --path-as-is -H "${2:-X-Test: 1}" "http://127.0.0.1:$CP_EXT$1"; }
     check "Tunnel: /api/extern/auth/refresh -> extern-Listener" sh -c "test \"\$(curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern/auth/refresh)\" = 'EXT5001 /api/extern/auth/refresh'"
     check "Tunnel: Pfad mit Query erlaubt" sh -c "curl -s --path-as-is 'http://127.0.0.1:$CP_EXT/api/extern/partner/x?a=%2f..&b=1' | grep -Fq 'EXT5001 /api/extern/partner/x?a=%2f..&b=1'"
+    check "Tunnel: signierter Medien-Link (Token mit einem Punkt) erlaubt" sh -c "curl -s --path-as-is 'http://127.0.0.1:$CP_EXT/api/extern/medien/eyJtIjo3LCJlIjoxfQ_-9.AbC-d_E123' | grep -Fq 'EXT5001 /api/extern/medien/eyJtIjo3LCJlIjoxfQ_-9.AbC-d_E123'"
     check "Tunnel: /api/extern und /api/extern/ erlaubt" sh -c "curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern | grep -q EXT5001 && curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern/ | grep -q EXT5001"
     check "Tunnel: fremder Host-Header (api.<domain> vom Tunnel) wird bedient" sh -c "curl -s --path-as-is -H 'Host: api.example.test' http://127.0.0.1:$CP_EXT/api/extern/oeffentlich/sortiment | grep -q EXT5001"
     for p in "/api/users/..%2fextern%2fx" "/health/../api/extern/x" "/api/auth/login;/../../extern/x" "//api/extern/x" "/api/extern%2fx" \

@@ -766,3 +766,73 @@ describe('Fehlermeldungen und Erneuerung', () => {
     expect(refreshToken).toBeTruthy()
   })
 })
+
+describe('Medien-Links (/api/extern/medien/<token>)', () => {
+  const medien = Router()
+  medien.get('/:token', (req, res) => {
+    res.json({ success: true, token: req.params['token'] })
+  })
+  const app = () =>
+    mini({
+      enabled: true,
+      medien,
+      medienLimit: 3,
+      kinds: { partner: partnerModule },
+    })
+  const TOKEN = 'eyJtIjo3LCJlIjoxfQ_-9.AbC-d_E123'
+
+  it('läuft ohne Anmeldung, nur GET/HEAD, auch über den extern-Listener', async () => {
+    const a = app()
+    expect(
+      (await request(a).get(`/api/extern/medien/${TOKEN}`)).body.token
+    ).toBe(TOKEN)
+    expect((await request(a).head(`/api/extern/medien/${TOKEN}`)).status).toBe(
+      200
+    )
+    for (const method of ['post', 'put', 'delete'] as const) {
+      expect(
+        (await request(a)[method](`/api/extern/medien/${TOKEN}`)).status
+      ).toBe(405)
+    }
+    // derselbe Router am eigenen Listener (127.0.0.1:EXTERN_PORT)
+    const listener = createExternApp(
+      createExternModule({ enabled: true, medien, accessLog: false })
+    )
+    expect(
+      (await request(listener).get(`/api/extern/medien/${TOKEN}`)).status
+    ).toBe(200)
+  })
+
+  it('hat ein eigenes enges Limit je IP', async () => {
+    const a = app()
+    const codes: number[] = []
+    for (let i = 0; i < 5; i += 1) {
+      codes.push((await request(a).get(`/api/extern/medien/${TOKEN}`)).status)
+    }
+    expect(codes).toEqual([200, 200, 200, 429, 429])
+  })
+
+  it('schreibt das Token nie ins Zugriffsprotokoll', async () => {
+    const lines: string[] = []
+    const spy = jest.spyOn(console, 'log').mockImplementation((...a) => {
+      lines.push(a.join(' '))
+    })
+    try {
+      await request(app()).get(`/api/extern/medien/${TOKEN}`)
+      await new Promise((r) => setTimeout(r, 50))
+    } finally {
+      spy.mockRestore()
+    }
+    expect(lines.some((l) => l.includes('/api/extern/medien/:token'))).toBe(
+      true
+    )
+    expect(lines.join('\n')).not.toContain(TOKEN)
+  })
+
+  it('ohne die Option gibt es den Pfad nicht', async () => {
+    const res = await request(mini({ enabled: true })).get(
+      `/api/extern/medien/${TOKEN}`
+    )
+    expect(res.status).toBe(404)
+  })
+})
