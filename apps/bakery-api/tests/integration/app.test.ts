@@ -84,6 +84,7 @@ describe('createTestApp', () => {
       '20270925000000-kassenpflege.js',
       '20271001000000-extern-zugang.js',
       '20271001000100-beitraege.js',
+      '20271001000200-beitrag-medien-herkunft.js',
       '20271020000000-kunden-app.js',
     ])
   })

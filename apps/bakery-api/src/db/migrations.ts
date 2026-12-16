@@ -219,6 +219,11 @@ export const MIGRATIONS: MigrationEntry[] = [
     module: require('../../migrations/20271001000100-beitraege.js'),
   },
   {
+    // TASK-101: beitrag_medien.herkunft (person | agent), additive
+    name: '20271001000200-beitrag-medien-herkunft.js',
+    module: require('../../migrations/20271001000200-beitrag-medien-herkunft.js'),
+  },
+  {
     // TASK-105: Kunden-App - Karten ohne Personendaten, Stempelregeln,
     // Gutscheine, Buchungen der Theke; App-Bestellungen im Eingang, additive
     name: '20271020000000-kunden-app.js',

@@ -382,6 +382,17 @@ Caddyfile also wie oben neu installieren (`install.sh`, `reload caddy`). Uploads
 (`/var/lib/bakery/medien`, von `install.sh` angelegt, Besitzer `bakery`; die API warnt beim Start laut, wenn der Ordner nicht beschreibbar ist; `backup.sh` sichert ihn off-site mit). Bis TASK-102 schreibt der Veröffentlichungslauf nur in `BEITRAEGE_TEST_LOG`.
 Details: [api/beitraege.md](api/beitraege.md).
 
+**Video-Werkzeug für den Marketing-Agenten (TASK-103).** Jedes Release enthält `tools/marketing-video/` (Quelltext
+aus dem Git-Worktree, ohne Testmedien und Ausgaben; kein Build nötig), aktiv unter
+`/opt/bakery/current/tools/marketing-video/cli.mjs`. `deploy.sh` warnt, wenn es fehlt. Gerendert wird als Benutzer
+`robot` (der Agent), nicht als `bakery`: `node /opt/bakery/current/tools/marketing-video/cli.mjs render --vorlage …
+--daten … --aus … --chromium /usr/bin/chromium --workers 2`. Voraussetzungen: `ffmpeg`/`ffprobe` (apt). **Einmal
+vorwärmen:** das Werkzeug ruft `npx hyperframes@0.10.46`, das beim ersten Mal aus dem Netz geladen wird
+(Cache `~/.cache/hyperframes` und npx-Cache des Benutzers). Darum als `robot` einmal von Hand
+`npx --yes hyperframes@0.10.46 --version` und einen Beispiel-Render (`--klein`) laufen lassen, bevor der Agent es
+braucht. Das fertige Video lädt der Agent mit `POST /api/beitraege/agent/medien` hoch (Details in
+[api/beitraege.md](api/beitraege.md)).
+
 **WhatsApp-Antworten (TASK-094, Standard aus).** Mit `WHATSAPP_ANTWORTEN=an` in `/etc/bakery/bakery.env`
 (und `sudo systemctl restart bakery-api`) legt die API Aufträge für den Empfänger an: eine Reaktion
 👀 / 💤 auf jede neue Warenkorb-Bestellung, ✅ nach dem Speichern, dazu die Texte, die die Verkäuferin in

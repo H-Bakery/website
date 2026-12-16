@@ -74,6 +74,7 @@ const WHATSAPP_KI = '20270920000000-whatsapp-ki.js'
 const EXTERN = '20271001000000-extern-zugang.js'
 const KASSENPFLEGE = '20270925000000-kassenpflege.js'
 const BEITRAEGE = '20271001000100-beitraege.js'
+const BEITRAEGE_HERKUNFT = '20271001000200-beitrag-medien-herkunft.js'
 const KUNDEN_APP = '20271020000000-kunden-app.js'
 const OVERTIME = '20270801000000-overtime-choices.js'
 const RECONCILIATION = '20270803000000-lohn-abgleich.js'
@@ -167,6 +168,7 @@ describe('pilot baseline on a fresh database', () => {
       KASSENPFLEGE,
       EXTERN,
       BEITRAEGE,
+      BEITRAEGE_HERKUNFT,
       KUNDEN_APP,
     ])
   })
@@ -749,6 +751,40 @@ describe('legacy users rebuild is atomic', () => {
   })
 })
 
+describe('Beiträge: herkunft-Migration down()', () => {
+  it('lässt gefüllte Tabellen, medium_id und den Unique-Index unberührt', async () => {
+    const sequelize = await freshDb()
+    await runMigrations(sequelize, quiet)
+    await sequelize.query('PRAGMA foreign_keys = ON')
+    await sequelize.query(
+      "INSERT INTO beitrag_medien (id, datei, typ, mime, groesse, art, herkunft, created_at, updated_at) VALUES (1, 'a.mp4', 'video', 'video/mp4', 10, 'video', 'agent', datetime('now'), datetime('now'))"
+    )
+    await sequelize.query(
+      "INSERT INTO beitrag_anlaesse (id, typ, art, medium_id, daten, status, created_at, updated_at) VALUES (1, 'upload', 'story', 1, '{}', 'offen', datetime('now'), datetime('now'))"
+    )
+    await MIGRATIONS.find((m) => m.name === BEITRAEGE_HERKUNFT)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
+    const rows = await sequelize.query<{ medium_id: number | null }>(
+      'SELECT medium_id FROM beitrag_anlaesse WHERE id = 1',
+      { type: QueryTypes.SELECT }
+    )
+    expect(rows[0].medium_id).toBe(1)
+    expect(await columns(sequelize, 'beitrag_medien')).toContain('herkunft')
+    const indexes = (await sequelize
+      .getQueryInterface()
+      .showIndex('beitrag_medien')) as unknown as {
+      name: string
+      unique: boolean
+    }[]
+    expect(
+      indexes.some((i) => i.name === 'beitrag_medien_datei_unique' && i.unique)
+    ).toBe(true)
+    await sequelize.close()
+  })
+})
+
 describe('pilot baseline down()', () => {
   it('drops every baseline table (after B7 and B3 auth are undone)', async () => {
     const sequelize = await freshDb()
@@ -826,6 +862,10 @@ describe('pilot baseline down()', () => {
       Sequelize
     )
     await MIGRATIONS.find((m) => m.name === ZEITERFASSUNG)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
+    await MIGRATIONS.find((m) => m.name === BEITRAEGE_HERKUNFT)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize
     )
