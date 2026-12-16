@@ -200,4 +200,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20270920000000-whatsapp-ki.js',
     module: require('../../migrations/20270920000000-whatsapp-ki.js'),
   },
+  {
+    // TASK-098: kassenpflege_erledigt - abgehakte Punkte der Kassenpflege-
+    // Liste (Schlüssel + Wert beim Abhaken), additive
+    name: '20270925000000-kassenpflege.js',
+    module: require('../../migrations/20270925000000-kassenpflege.js'),
+  },
 ]

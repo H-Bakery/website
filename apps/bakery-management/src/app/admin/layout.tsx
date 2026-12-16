@@ -41,6 +41,7 @@ import {
   MenuBook as RecipesIcon,
   RequestQuote as InvoicesIcon,
   CompareArrows as AbgleichIcon,
+  PriceChange as KassenpflegeIcon,
 } from '@mui/icons-material'
 import { useTheme, type Theme } from '@mui/material/styles'
 import Link from 'next/link'
@@ -163,6 +164,7 @@ const iconMap: Record<string, React.ReactElement> = {
   baking: <BakingListIcon />,
   reports: <ReportsIcon />,
   kennzahlen: <QueryStatsIcon />,
+  kassenpflege: <KassenpflegeIcon />,
   socialmedia: <SocialMediaIcon />,
   shop: <ShopIcon />,
   settings: <SettingsIcon />,

@@ -35,6 +35,13 @@ Sitzung (jedes andere `verkauf`-Konto bekommt den Schlüssel gar nicht): `tage[]
 Vertretung) und `bestellungen` (Code → Kundenname); `offeneEingaenge` = neue Einträge im
 WhatsApp-Eingang.
 
+`data.kassenpflege` (oberste Ebene, **nur** für dieselben Leser wie `inhaber`) - offene Aufgaben der
+Kassenpflege (TASK-098: Arten `hq_geaendert`, `preis`, `hq_fehlt`) als `[{ titel, art, key }]`; eine
+leere Liste heißt „nichts zu tun“. Ist die Quelle nicht eingerichtet oder ausgefallen
+(`no-config`/`no-data`, Skriptfehler), **fehlt das Feld** (nicht `[]`), die App warnt im Log und der
+Plan kommt trotzdem. Punkte „zur Kenntnis“ (Tasten ohne Produkt, unklare Zuordnung) stehen nicht
+darin. Das Skript zeigt sie als Abschnitt „Kassenpflege“.
+
 Dazu `hinweise` (`text`, `aktualisiert` oder `null`), `grosseBestellungAbStueck` (20; große
 Vorbestellung = Summe der Stück-Positionen, nicht storniert), `von`, `bis`, `heute`.
 
@@ -52,7 +59,6 @@ Woche. Volle Namen stehen nur in `inhaber.tage[].schichten`.
 
 ## Offen / bewusst nicht gebaut
 
-- Aktionen der Woche (TASK-101) und Kassenpflege-Liste (TASK-098) fehlen noch; das Skript lässt den
-  Abschnitt weg, solange die Quelle fehlt.
+- Aktionen der Woche (TASK-101) fehlen noch; das Skript lässt den Abschnitt weg, solange die Quelle fehlt.
 - Offene Rechnungen und Freigaben stehen noch nicht im Plan.
 - Nach einer Änderung des Dienstplans kommt kein automatischer Nachtrag.

@@ -23,6 +23,7 @@ Die PR-Schritte und Prüfergebnisse stehen in der [Abnahme von TASK-050](../.mc/
 
 **Domains** (German, rules as seen from outside the code):
 [Abgleich Produktion ↔ Kasse](./domains/abgleich.md) ·
+[Kassenpflege](./domains/kassenpflege.md) ·
 [Anmeldung](./domains/anmeldung.md) ·
 [Backzettel](./domains/backzettel.md) ·
 [Dienstplan & Urlaub](./domains/dienstplan.md) ·

@@ -10,6 +10,9 @@
  *                       gaps in the sales cover, open Eingang entries) is
  *                       included only for the owner and the bot account from
  *                       a personal session - other verkauf accounts get none.
+ *                       For the same readers `kassenpflege` (top level of data):
+ *                       open register tasks `[{ titel, art, key }]` from
+ *                       TASK-098; absent when the source is missing or failed.
  *   GET /:kw/kennzahlen inhaber and the bot account (names rule as above), personal
  *                       session: the Kennzahlen tiles of the week (Umsatz, Bons,
  *                       Restquote, Umsatz je Personalstunde …, with Vorwoche and

@@ -21,11 +21,56 @@ jest.setTimeout(30000)
 
 const WEEK = '2026-W52' // Mo 21.12. – So 27.12.
 let api: TestApp
+let kassenpflegeSkript: () => Promise<string>
+const warnings: string[] = []
 const tokens: Record<string, Record<string, string>> = {}
+
+beforeEach(() => {
+  warnings.length = 0
+  kassenpflegeSkript = async () =>
+    JSON.stringify({
+      stand: '2026-12-21',
+      kassendaten: ['2026-12-07', '2026-12-20'],
+      punkte: [
+        {
+          art: 'preis',
+          key: 'preis:201',
+          titel: 'Testweck: Kasse 1 → hq 2',
+          wert: 'a',
+        },
+        {
+          art: 'hq_fehlt',
+          key: 'hq_fehlt:testbrot',
+          titel: 'Testbrot anlegen',
+          wert: 'b',
+        },
+        {
+          art: 'unklar',
+          key: 'unklar:204',
+          titel: 'Nur zur Kenntnis',
+          wert: 'c',
+        },
+      ],
+    })
+})
 
 beforeAll(async () => {
   api = await createTestApp({
-    app: { dienstplan: { today: () => '2026-12-21', log: () => undefined } },
+    app: {
+      dienstplan: { today: () => '2026-12-21', log: () => undefined },
+      kassenpflege: {
+        hqDir: '/nicht/vorhanden',
+        cacheMs: 0,
+        run: () => kassenpflegeSkript(),
+      },
+      hq: {
+        log: {
+          log: () => undefined,
+          warn: (m: string) => warnings.push(m),
+          error: () => undefined,
+        },
+      },
+    },
   })
   tokens.inhaber = bearer(await sessionFor(api.app, 'test.inhaber', 'inhaber'))
   tokens.verkauf = bearer(await sessionFor(api.app, 'test.verkauf', 'verkauf'))
@@ -136,6 +181,42 @@ describe('GET /api/wochenplan/:kw', () => {
     expect(res.status).toBe(200)
     expect(res.body.data.inhaber).toBeUndefined()
     expect(JSON.stringify(res.body)).not.toMatch(/Vera|Erika/)
+  })
+})
+
+describe('Kassenpflege im Plan (TASK-098)', () => {
+  it('Inhaber und Bot sehen die offenen Aufgaben auf oberster Ebene, andere Konten nicht', async () => {
+    for (const who of ['inhaber', 'bot']) {
+      const res = await get(`/api/wochenplan/${WEEK}`, who)
+      expect(res.body.data.kassenpflege).toEqual([
+        { titel: 'Testweck: Kasse 1 → hq 2', art: 'preis', key: 'preis:201' },
+        {
+          titel: 'Testbrot anlegen',
+          art: 'hq_fehlt',
+          key: 'hq_fehlt:testbrot',
+        },
+      ])
+      expect(res.body.data.inhaber.kassenpflege).toBeUndefined()
+    }
+    const other = await get(`/api/wochenplan/${WEEK}`, 'verkauf')
+    expect(other.body.data.kassenpflege).toBeUndefined()
+  })
+
+  it('ein Skriptfehler kippt den Plan nicht: Feld fehlt, Warnung im Log', async () => {
+    kassenpflegeSkript = async () => {
+      throw new Error('boom')
+    }
+    const res = await get(`/api/wochenplan/${WEEK}`, 'bot')
+    expect(res.status).toBe(200)
+    expect(res.body.data.tage).toHaveLength(7)
+    expect('kassenpflege' in res.body.data).toBe(false)
+    expect(warnings.some((w) => w.includes('Kassenpflege'))).toBe(true)
+  })
+
+  it('ohne Aufgaben ist es eine leere Liste, nicht fehlend', async () => {
+    kassenpflegeSkript = async () => JSON.stringify({ punkte: [] })
+    const res = await get(`/api/wochenplan/${WEEK}`, 'inhaber')
+    expect(res.body.data.kassenpflege).toEqual([])
   })
 })
 

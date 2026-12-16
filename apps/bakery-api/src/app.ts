@@ -76,6 +76,11 @@ import {
 import { VoiceOptions } from './services/sprache.service'
 import { createAbgleichService } from './services/abgleich.service'
 import { createKennzahlenRouter } from './routes/kennzahlen.routes'
+import { createKassenpflegeRouter } from './routes/kassenpflege.routes'
+import {
+  createKassenpflegeService,
+  type KassenpflegeOptions,
+} from './services/kassenpflege.service'
 import { createKennzahlenWocheService } from './services/kennzahlen-woche.service'
 import { DienstplanService } from './services/dienstplan.service'
 import { WochenplanService } from './services/wochenplan.service'
@@ -166,6 +171,11 @@ export interface CreateAppOptions {
    * tests. Default: `hq.reportsDir` / `hq.today`.
    */
   abgleich?: AbgleichRouterOptions
+  /**
+   * Kassenpflege-Liste (TASK-098, inhaber): Skript aus hq. Default: `hqDir` des
+   * Backzettels; Tests setzen `run`.
+   */
+  kassenpflege?: KassenpflegeOptions
   /**
    * Dienstplan (TASK-042, in the pilot for the owner): clock and finance dir (Ruhetage
    * from `config/targets.json`) for tests. Default: `hq.financeDir`.
@@ -407,6 +417,14 @@ export function createApp(options: CreateAppOptions = {}): Application {
     }
   )
   app.use('/api/abgleich', createAbgleichRouter(abgleich))
+  // Eine Instanz: Verwaltung (/api/kassenpflege) und Montagsplan teilen sich
+  // Zwischenspeicher und Skriptlauf.
+  const kassenpflege = createKassenpflegeService({
+    hqDir: backzettel.source.paths.hqDir,
+    log: options.hq?.log?.warn,
+    ...options.kassenpflege,
+  })
+  app.use('/api/kassenpflege', createKassenpflegeRouter(kassenpflege))
   const dienstplanConfig = {
     financeDir: options.hq?.financeDir,
     log: options.hq?.log?.warn,
@@ -482,7 +500,9 @@ export function createApp(options: CreateAppOptions = {}): Application {
             return loaded.ok ? loaded.config.calendar : null
           },
         }),
-        kennzahlenWoche
+        kennzahlenWoche,
+        kassenpflege,
+        options.hq?.log?.warn
       )
     )
   )
