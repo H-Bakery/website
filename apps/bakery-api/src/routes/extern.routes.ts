@@ -85,6 +85,16 @@ export interface ExternOptions {
       ) => ExternKindModule
     >
   >
+  /**
+   * Öffentlich abrufbare, signierte Medien-Links (`GET /api/extern/medien/<token>`,
+   * z. B. für Instagram, TASK-102). Wird VOR dem Token-Guard und den Router der
+   * Kontoarten eingehängt - das Token im Pfad ist die Berechtigung. Davor: nur
+   * GET/HEAD, ein enges eigenes Rate-Limit je IP, und das Token landet nie im
+   * Zugriffsprotokoll.
+   */
+  medien?: Router
+  /** Anfragen je IP und Fenster für `/medien` (Standard 60 je Minute). */
+  medienLimit?: number
   /** Produkte des freigegebenen hq-Standes (`app.ts` reicht den Katalog durch). */
   products?: () => unknown[]
 }
@@ -185,11 +195,17 @@ function bodyOf(req: express.Request): Record<string, unknown> {
     : {}
 }
 
+/** Pfad fürs Protokoll: das Token eines Medien-Links wird nie geschrieben. */
+function loggedPath(req: express.Request): string {
+  const full = `${req.baseUrl}${req.path}`
+  return full.replace(/^(\/api\/extern\/medien\/).*$/i, '$1:token')
+}
+
 /** Zugriffsprotokoll: Methode, Pfad ohne Query, Status, Dauer - sonst nichts. */
 const accessLog: RequestHandler = (req, res, next) => {
   const started = Date.now()
   res.on('finish', () => {
-    const line = `[extern] ${req.method} ${req.baseUrl}${req.path} - ${
+    const line = `[extern] ${req.method} ${loggedPath(req)} - ${
       res.statusCode
     } - ${Date.now() - started}ms`
     if (res.statusCode >= 500) console.error(line)
@@ -239,7 +255,7 @@ const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   console.error(
     `[extern] Fehler ${(error as Error | null)?.name ?? 'Error'} bei ${
       req.method
-    } ${req.baseUrl}${req.path}`
+    } ${loggedPath(req)}`
   )
   sendError(res, 500, 'internal_error', 'Interner Serverfehler.')
 }
@@ -331,6 +347,27 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
     limiter(windowMs, ipMax, (req) => `ip:${ipKeyGenerator(req.ip ?? 'x')}`)
   )
   router.use(express.json({ limit: BODY_LIMIT }))
+
+  // ------------------------------------------------------ Medien-Links
+  if (options.medien) {
+    router.use(
+      '/medien',
+      (req, res, next) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.setHeader('Allow', 'GET, HEAD')
+          sendError(res, 405, 'method_not_allowed', 'Nicht erlaubt.')
+          return
+        }
+        next()
+      },
+      limiter(
+        windowMs,
+        options.medienLimit ?? 60,
+        (req) => `medien:${ipKeyGenerator(req.ip ?? 'x')}`
+      ),
+      options.medien
+    )
+  }
 
   // ------------------------------------------------------------ öffentlich
   router.get('/oeffentlich/sortiment', (_req, res) => {
