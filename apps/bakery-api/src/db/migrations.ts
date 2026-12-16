@@ -207,6 +207,12 @@ export const MIGRATIONS: MigrationEntry[] = [
     module: require('../../migrations/20270925000000-kassenpflege.js'),
   },
   {
+    // TASK-104: extern_sessions + extern_refresh_tokens - Sitzungen der
+    // externen Konten (Partner, Kunden-App), getrennt von der Verwaltung, additive
+    name: '20271001000000-extern-zugang.js',
+    module: require('../../migrations/20271001000000-extern-zugang.js'),
+  },
+  {
     // TASK-101: beitraege, beitrag_medien, beitrag_anlaesse - Marketing-
     // Beiträge mit Freigabe durch Menschen, additive
     name: '20271001000100-beitraege.js',

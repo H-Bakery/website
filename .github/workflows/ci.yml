@@ -28,6 +28,7 @@ jobs:
       libs: ${{ steps.filter.outputs.libs }}
       api: ${{ steps.filter.outputs.api }}
       marketing-video: ${{ steps.filter.outputs.marketing-video }}
+      caddy: ${{ steps.filter.outputs.caddy }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -95,6 +96,12 @@ jobs:
             # Video-Vorlagen (TASK-103): Render-Smoke-Test
             marketing-video:
               - 'tools/marketing-video/**'
+              - '.github/workflows/ci.yml'
+
+            # Caddy-Konfiguration (TASK-104): echter Caddy-Test der Positivliste
+            caddy:
+              - 'deploy/caddy/**'
+              - 'deploy/tests/**'
               - '.github/workflows/ci.yml'
 
   # Lint and type check
@@ -405,6 +412,8 @@ jobs:
             bakery-landing,
             bakery-partybrezel,
             bakery-digitale-baeckerei,
+            bakery-app,
+            bakery-partner,
             bakery-api,
           ]
     steps:
@@ -581,6 +590,39 @@ jobs:
           VIDEO_SMOKE: '1'
         run: node --test "tools/marketing-video/test/*.test.mjs"
 
+  # Caddy-Konfiguration (TASK-104): die Positivliste des Tunnel-Ausgangs und die
+  # Umgehungspfade gegen einen ECHTEN Caddy (deploy/tests/run-tests.sh,
+  # CADDY_ONLY=1: nur die Caddy-Abschnitte, keine Platten-/Systemprüfungen).
+  # Caddy als Release-Binary mit fester Version und SHA-512 aus der
+  # offiziellen Prüfsummendatei (caddy_2.11.9_checksums.txt).
+  test-caddy:
+    needs: changes
+    if: needs.changes.outputs.caddy == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CADDY_VERSION: '2.11.9'
+      CADDY_SHA512: '0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Caddy (feste Version, Prüfsumme)
+        run: |
+          set -euo pipefail
+          f="caddy_${CADDY_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$f" "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/$f"
+          echo "${CADDY_SHA512}  $RUNNER_TEMP/$f" | sha512sum -c -
+          mkdir -p "$RUNNER_TEMP/caddy-bin"
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP/caddy-bin" caddy
+          echo "$RUNNER_TEMP/caddy-bin" >> "$GITHUB_PATH"
+
+      - name: Caddy-Test
+        env:
+          CADDY_ONLY: '1'
+          CADDY_REQUIRED: '1'
+        run: |
+          caddy version
+          bash deploy/tests/run-tests.sh
+
   # Final status check
   ci-status:
     needs:
@@ -592,6 +634,7 @@ jobs:
         test-e2e-landing,
         test-e2e-digitale-baeckerei,
         test-marketing-video,
+        test-caddy,
         build,
         security,
       ]

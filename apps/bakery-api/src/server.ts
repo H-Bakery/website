@@ -10,6 +10,7 @@ import * as http from 'http'
 import { Sequelize } from 'sequelize'
 
 import { createApp } from './app'
+import { createExternApp, ExternModule } from './routes/extern.routes'
 import {
   ServerConfig,
   loadConfig,
@@ -34,6 +35,8 @@ export const SHUTDOWN_DEADLINE_MS = 10_000
 
 export interface RunningServer {
   server: http.Server
+  /** Extern-only listener (127.0.0.1:EXTERN_PORT); null when EXTERN_API is off. */
+  externServer: http.Server | null
   sequelize: Sequelize
   config: ServerConfig
   close: (deadlineMs?: number) => Promise<void>
@@ -165,6 +168,33 @@ export async function startServer(
       config.port
     }`
   )
+  // TASK-104: der Tunnel spricht NUR diesen Listener an (Caddy-Block "extern"),
+  // der nur /api/extern kennt. Immer Loopback, unabhängig von HOST. Der Haupt-
+  // Listener hängt den Router ebenfalls ein (Entwicklung, Tests, LAN) - das
+  // ist unkritisch: dort schützt ihn derselbe Token-Check, und von außen ist
+  // :5000 nie erreichbar.
+  let externServer: http.Server | null = null
+  const externModule = app.locals['extern'] as ExternModule | undefined
+  if (externModule?.enabled) {
+    const candidate = http.createServer(createExternApp(externModule))
+    try {
+      await new Promise<void>((resolve, reject) => {
+        candidate.once('error', reject)
+        candidate.listen(config.externPort, '127.0.0.1', () => {
+          candidate.off('error', reject)
+          resolve()
+        })
+      })
+    } catch (error) {
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+      await sequelize.close().catch(() => undefined)
+      throw error
+    }
+    externServer = candidate
+    console.log(
+      `[INFO] extern API listening on http://127.0.0.1:${config.externPort} (only /api/extern)`
+    )
+  }
   // Rechnungen: ohne die Schriftdateien lässt sich kein PDF/A erzeugen - das
   // soll beim Start im Journal stehen, nicht erst beim ersten Ausstellen.
   const fonts = fontsProblem()
@@ -201,6 +231,23 @@ export async function startServer(
       }, 60_000)
     : null
   eingangTimer?.unref()
+  // TASK-104: abgelaufene Sitzungen/Refresh-Tokens der externen Konten
+  // wegräumen - beim Start und dann stündlich (unref'd, bei close gestoppt).
+  const purgeExtern = () => {
+    if (!externModule?.enabled) return
+    externModule.auth.purgeExpired().catch((error) =>
+      // Nie Inhalte ins Journal: nur die Art des Fehlers.
+      console.warn(
+        '[WARN] extern: Aufräumen alter Sitzungen fehlgeschlagen:',
+        error instanceof Error ? error.name : 'Error'
+      )
+    )
+  }
+  purgeExtern()
+  const externPurgeTimer = externModule?.enabled
+    ? setInterval(purgeExtern, 60 * 60 * 1000)
+    : null
+  externPurgeTimer?.unref()
   // TASK-101: fällige, von Menschen freigegebene Beiträge → Kanal-Adapter
   // (nur „Test“). Bedingtes UPDATE im Dienst: auch mit mehreren Prozessen sicher.
   const beitraegeJob = app.locals['beitraegeJob'] as
@@ -263,19 +310,30 @@ export async function startServer(
             `[WARN] Requests still open after ${deadlineMs} ms - closing connections`
           )
           server.closeAllConnections()
+          externServer?.closeAllConnections()
         }, deadlineMs)
         timer.unref()
-        server.close(() => {
-          clearTimeout(timer)
-          resolve()
-        })
-        server.closeIdleConnections()
+        const pending = [server, externServer].filter(
+          (s): s is http.Server => s !== null
+        )
+        let open = pending.length
+        for (const s of pending) {
+          s.close(() => {
+            open -= 1
+            if (open === 0) {
+              clearTimeout(timer)
+              resolve()
+            }
+          })
+          s.closeIdleConnections()
+        }
       })
         .then(() => {
           edits.stop()
           snapshots.stop()
           zeiterfassung.stop()
           if (eingangTimer) clearInterval(eingangTimer)
+          if (externPurgeTimer) clearInterval(externPurgeTimer)
           if (beitraegeTimer) clearInterval(beitraegeTimer)
           return zeiterfassung.idle()
         })
@@ -285,5 +343,5 @@ export async function startServer(
     return closing
   }
 
-  return { server, sequelize, config, close }
+  return { server, externServer, sequelize, config, close }
 }

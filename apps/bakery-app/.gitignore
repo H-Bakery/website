@@ -1,0 +1,6 @@
+public/manifest.webmanifest
+public/sw.js
+public/offline.html
+public/icon.svg
+out/
+.next/

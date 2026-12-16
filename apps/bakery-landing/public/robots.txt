@@ -8,6 +8,8 @@ Allow: /
 # Disallow admin and API paths (if any)
 Disallow: /api/
 Disallow: /admin/
+Disallow: /app/
+Disallow: /partner/
 
 # Sitemap location
 Sitemap: https://xn--bckerei-heusser-0kb.de/sitemap.xml

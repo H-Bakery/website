@@ -1,0 +1,57 @@
+{
+  "name": "bakery-app",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/bakery-app",
+  "projectType": "application",
+  "tags": ["scope:extern", "type:app"],
+  "targets": {
+    "pwa": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node tools/extern/write-pwa.mjs --out apps/bakery-app/public --name \"Bäckerei Heusser\" --short Heusser --base /app --letter A"
+      },
+      "metadata": {
+        "description": "Writes manifest.webmanifest, sw.js, offline.html and icon.svg into public/ (git-ignored). EXTERN_BASE_PATH overrides the default base path /app."
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["pwa"],
+      "outputs": ["{projectRoot}/out"],
+      "options": {
+        "cwd": "apps/bakery-app",
+        "command": "npx next build --webpack"
+      },
+      "metadata": {
+        "description": "Static export to apps/bakery-app/out (webpack). EXTERN_BASE_PATH=/app builds for the Pages subpath; NEXT_PUBLIC_EXTERN_API_URL is the API address. Never cached: the output depends on environment variables Nx does not hash."
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["pwa"],
+      "options": {
+        "cwd": "apps/bakery-app",
+        "command": "npx next dev --webpack -p 4224"
+      },
+      "metadata": {
+        "description": "Development server on http://localhost:4224 (API: NEXT_PUBLIC_EXTERN_API_URL, default http://localhost:5000)"
+      }
+    },
+    "lint": {
+      "executor": "@nx/eslint:lint",
+      "outputs": ["{options.outputFile}"],
+      "options": {
+        "lintFilePatterns": ["apps/bakery-app/**/*.{ts,tsx,js,jsx}"]
+      }
+    },
+    "test": {
+      "executor": "@nx/jest:jest",
+      "outputs": ["{workspaceRoot}/coverage/{projectRoot}"],
+      "options": {
+        "jestConfig": "apps/bakery-app/jest.config.ts"
+      }
+    }
+  }
+}
