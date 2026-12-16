@@ -104,6 +104,8 @@ const LIMITS = Object.freeze({
   medienAufraeumenTage: 14,
   /** Upload je Nutzer und Tag (Bytes). */
   medienTagesBytes: 500 * 1024 * 1024,
+  /** Medien des Agenten (gerenderte Videos) je Tag, alle zusammen. */
+  agentMedienTagesBytes: 300 * 1024 * 1024,
 })
 
 const MEDIEN_TYPEN = Object.freeze({
@@ -372,18 +374,22 @@ function isStale(beitrag, now) {
 /**
  * Darf der Beitrag der Art ohne Menschen freigegeben werden? Nur
  * Morgengruß/Verkaufsstart, nur wenn der Inhaber „Freigabe nötig: nein“
- * gewählt hat und nie mit Freitext eines Anlasses (`anlassFreitext`).
+ * gewählt hat und nie mit einem Anlass (`anlassId`) und nie mit Medien: nur ein reiner Agent-Text.
  */
-function autoFreigabeErlaubt(settings, art, anlassFreitext, kanaele = []) {
+function autoFreigabeErlaubt(settings, art, kontext) {
+  const k = kontext || {}
   const auto = settings.autoOeffentlich || {}
   return (
     LIMITS.autoArten.includes(art) &&
     settings.freigabeNoetig[art] === false &&
-    !anlassFreitext &&
+    // nur reine Agent-Texte: ein Anlass (Upload/Meldung von Mitarbeitenden) oder
+    // ein Medium bräuchte sonst Inhalte ungesehen im Kanal
+    (k.anlassId === null || k.anlassId === undefined) &&
+    (!Array.isArray(k.medien) || k.medien.length === 0) &&
     // Öffentliche Kanäle nur, wenn der Inhaber das je Kanal ausdrücklich erlaubt hat.
-    kanaele
-      .filter((k) => OEFFENTLICH.includes(k))
-      .every((k) => auto[k] === true)
+    (Array.isArray(k.kanaele) ? k.kanaele : [])
+      .filter((c) => OEFFENTLICH.includes(c))
+      .every((c) => auto[c] === true)
   )
 }
 

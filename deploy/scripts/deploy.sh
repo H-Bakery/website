@@ -455,6 +455,10 @@ else
   fi
   [ -f "$dir/$API_BUNDLE" ] || die 5 "nach dem Build fehlt $API_BUNDLE"
   [ -f "$dir/$MGMT_BUILD_ID" ] || die 5 "nach dem Build fehlt $MGMT_BUILD_ID"
+  # TASK-103: das Video-Werkzeug des Marketing-Agenten liegt als Quelltext im Release
+  # (git-Worktree: nur Eingecheckte, keine Testmedien/Ausgaben) - es braucht keinen Build.
+  [ -f "$dir/tools/marketing-video/cli.mjs" ] ||
+    warn "tools/marketing-video fehlt im Release - der Marketing-Agent kann keine Videos rendern"
 
   as_app sh -c "printf 'sha=%s ref=%s built=%s\n' '$sha' '$ref' '$(date '+%Y-%m-%dT%H:%M')' > '$dir/$MARKER'"
   log "Release $name gebaut"

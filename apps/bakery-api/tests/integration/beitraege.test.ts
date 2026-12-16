@@ -11,6 +11,7 @@ import * as path from 'path'
 import request from 'supertest'
 import sharp from 'sharp'
 
+import { BeitraegeService } from '../../src/services/beitraege.service'
 import {
   AuditLog,
   Beitrag,
@@ -204,6 +205,287 @@ describe('Agent-Router nur direkt von Loopback', () => {
   })
 })
 
+describe('Medien des Agenten (POST /agent/medien)', () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  )
+  const post = (
+    body: Buffer,
+    type: string,
+    headers: Record<string, string> = {}
+  ) =>
+    request(api.app)
+      .post('/api/beitraege/agent/medien')
+      .set(agent())
+      .set('Content-Type', type)
+      .set(headers)
+      .send(body)
+
+  it('ohne oder mit falschem Token 401, mit X-Forwarded-For 404', async () => {
+    const none = await request(api.app)
+      .post('/api/beitraege/agent/medien')
+      .set('Content-Type', 'image/png')
+      .send(png)
+    expect(none.status).toBe(401)
+    expect(
+      (await post(png, 'image/png', { 'X-Forwarded-For': '203.0.113.7' }))
+        .status
+    ).toBe(404)
+    // ein Benutzer-Token öffnet den Pfad nicht
+    const user = await request(api.app)
+      .post('/api/beitraege/agent/medien')
+      .set(tokens['inhaber'])
+      .set('Content-Type', 'image/png')
+      .send(png)
+    expect(user.status).toBe(401)
+  })
+
+  it('Bild und Video: gleiche Prüfung, Herkunft agent, kein Anlass', async () => {
+    const before = await BeitragAnlass.count()
+    const img = await post(png, 'image/png')
+    expect(img.status).toBe(201)
+    expect(img.body.data).toEqual({
+      medium: {
+        id: expect.any(Number),
+        art: 'foto',
+        mime: 'image/jpeg', // Fotos werden verkleinert und als JPEG gespeichert
+        groesse: expect.any(Number),
+      },
+    })
+    const vid = await post(mp4(12), 'video/mp4')
+    expect(vid.status).toBe(201)
+    expect(vid.body.data.medium).toMatchObject({
+      art: 'video',
+      mime: 'video/mp4',
+      groesse: mp4(12).length,
+    })
+    expect(
+      (await BeitragMedium.findByPk(vid.body.data.medium.id))?.dauerSek
+    ).toBe(12)
+    // ?art=video|foto wird gegen die Datei geprüft
+    const ok = await request(api.app)
+      .post('/api/beitraege/agent/medien?art=video')
+      .set(agent())
+      .set('Content-Type', 'video/mp4')
+      .send(mp4(5))
+    expect(ok.status).toBe(201)
+    const wrongArt = await request(api.app)
+      .post('/api/beitraege/agent/medien?art=foto')
+      .set(agent())
+      .set('Content-Type', 'video/mp4')
+      .send(mp4(5))
+    expect(wrongArt.status).toBe(422)
+    const badArt = await request(api.app)
+      .post('/api/beitraege/agent/medien?art=story')
+      .set(agent())
+      .set('Content-Type', 'image/png')
+      .send(png)
+    expect(badArt.status).toBe(422)
+    expect(await BeitragAnlass.count()).toBe(before)
+    const row = await BeitragMedium.findByPk(vid.body.data.medium.id)
+    expect(row?.herkunft).toBe('agent')
+    expect(row?.hochgeladenVon).toBeNull()
+    expect((await post(mp4(120), 'video/mp4')).body.error).toBe(
+      'video_too_long'
+    )
+    expect((await post(Buffer.from('kein Bild'), 'image/png')).status).toBe(415)
+    expect((await post(Buffer.from('x'), 'text/plain')).status).toBe(415)
+    // der Agent kann das Medium wieder lesen
+    const get = await request(api.app)
+      .get(`/api/beitraege/agent/medien/${vid.body.data.medium.id}`)
+      .set(agent())
+    expect(get.status).toBe(200)
+  })
+
+  it('nur in Entwürfen des Agenten; eigenes Tageskontingent von 300 MB', async () => {
+    const up = await post(mp4(10), 'video/mp4')
+    const mediumId = up.body.data.medium.id
+    const draft = await newDraft({ medien: [mediumId] })
+    expect(draft.status).toBe('entwurf')
+    // ein Beitrag einer Person darf es nicht aufnehmen
+    const mine = await Beitrag.create({
+      art: 'story',
+      status: 'entwurf',
+      texte: JSON.stringify({ whatsapp: 'Von Hand' }),
+      kanaele: JSON.stringify(['whatsapp']),
+      quelle: 'person',
+    } as never)
+    const patch = await request(api.app)
+      .patch(`/api/beitraege/${mine.id}`)
+      .set(tokens['verkauf'])
+      .send({ medien: [mediumId] })
+    expect(patch.status).toBe(422)
+    expect(patch.body.error).toBe('agent_medium')
+    // Kontingent: der Rest des Tages
+    await BeitragMedium.create({
+      datei: '00000000-0000-0000-0000-0000000000a1.mp4',
+      typ: 'video',
+      mime: 'video/mp4',
+      groesse: 300 * 1024 * 1024 - 10,
+      herkunft: 'agent',
+    } as never)
+    const over = await post(png, 'image/png')
+    expect(over.status).toBe(429)
+    expect(over.body.error).toBe('upload_quota')
+    await BeitragMedium.destroy({
+      where: { datei: '00000000-0000-0000-0000-0000000000a1.mp4' },
+    })
+    // die Kontingente von Personen und Agent sind getrennt
+    expect((await post(png, 'image/png')).status).toBe(201)
+  })
+
+  it('parallele Uploads umgehen das Tageskontingent nicht', async () => {
+    const size = mp4(5).length
+    const used =
+      (await BeitragMedium.sum('groesse', { where: { herkunft: 'agent' } })) ||
+      0
+    const seed = await BeitragMedium.create({
+      datei: '00000000-0000-0000-0000-0000000000b1.mp4',
+      typ: 'video',
+      mime: 'video/mp4',
+      groesse: 300 * 1024 * 1024 - used - size - 1, // es passt genau einer
+      herkunft: 'agent',
+    } as never)
+    const results = await Promise.all(
+      [1, 2, 3].map(() => post(mp4(5), 'video/mp4'))
+    )
+    const codes = results.map((r) => r.status).sort()
+    await BeitragMedium.destroy({ where: { id: seed.id } })
+    expect(codes).toEqual([201, 429, 429])
+  })
+
+  it('Content-Type und Inhalt eines Fotos müssen zusammenpassen (415)', async () => {
+    const res = await post(png, 'image/jpeg')
+    expect(res.status).toBe(415)
+  })
+
+  it('der Aufräumlauf entfernt liegengebliebene .upload-Dateien nach einer Stunde', async () => {
+    const svc = new BeitraegeService(
+      { products: async () => [], now: () => NOW } as never,
+      { medienDir, now: () => NOW }
+    )
+    const old = path.join(
+      medienDir,
+      '00000000-0000-0000-0000-0000000000c1.upload'
+    )
+    const fresh = path.join(
+      medienDir,
+      '00000000-0000-0000-0000-0000000000c2.upload'
+    )
+    fs.writeFileSync(old, 'x')
+    fs.writeFileSync(fresh, 'x')
+    const past = new Date(NOW.getTime() - 2 * 3600 * 1000)
+    fs.utimesSync(old, past, past)
+    fs.utimesSync(fresh, NOW, NOW)
+    await svc.cleanupMedia(NOW)
+    expect(fs.existsSync(old)).toBe(false)
+    expect(fs.existsSync(fresh)).toBe(true)
+    fs.rmSync(fresh, { force: true })
+  })
+})
+
+describe('Agent: Entwürfe mit Zeit, Anlässe verwerfen', () => {
+  it('die Entwürfe tragen createdAt mit Offset', async () => {
+    const draft = await newDraft()
+    const res = await request(api.app)
+      .get('/api/beitraege/agent/entwuerfe')
+      .set(agent())
+    const found = res.body.data.find((d: { id: number }) => d.id === draft.id)
+    expect(found.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/)
+  })
+
+  const ausverkauf = () =>
+    BeitragAnlass.create({
+      typ: 'ausverkauf',
+      art: 'ausverkauf',
+      daten: JSON.stringify({ notiz: 'Brötchen aus' }),
+      status: 'offen',
+    } as never)
+
+  it('der Agent verwirft einen offenen Anlass, einmal, mit Audit ohne Person', async () => {
+    const id = (await ausverkauf()).id
+    const url = `/api/beitraege/agent/anlaesse/${id}/verwerfen`
+    expect((await request(api.app).post(url).send({})).status).toBe(401)
+    expect(
+      (
+        await request(api.app)
+          .post(url)
+          .set(agent())
+          .set('X-Forwarded-For', '203.0.113.7')
+          .send({})
+      ).status
+    ).toBe(404)
+    const res = await request(api.app)
+      .post(url)
+      .set(agent())
+      .send({ grund: 'Bild unscharf' })
+    expect(res.status).toBe(200)
+    expect((await BeitragAnlass.findByPk(id))?.status).toBe('verworfen')
+    expect(
+      (await request(api.app).post(url).set(agent()).send({})).status
+    ).toBe(409)
+    expect(
+      (
+        await request(api.app)
+          .post('/api/beitraege/agent/anlaesse/99999/verwerfen')
+          .set(agent())
+          .send({})
+      ).status
+    ).toBe(404)
+    const rows = await AuditLog.findAll({
+      where: {
+        entity: 'beitrag_anlass',
+        entityId: String(id),
+        action: 'beitrag.anlass_verworfen',
+      },
+    })
+    expect(rows).toHaveLength(1)
+    expect(rows[0].userId).toBeNull()
+  })
+
+  it('Anlässe mit Foto oder Video verwirft der Agent nie (409, Medium bleibt)', async () => {
+    const up = await request(api.app)
+      .post('/api/beitraege/medien')
+      .set(tokens['verkauf'])
+      .set('Content-Type', 'image/png')
+      .send(
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64'
+        )
+      )
+    const id = up.body.data.anlassId
+    const res = await request(api.app)
+      .post(`/api/beitraege/agent/anlaesse/${id}/verwerfen`)
+      .set(agent())
+      .send({})
+    expect(res.status).toBe(409)
+    expect(res.body.error).toBe('anlass_mit_medium')
+    expect((await BeitragAnlass.findByPk(id))?.status).toBe('offen')
+    expect(await BeitragMedium.findByPk(up.body.data.medium.id)).not.toBeNull()
+  })
+
+  it('höchstens 10 verworfene Anlässe pro Berliner Tag (429)', async () => {
+    await AuditLog.destroy({ where: { action: 'beitrag.anlass_verworfen' } })
+    const codes: number[] = []
+    for (let n = 0; n < 11; n += 1) {
+      const a = await ausverkauf()
+      const r = await request(api.app)
+        .post(`/api/beitraege/agent/anlaesse/${a.id}/verwerfen`)
+        .set(agent())
+        .send({})
+      codes.push(r.status)
+      if (n === 10) {
+        expect(r.body.error).toBe('verwerfen_limit')
+        expect((await BeitragAnlass.findByPk(a.id))?.status).toBe('offen')
+      }
+    }
+    expect(codes.slice(0, 10)).toEqual(Array(10).fill(200))
+    expect(codes[10]).toBe(429)
+  })
+})
+
 describe('Agent kann nichts freigeben', () => {
   it('es gibt keinen Agent-Pfad zum Freigeben, Ändern oder Verwerfen', async () => {
     const draft = await newDraft()
@@ -327,7 +609,13 @@ describe('Tageskontext', () => {
       'offeneAnlaesse',
       'sortiment',
       'wochentag',
+      'zeiten',
     ])
+    expect(data.zeiten).toEqual({
+      morgengruss: '06:00',
+      verkaufsstart: '07:00',
+      angebot: '08:00',
+    })
     expect(data.datum).toBe('2026-12-15')
     expect(data.wochentag).toBe('Dienstag')
     expect(data.oeffnungszeiten).toMatchObject({
@@ -572,7 +860,7 @@ describe('Freigabe nicht nötig (begrenzt)', () => {
     await put({ freigabeNoetig: { morgengruss: true } })
   })
 
-  it('nie mit Freitext eines Anlasses', async () => {
+  it('nie mit einem Anlass und nie mit Medien, nur ein reiner Agent-Text', async () => {
     // das Tageslimit des vorigen Tests zurücksetzen
     await Beitrag.update(
       { freigabeAutomatisch: false },
@@ -600,11 +888,21 @@ describe('Freigabe nicht nötig (begrenzt)', () => {
     const b = await post(
       draftBody({ art: 'verkaufsstart', anlassId: without.body.data.anlassId })
     )
-    expect(b.body.data.status).toBe('freigegeben')
+    // auch ein Anlass ohne Notiz: Medien von Mitarbeitenden nie ungesehen
+    expect(b.body.data.status).toBe('entwurf')
+    const c = await post(
+      draftBody({
+        art: 'verkaufsstart',
+        medien: [without.body.data.medium.id],
+      })
+    )
+    expect(c.body.data.status).toBe('entwurf')
+    const d = await post(draftBody({ art: 'verkaufsstart' }))
+    expect(d.body.data.status).toBe('freigegeben')
     await put({ freigabeNoetig: { verkaufsstart: true } })
     await Beitrag.update(
       { status: 'verworfen' },
-      { where: { id: b.body.data.id } }
+      { where: { id: d.body.data.id } }
     )
   })
 })

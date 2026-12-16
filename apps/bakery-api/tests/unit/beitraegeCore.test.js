@@ -335,31 +335,39 @@ describe('Begrenzungen (Review TASK-101)', () => {
       freigabeNoetig: { morgengruss: false },
     }).settings
     expect(
-      core.autoFreigabeErlaubt(auto, 'morgengruss', false, ['whatsapp'])
+      core.autoFreigabeErlaubt(auto, 'morgengruss', { kanaele: ['whatsapp'] })
     ).toBe(true)
     expect(
-      core.autoFreigabeErlaubt(auto, 'morgengruss', false, ['instagram'])
+      core.autoFreigabeErlaubt(auto, 'morgengruss', { kanaele: ['instagram'] })
     ).toBe(false)
     auto.autoOeffentlich.instagram = true
     expect(
-      core.autoFreigabeErlaubt(auto, 'morgengruss', false, ['instagram'])
+      core.autoFreigabeErlaubt(auto, 'morgengruss', { kanaele: ['instagram'] })
     ).toBe(true)
     expect(
-      core.autoFreigabeErlaubt(auto, 'morgengruss', false, [
-        'instagram',
-        'facebook',
-      ])
+      core.autoFreigabeErlaubt(auto, 'morgengruss', {
+        kanaele: ['instagram', 'facebook'],
+      })
     ).toBe(false)
   })
 
-  it('autoFreigabeErlaubt: nie mit Anlass-Freitext, nie für andere Arten', () => {
+  it('autoFreigabeErlaubt: nie mit Anlass, nie mit Medien, nie für andere Arten', () => {
     const s = core.normalizeSettings({
       freigabeNoetig: { morgengruss: false },
     }).settings
-    expect(core.autoFreigabeErlaubt(s, 'morgengruss', false)).toBe(true)
-    expect(core.autoFreigabeErlaubt(s, 'morgengruss', true)).toBe(false)
-    expect(core.autoFreigabeErlaubt(s, 'verkaufsstart', false)).toBe(false)
-    expect(core.autoFreigabeErlaubt(s, 'story', false)).toBe(false)
+    const plain = { anlassId: null, medien: [] }
+    expect(core.autoFreigabeErlaubt(s, 'morgengruss', plain)).toBe(true)
+    expect(
+      core.autoFreigabeErlaubt(s, 'morgengruss', { anlassId: 4, medien: [] })
+    ).toBe(false)
+    expect(
+      core.autoFreigabeErlaubt(s, 'morgengruss', {
+        anlassId: null,
+        medien: [3],
+      })
+    ).toBe(false)
+    expect(core.autoFreigabeErlaubt(s, 'verkaufsstart', plain)).toBe(false)
+    expect(core.autoFreigabeErlaubt(s, 'story', plain)).toBe(false)
   })
 
   it('Notiz: Zeilenumbrüche werden zu Leerzeichen', () => {
