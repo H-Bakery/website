@@ -30,6 +30,7 @@ import {
   PointOfSale as ReportsIcon,
   QueryStats as QueryStatsIcon,
   PhotoCamera as SocialMediaIcon,
+  Campaign as BeitraegeIcon,
   Settings as SettingsIcon,
   Kitchen as PartnersIcon,
   RemoveShoppingCart as UnsoldIcon,
@@ -41,6 +42,7 @@ import {
   MenuBook as RecipesIcon,
   RequestQuote as InvoicesIcon,
   CompareArrows as AbgleichIcon,
+  PriceChange as KassenpflegeIcon,
 } from '@mui/icons-material'
 import { useTheme, type Theme } from '@mui/material/styles'
 import Link from 'next/link'
@@ -163,7 +165,9 @@ const iconMap: Record<string, React.ReactElement> = {
   baking: <BakingListIcon />,
   reports: <ReportsIcon />,
   kennzahlen: <QueryStatsIcon />,
+  kassenpflege: <KassenpflegeIcon />,
   socialmedia: <SocialMediaIcon />,
+  beitraege: <BeitraegeIcon />,
   shop: <ShopIcon />,
   settings: <SettingsIcon />,
   partners: <PartnersIcon />,

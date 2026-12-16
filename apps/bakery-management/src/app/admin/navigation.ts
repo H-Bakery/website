@@ -101,6 +101,15 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     },
   },
   {
+    group: 'backen',
+    // TASK-101: Entwürfe des Marketing-Assistenten freigeben, Fotos/Videos
+    // hochladen, Ausverkauf melden (Inhaber, Verkauf, Backstube).
+    label: 'Beiträge',
+    href: '/admin/beitraege',
+    icon: 'beitraege',
+    description: 'Freigeben und hochladen',
+  },
+  {
     group: 'laden',
     label: 'Vorbestellungen',
     href: '/admin/preorders',
@@ -198,6 +207,15 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
       path: '/admin/products/new',
       description: 'Sortiment nachschlagen',
     },
+  },
+  {
+    group: 'sortiment',
+    // TASK-098: was in der Kasse zu ändern ist - nur Inhaber mit persönlicher
+    // Sitzung (PERSONAL_ONLY_ROUTES; API: /api/kassenpflege `inhaber`).
+    label: 'Preise an der Kasse',
+    href: '/admin/kassenpflege',
+    icon: 'kassenpflege',
+    description: 'Preise und Tasten angleichen',
   },
   {
     group: 'sortiment',

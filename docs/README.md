@@ -24,6 +24,7 @@ Die PR-Schritte und Prüfergebnisse stehen in der [Abnahme von TASK-050](../.mc/
 
 **Domains** (German, rules as seen from outside the code):
 [Abgleich Produktion ↔ Kasse](./domains/abgleich.md) ·
+[Kassenpflege](./domains/kassenpflege.md) ·
 [Anmeldung](./domains/anmeldung.md) ·
 [Backzettel](./domains/backzettel.md) ·
 [Dienstplan & Urlaub](./domains/dienstplan.md) ·
@@ -42,7 +43,7 @@ Die PR-Schritte und Prüfergebnisse stehen in der [Abnahme von TASK-050](../.mc/
 
 **Real API internals** (English): [overview](./api/overview.md) · [auth](./api/auth.md) ·
 [hq-data](./api/hq-data.md) · [Kennzahlen](./api/kennzahlen.md) · [hq-products](./api/hq-products.md) ·
-[partners](./api/partners.md) · [preorders](./api/preorders.md) · [WhatsApp-Eingang](./api/eingang.md) · [Assistent](./api/assistent.md) ·
+[partners](./api/partners.md) · [preorders](./api/preorders.md) · [WhatsApp-Eingang](./api/eingang.md) · [Assistent](./api/assistent.md) · [Beiträge](./api/beitraege.md) ·
 [deliveries](./api/deliveries.md) · [backzettel](./api/backzettel.md) · [rest](./api/rest.md) · [Spracheingabe](./api/sprache.md) ·
 [abgleich](./api/abgleich.md) ·
 [dienstplan](./api/dienstplan.md) · [recipes](./api/recipes.md) · [invoices](./api/invoices.md) · [Belege](./api/receipts.md)

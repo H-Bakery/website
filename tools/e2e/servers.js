@@ -80,6 +80,9 @@ function productsDir() {
 /** Token des WhatsApp-Eingangs (TASK-093) - nur für die E2E-API, erfunden. */
 const E2E_EINGANG_TOKEN =
   process.env.E2E_EINGANG_TOKEN || 'e2e-eingang-token-nur-fuer-tests-0123456789'
+// TASK-101: Token des Marketing-Agenten (nur diese Testinstanz)
+const E2E_AGENT_TOKEN =
+  process.env.E2E_AGENT_TOKEN || 'e2e-agent-token-nur-fuer-tests-0123456789ab'
 
 const E2E_ADMIN = {
   username: process.env.E2E_ADMIN_USER || 'e2e.inhaber',
@@ -214,6 +217,9 @@ function realApiServer(apiURL, hqEnv, extraEnv = {}) {
       BOOTSTRAP_ADMIN_USER: E2E_ADMIN.username,
       BOOTSTRAP_ADMIN_PASSWORD: E2E_ADMIN.password,
       WHATSAPP_EINGANG_TOKEN: E2E_EINGANG_TOKEN,
+      MARKETING_AGENT_TOKEN: E2E_AGENT_TOKEN,
+      // Veröffentlichungslauf jede Sekunde statt jede Minute (Test-Adapter)
+      BEITRAEGE_JOB_MS: '1000',
       // TASK-094: Reaktionen und Texte entstehen (die Suite spielt den Empfänger)
       WHATSAPP_ANTWORTEN: 'an',
       E2E_API_BUILD: usesBuiltApp() ? '' : '1',
@@ -339,6 +345,7 @@ function digitaleBaeckereiApp(baseURL) {
 module.exports = {
   E2E_ADMIN,
   E2E_EINGANG_TOKEN,
+  E2E_AGENT_TOKEN,
   FIXTURE_PRODUCTS_DIR,
   ROOT,
   deliveryApiServer,
