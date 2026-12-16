@@ -1436,6 +1436,16 @@ sein (`nodeAttrs` → `funnel`). **Ausschalten:** `sudo tailscale funnel --https
 Freigabe; `tailscale funnel reset` löscht alles und gehört nicht in diesen Ablauf). Danach
 `tailscale serve status` prüfen: die bisherige Verwaltungs-Freigabe muss unverändert da sein.
 
+#### Prüfschritt nach dem Rollout: echte Client-IP hinter dem Tunnel
+
+Die Limits der API (je IP) arbeiten mit `req.ip`. Hinter `cloudflared` kommt jede Anfrage von
+`127.0.0.1`; deshalb setzt der Caddy-Block `extern` bereits
+`header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}` (ein mitgeschicktes Original wird ersetzt).
+Nach dem Einschalten prüfen: zwei Geräte (Mobilfunk und WLAN) rufen
+`https://api.baeckerei-heusser.de/api/extern/oeffentlich/oeffnungszeiten` auf; die 429 eines Geräts darf das
+andere nicht treffen. Sehen beide dieselbe Adresse (`127.0.0.1`), kommt `Cf-Connecting-Ip` nicht an
+(z. B. bei Tailscale Funnel): die Kopfzeile mit der echten Adresse bestimmen und `header_up` anpassen.
+
 #### Notaus (von sanft nach hart)
 
 1. `EXTERN_API=aus` (oder die Zeile löschen) in `/etc/bakery/bakery.env`, `sudo systemctl restart bakery-api`:

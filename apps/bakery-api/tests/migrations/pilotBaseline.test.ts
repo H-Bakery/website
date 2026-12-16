@@ -75,6 +75,7 @@ const EXTERN = '20271001000000-extern-zugang.js'
 const KASSENPFLEGE = '20270925000000-kassenpflege.js'
 const BEITRAEGE = '20271001000100-beitraege.js'
 const BEITRAEGE_HERKUNFT = '20271001000200-beitrag-medien-herkunft.js'
+const PORTAL = '20271010000000-geschaeftskunden-partner.js'
 const OVERTIME = '20270801000000-overtime-choices.js'
 const RECONCILIATION = '20270803000000-lohn-abgleich.js'
 const PAYROLL = '20270720000000-payroll-statements.js'
@@ -168,6 +169,7 @@ describe('pilot baseline on a fresh database', () => {
       EXTERN,
       BEITRAEGE,
       BEITRAEGE_HERKUNFT,
+      PORTAL,
     ])
   })
 
@@ -217,6 +219,9 @@ describe('pilot baseline on a fresh database', () => {
         'beitraege',
         'beitrag_anlaesse',
         'beitrag_medien',
+        'geschaeftskunden',
+        'extern_partner_zugaenge',
+        'partner_bestellungen',
         'SequelizeMeta',
       ].sort()
     )
@@ -782,6 +787,10 @@ describe('pilot baseline down()', () => {
   it('drops every baseline table (after B7 and B3 auth are undone)', async () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, quiet)
+    await MIGRATIONS.find((m) => m.name === PORTAL)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
     await MIGRATIONS.find((m) => m.name === EXTERN)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize

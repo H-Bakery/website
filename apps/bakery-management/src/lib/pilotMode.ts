@@ -70,6 +70,8 @@ export const PILOT_ALLOWED_ROUTES: readonly string[] = [
   // Ausgangsrechnungen mit ZUGFeRD-PDF: im Pilot für den Inhaber sichtbar
   // (nur er darf sie - ROLE_ACCESS in roles.ts, API: /api/invoices `inhaber`).
   '/admin/rechnungen',
+  // Partnerportal (TASK-106): nur Inhaber mit persönlicher Anmeldung (roles.ts).
+  '/admin/geschaeftskunden',
   // Vorbestellungen und Backzettel (M1/M2):
   '/admin/preorders',
   '/admin/preorders/abholliste', // P2 (liegt unter /admin/preorders)

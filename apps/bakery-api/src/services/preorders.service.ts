@@ -1040,9 +1040,11 @@ export class PreordersService {
     points: Map<string, PickupPointDto>,
     requireVariant: boolean,
     lockCancelled = false,
-    strictPickup = false
+    strictPickup = false,
+    business = false
   ) {
     return {
+      business,
       lookupProduct: this.lookupProduct,
       findPickupPoint: (id: string) => points.get(id) ?? null,
       variantsForProduct: this.variants,
@@ -1113,6 +1115,13 @@ export class PreordersService {
       auditAction?: string
       /** Abholtag-Regeln von `/api/preorders` (siehe `normalizeOptions`). */
       strictPickup?: boolean
+      /** Partnerportal (TASK-106): die Vorbestellung gehört gleich einem Geschäftskunden. */
+      businessCustomerId?: number
+      /** Läuft in der Transaktion der Vorbestellung; ein Fehler macht alles rückgängig. */
+      beforeCommit?: (
+        record: PreorderRecord,
+        transaction: Transaction
+      ) => Promise<void>
     } = {}
   ): Promise<Result<PreorderRecord>> {
     // W4-verify r4: the entry form's id for this save, kept across retries.
@@ -1186,7 +1195,8 @@ export class PreordersService {
               points,
               options.requireVariant !== false,
               false,
-              false
+              false,
+              options.businessCustomerId !== undefined
             )
           )
           if (replay.error) {
@@ -1229,7 +1239,8 @@ export class PreordersService {
           points,
           options.requireVariant !== false,
           false,
-          options.strictPickup === true
+          options.strictPickup === true,
+          options.businessCustomerId !== undefined
         )
       )
       if (result.error) {
@@ -1267,6 +1278,7 @@ export class PreordersService {
           createdBy: userId,
           updatedBy: userId,
           requestId,
+          businessCustomerId: options.businessCustomerId ?? null,
         },
         { transaction }
       )
@@ -1285,6 +1297,7 @@ export class PreordersService {
       )
       if (inboxId !== null)
         await adoptEntry(inboxId, record.id, req, transaction, this.now())
+      if (options.beforeCommit) await options.beforeCommit(record, transaction)
       await this.notifyWrite([record.pickupDate], transaction, req, 'create')
       return { ok: true as const, status: 201, data: record }
     })
@@ -1314,6 +1327,10 @@ export class PreordersService {
       const refused = options.guard?.(current)
       if (refused) return refused
       const points = await this.pickupPoints(transaction)
+      const owned = await Preorder.findByPk(current.id, {
+        attributes: ['id', 'businessCustomerId'],
+        transaction,
+      })
       const input = options.mapBody ? options.mapBody(current) : body
       const result = core.normalizeOrderInput(
         input,
@@ -1322,7 +1339,8 @@ export class PreordersService {
           points,
           options.requireVariant !== false,
           options.lockCancelled === true,
-          options.strictPickup === true
+          options.strictPickup === true,
+          owned?.businessCustomerId != null
         )
       )
       if (result.error) {
