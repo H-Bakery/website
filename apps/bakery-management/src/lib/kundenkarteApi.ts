@@ -229,11 +229,20 @@ export interface Hinweis {
   art: 'scan_gesperrt' | 'app_eingang_voll' | string
   am: string
   text: string
+  /** Nur bei `scan_gesperrt`: das gesperrte Konto … */
+  userId?: number
+  /** … und ob die Sperre gerade noch gilt. */
+  gesperrt?: boolean
 }
 
 export async function hinweiseLaden(): Promise<Hinweis[]> {
   const res = await apiClient.get<Hinweis[]>(`${BASE}/hinweise`)
   return res?.data ?? []
+}
+
+/** Inhaber: Scan-Sperre eines Kontos aufheben (löscht dessen Fehlversuche). */
+export async function sperreAufheben(userId: number): Promise<void> {
+  await apiClient.post(`${BASE}/sperren/${userId}/aufheben`, {})
 }
 
 /** „K7Q4-M2“ → „K7Q4M2“; Kleinbuchstaben und Leerzeichen sind egal. */

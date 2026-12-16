@@ -41,7 +41,12 @@ Eingang (`eingang.service.ts`, `source = app`). Verwaltung: `app/admin/kundenkar
 - Falsche Prüfcodes zählen in der Datenbank (`kunden_scan_fehler`, überleben einen Neustart):
   - **je Karte** 5 in 10 Minuten → die Karte ist 10 Minuten für Scans gesperrt (429 `zu_viele_versuche`);
   - **je Konto** 10 in einer Stunde (auch unbekannte Kartennummern) → dieses Konto kann eine Stunde
-    nicht scannen (429 `theke_gesperrt`), der Inhaber sieht den Hinweis unter Einstellungen.
+    nicht scannen (429 `theke_gesperrt`), der Inhaber sieht den Hinweis unter Einstellungen
+    (Audit `scan_gesperrt`, einmal je Sperre) und kann dort **„Sperre aufheben“**
+    (`POST /api/kundenkarten/sperren/:userId/aufheben`, nur Inhaber: löscht die Fehlversuche dieses
+    Kontos aus der letzten Stunde, Audit `scan_entsperrt`).
+  - Zählen, Prüfen und Merken laufen in **einer** Transaktion (SQLite `BEGIN IMMEDIATE`, nacheinander):
+    auch gleichzeitige Scans kommen nicht über die Grenzen (40 parallele Fehlversuche → genau 10 geprüft).
 - Die App kann nicht buchen - es gibt unter `/api/extern/kunde` keinen Endpunkt dafür.
 - Wird das Server-Geheimnis gewechselt, ändern sich alle QR-Schlüssel; die App holt den neuen beim
   nächsten Öffnen mit Netz.

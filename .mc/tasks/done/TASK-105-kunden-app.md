@@ -98,7 +98,8 @@ Push kommt später (TASK-102).
 - Rückgängig: Stempel vor einer eingelösten Prämie erst nach der Prämie; Stand nicht mehr bei 0 abgeschnitten;
   nach 60 s korrigiert der Inhaber („Zurücknehmen“, Audit `korrektur`).
 - Prüfcode: Fenster ±1, Fehlversuche in `kunden_scan_fehler` (je Karte 5/10 Min., je Konto 10/Std. → Hinweis);
-  6 Ziffern bleiben (Abtippen an der Theke).
+  6 Ziffern bleiben (Abtippen an der Theke). Zählen + Merken atomar in einer Transaktion (Verify-Lauf:
+  parallele Fehlversuche kamen sonst durch); „Sperre aufheben“ für den Inhaber unter Einstellungen.
 - Migration down(): lässt die Spalten an `eingang_entries` stehen (kein `removeColumn`, vgl. TASK-107).
 - CSP als `<meta>` in der App.
 

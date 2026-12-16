@@ -20,7 +20,8 @@
  *   inhaber:                   GET/POST /regeln, PUT /regeln/:id,
  *                              GET/POST /gutscheine, PUT /gutscheine/:id,
  *                              GET /auswertung, PUT /karten/:nummer/status,
- *                              GET /hinweise (Scan-Sperren, Eingang voll)
+ *                              GET /hinweise (Scan-Sperren, Eingang voll),
+ *                              POST /sperren/:userId/aufheben
  *   Rückgängig: 60 s, wer gebucht hat; danach nur der Inhaber (Korrektur).
  */
 import { Request, Response, Router } from 'express'
@@ -312,6 +313,14 @@ export function createKundenApp(options: KundenAppOptions): KundenApp {
     asyncHandler(async (_req, res) => {
       const svc = needService(res)
       if (svc) send(res, await svc.hinweise())
+    })
+  )
+  admin.post(
+    '/sperren/:userId/aufheben',
+    inhaber,
+    asyncHandler(async (req, res) => {
+      const svc = needService(res)
+      if (svc) send(res, await svc.sperreAufheben(req.params['userId'], req))
     })
   )
   admin.put(

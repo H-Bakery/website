@@ -13,6 +13,7 @@ import {
   InboxEntry,
   KundenBuchung,
   KundenScanFehler,
+  User,
 } from '../../src/models'
 import {
   anonymizeInboxEntries,
@@ -64,9 +65,9 @@ beforeAll(async () => {
   tokens['verkauf2'] = bearer(
     await sessionFor(api.app, 'test.verkauf2', 'verkauf')
   )
-  tokens['verkauf3'] = bearer(
-    await sessionFor(api.app, 'test.verkauf3', 'verkauf')
-  )
+  for (const name of ['verkauf3', 'verkauf4', 'verkauf5']) {
+    tokens[name] = bearer(await sessionFor(api.app, `test.${name}`, 'verkauf'))
+  }
 })
 
 afterAll(async () => {
@@ -318,6 +319,135 @@ describe('Theke: Scan', () => {
     // … und endet nach einer Stunde
     offsetMs = 61 * 60_000
     await send({ qr: qr(karten[0]) }).expect(200)
+  })
+
+  const userId = async (name: string) =>
+    (await User.findOne({ where: { username: `test.${name}` } }))!.id
+  const sperrAudits = async (name: string) =>
+    AuditLog.count({
+      where: {
+        action: 'scan_gesperrt',
+        entity: 'user',
+        entityId: String(await userId(name)),
+      },
+    })
+  const statusZaehlen = (res: Array<{ status: number }>) =>
+    res.reduce<Record<number, number>>((acc, r) => {
+      acc[r.status] = (acc[r.status] ?? 0) + 1
+      return acc
+    }, {})
+
+  it('je Konto: 40 gleichzeitige Fehlversuche auf 40 Karten → genau 10 geprüft, Rest 429, ein Hinweis (Review #274)', async () => {
+    const karten = []
+    for (let i = 0; i < 40; i += 1) karten.push(await neueKarte())
+    const vorher = await sperrAudits('verkauf4')
+    const res = await Promise.all(
+      karten.map((karte, i) =>
+        request(api.app)
+          .post('/api/kundenkarten/scan')
+          .set(tokens['verkauf4'])
+          .send({
+            kartennummer: karte.kartennummer,
+            code: `2${String(i).padStart(5, '0')}`,
+          })
+      )
+    )
+    expect(statusZaehlen(res)).toEqual({ 422: 10, 429: 30 })
+    expect(
+      res.filter((r) => r.status === 429).map((r) => r.body.error)
+    ).toEqual(Array(30).fill('theke_gesperrt'))
+    expect(
+      await KundenScanFehler.count({
+        where: { userId: await userId('verkauf4') },
+      })
+    ).toBe(10)
+    expect((await sperrAudits('verkauf4')) - vorher).toBe(1)
+  })
+
+  it('je Karte: 20 gleichzeitige Fehlversuche → genau 5 geprüft, Rest 429 (Review #274)', async () => {
+    const karte = await neueKarte()
+    const res = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        request(api.app)
+          .post('/api/kundenkarten/scan')
+          .set(tokens['verkauf'])
+          .send({
+            kartennummer: karte.kartennummer,
+            code: `3${String(i).padStart(5, '0')}`,
+          })
+      )
+    )
+    expect(statusZaehlen(res)).toEqual({ 422: 5, 429: 15 })
+    expect(
+      res.filter((r) => r.status === 429).map((r) => r.body.error)
+    ).toEqual(Array(15).fill('zu_viele_versuche'))
+  })
+
+  it('Inhaber hebt eine Scan-Sperre auf: Fehlversuche weg, Audit, Konto scannt wieder (Review #274)', async () => {
+    const karten = []
+    for (let i = 0; i < 2; i += 1) karten.push(await neueKarte())
+    const sperren = async () => {
+      for (let i = 0; i < 10; i += 1) {
+        await request(api.app)
+          .post('/api/kundenkarten/scan')
+          .set(tokens['verkauf5'])
+          .send({
+            kartennummer: karten[i % 2].kartennummer,
+            code: `4${String(i).padStart(5, '0')}`,
+          })
+          .expect(422)
+      }
+      await request(api.app)
+        .post('/api/kundenkarten/scan')
+        .set(tokens['verkauf5'])
+        .send({ qr: qr(karten[0]) })
+        .expect(429)
+    }
+    await sperren()
+    const id = await userId('verkauf5')
+    const hinweise = await request(api.app)
+      .get('/api/kundenkarten/hinweise')
+      .set(tokens['inhaber'])
+      .expect(200)
+    expect(hinweise.body.data[0]).toMatchObject({
+      art: 'scan_gesperrt',
+      userId: id,
+      gesperrt: true,
+    })
+    // nur der Inhaber
+    await request(api.app)
+      .post(`/api/kundenkarten/sperren/${id}/aufheben`)
+      .set(tokens['verkauf'])
+      .expect(403)
+    await request(api.app)
+      .post('/api/kundenkarten/sperren/abc/aufheben')
+      .set(tokens['inhaber'])
+      .expect(404)
+    const auf = await request(api.app)
+      .post(`/api/kundenkarten/sperren/${id}/aufheben`)
+      .set(tokens['inhaber'])
+      .expect(200)
+    expect(auf.body.data).toEqual({ userId: id, geloescht: 10 })
+    expect(
+      await AuditLog.count({
+        where: { action: 'scan_entsperrt', entityId: String(id) },
+      })
+    ).toBe(1)
+    // das Konto scannt sofort wieder (seine Fehlversuche zählten auch für die Karten)
+    await request(api.app)
+      .post('/api/kundenkarten/scan')
+      .set(tokens['verkauf5'])
+      .send({ qr: qr(karten[0]) })
+      .expect(200)
+    const danach = await request(api.app)
+      .get('/api/kundenkarten/hinweise')
+      .set(tokens['inhaber'])
+      .expect(200)
+    expect(danach.body.data[0]).toMatchObject({ userId: id, gesperrt: false })
+    // eine neue Sperre in derselben Stunde meldet sich wieder
+    const vorher = await sperrAudits('verkauf5')
+    await sperren()
+    expect((await sperrAudits('verkauf5')) - vorher).toBe(1)
   })
 
   it('fremder QR-Code: 422; unbekannte Karte: 404; Backstube: 403; ohne Sitzung: 401', async () => {

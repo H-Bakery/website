@@ -552,54 +552,78 @@ export class KundenkarteService {
       }
     }
     const nowMs = this.now().getTime()
-    const userId = req.user?.id ?? null
-    if (
-      (await this.scanFehler({ userId }, nowMs - USER_FAIL_WINDOW_MS)) >=
-      USER_FAIL_MAX
-    ) {
-      return failure(
-        429,
-        'theke_gesperrt',
-        'Zu viele falsche Prüfcodes von diesem Konto in der letzten Stunde. Scannen ist für eine Stunde gesperrt - der Inhaber sieht den Hinweis. Bis dahin ohne Karte kassieren.'
-      )
-    }
-    const kunde = await ExternKunde.findOne({ where: { kartenNummer: nummer } })
-    if (!kunde) {
-      await this.scanFehlerMerken(req, null, nowMs)
-      return failure(
-        404,
-        'karte_unbekannt',
-        'Diese Karte gibt es nicht. Nummer prüfen oder ohne Karte kassieren.'
-      )
-    }
-    if (kunde.status !== 'aktiv') {
-      return failure(
-        403,
-        'karte_gesperrt',
-        'Diese Karte ist gesperrt. Ohne Karte kassieren.'
-      )
-    }
-    if (
-      (await this.scanFehler(
-        { kundeId: kunde.id },
-        nowMs - CODE_FAIL_WINDOW_MS
-      )) >= CODE_FAIL_MAX
-    ) {
-      return failure(
-        429,
-        'zu_viele_versuche',
-        'Zu viele falsche Prüfcodes für diese Karte. Bitte in 10 Minuten noch einmal.'
-      )
-    }
-    if (!core.verifyCode(this.qrKey(kunde.id), code, nowMs)) {
-      await audit(req, 'scan_fehler', 'extern_kunde', kunde.id, {})
-      await this.scanFehlerMerken(req, kunde.id, nowMs)
-      return failure(
-        422,
-        'code_abgelaufen',
-        'Der Prüfcode passt nicht oder ist abgelaufen. Bitte den QR-Code neu zeigen lassen (Uhrzeit am Handy prüfen).'
-      )
-    }
+    // Zählen, Prüfen und Fehler-Merken in **einer** IMMEDIATE-Transaktion: die
+    // Transaktionen laufen nacheinander, parallele Scans sehen also die Fehler
+    // der vorigen (Review #274: sonst kamen 40 gleichzeitige Fehlversuche ohne
+    // Sperre durch).
+    const geprueft = await getSequelize().transaction(
+      async (transaction): Promise<ExternKunde | Failure> => {
+        const userId = req.user?.id ?? null
+        const userFails = await this.scanFehler(
+          { userId },
+          nowMs - USER_FAIL_WINDOW_MS,
+          transaction
+        )
+        if (userFails >= USER_FAIL_MAX) {
+          await this.sperreMelden(req, userFails, nowMs, transaction)
+          return failure<never>(
+            429,
+            'theke_gesperrt',
+            'Zu viele falsche Prüfcodes von diesem Konto in der letzten Stunde. Scannen ist für eine Stunde gesperrt - der Inhaber sieht den Hinweis. Bis dahin ohne Karte kassieren.'
+          ) as Failure
+        }
+        const kunde = await ExternKunde.findOne({
+          where: { kartenNummer: nummer },
+          transaction,
+        })
+        if (!kunde) {
+          await this.scanFehlerMerken(req, null, nowMs, transaction)
+          return failure<never>(
+            404,
+            'karte_unbekannt',
+            'Diese Karte gibt es nicht. Nummer prüfen oder ohne Karte kassieren.'
+          ) as Failure
+        }
+        if (kunde.status !== 'aktiv') {
+          return failure<never>(
+            403,
+            'karte_gesperrt',
+            'Diese Karte ist gesperrt. Ohne Karte kassieren.'
+          ) as Failure
+        }
+        const cardFails = await this.scanFehler(
+          { kundeId: kunde.id },
+          nowMs - CODE_FAIL_WINDOW_MS,
+          transaction
+        )
+        if (cardFails >= CODE_FAIL_MAX) {
+          return failure<never>(
+            429,
+            'zu_viele_versuche',
+            'Zu viele falsche Prüfcodes für diese Karte. Bitte in 10 Minuten noch einmal.'
+          ) as Failure
+        }
+        if (!core.verifyCode(this.qrKey(kunde.id), code, nowMs)) {
+          await audit(
+            req,
+            'scan_fehler',
+            'extern_kunde',
+            kunde.id,
+            {},
+            { transaction }
+          )
+          await this.scanFehlerMerken(req, kunde.id, nowMs, transaction)
+          return failure<never>(
+            422,
+            'code_abgelaufen',
+            'Der Prüfcode passt nicht oder ist abgelaufen. Bitte den QR-Code neu zeigen lassen (Uhrzeit am Handy prüfen).'
+          ) as Failure
+        }
+        return kunde
+      }
+    )
+    if (!(geprueft instanceof ExternKunde)) return geprueft
+    const kunde = geprueft
     const karte = await this.thekenKarte(kunde)
     karte.gewaehlterGutschein =
       gutscheinId && karte.gutscheine.some((g) => g.id === gutscheinId)
@@ -620,34 +644,109 @@ export class KundenkarteService {
   /** Falsche Scans seit `sinceMs` (je Konto oder je Karte). */
   private async scanFehler(
     where: { userId?: number | null; kundeId?: number },
-    sinceMs: number
+    sinceMs: number,
+    transaction?: Transaction
   ): Promise<number> {
     return KundenScanFehler.count({
       where: { ...where, am: { [Op.gte]: new Date(sinceMs) } },
+      transaction,
     })
   }
 
-  /**
-   * Einen falschen Scan merken. Erreicht das Konto damit die Grenze, steht ein
-   * Audit `scan_gesperrt` für den Inhaber da (einmal je Sperre).
-   */
+  /** Einen falschen Scan merken (in der Transaktion des Scans). */
   private async scanFehlerMerken(
     req: Request,
     kundeId: number | null,
-    nowMs: number
+    nowMs: number,
+    transaction: Transaction
   ): Promise<void> {
     const userId = req.user?.id ?? null
     await KundenScanFehler.destroy({
       where: { am: { [Op.lt]: new Date(nowMs - SCAN_FAIL_KEEP_MS) } },
+      transaction,
     })
-    await KundenScanFehler.create({ userId, kundeId, am: new Date(nowMs) })
-    const count = await this.scanFehler({ userId }, nowMs - USER_FAIL_WINDOW_MS)
-    if (count === USER_FAIL_MAX) {
-      await audit(req, 'scan_gesperrt', 'user', userId, {
-        fehler: count,
-        bis: new Date(nowMs + USER_FAIL_WINDOW_MS).toISOString(),
-      })
+    await KundenScanFehler.create(
+      { userId, kundeId, am: new Date(nowMs) },
+      { transaction }
+    )
+    const count = await this.scanFehler(
+      { userId },
+      nowMs - USER_FAIL_WINDOW_MS,
+      transaction
+    )
+    if (count >= USER_FAIL_MAX) {
+      await this.sperreMelden(req, count, nowMs, transaction)
     }
+  }
+
+  /**
+   * Audit `scan_gesperrt` für den Inhaber - einmal je Sperre: nur, wenn für
+   * dieses Konto keine Meldung mehr gilt (`bis` in der Zukunft).
+   */
+  private async sperreMelden(
+    req: Request,
+    fehler: number,
+    nowMs: number,
+    transaction: Transaction
+  ): Promise<void> {
+    const userId = req.user?.id ?? null
+    if (userId === null) return
+    // Die letzte Sperr- oder Entsperr-Meldung: nach „Sperre aufheben“ meldet
+    // eine neue Sperre sich wieder.
+    const letzte = await AuditLog.findOne({
+      where: {
+        action: { [Op.in]: ['scan_gesperrt', 'scan_entsperrt'] },
+        entity: 'user',
+        entityId: String(userId),
+      },
+      order: [['id', 'DESC']],
+      transaction,
+    })
+    const bis = Date.parse(
+      String((letzte?.data as { bis?: unknown } | null)?.bis ?? '')
+    )
+    if (letzte?.action === 'scan_gesperrt' && bis > nowMs) return
+    await audit(
+      req,
+      'scan_gesperrt',
+      'user',
+      userId,
+      { fehler, bis: new Date(nowMs + USER_FAIL_WINDOW_MS).toISOString() },
+      { transaction }
+    )
+  }
+
+  /**
+   * Inhaber: Scan-Sperre eines Kontos aufheben - löscht dessen Fehlversuche der
+   * letzten Stunde (Audit `scan_entsperrt`).
+   */
+  async sperreAufheben(
+    id: unknown,
+    req: Request
+  ): Promise<Result<{ userId: number; geloescht: number }>> {
+    const userId = Number(id)
+    if (!Number.isSafeInteger(userId) || userId < 1) {
+      return failure(404, 'not_found', 'Dieses Konto gibt es nicht.')
+    }
+    const nowMs = this.now().getTime()
+    return getSequelize().transaction(async (transaction) => {
+      const geloescht = await KundenScanFehler.destroy({
+        where: {
+          userId,
+          am: { [Op.gte]: new Date(nowMs - USER_FAIL_WINDOW_MS) },
+        },
+        transaction,
+      })
+      await audit(
+        req,
+        'scan_entsperrt',
+        'user',
+        userId,
+        { geloescht },
+        { transaction }
+      )
+      return { ok: true as const, status: 200, data: { userId, geloescht } }
+    })
   }
 
   private async thekenKarte(
@@ -1414,9 +1513,18 @@ export class KundenkarteService {
    * Bestellungen voll war. Neueste zuerst.
    */
   async hinweise(): Promise<
-    Result<Array<{ art: string; am: string; text: string }>>
+    Result<
+      Array<{
+        art: string
+        am: string
+        text: string
+        userId?: number
+        gesperrt?: boolean
+      }>
+    >
   > {
-    const since = new Date(this.now().getTime() - 14 * 24 * 60 * 60 * 1000)
+    const nowMs = this.now().getTime()
+    const since = new Date(nowMs - 14 * 24 * 60 * 60 * 1000)
     const rows = await AuditLog.findAll({
       where: {
         action: { [Op.in]: ['scan_gesperrt', 'app_eingang_voll'] },
@@ -1434,12 +1542,27 @@ export class KundenkarteService {
     ]
     const users = await User.findAll({ where: { id: { [Op.in]: userIds } } })
     const name = new Map(users.map((u) => [u.id, u.displayName || u.username]))
+    const gesperrt = new Set<number>()
+    for (const id of userIds) {
+      if (
+        (await this.scanFehler({ userId: id }, nowMs - USER_FAIL_WINDOW_MS)) >=
+        USER_FAIL_MAX
+      ) {
+        gesperrt.add(id)
+      }
+    }
     return {
       ok: true,
       status: 200,
       data: rows.map((r) => ({
         art: r.action,
         am: (r.createdAt as Date).toISOString(),
+        ...(r.action === 'scan_gesperrt'
+          ? {
+              userId: Number(r.entityId),
+              gesperrt: gesperrt.has(Number(r.entityId)),
+            }
+          : {}),
         text:
           r.action === 'scan_gesperrt'
             ? `${

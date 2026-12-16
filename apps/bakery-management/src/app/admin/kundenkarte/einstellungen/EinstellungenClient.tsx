@@ -22,6 +22,7 @@ import {
   REGEL_VORSCHLAG,
   regelnLaden,
   regelSpeichern,
+  sperreAufheben,
   type Auswertung,
   type Hinweis,
   type Gutschein,
@@ -292,6 +293,24 @@ export default function EinstellungenClient() {
   }, [])
   useEffect(laden, [laden])
 
+  const [entsperrt, setEntsperrt] = useState<string | null>(null)
+  const entsperren = (userId: number) => {
+    sperreAufheben(userId)
+      .then(() => {
+        setEntsperrt('Sperre aufgehoben - das Konto kann wieder scannen.')
+        laden()
+      })
+      .catch((error) => setFehler(fehlerText(error)))
+  }
+  // Der Knopf steht nur am neuesten Hinweis je Konto, solange die Sperre gilt.
+  const knopfBei = new Set<string>()
+  const gesehen = new Set<number>()
+  for (const h of hinweise) {
+    if (h.art !== 'scan_gesperrt' || h.userId === undefined) continue
+    if (!gesehen.has(h.userId) && h.gesperrt) knopfBei.add(`${h.art}-${h.am}`)
+    gesehen.add(h.userId)
+  }
+
   const neuerGutschein = (): GutscheinEingabe => ({
     titel: '',
     wert: '',
@@ -311,6 +330,11 @@ export default function EinstellungenClient() {
     >
       <Stack spacing={3}>
         {fehler ? <Alert severity="error">{fehler}</Alert> : null}
+        {entsperrt ? (
+          <Alert severity="success" onClose={() => setEntsperrt(null)}>
+            {entsperrt}
+          </Alert>
+        ) : null}
         {hinweise.length > 0 ? (
           <Alert severity="warning" role="status">
             <strong>Hinweise (letzte 14 Tage)</strong>
@@ -323,6 +347,17 @@ export default function EinstellungenClient() {
                     timeZone: 'Europe/Berlin',
                   })}
                   : {h.text}
+                  {knopfBei.has(`${h.art}-${h.am}`) &&
+                  h.userId !== undefined ? (
+                    <Button
+                      size="small"
+                      color="inherit"
+                      sx={{ ml: 1 }}
+                      onClick={() => entsperren(h.userId as number)}
+                    >
+                      Sperre aufheben
+                    </Button>
+                  ) : null}
                 </li>
               ))}
             </Box>
