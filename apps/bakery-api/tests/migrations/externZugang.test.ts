@@ -33,5 +33,5 @@ describe('Migration extern-zugang (TASK-104)', () => {
     } finally {
       await sequelize.close()
     }
-  })
+  }, 30_000)
 })

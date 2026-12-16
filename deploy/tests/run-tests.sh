@@ -306,7 +306,11 @@ echo "Caddy echt: Tunnel-Ausgang und Umgehungspfade (TASK-104)"
 # `curl --path-as-is`, damit curl die Pfade nicht vorher bereinigt - genau so
 # schickt ein Angreifer sie. In der CI fehlt Caddy ggf.: dann wird übersprungen.
 if ! command -v caddy >/dev/null 2>&1; then
-  echo "  skip  caddy nicht installiert - echter Caddy-Test übersprungen (brew install caddy / apt install caddy)"
+  if [ "${CADDY_REQUIRED:-0}" = 1 ]; then
+    nok "caddy nicht installiert, obwohl CADDY_REQUIRED=1"
+  else
+    echo "  skip  caddy nicht installiert - echter Caddy-Test übersprungen (brew install caddy / apt install caddy)"
+  fi
 else
   CP_SITE=$((BASE + 10)); CP_EXT=$((BASE + 11)); CP_5000=$((BASE + 12)); CP_5001=$((BASE + 13)); CP_4201=$((BASE + 14))
   CADDY_CF="$TEST_TMP/Caddyfile.echt"
@@ -319,7 +323,9 @@ else
       s{127\.0\.0\.1:4201}{127.0.0.1:$ENV{CP_4201}}g;
       s{^\tauto_https off}{\tauto_https off\n\tadmin off};
     ' "$CADDY_DIR/Caddyfile.lan-http"
-    for pair in "$CP_5000:API5000" "$CP_5001:EXT5001" "$CP_4201:VERW4201"; do
+    # extern-Stub: /api/extern/xff gibt das ankommende X-Forwarded-For zurück
+    printf 'http://:%s {\n\tbind 127.0.0.1\n\thandle /api/extern/xff {\n\t\trespond "XFF={http.request.header.X-Forwarded-For}" 200\n\t}\n\thandle {\n\t\trespond "EXT5001 {http.request.uri}" 200\n\t}\n}\n' "$CP_5001"
+    for pair in "$CP_5000:API5000" "$CP_4201:VERW4201"; do
       printf 'http://:%s {\n\tbind 127.0.0.1\n\trespond "%s {http.request.uri}" 200\n}\n' "${pair%%:*}" "${pair##*:}"
     done
   } >"$CADDY_CF"
@@ -340,6 +346,8 @@ else
     check "Tunnel: Pfad mit Query erlaubt" sh -c "curl -s --path-as-is 'http://127.0.0.1:$CP_EXT/api/extern/partner/x?a=%2f..&b=1' | grep -Fq 'EXT5001 /api/extern/partner/x?a=%2f..&b=1'"
     check "Tunnel: signierter Medien-Link (Token mit einem Punkt) erlaubt" sh -c "curl -s --path-as-is 'http://127.0.0.1:$CP_EXT/api/extern/medien/eyJtIjo3LCJlIjoxfQ_-9.AbC-d_E123' | grep -Fq 'EXT5001 /api/extern/medien/eyJtIjo3LCJlIjoxfQ_-9.AbC-d_E123'"
     check "Tunnel: /api/extern und /api/extern/ erlaubt" sh -c "curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern | grep -q EXT5001 && curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern/ | grep -q EXT5001"
+    check "Tunnel: X-Forwarded-For = Cf-Connecting-Ip, ein mitgeschicktes XFF wird ersetzt" sh -c "test \"\$(curl -s --path-as-is -H 'Cf-Connecting-Ip: 203.0.113.7' -H 'X-Forwarded-For: 6.6.6.6' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF=203.0.113.7'"
+    check "Tunnel: ohne Cf-Connecting-Ip kommt kein gefälschtes XFF durch" sh -c "test \"\$(curl -s --path-as-is -H 'X-Forwarded-For: 6.6.6.6' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF='"
     check "Tunnel: fremder Host-Header (api.<domain> vom Tunnel) wird bedient" sh -c "curl -s --path-as-is -H 'Host: api.example.test' http://127.0.0.1:$CP_EXT/api/extern/oeffentlich/sortiment | grep -q EXT5001"
     for p in "/api/users/..%2fextern%2fx" "/health/../api/extern/x" "/api/auth/login;/../../extern/x" "//api/extern/x" "/api/extern%2fx" \
              "/api/extern/../users" "/api/extern/%2e%2e/users" "/API/extern/x" "/api/extern/.x" "/api/extern//x" "/api/auth/me" "/health" "/" "/api/extern/x%00" "/api/extern/a%2fb" "/api/externe"; do
@@ -360,6 +368,41 @@ else
     check "Hauptsite: normale API-Anfrage -> :5000" sh -c "curl -s http://127.0.0.1:$CP_SITE/api/products?x=1 | grep -Fq 'API5000 /api/products?x=1'"
   fi
   kill "$CADDY_PID" 2>/dev/null || true
+fi
+
+# Notaus (EXTERN_API=aus): der Listener :5001 läuft nicht -> Caddy muss 404
+# antworten (nicht 502). Eigene Caddy-Instanz mit totem Ziel.
+if command -v caddy >/dev/null 2>&1; then
+  CP_DEAD_EXT=$((BASE + 15)); CP_DEAD_UP=$((BASE + 16))
+  DEAD_CF="$TEST_TMP/Caddyfile.dead"
+  {
+    printf '{\n\tauto_https off\n\tadmin off\n}\n'
+    sed -n '/^# >>> extern/,/^# <<< extern/p' "$CADDY_DIR/Caddyfile.lan-http" \
+      | CP_DEAD_EXT=$CP_DEAD_EXT CP_DEAD_UP=$CP_DEAD_UP perl -pe 's{:8081 \{}{:$ENV{CP_DEAD_EXT} \{}; s{127\.0\.0\.1:5001}{127.0.0.1:$ENV{CP_DEAD_UP}}g;'
+  } >"$DEAD_CF"
+  caddy run --config "$DEAD_CF" --adapter caddyfile >"$TEST_TMP/caddy-dead.log" 2>&1 &
+  DEAD_PID=$!
+  STUB_PIDS="$STUB_PIDS $DEAD_PID"
+  up=0
+  for _ in $(seq 1 50); do
+    if curl -s -o /dev/null "http://127.0.0.1:$CP_DEAD_EXT/x" 2>/dev/null; then up=1; break; fi
+    sleep 0.2
+  done
+  if [ "$up" != 1 ]; then
+    nok "Caddy (Notaus-Test) startet" "$TEST_TMP/caddy-dead.log"
+  else
+    code="$(curl -s -o /dev/null -w '%{http_code}' --path-as-is "http://127.0.0.1:$CP_DEAD_EXT/api/extern/oeffentlich/sortiment")"
+    body="$(curl -s --path-as-is "http://127.0.0.1:$CP_DEAD_EXT/api/extern/oeffentlich/sortiment")"
+    if [ "$code" = 404 ] && [ "$body" = "Nicht gefunden." ]; then ok "Notaus: extern-Listener aus -> 404 statt 502"; else nok "Notaus: extern-Listener aus -> 404 statt 502 (war $code '$body')"; fi
+  fi
+  kill "$DEAD_PID" 2>/dev/null || true
+fi
+
+if [ "${CADDY_ONLY:-0}" = 1 ]; then
+  echo
+  echo "Ergebnis (nur Caddy): $pass ok, $fail fehlgeschlagen"
+  [ "$fail" -eq 0 ]
+  exit $?
 fi
 
 # ---------------------------------------------------------------------------

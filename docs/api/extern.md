@@ -16,7 +16,7 @@ Weg: [fernzugriff-fahrer.md](../fernzugriff-fahrer.md) (Weg B).
   - eigenes Signaturgeheimnis (`EXTERN_JWT_SECRET`, sonst aus `JWT_SECRET` per HMAC abgeleitet),
     eigene Claims (`typ: extern-access`, `aud: bakery-extern`), Refresh-Tokens mit Präfix `ex_`
 - **Eigener Listener:** mit `EXTERN_API=an` hört ein zweiter Express-Server auf `127.0.0.1:EXTERN_PORT` (5001), der **nur** `/api/extern` kennt; der Tunnel (Caddy-Block `extern`, Positivliste auf der rohen URI) zeigt dorthin, nie auf `:5000`. Fehlermeldungen unbekannter Pfade nennen den Pfad nicht.
-- **Anmelde-Bremse (Baustein `loginGate`):** jede Kontoart hängt `extern.loginGate(kind, usernameOf)` vor ihren Login: Fehlversuche je IP + Name (5/5 min), je Name über alle IPs (10/15 min) und je IP über alle Namen (30/5 min) → 429 mit `Retry-After`; jede 401 schreibt `extern_login_failed` (nur Kontoart, nie den Namen).
+- **Anmelde-Bremse (Baustein `loginGate`):** jede Kontoart hängt `extern.loginGate(kind, usernameOf)` vor ihren Login: Fehlversuche je IP + Name (5/5 min), je IP über alle Namen (30/5 min) → 429 mit `Retry-After`; je Name über alle IPs wird nur **verzögert** (250 ms je Fehlversuch im Fenster von 15 min, höchstens 3 s), nie gesperrt - sonst könnte ein Fremder ein Partnerkonto dauerhaft aussperren; jede 401 schreibt `extern_login_failed` (nur Kontoart, nie den Namen).
 - **Aufräumen:** `purgeExpired()` läuft beim Start und stündlich.
 - **Schalter `EXTERN_API=an`**, Standard aus: aus = jede Anfrage unter `/api/extern` antwortet 404
   (`not_found`), auch Preflight.
@@ -33,13 +33,13 @@ Weg: [fernzugriff-fahrer.md](../fernzugriff-fahrer.md) (Weg B).
 
 ## Endpunkte
 
-| Methode + Pfad                          | Anmeldung | Antwort                                                                                      |
-| --------------------------------------- | --------- | -------------------------------------------------------------------------------------------- |
-| `GET /oeffentlich/sortiment`            | nein      | `{ success, data: [Produkt], count }` - nur Positivliste (`extern-public.core.js`)           |
-| `GET /oeffentlich/oeffnungszeiten`      | nein      | `{ success, data: { zeiten: { "1": null \| {opens, closes}, … }, quelle } }`                 |
-| `POST /auth/refresh` `{ refreshToken }` | -         | `{ success, data: { token, refreshToken, expiresIn } }`; 409 `refresh_superseded`; 401       |
-| `POST /auth/logout` `{ refreshToken }`  | -         | `{ success, message }` - beendet die Sitzung                                                 |
-| `/<art>/…`                              | je Art    | Router der Kontoart (`partner`: [partner-portal.md](./partner-portal.md), `kunde`: TASK-105) |
+| Methode + Pfad                          | Anmeldung | Antwort                                                                                               |
+| --------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------- |
+| `GET /oeffentlich/sortiment`            | nein      | `{ success, data: [Produkt], count }` - nur Positivliste (`extern-public.core.js`)                    |
+| `GET /oeffentlich/oeffnungszeiten`      | nein      | `{ success, data: { zeiten: { "1": null \| {opens, closes}, … }, quelle } }`                          |
+| `POST /auth/refresh` `{ refreshToken }` | -         | `{ success, data: { token, refreshToken, expiresIn } }`; 409 `refresh_superseded` / 401 = Sitzung weg |
+| `POST /auth/logout` `{ refreshToken }`  | -         | `{ success, message }` - beendet die Sitzung                                                          |
+| `/<art>/…`                              | je Art    | Router der Kontoart (`partner`: [partner-portal.md](./partner-portal.md), `kunde`: TASK-105)          |
 
 Produktfelder: `id, name, category, price (Euro, Zahl), short_description, description, allergens,
 vegan, seasonal, image`. Nur Produkte mit `available !== false` aus dem freigegebenen hq-Stand (wie
