@@ -29,6 +29,7 @@ function setup(
     baseUrl: 'https://api.example.test/',
     kind: 'partner',
     storage,
+    registry: null,
     now: () => clock,
     fetchImpl: (async (url: string, init: RequestInit) => {
       calls.push({ url, init })
@@ -156,27 +157,64 @@ describe('createExternClient', () => {
     expect(changed).toHaveBeenCalled()
   })
 
-  it('erneuert bei 409 mit dem Refresh-Token des anderen Fensters', async () => {
+  it('beendet die Sitzung bei 409 (Token verbraucht) ohne Wiederholung', async () => {
     let refreshes = 0
-    const { client, storage, calls } = setup((url, init) => {
+    const { client, storage } = setup((url) => {
       if (!url.endsWith('/auth/refresh')) return reply(200, { success: true })
       refreshes += 1
-      const sent = JSON.parse(init.body as string).refreshToken
-      return sent === 'r1'
-        ? reply(409, { error: 'refresh_superseded', message: 'schon erneuert' })
-        : reply(200, {
-            data: { token: 'a10', refreshToken: 'r10', expiresIn: 900 },
-          })
+      return reply(409, {
+        error: 'refresh_superseded',
+        message: 'schon erneuert',
+      })
     })
     client.adopt({ token: 'a1', refreshToken: 'r1', expiresIn: 1 })
-    // das andere Fenster hat inzwischen ein neues Refresh-Token gespeichert
-    storage.setItem(
-      'bakery-extern-partner',
-      JSON.stringify({ refreshToken: 'r9' })
-    )
-    await client.get('/partner/x')
-    expect(refreshes).toBe(2)
-    expect(auth(calls[calls.length - 1].init)).toBe('Bearer a10')
+    await expect(client.get('/partner/x')).rejects.toBeInstanceOf(ApiError)
+    expect(refreshes).toBe(1)
+    expect(storage.data.size).toBe(0)
+    expect(client.isLoggedIn()).toBe(false)
+  })
+
+  describe('Tab duplizieren', () => {
+    function twoTabs() {
+      let clock = 1_000_000
+      const registry = memoryStorage()
+      const tab1 = memoryStorage()
+      const make = (storage: ReturnType<typeof memoryStorage>) =>
+        createExternClient({
+          baseUrl: 'https://api.example.test',
+          kind: 'partner',
+          storage,
+          registry,
+          now: () => clock,
+          fetchImpl: (async () => reply(200, {})) as typeof fetch,
+        })
+      return { registry, tab1, make, tick: (ms: number) => (clock += ms) }
+    }
+
+    it('das Duplikat übernimmt das kopierte Refresh-Token nicht, das Original behält es', () => {
+      const { tab1, make } = twoTabs()
+      const original = make(tab1)
+      original.adopt({ token: 'a1', refreshToken: 'r1', expiresIn: 900 })
+      // Tab duplizieren: sessionStorage wird kopiert
+      const copy = memoryStorage()
+      tab1.data.forEach((v, k) => copy.data.set(k, v))
+      const duplicate = make(copy)
+      expect(duplicate.isLoggedIn()).toBe(false)
+      expect(copy.data.get('bakery-extern-partner')).toBeUndefined()
+      expect(original.isLoggedIn()).toBe(true)
+      expect(tab1.data.get('bakery-extern-partner')).toContain('r1')
+      // das Duplikat hat jetzt eine eigene Kennung
+      expect(copy.data.get('bakery-extern-partner-tab')).not.toBe(
+        tab1.data.get('bakery-extern-partner-tab')
+      )
+    })
+
+    it('Neuladen desselben Tabs behält die Sitzung (Kennung nicht mehr lebendig)', () => {
+      const { tab1, make, tick } = twoTabs()
+      make(tab1).adopt({ token: 'a1', refreshToken: 'r1', expiresIn: 900 })
+      tick(7000) // Herzschlag des alten Seitenaufrufs ist abgelaufen
+      expect(make(tab1).isLoggedIn()).toBe(true)
+    })
   })
 
   it('speichert nur das Refresh-Token, nie das Zugriffs-Token', () => {
@@ -198,6 +236,7 @@ describe('createExternClient', () => {
       baseUrl: 'https://api.example.test',
       kind: 'partner',
       storage,
+      registry: null,
       fetchImpl: async (url, init) => {
         calls.push({ url: String(url), init: init ?? {} })
         return String(url).endsWith('/auth/refresh')

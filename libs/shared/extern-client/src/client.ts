@@ -4,8 +4,14 @@
  *
  * - Access-Token (15 min) wird kurz vor Ablauf und nach einem 401 erneuert,
  *   genau einmal gleichzeitig (ein Flug).
- * - 409 `refresh_superseded`: ein anderer Tab war schneller - dessen Token aus
- *   dem Speicher lesen und weitermachen.
+ * - Tab-Kennung: `sessionStorage` wird beim Duplizieren eines Tabs kopiert;
+ *   zwei Tabs würden dasselbe Refresh-Token rotieren, die Wiederverwendungs-
+ *   Erkennung der API beendete die ganze Sitzung. Jeder Tab hat deshalb eine
+ *   Kennung, die er mit einem Herzschlag in einem kleinen Verzeichnis
+ *   (`localStorage`, nur Kennungen, keine Token) meldet. Findet ein Tab seine
+ *   (kopierte) Kennung dort lebendig, ist er ein Duplikat: er verwirft das
+ *   geerbte Token und zeigt die Anmeldung; der Original-Tab bleibt angemeldet.
+ * - 409 `refresh_superseded` bzw. 401: die Sitzung ist weg, Speicher leeren.
  * - Ist die Erneuerung endgültig abgelehnt (401), ist die Sitzung weg: der
  *   Speicher wird geleert und `onSessionChange` meldet es.
  * - Fehler tragen `message` (deutsch, von der API) und `code`.
@@ -53,7 +59,15 @@ export interface ExternClientOptions {
   now?: () => number
   /** Wie viele ms vor Ablauf schon erneuert wird (Standard 30 s). */
   refreshSkewMs?: number
+  /**
+   * Verzeichnis der lebenden Tabs (nur Kennungen), tabübergreifend: Standard
+   * `localStorage`; `null` schaltet die Duplikat-Erkennung ab.
+   */
+  registry?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null
 }
+
+const TAB_ALIVE_MS = 6000
+const TAB_BEAT_MS = 2000
 
 type Listener = () => void
 
@@ -69,6 +83,7 @@ export function createExternClient(options: ExternClientOptions) {
     options.fetchImpl ?? ((...args) => globalThis.fetch(...args))
   const listeners = new Set<Listener>()
   let memory: StoredSession | null | undefined
+  let tabChecked = false
   let inflight: Promise<StoredSession | null> | null = null
 
   function store() {
@@ -80,6 +95,93 @@ export function createExternClient(options: ExternClientOptions) {
       return typeof window === 'undefined' ? null : window.sessionStorage
     } catch {
       return null
+    }
+  }
+
+  function registry() {
+    if (options.registry !== undefined) return options.registry
+    try {
+      return typeof window === 'undefined' ? null : window.localStorage
+    } catch {
+      return null
+    }
+  }
+
+  function newTabId() {
+    try {
+      const c = globalThis.crypto
+      if (c && typeof c.randomUUID === 'function') return c.randomUUID()
+    } catch {
+      // weiter mit Zufallszahl
+    }
+    return `${now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  }
+
+  /**
+   * Beim ersten Zugriff: Ist die Tab-Kennung dieses Tabs bei einem anderen,
+   * lebenden Tab eingetragen, wurde sessionStorage kopiert (Tab duplizieren).
+   */
+  function checkTab() {
+    if (tabChecked) return
+    tabChecked = true
+    const reg = registry()
+    const st = store()
+    if (!reg || !st) return
+    const tabKey = `${storageKey}-tab`
+    const regKey = `bakery-extern-tabs-${options.kind}`
+    const readReg = (): Record<string, number> => {
+      try {
+        const parsed = JSON.parse(reg.getItem(regKey) ?? '{}')
+        return parsed && typeof parsed === 'object' ? parsed : {}
+      } catch {
+        return {}
+      }
+    }
+    const writeReg = (mutate: (r: Record<string, number>) => void) => {
+      try {
+        const r = readReg()
+        const t = now()
+        for (const k of Object.keys(r))
+          if (typeof r[k] !== 'number' || t - r[k] > TAB_ALIVE_MS) delete r[k]
+        mutate(r)
+        reg.setItem(regKey, JSON.stringify(r))
+      } catch {
+        // kein Speicher: keine Erkennung
+      }
+    }
+    try {
+      let id = st.getItem(tabKey)
+      const seen = id ? readReg()[id] : undefined
+      if (!id || (typeof seen === 'number' && now() - seen < TAB_ALIVE_MS)) {
+        if (id) {
+          // Duplikat: geerbte Sitzung nicht benutzen (Original bleibt gültig)
+          st.removeItem(storageKey)
+          memory = null
+        }
+        id = newTabId()
+        st.setItem(tabKey, id)
+      }
+      const mine = id
+      writeReg((r) => {
+        r[mine] = now()
+      })
+      if (typeof window !== 'undefined') {
+        const beat = setInterval(
+          () =>
+            writeReg((r) => {
+              r[mine] = now()
+            }),
+          TAB_BEAT_MS
+        )
+        window.addEventListener('pagehide', () => {
+          clearInterval(beat)
+          writeReg((r) => {
+            delete r[mine]
+          })
+        })
+      }
+    } catch {
+      // ohne Speicher keine Erkennung
     }
   }
 
@@ -100,6 +202,7 @@ export function createExternClient(options: ExternClientOptions) {
   }
 
   function session(): StoredSession | null {
+    checkTab()
     if (memory === undefined) memory = read()
     return memory
   }
@@ -109,6 +212,7 @@ export function createExternClient(options: ExternClientOptions) {
   }
 
   function save(next: StoredSession | null) {
+    checkTab()
     memory = next
     try {
       if (next) {
@@ -174,7 +278,7 @@ export function createExternClient(options: ExternClientOptions) {
     return data as T
   }
 
-  async function refreshNow(retry = true): Promise<StoredSession | null> {
+  async function refreshNow(): Promise<StoredSession | null> {
     const current = session()
     if (!current) return null
     const res = await raw(
@@ -187,19 +291,8 @@ export function createExternClient(options: ExternClientOptions) {
       const json = (await res.json()) as { data: IssuedTokens }
       return adopt(json.data)
     }
-    if (res.status === 409) {
-      // ein anderer Tab hat erneuert: dessen Stand aus dem Speicher
-      await new Promise((resolve) => setTimeout(resolve, 150))
-      memory = undefined
-      const other = session()
-      // Das Zugriffs-Token wird nicht gespeichert: mit dem neuen Refresh-Token
-      // des anderen Fensters einmal selbst erneuern.
-      if (retry && other && other.refreshToken !== current.refreshToken) {
-        return refreshNow(false)
-      }
-      return current
-    }
-    if (res.status === 401) {
+    if (res.status === 401 || res.status === 409) {
+      // 409 `refresh_superseded`: dieses Token ist verbraucht - die Sitzung ist weg
       save(null)
       return null
     }

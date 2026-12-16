@@ -121,8 +121,14 @@ export interface ExternLoginLimits {
   windowMs?: number
   /** Fehlversuche je IP + Name im Fenster (Standard 5 in 5 min). */
   perIpAccountMax?: number
-  /** Fehlversuche je Name über alle IPs (Standard 10 in 15 min). */
-  perAccountMax?: number
+  /**
+   * Verzögerung je Fehlversuch eines Namens über alle IPs (Standard 250 ms
+   * pro Fehlversuch im Fenster von 3 × windowMs). Sperrt NIE - sonst könnte
+   * ein Fremder ein Konto dauerhaft aussperren.
+   */
+  accountDelayStepMs?: number
+  /** Obergrenze dieser Verzögerung (Standard 3000 ms). */
+  accountDelayMaxMs?: number
   /** Fehlversuche je IP über alle Namen (Standard 30 in 5 min). */
   perIpMax?: number
 }
@@ -264,6 +270,12 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
   const enabled = options.enabled ?? externEnabled()
   const router = Router()
   const auth = createExternAuth(options.auth)
+  // Antworten sind standardmäßig nie cachebar; nur /oeffentlich/* setzt
+  // weiter unten ein eigenes Cache-Control.
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store')
+    next()
+  })
   const loginGate = (
     kind: ExternKind,
     usernameOf: (req: express.Request) => string,
@@ -280,6 +292,51 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
       }
     }
     const windowMs = limits.windowMs ?? 5 * 60 * 1000
+    // Nur Bremse, keine Sperre: ein Angreifer kann so den Namen verlangsamen
+    // (höchstens accountDelayMaxMs), aber den echten Nutzer nicht aussperren.
+    const accountFailures = new Map<
+      string,
+      { failures: number; resetAt: number }
+    >()
+    const accountDelay: RequestHandler = (req, res, next) => {
+      const key = normalized(req)
+      const now = Date.now()
+      if (accountFailures.size > 5000) {
+        for (const [k, v] of accountFailures)
+          if (v.resetAt <= now) accountFailures.delete(k)
+        if (accountFailures.size > 5000) accountFailures.clear()
+      }
+      let e = accountFailures.get(key)
+      if (e && e.resetAt <= now) {
+        accountFailures.delete(key)
+        e = undefined
+      }
+      const delay = Math.min(
+        limits.accountDelayMaxMs ?? 3000,
+        (limits.accountDelayStepMs ?? 250) * (e?.failures ?? 0)
+      )
+      res.once('finish', () => {
+        if (res.statusCode < 400 || res.statusCode >= 500) return
+        if (res.statusCode === 429) return
+        const at = Date.now()
+        const cur = accountFailures.get(key)
+        if (cur && cur.resetAt > at) {
+          cur.failures += 1
+          cur.resetAt = at + windowMs * 3
+        } else {
+          accountFailures.set(key, { failures: 1, resetAt: at + windowMs * 3 })
+        }
+      })
+      if (delay <= 0) {
+        next()
+        return
+      }
+      const timer = setTimeout(() => {
+        if (!res.destroyed && !res.writableEnded) next()
+      }, delay)
+      timer.unref?.()
+      res.once('close', () => clearTimeout(timer))
+    }
     const gate = (
       max: number,
       keyOf: ((req: express.Request) => string) | undefined,
@@ -290,7 +347,7 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
       loginAudit(kind),
       // gestaffelt: je länger die Serie, desto länger die Sperre
       gate(limits.perIpMax ?? 30, undefined, true),
-      gate(limits.perAccountMax ?? 10, normalized, false, windowMs * 3),
+      accountDelay,
       gate(limits.perIpAccountMax ?? 5, normalized, true),
     ]
   }

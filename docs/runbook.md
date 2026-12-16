@@ -1164,7 +1164,12 @@ Zwei Sicherungen hintereinander, damit ein Fehler in einer nicht die Verwaltung 
    `/health/../api/extern/x` oder `/api/users/..%2fextern%2fx` an einer Pfadprüfung vorbei. Alles
    andere beantwortet Caddy mit 404 `Nicht gefunden.`. Der Block hat bewusst keinen Host (`http://:8081`):
    der Tunnel reicht `Host: api.baeckerei-heusser.de` durch, und ein Host-Matcher auf 127.0.0.1 lieferte sonst
-   eine leere 200.
+   eine leere 200. Die Client-IP für die IP-Bremsen setzt Caddy aus `Cf-Connecting-Ip`
+   (`header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}`): ein vom Client mitgeschicktes
+   `X-Forwarded-For` wird ersetzt, nicht ergänzt, und kann nichts fälschen. **Funnel:** dort gibt es
+   `Cf-Connecting-Ip` nicht - der Wert ist leer, die API sieht 127.0.0.1, alle Besucher teilen sich
+   dann ein Limit. Vor dem Funnel-Betrieb prüfen, welche Kopfzeile die echte Adresse trägt, und
+   `header_up` entsprechend anpassen.
 2. **Eigener Listener `127.0.0.1:5001`** (`EXTERN_PORT`, immer Loopback, nur mit `EXTERN_API=an`):
    ein eigener Express-Server, der nur den `/api/extern`-Router kennt - keine Verwaltungs-Route,
    keine Sitzungen. Selbst wenn Caddy etwas Falsches durchließe, gibt es dort nur `/api/extern/*`.
@@ -1374,8 +1379,9 @@ Freigabe; `tailscale funnel reset` löscht alles und gehört nicht in diesen Abl
 #### Notaus (von sanft nach hart)
 
 1. `EXTERN_API=aus` (oder die Zeile löschen) in `/etc/bakery/bakery.env`, `sudo systemctl restart bakery-api`:
-   der Listener `:5001` startet nicht mehr, `/api/extern/*` antwortet 404, bestehende Anmeldungen
-   bleiben in der Datenbank.
+   der Listener `:5001` startet nicht mehr. Ohne Listener würde Caddy mit 502 antworten; der Block
+   `extern` hat dafür `handle_errors { respond "Nicht gefunden." 404 }` - von außen kommt also 404
+   (Test: `deploy/tests/run-tests.sh`, „Notaus“). Bestehende Anmeldungen bleiben in der Datenbank.
 2. `sudo systemctl stop cloudflared` (bzw. `tailscale funnel --https=8443 off`): von außen kommt
    nichts mehr durch (Apps zeigen „keine Verbindung“).
 3. Im Cloudflare-Dashboard den DNS-Eintrag `api.baeckerei-heusser.de` löschen oder den Tunnel entfernen.
