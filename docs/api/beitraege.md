@@ -127,9 +127,9 @@ Der Marketing-Agent (TASK-100) rendert Videos mit `tools/marketing-video` und h�
   `robot` mit `--chromium /usr/bin/chromium` (Pi: `--workers 2`); `ffmpeg`/`ffprobe` müssen installiert sein. Das
   Werkzeug lädt beim ersten Mal `hyperframes@0.10.46` per `npx` aus dem Netz - als `robot` einmal vorwärmen (siehe
   Runbook), sonst scheitert der erste Auftrag des Agenten.
-- Aufruf: `POST /api/beitraege/agent/medien?art=<art>` mit `Authorization: Bearer <MARKETING_AGENT_TOKEN>`,
+- Aufruf: `POST /api/beitraege/agent/medien?art=video|foto` (optional, wird gegen die Datei geprüft; Standard: der erkannte Typ) mit `Authorization: Bearer <MARKETING_AGENT_TOKEN>`,
   `Content-Type` `video/mp4`, `video/quicktime`, `image/jpeg`, `image/png` oder `image/webp`, Rumpf = die Datei. Antwort
-  201 `{ data: { medium: { id, typ, … }, anlassId: null } }`.
+  201 `{ data: { medium: { id, art, mime, groesse } } }`.
 - Dieselben Loopback-Regeln wie die übrigen Agent-Routen (nur direkt von 127.0.0.1 ohne `X-Forwarded-For`, sonst
   404; ohne Token 401/503) und dieselbe Prüfung wie beim Personen-Upload: Typ an den Bytes, Fotos bis 15 MB und auf
   1600 px verkleinert, Videos MP4/MOV bis 100 MB und 60 s, Videos werden in eine Temp-Datei gestreamt.
@@ -137,3 +137,11 @@ Der Marketing-Agent (TASK-100) rendert Videos mit `tools/marketing-video` und h�
 - Das Medium hat `herkunft = 'agent'` (Migration `20271001000200`), erzeugt **keinen Anlass** und darf nur in Entwürfen
   des Agenten stecken: `PATCH` eines Beitrags einer Person mit so einem Medium gibt 422 `agent_medium`. Der Agent
   nennt die Medium-Id danach beim Anlegen des Entwurfs (`medien: [id]`).
+
+## Weitere Agent-Routen (Nachtrag)
+
+- `GET /api/beitraege/agent/kontext` enthält `zeiten`: die festen Zeiten je Art aus den Einstellungen (Berlin, `HH:MM`),
+  z. B. `{ "morgengruss": "06:00", "verkaufsstart": "07:00", "angebot": "08:00" }` (Arten ohne feste Zeit fehlen).
+- `GET /api/beitraege/agent/entwuerfe`: jeder Eintrag trägt `createdAt` (ISO, UTC mit `Z`).
+- `POST /api/beitraege/agent/anlaesse/:id/verwerfen` `{ grund? }`: verwirft einen **offenen** Anlass (sonst 409, unbekannt
+  404). Der Grund (höchstens 200 Zeichen) steht nur im Audit (`beitrag.anlass_verworfen`, ohne Person, `durch: agent`).

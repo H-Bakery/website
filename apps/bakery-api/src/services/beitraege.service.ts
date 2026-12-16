@@ -107,6 +107,7 @@ export interface MediumDto {
   breite: number | null
   hoehe: number | null
   dauerSek: number | null
+  groesse: number
   art: string | null
   notiz: string | null
   url: string
@@ -352,6 +353,7 @@ export class BeitraegeService {
       breite: m.breite,
       hoehe: m.hoehe,
       dauerSek: m.dauerSek,
+      groesse: m.groesse,
       art: m.art,
       notiz: m.notiz,
       url: `/api/beitraege/medien/${m.id}`,
@@ -565,6 +567,7 @@ export class BeitraegeService {
         kanaele: string[]
         texte: Record<string, string>
         geplantFuer: string | null
+        createdAt: string
       }>
     >
   > {
@@ -586,6 +589,7 @@ export class BeitraegeService {
         kanaele: parseJson<string[]>(row.kanaele, []),
         texte: parseJson<Record<string, string>>(row.texte, {}),
         geplantFuer: row.geplantFuer ? row.geplantFuer.toISOString() : null,
+        createdAt: row.createdAt.toISOString(),
       }))
     )
   }
@@ -1016,9 +1020,18 @@ export class BeitraegeService {
         'Bitte ein Foto (JPEG, PNG, WebP) oder Video (MP4, MOV) hochladen.'
       )
     }
-    const art = query.art === undefined ? 'story' : query.art
-    if (typeof art !== 'string' || !core.ARTEN.includes(art)) {
-      return fail(422, 'invalid_art', 'Die Art des Beitrags ist unbekannt.')
+    // Person: Art des Beitrags (morgengruss, story, …). Agent: `video` | `foto`
+    // (wird gegen den erkannten Typ geprüft, Standard: der erkannte Typ).
+    let art: unknown = query.art
+    if (herkunft === 'agent') {
+      if (art !== undefined && art !== 'video' && art !== 'foto') {
+        return fail(422, 'invalid_art', 'Die Art ist „video“ oder „foto“.')
+      }
+    } else {
+      art = art === undefined ? 'story' : art
+      if (typeof art !== 'string' || !core.ARTEN.includes(art)) {
+        return fail(422, 'invalid_art', 'Die Art des Beitrags ist unbekannt.')
+      }
     }
     const notiz = core.normalizeNotiz(query.notiz)
     if (!notiz.ok) return fail(422, 'invalid_notiz', notiz.message)
@@ -1118,6 +1131,18 @@ export class BeitraegeService {
       datei = `${randomUUID()}.${quicktime ? 'mov' : 'mp4'}`
     }
 
+    const detected = typ === 'video' ? 'video' : 'foto'
+    if (herkunft === 'agent' && art !== undefined && art !== detected) {
+      return fail(
+        422,
+        'invalid_art',
+        `Die Datei ist ein ${
+          typ === 'video' ? 'Video' : 'Foto'
+        }, die Art ist aber „${art}“.`
+      )
+    }
+    const mediumArt = (herkunft === 'agent' ? detected : art) as string
+
     const quota = await this.checkUploadQuota(req?.user?.id, size, herkunft)
     if (quota) return quota
 
@@ -1142,7 +1167,7 @@ export class BeitraegeService {
             breite,
             hoehe,
             dauerSek,
-            art,
+            art: mediumArt,
             notiz: notiz.value,
             hochgeladenVon: req?.user?.id ?? null,
             herkunft,
@@ -1156,7 +1181,7 @@ export class BeitraegeService {
             : await BeitragAnlass.create(
                 {
                   typ: 'upload',
-                  art,
+                  art: mediumArt,
                   mediumId: medium.id,
                   daten: JSON.stringify({ notiz: notiz.value }),
                   erstelltVon: req?.user?.id ?? null,
@@ -1168,7 +1193,7 @@ export class BeitraegeService {
           'beitrag.upload',
           'beitrag_medium',
           medium.id,
-          { typ, art, groesse: size, herkunft },
+          { typ, art: mediumArt, groesse: size, herkunft },
           herkunft === 'agent' ? { transaction, userId: null } : { transaction }
         )
         return { medium: this.mediumDto(medium), anlassId: anlass?.id ?? null }
@@ -1339,6 +1364,49 @@ export class BeitraegeService {
     )
   }
 
+  /**
+   * Der Agent verwirft einen offenen Anlass (z. B. ein Foto, das er nicht
+   * verwenden kann). Nur offene; Grund optional (nur im Audit, gekürzt).
+   */
+  async discardOccasionByAgent(
+    id: unknown,
+    body: unknown
+  ): Promise<Result<{ id: number }>> {
+    const n = Number(id)
+    if (!Number.isInteger(n) || n <= 0) {
+      return fail(404, 'not_found', 'Der Anlass wurde nicht gefunden.')
+    }
+    const raw =
+      body && typeof body === 'object'
+        ? (body as Record<string, unknown>)['grund']
+        : undefined
+    if (raw !== undefined && raw !== null && typeof raw !== 'string') {
+      return fail(422, 'invalid_grund', 'Der Grund ist ungültig.')
+    }
+    const grund = raw ? core.cleanText(raw).slice(0, 200) : null
+    return getSequelize().transaction(async (transaction) => {
+      const row = await BeitragAnlass.findByPk(n, { transaction })
+      if (!row)
+        return fail(404, 'not_found', 'Der Anlass wurde nicht gefunden.')
+      const [count] = await BeitragAnlass.update(
+        { status: 'verworfen' },
+        { where: { id: n, status: 'offen' }, transaction }
+      )
+      if (count !== 1) {
+        return fail(409, 'conflict', 'Der Anlass ist nicht mehr offen.')
+      }
+      await audit(
+        null,
+        'beitrag.anlass_verworfen',
+        'beitrag_anlass',
+        n,
+        { typ: row.typ, durch: 'agent', grund },
+        { transaction, userId: null }
+      )
+      return ok({ id: n })
+    })
+  }
+
   /** Einen offenen Anlass verwerfen (Freigabe-Rollen). */
   async discardOccasion(
     id: unknown,
@@ -1476,6 +1544,11 @@ export class BeitraegeService {
         auchGenannt: p.aliases,
       })),
       backzettel,
+      zeiten: Object.fromEntries(
+        Object.entries(settings.zeiten as Record<string, string | null>).filter(
+          ([, time]) => time !== null
+        )
+      ),
       aktionen: core.aktionenAm(settings, date),
       offeneAnlaesse: anlaesse.ok ? anlaesse.data.length : 0,
       kanaele: core.KANAELE.filter((k: string) => settings.kanaele[k]),

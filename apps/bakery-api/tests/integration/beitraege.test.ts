@@ -224,11 +224,43 @@ describe('Medien des Agenten (POST /agent/medien)', () => {
     const before = await BeitragAnlass.count()
     const img = await post(png, 'image/png')
     expect(img.status).toBe(201)
-    expect(img.body.data.anlassId).toBeNull()
-    expect(img.body.data.medium.typ).toBe('bild')
+    expect(img.body.data).toEqual({
+      medium: {
+        id: expect.any(Number),
+        art: 'foto',
+        mime: 'image/jpeg', // Fotos werden verkleinert und als JPEG gespeichert
+        groesse: expect.any(Number),
+      },
+    })
     const vid = await post(mp4(12), 'video/mp4')
     expect(vid.status).toBe(201)
-    expect(vid.body.data.medium).toMatchObject({ typ: 'video', dauerSek: 12 })
+    expect(vid.body.data.medium).toMatchObject({
+      art: 'video',
+      mime: 'video/mp4',
+      groesse: mp4(12).length,
+    })
+    expect(
+      (await BeitragMedium.findByPk(vid.body.data.medium.id))?.dauerSek
+    ).toBe(12)
+    // ?art=video|foto wird gegen die Datei geprüft
+    const ok = await request(api.app)
+      .post('/api/beitraege/agent/medien?art=video')
+      .set(agent())
+      .set('Content-Type', 'video/mp4')
+      .send(mp4(5))
+    expect(ok.status).toBe(201)
+    const wrongArt = await request(api.app)
+      .post('/api/beitraege/agent/medien?art=foto')
+      .set(agent())
+      .set('Content-Type', 'video/mp4')
+      .send(mp4(5))
+    expect(wrongArt.status).toBe(422)
+    const badArt = await request(api.app)
+      .post('/api/beitraege/agent/medien?art=story')
+      .set(agent())
+      .set('Content-Type', 'image/png')
+      .send(png)
+    expect(badArt.status).toBe(422)
     expect(await BeitragAnlass.count()).toBe(before)
     const row = await BeitragMedium.findByPk(vid.body.data.medium.id)
     expect(row?.herkunft).toBe('agent')
@@ -280,6 +312,68 @@ describe('Medien des Agenten (POST /agent/medien)', () => {
     })
     // die Kontingente von Personen und Agent sind getrennt
     expect((await post(png, 'image/png')).status).toBe(201)
+  })
+})
+
+describe('Agent: Entwürfe mit Zeit, Anlässe verwerfen', () => {
+  it('die Entwürfe tragen createdAt mit Offset', async () => {
+    const draft = await newDraft()
+    const res = await request(api.app)
+      .get('/api/beitraege/agent/entwuerfe')
+      .set(agent())
+    const found = res.body.data.find((d: { id: number }) => d.id === draft.id)
+    expect(found.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/)
+  })
+
+  it('der Agent verwirft einen offenen Anlass, einmal, mit Audit ohne Person', async () => {
+    const up = await request(api.app)
+      .post('/api/beitraege/medien')
+      .set(tokens['verkauf'])
+      .set('Content-Type', 'image/png')
+      .send(
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64'
+        )
+      )
+    const id = up.body.data.anlassId
+    const url = `/api/beitraege/agent/anlaesse/${id}/verwerfen`
+    expect((await request(api.app).post(url).send({})).status).toBe(401)
+    expect(
+      (
+        await request(api.app)
+          .post(url)
+          .set(agent())
+          .set('X-Forwarded-For', '203.0.113.7')
+          .send({})
+      ).status
+    ).toBe(404)
+    const res = await request(api.app)
+      .post(url)
+      .set(agent())
+      .send({ grund: 'Bild unscharf' })
+    expect(res.status).toBe(200)
+    expect((await BeitragAnlass.findByPk(id))?.status).toBe('verworfen')
+    expect(
+      (await request(api.app).post(url).set(agent()).send({})).status
+    ).toBe(409)
+    expect(
+      (
+        await request(api.app)
+          .post('/api/beitraege/agent/anlaesse/99999/verwerfen')
+          .set(agent())
+          .send({})
+      ).status
+    ).toBe(404)
+    const rows = await AuditLog.findAll({
+      where: {
+        entity: 'beitrag_anlass',
+        entityId: String(id),
+        action: 'beitrag.anlass_verworfen',
+      },
+    })
+    expect(rows).toHaveLength(1)
+    expect(rows[0].userId).toBeNull()
   })
 })
 
@@ -406,7 +500,13 @@ describe('Tageskontext', () => {
       'offeneAnlaesse',
       'sortiment',
       'wochentag',
+      'zeiten',
     ])
+    expect(data.zeiten).toEqual({
+      morgengruss: '06:00',
+      verkaufsstart: '07:00',
+      angebot: '08:00',
+    })
     expect(data.datum).toBe('2026-12-15')
     expect(data.wochentag).toBe('Dienstag')
     expect(data.oeffnungszeiten).toMatchObject({
