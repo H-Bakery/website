@@ -37,8 +37,8 @@ Die Graph-API-Version ist die Konstante `GRAPH_VERSION` in `meta/graph.ts` (jetz
    (Video), `media_type=STORIES` (Art „Story“, ohne Beschriftung) oder bei mehreren Bildern je Bild
    `is_carousel_item=true` und dann `media_type=CAROUSEL` + `children`. Instagram braucht immer ein
    Foto/Video; ein Beitrag ohne Medium schlägt mit verständlichem Text fehl.
-2. Status: `GET /<container>?fields=status_code` bis `FINISHED` (`ERROR`/`EXPIRED` → Fehler; höchstens
-   30 Abfragen im Abstand von 10 s).
+2. Status: `GET /<container>?fields=status_code` bis `FINISHED` (`ERROR`/`EXPIRED` → Fehler; im Abstand
+   von 5 s, höchstens 90 s je Versuch).
 3. `POST /<IG_USER_ID>/media_publish` mit `creation_id`, dann `GET /<media>?fields=permalink` als Link.
 
 Zeit und Idempotenz: der Job bricht einen Adapter nach 2 Minuten ab. Ein Instagram-Versuch arbeitet
