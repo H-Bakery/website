@@ -224,6 +224,12 @@ export const MIGRATIONS: MigrationEntry[] = [
     module: require('../../migrations/20271001000200-beitrag-medien-herkunft.js'),
   },
   {
+    // TASK-106: Geschäftskunden, Partner-Zugänge, Eingang der Portal-Bestellungen
+    // und business_customer_id an invoices/preorders, additive
+    name: '20271010000000-geschaeftskunden-partner.js',
+    module: require('../../migrations/20271010000000-geschaeftskunden-partner.js'),
+  },
+  {
     // TASK-105: Kunden-App - Karten ohne Personendaten, Stempelregeln,
     // Gutscheine, Buchungen der Theke; App-Bestellungen im Eingang, additive
     name: '20271020000000-kunden-app.js',

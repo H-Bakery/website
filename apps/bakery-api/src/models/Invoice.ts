@@ -76,6 +76,8 @@ export class Invoice extends Model<
   declare preorderPaidCents: CreationOptional<number | null>
   /** Entwurf: Name und Anschrift vom 90-Tage-Lauf gelöscht. */
   declare anonymizedAt: CreationOptional<Date | null>
+  /** Geschäftskunde (TASK-106), nur eine Zuordnung - ändert die Rechnung nicht. */
+  declare businessCustomerId: CreationOptional<number | null>
   declare createdBy: CreationOptional<number | null>
   declare updatedBy: CreationOptional<number | null>
   declare createdAt: CreationOptional<Date>
@@ -171,6 +173,7 @@ export class Invoice extends Model<
         preorderPaidCents: { type: DataTypes.INTEGER, allowNull: true },
         anonymizedAt: { type: DataTypes.DATE, allowNull: true },
         createdBy: { type: DataTypes.INTEGER, allowNull: true },
+        businessCustomerId: { type: DataTypes.INTEGER, allowNull: true },
         updatedBy: { type: DataTypes.INTEGER, allowNull: true },
         createdAt: DataTypes.DATE,
         updatedAt: DataTypes.DATE,

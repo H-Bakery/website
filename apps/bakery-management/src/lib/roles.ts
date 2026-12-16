@@ -308,6 +308,9 @@ export const PERSONAL_ONLY_ROUTES: readonly string[] = [
   // Rechnungen: Kundenanschriften und rechtsverbindliche Belege; die API
   // verlangt `requirePersonalSession` auf dem ganzen Router.
   '/admin/rechnungen',
+  // Partnerportal (TASK-106): Geschäftskunden, Zugänge, Einladungen - die API
+  // verlangt `requirePersonalSession` auf Kunden und Einladungen.
+  '/admin/geschaeftskunden',
   // Kassenpflege (TASK-098): Haken mit Name und Zeit; die API verlangt für das
   // Abhaken `requirePersonalSession`.
   '/admin/kassenpflege',

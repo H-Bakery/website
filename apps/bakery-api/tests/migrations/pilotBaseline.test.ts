@@ -75,6 +75,7 @@ const EXTERN = '20271001000000-extern-zugang.js'
 const KASSENPFLEGE = '20270925000000-kassenpflege.js'
 const BEITRAEGE = '20271001000100-beitraege.js'
 const BEITRAEGE_HERKUNFT = '20271001000200-beitrag-medien-herkunft.js'
+const PORTAL = '20271010000000-geschaeftskunden-partner.js'
 const KUNDEN_APP = '20271020000000-kunden-app.js'
 const OVERTIME = '20270801000000-overtime-choices.js'
 const RECONCILIATION = '20270803000000-lohn-abgleich.js'
@@ -169,6 +170,7 @@ describe('pilot baseline on a fresh database', () => {
       EXTERN,
       BEITRAEGE,
       BEITRAEGE_HERKUNFT,
+      PORTAL,
       KUNDEN_APP,
     ])
   })
@@ -219,6 +221,9 @@ describe('pilot baseline on a fresh database', () => {
         'beitraege',
         'beitrag_anlaesse',
         'beitrag_medien',
+        'geschaeftskunden',
+        'extern_partner_zugaenge',
+        'partner_bestellungen',
         'kunden_karten',
         'kunden_stempelregeln',
         'kunden_gutscheine',
@@ -790,6 +795,10 @@ describe('pilot baseline down()', () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, quiet)
     await MIGRATIONS.find((m) => m.name === KUNDEN_APP)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
+    await MIGRATIONS.find((m) => m.name === PORTAL)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize
     )

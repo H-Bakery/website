@@ -21,7 +21,9 @@ import {
   LoadingState,
   PageLayout,
   PageSection,
+  SectionTabs,
 } from '../../../components/layout'
+import { RECHNUNGEN_TABS } from '../navigationTabs'
 import InvoiceStatusChip from '../../../components/invoices/InvoiceStatusChip'
 import {
   createInvoice,
@@ -88,6 +90,9 @@ export default function InvoiceListClient() {
     <PageLayout
       title="Rechnungen"
       subtitle="Ausgangsrechnungen mit ZUGFeRD-PDF"
+      tabs={
+        <SectionTabs tabs={RECHNUNGEN_TABS} ariaLabel="Rechnungen-Reiter" />
+      }
       actions={newButton}
     >
       {createError && (

@@ -73,6 +73,8 @@ import {
   InvoicesRouterOptions,
 } from './routes/invoices.routes'
 import { createExternModule, ExternOptions } from './routes/extern.routes'
+import type { InvoicesService } from './services/invoices.service'
+import { createPartnerPortal } from './routes/partner-portal.routes'
 import { createKundenApp, KundenAppOptions } from './routes/kunden-app.routes'
 import { createRecipesRouter } from './routes/recipes.routes'
 import { createProductInfoRouter } from './routes/product-info.routes'
@@ -345,7 +347,6 @@ export function createApp(options: CreateAppOptions = {}): Application {
     options.beitraege
   )
   app.use('/api/beitraege/agent', beitraege.agent)
-
   // TASK-104: der öffentliche Zugang für Partner/Kunden - vor dem Guard, weil er
   // keine Verwaltungssitzung kennt, und mit eigenen Tokens. Schalter aus = 404.
   // TASK-105: Kunden-App - die Kontoart `kunde`; Theke und Inhaber-Verwaltung
@@ -355,11 +356,36 @@ export function createApp(options: CreateAppOptions = {}): Application {
     products: () => hqProducts.service.read.list() as unknown[],
     ...options.kundenApp,
   })
+  // TASK-106: Partnerportal - die Kontoart `partner`; der Verwaltungs-Teil hängt
+  // weiter unten hinter dem Guard (`/api/geschaeftskunden`). Rechnungs-PDF kommt
+  // vom Rechnungsdienst (erst unten gebaut, daher der späte Zugriff).
+  let invoicePdf: (
+    id: number,
+    variant?: 'original' | 'storniert'
+  ) => ReturnType<InvoicesService['pdf']> = () => {
+    throw new Error('Rechnungsdienst noch nicht bereit')
+  }
+  const portal = createPartnerPortal({
+    preorders: preorders.service,
+    catalogue: () => hqProducts.service.read.list() as unknown[],
+    invoicePdf: (id, variant) => invoicePdf(id, variant),
+    appUrl: process.env['PARTNER_APP_URL'],
+  })
   const extern = createExternModule({
     products: () => hqProducts.service.read.list() as unknown[],
     accessLog: options.logRequests !== false,
+    // TASK-102: signierte, einstündige Medien-Links für Instagram/Facebook unter
+    // `/api/extern/medien/<token>` (vor dem Token-Guard, nur GET/HEAD, Rate-Limit).
+    // Läuft wie der übrige öffentliche Zugang nur mit `EXTERN_API=an`.
+    medien: beitraege.service.meta.extern.router((link) =>
+      beitraege.service.externMedienDatei(link)
+    ),
     ...options.extern,
-    kinds: { kunde: kundenApp.kind, ...options.extern?.kinds },
+    kinds: {
+      kunde: kundenApp.kind,
+      partner: portal.kind,
+      ...options.extern?.kinds,
+    },
   })
   app.locals['extern'] = extern
   app.use('/api/extern', extern.router)
@@ -643,13 +669,14 @@ export function createApp(options: CreateAppOptions = {}): Application {
   )
   // Ausgangsrechnungen (ZUGFeRD/Factur-X), inhaber only; ein Entwurf kann
   // aus einer Vorbestellung vorbelegt werden
-  app.use(
-    '/api/invoices',
-    createInvoicesRouter({
-      preorders: preorders.service,
-      ...options.invoices,
-    }).router
-  )
+  const invoices = createInvoicesRouter({
+    preorders: preorders.service,
+    ...options.invoices,
+  })
+  invoicePdf = (id, variant) => invoices.service.pdf(id, variant)
+  app.use('/api/invoices', invoices.router)
+  // TASK-106: Geschäftskunden, Einladungen, Eingang der Portal-Bestellungen
+  app.use('/api/geschaeftskunden', portal.admin)
   // B5b/Z9 status + retry, inhaber only
   app.use('/api/hq-sync', createHqSyncRouter({ edits, snapshots }))
 

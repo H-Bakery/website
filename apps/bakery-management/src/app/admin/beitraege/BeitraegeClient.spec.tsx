@@ -6,6 +6,7 @@ import BeitraegeClient from './BeitraegeClient'
 import {
   actOnBeitrag,
   getBeitraegeSettings,
+  getKanalStatus,
   listAnlaesse,
   listBeitraege,
   markBeitragShared,
@@ -21,6 +22,7 @@ jest.mock('../../../lib/beitraegeApi', () => ({
   listBeitraege: jest.fn(),
   listAnlaesse: jest.fn(),
   getBeitraegeSettings: jest.fn(),
+  getKanalStatus: jest.fn(),
   actOnBeitrag: jest.fn(),
   markBeitragShared: jest.fn(),
   fetchMediumBlob: jest.fn(),
@@ -93,6 +95,7 @@ beforeEach(() => {
   ;(listBeitraege as jest.Mock).mockReset().mockResolvedValue([beitrag()])
   ;(listAnlaesse as jest.Mock).mockReset().mockResolvedValue([])
   ;(getBeitraegeSettings as jest.Mock).mockReset().mockResolvedValue(settings())
+  ;(getKanalStatus as jest.Mock).mockReset().mockResolvedValue([])
   ;(actOnBeitrag as jest.Mock).mockReset()
   ;(markBeitragShared as jest.Mock).mockReset()
   ;(shareForStatus as jest.Mock).mockReset()
@@ -135,6 +138,34 @@ it('„Ausverkauf melden“ und die Einstellungen gibt es nur für die richtigen
   expect(
     await screen.findByRole('tab', { name: 'Einstellungen' })
   ).toBeVisible()
+})
+
+it('Einstellungen zeigen je Kanal den Zustand (Token läuft ab am …)', async () => {
+  ;(getKanalStatus as jest.Mock).mockResolvedValue([
+    { kanal: 'whatsapp', zustand: 'manuell', text: 'Von Hand.', ablauf: null },
+    {
+      kanal: 'instagram',
+      zustand: 'laeuft_ab',
+      text: 'Token läuft bald ab am 24.01.2027.',
+      ablauf: '2027-01-24T00:00:00.000Z',
+    },
+    {
+      kanal: 'facebook',
+      zustand: 'nicht_eingerichtet',
+      text: 'Nicht eingerichtet (Token-Datei oder FB_PAGE_ID fehlt).',
+      ablauf: null,
+    },
+  ])
+  renderAs('inhaber')
+  await userEvent.click(
+    await screen.findByRole('tab', { name: 'Einstellungen' })
+  )
+  expect(await screen.findByTestId('kanal-status-instagram')).toHaveTextContent(
+    'Token läuft bald ab am 24.01.2027.'
+  )
+  expect(screen.getByTestId('kanal-status-facebook')).toHaveTextContent(
+    'Nicht eingerichtet'
+  )
 })
 
 it('für WhatsApp-Status teilen, danach als geteilt markieren', async () => {

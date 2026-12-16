@@ -3,8 +3,8 @@
 Entwürfe für Social-Media-Kanäle (Morgengruß, Verkaufsstart, Angebot, Ausverkauf, Story, Sonstiges).
 Den Text schreibt der Marketing-Agent (lokale KI, TASK-100) oder eine Person; **freigeben darf nur ein
 Mensch** mit einer der eingestellten Rollen. Danach veröffentlicht ein Job über Kanal-Adapter - in dieser
-Aufgabe nur der Adapter „Test“ (eine JSON-Zeile je Beitrag und Kanal in `BEITRAEGE_TEST_LOG`); die echten
-Kanäle (Instagram, Facebook, WhatsApp-Kanal) folgen mit TASK-102. Bis dahin teilt man WhatsApp-Status von
+Aufgabe nur der Adapter „Test“ (eine JSON-Zeile je Beitrag und Kanal in `BEITRAEGE_TEST_LOG`); Instagram und
+Facebook veröffentlichen echt, siehe [beitraege-kanaele.md](./beitraege-kanaele.md) (TASK-102). WhatsApp-Status teilt man von
 Hand (siehe unten).
 
 Code: Regeln `src/services/beitraege.core.js` (abhängigkeitsfrei), Dienst und Job
@@ -27,13 +27,14 @@ Zeit ist er nach der Freigabe sofort fällig.
 
 ## Rollen
 
-| Aktion                                                | Wer                                                                    |
-| ----------------------------------------------------- | ---------------------------------------------------------------------- |
-| ansehen, Foto/Video hochladen                         | verkauf, backstube (Leitung), inhaber                                  |
-| Ausverkauf melden                                     | verkauf, inhaber                                                       |
-| freigeben, ändern, verwerfen, zurückziehen, „geteilt“ | inhaber und die Rollen `freigabeRollen` (Standard backstube + verkauf) |
-| Einstellungen ändern                                  | nur inhaber                                                            |
-| Entwürfe anlegen, Kontext/Anlässe lesen               | nur der Agent (Token)                                                  |
+| Aktion                                                     | Wer                                                                                                                                                                                                                                                   |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ansehen, Foto/Video hochladen                              | verkauf, backstube (Leitung), inhaber                                                                                                                                                                                                                 |
+| Ausverkauf melden                                          | verkauf, inhaber                                                                                                                                                                                                                                      |
+| freigeben, ändern, verwerfen, zurückziehen, „geteilt“      | inhaber und die Rollen `freigabeRollen` (Standard backstube + verkauf)                                                                                                                                                                                |
+| freigeben / „erneut“ bei Instagram oder Facebook als Kanal | inhaber und die Rollen `freigabeRollenOeffentlich` (Standard nur inhaber, einstellbar); sonst 403 `forbidden_oeffentlich`. Morgengruß/Verkaufsstart gehen nur dann ohne Mensch auf diese Kanäle, wenn `autoOeffentlich.<kanal>` an ist (Standard aus) |
+| Einstellungen ändern                                       | nur inhaber                                                                                                                                                                                                                                           |
+| Entwürfe anlegen, Kontext/Anlässe lesen                    | nur der Agent (Token)                                                                                                                                                                                                                                 |
 
 Der Agent hat **keinen** Pfad zum Freigeben, Ändern oder Verwerfen (Test). Stellt der Inhaber für eine Art
 „Freigabe nötig“ aus, gilt ein Entwurf dieser Art sofort als freigegeben (`freigabeAutomatisch`, kein
@@ -61,18 +62,19 @@ Anlass.
 
 ## Verwaltung `/api/beitraege`
 
-| Endpoint                                                      | Wer                                           | Antwort                                                                                            |
-| ------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `GET /?ansicht=heute\|geplant\|erledigt`                      | verkauf, backstube                            | Beiträge (heute: Entwürfe, Fehler und heute Fällige)                                               |
-| `GET /:id`                                                    | verkauf, backstube                            | ein Beitrag mit Medien (`url`)                                                                     |
-| `PATCH /:id`                                                  | Freigabe-Rollen                               | `{ texte?, kanaele?, medien?, titel?, geplantFuer? }`                                              |
-| `POST /:id/freigeben` `/zurueckziehen` `/verwerfen` `/erneut` | Freigabe-Rollen                               | neuer Stand; 409 `invalid_transition`, 422 `incomplete`                                            |
-| `POST /:id/geteilt`                                           | Freigabe-Rollen                               | `{ kanal }` - „von Hand geteilt“; Ergebnis `manuell`; sind alle Kanäle erledigt: `veroeffentlicht` |
-| `GET /einstellungen`, `PUT /einstellungen`                    | lesen: verkauf, backstube; schreiben: inhaber | Kanäle an/aus, Zeiten je Art, Freigabe-Rollen, Freigabe nötig je Art, Aktionen; `darfFreigeben`    |
-| `POST /medien?art=&notiz=`                                    | verkauf, backstube                            | Rohdaten (`Content-Type` image/jpeg, png, webp, video/mp4, quicktime) → `{ medium, anlassId }`     |
-| `GET /medien/:id`                                             | verkauf, backstube                            | die Datei (`nosniff`)                                                                              |
-| `POST /ausverkauf`                                            | verkauf                                       | `{ produkte: [{ productId, menge: wenig\|ausverkauft }], ab?, rabattProzent?, notiz? }` → Anlass   |
-| `GET /anlaesse`                                               | verkauf, backstube                            | offene Anlässe                                                                                     |
+| Endpoint                                                      | Wer                                                          | Antwort                                                                                                          |
+| ------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `GET /?ansicht=heute\|geplant\|erledigt`                      | verkauf, backstube                                           | Beiträge (heute: Entwürfe, Fehler und heute Fällige)                                                             |
+| `GET /:id`                                                    | verkauf, backstube                                           | ein Beitrag mit Medien (`url`)                                                                                   |
+| `PATCH /:id`                                                  | Freigabe-Rollen                                              | `{ texte?, kanaele?, medien?, titel?, geplantFuer? }`                                                            |
+| `POST /:id/freigeben` `/zurueckziehen` `/verwerfen` `/erneut` | Freigabe-Rollen                                              | neuer Stand; 409 `invalid_transition`, 422 `incomplete`                                                          |
+| `POST /:id/kanaele/:kanal/geprueft`                           | Freigabe-Rollen (bei Instagram/Facebook die strengere Liste) | „Geprüft – nicht veröffentlicht“: löscht den unklaren Ausgang (`unsicher`) eines Kanals; 409 `nichts_zu_pruefen` |
+| `POST /:id/geteilt`                                           | Freigabe-Rollen                                              | `{ kanal }` - „von Hand geteilt“; Ergebnis `manuell`; sind alle Kanäle erledigt: `veroeffentlicht`               |
+| `GET /einstellungen`, `PUT /einstellungen`                    | lesen: verkauf, backstube; schreiben: inhaber                | Kanäle an/aus, Zeiten je Art, Freigabe-Rollen, Freigabe nötig je Art, Aktionen; `darfFreigeben`                  |
+| `POST /medien?art=&notiz=`                                    | verkauf, backstube                                           | Rohdaten (`Content-Type` image/jpeg, png, webp, video/mp4, quicktime) → `{ medium, anlassId }`                   |
+| `GET /medien/:id`                                             | verkauf, backstube                                           | die Datei (`nosniff`)                                                                                            |
+| `POST /ausverkauf`                                            | verkauf                                                      | `{ produkte: [{ productId, menge: wenig\|ausverkauft }], ab?, rabattProzent?, notiz? }` → Anlass                 |
+| `GET /anlaesse`                                               | verkauf, backstube                                           | offene Anlässe                                                                                                   |
 
 ## Medien
 

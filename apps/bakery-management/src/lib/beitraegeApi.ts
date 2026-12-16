@@ -67,6 +67,14 @@ export interface KanalErgebnis {
   uebersprungen?: boolean
   /** Von Hand geteilt (z. B. WhatsApp-Status). */
   manuell?: boolean
+  /** Hinweis, z. B. „Möglicherweise schon veröffentlicht …“. */
+  warnung?: string
+  /** Ausgang unklar: Beitrag ist vielleicht schon erschienen. */
+  unsicher?: boolean
+  /** Wird nicht gesendet, bis ein Mensch bestätigt hat. */
+  blockiert?: boolean
+  /** Gemerkter Adapter-Zustand (`unsicher`: Ausgang unklar). */
+  zustand?: { unsicher?: boolean }
 }
 
 export interface Beitrag {
@@ -103,6 +111,10 @@ export interface BeitraegeSettings {
   kanaele: Record<BeitragKanal, boolean>
   zeiten: Record<BeitragArt, string | null>
   freigabeRollen: ('backstube' | 'verkauf')[]
+  /** Wer Beiträge für Instagram/Facebook freigeben darf (Inhaber immer). */
+  freigabeRollenOeffentlich?: ('inhaber' | 'backstube' | 'verkauf')[]
+  /** Dürfen Morgengruß/Verkaufsstart ohne Mensch auf diese Kanäle? */
+  autoOeffentlich?: { instagram: boolean; facebook: boolean }
   freigabeNoetig: Record<BeitragArt, boolean>
   aktionen: Aktion[]
   darfFreigeben: boolean
@@ -159,6 +171,28 @@ export async function getBeitraegeSettings(): Promise<BeitraegeSettings> {
   return res?.data as BeitraegeSettings
 }
 
+export interface KanalStatus {
+  kanal: BeitragKanal
+  zustand:
+    | 'verbunden'
+    | 'laeuft_ab'
+    | 'abgelaufen'
+    | 'nicht_eingerichtet'
+    | 'fehler'
+    | 'manuell'
+  text: string
+  ablauf: string | null
+  eingeschaltet?: boolean
+}
+
+/** Zustand der Kanäle (TASK-102, nur Inhaber): verbunden / Token läuft ab am … */
+export async function getKanalStatus(fresh = false): Promise<KanalStatus[]> {
+  const res = await apiClient.get<KanalStatus[]>(
+    `${BASE}/kanaele-status${fresh ? '?neu=1' : ''}`
+  )
+  return (res?.data as KanalStatus[]) ?? []
+}
+
 export async function saveBeitraegeSettings(
   settings: Partial<Omit<BeitraegeSettings, 'darfFreigeben' | 'automatisch'>>
 ): Promise<BeitraegeSettings> {
@@ -199,6 +233,18 @@ export async function markBeitragShared(
   kanal: BeitragKanal
 ): Promise<Beitrag> {
   const res = await apiClient.post<Beitrag>(`${BASE}/${id}/geteilt`, { kanal })
+  return res?.data as Beitrag
+}
+
+/** „Geprüft - nicht veröffentlicht“: löscht den unklaren Ausgang eines Kanals. */
+export async function confirmKanalGeprueft(
+  id: number,
+  kanal: BeitragKanal
+): Promise<Beitrag> {
+  const res = await apiClient.post<Beitrag>(
+    `${BASE}/${id}/kanaele/${kanal}/geprueft`,
+    {}
+  )
   return res?.data as Beitrag
 }
 
