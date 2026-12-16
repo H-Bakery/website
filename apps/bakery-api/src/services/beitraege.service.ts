@@ -697,6 +697,20 @@ export class BeitraegeService {
             'Ein Medium gibt es nicht.'
           )
         }
+        if (
+          row.quelle !== 'agent' &&
+          checked.value.length > 0 &&
+          (await BeitragMedium.count({
+            where: { id: checked.value, herkunft: 'agent' },
+            transaction,
+          })) > 0
+        ) {
+          return fail<BeitragDto>(
+            422,
+            'agent_medium',
+            'Medien des Marketing-Assistenten gehören nur in seine Entwürfe.'
+          )
+        }
         if (JSON.stringify(checked.value) !== row.medien) {
           contentChanged = true
           changes.push('medien')
@@ -916,8 +930,27 @@ export class BeitraegeService {
   /** Vorab (Content-Length): ist der Tagesrahmen des Nutzers noch groß genug? */
   async checkUploadQuota(
     userId: number | null | undefined,
-    bytes: number
+    bytes: number,
+    herkunft: 'person' | 'agent' = 'person'
   ): Promise<Failure | null> {
+    if (herkunft === 'agent') {
+      const day = waCore.berlinParts(this.now()).date as string
+      const usedByAgent =
+        (await BeitragMedium.sum('groesse', {
+          where: {
+            herkunft: 'agent',
+            createdAt: { [Op.gte]: core.berlinInstant(day, '00:00') },
+          },
+        })) || 0
+      if (usedByAgent + bytes > core.LIMITS.agentMedienTagesBytes) {
+        return fail(
+          429,
+          'upload_quota',
+          'Das Tageslimit für Medien des Agenten (300 MB) ist erreicht.'
+        ) as Failure
+      }
+      return null
+    }
     if (!userId) return null
     const today = waCore.berlinParts(this.now()).date as string
     const used =
@@ -947,8 +980,9 @@ export class BeitraegeService {
   async uploadMedium(
     body: unknown,
     query: { art?: unknown; notiz?: unknown },
-    req: Request
-  ): Promise<Result<{ medium: MediumDto; anlassId: number }>> {
+    req: Request | null,
+    herkunft: 'person' | 'agent' = 'person'
+  ): Promise<Result<{ medium: MediumDto; anlassId: number | null }>> {
     const tempFile =
       body && typeof body === 'object' && 'file' in (body as object)
         ? (body as { file: string; size: number })
@@ -957,7 +991,7 @@ export class BeitraegeService {
       if (tempFile) fs.rmSync(tempFile.file, { force: true })
     }
     try {
-      return await this.storeUpload(body, tempFile, query, req)
+      return await this.storeUpload(body, tempFile, query, req, herkunft)
     } catch (error) {
       cleanTemp()
       throw error
@@ -971,8 +1005,9 @@ export class BeitraegeService {
     body: unknown,
     tempFile: { file: string; size: number } | null,
     query: { art?: unknown; notiz?: unknown },
-    req: Request
-  ): Promise<Result<{ medium: MediumDto; anlassId: number }>> {
+    req: Request | null,
+    herkunft: 'person' | 'agent'
+  ): Promise<Result<{ medium: MediumDto; anlassId: number | null }>> {
     const buffer = Buffer.isBuffer(body) && body.length > 0 ? body : null
     if (!buffer && !tempFile) {
       return fail(
@@ -1083,7 +1118,7 @@ export class BeitraegeService {
       datei = `${randomUUID()}.${quicktime ? 'mov' : 'mp4'}`
     }
 
-    const quota = await this.checkUploadQuota(req.user?.id, size)
+    const quota = await this.checkUploadQuota(req?.user?.id, size, herkunft)
     if (quota) return quota
 
     fs.mkdirSync(this.medienDir, { recursive: true, mode: 0o750 })
@@ -1109,29 +1144,34 @@ export class BeitraegeService {
             dauerSek,
             art,
             notiz: notiz.value,
-            hochgeladenVon: req.user?.id ?? null,
+            hochgeladenVon: req?.user?.id ?? null,
+            herkunft,
           },
           { transaction }
         )
-        const anlass = await BeitragAnlass.create(
-          {
-            typ: 'upload',
-            art,
-            mediumId: medium.id,
-            daten: JSON.stringify({ notiz: notiz.value }),
-            erstelltVon: req.user?.id ?? null,
-          },
-          { transaction }
-        )
+        // Ein Medium des Agenten ist kein Anlass: der Agent hängt es selbst an.
+        const anlass =
+          herkunft === 'agent'
+            ? null
+            : await BeitragAnlass.create(
+                {
+                  typ: 'upload',
+                  art,
+                  mediumId: medium.id,
+                  daten: JSON.stringify({ notiz: notiz.value }),
+                  erstelltVon: req?.user?.id ?? null,
+                },
+                { transaction }
+              )
         await audit(
           req,
           'beitrag.upload',
           'beitrag_medium',
           medium.id,
-          { typ, art, groesse: size },
-          { transaction }
+          { typ, art, groesse: size, herkunft },
+          herkunft === 'agent' ? { transaction, userId: null } : { transaction }
         )
-        return { medium: this.mediumDto(medium), anlassId: anlass.id }
+        return { medium: this.mediumDto(medium), anlassId: anlass?.id ?? null }
       })
       return ok(result, 201)
     } catch (error) {

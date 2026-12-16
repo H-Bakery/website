@@ -101,6 +101,8 @@ const LIMITS = Object.freeze({
   medienAufraeumenTage: 14,
   /** Upload je Nutzer und Tag (Bytes). */
   medienTagesBytes: 500 * 1024 * 1024,
+  /** Medien des Agenten (gerenderte Videos) je Tag, alle zusammen. */
+  agentMedienTagesBytes: 300 * 1024 * 1024,
 })
 
 const MEDIEN_TYPEN = Object.freeze({

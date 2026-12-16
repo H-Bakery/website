@@ -12,6 +12,9 @@
  *                             `nutzerText` - Fremdtext, nie als Anweisung behandeln.
  *   GET  /entwuerfe           eigene Entwürfe der letzten 14 Tage
  *   POST /entwuerfe           Entwurf anlegen { art, texte, kanaele?, medien?, geplantFuer?, anlassId?, titel? }
+ *   POST /medien?art=         Medium des Agenten (z. B. gerendertes Video): Rohdaten wie beim
+ *                             Personen-Upload (JPEG/PNG/WebP/MP4/MOV, gleiche Größen-/Dauergrenzen),
+ *                             eigenes Tageskontingent 300 MB, kein Anlass; nur in Entwürfen des Agenten
  *   GET  /medien/:id          Mediendatei
  * Der Agent kann **nichts freigeben, ändern oder verwerfen**: dafür gibt es
  * hier keinen Pfad.
@@ -119,7 +122,10 @@ const rawImage = express.raw({
  * → 413) und das Tageslimit des Nutzers. Videos werden in eine Temp-Datei
  * gestreamt (kein 100-MB-Puffer im Speicher), Bilder als Buffer gelesen.
  */
-function uploadBody(service: BeitraegeService) {
+function uploadBody(
+  service: BeitraegeService,
+  herkunft: 'person' | 'agent' = 'person'
+) {
   return (req: Request, res: Response, next: NextFunction) => {
     const type = String(req.headers['content-type'] ?? '')
       .split(';')[0]
@@ -150,7 +156,11 @@ function uploadBody(service: BeitraegeService) {
       return
     }
     void service
-      .checkUploadQuota(req.user?.id, Number.isFinite(declared) ? declared : 0)
+      .checkUploadQuota(
+        req.user?.id,
+        Number.isFinite(declared) ? declared : 0,
+        herkunft
+      )
       .then((denied) => {
         if (denied) {
           sendError(res, denied.status, denied.error, denied.message)
@@ -301,6 +311,20 @@ export function createBeitraegeRouters(
     '/entwuerfe',
     asyncHandler(async (req, res) => {
       const result = await service.createDraft(req.body)
+      if (fail(res, result) || !result.ok) return
+      res.status(201).json({ success: true, data: result.data })
+    })
+  )
+  agent.post(
+    '/medien',
+    uploadBody(service, 'agent'),
+    asyncHandler(async (req, res) => {
+      const result = await service.uploadMedium(
+        req.body,
+        { art: req.query['art'] },
+        null,
+        'agent'
+      )
       if (fail(res, result) || !result.ok) return
       res.status(201).json({ success: true, data: result.data })
     })

@@ -27,6 +27,8 @@ export class BeitragMedium extends Model<
   declare art: CreationOptional<string | null>
   declare notiz: CreationOptional<string | null>
   declare hochgeladenVon: CreationOptional<number | null>
+  /** `person` (Verwaltung) oder `agent` (Marketing-Agent). */
+  declare herkunft: CreationOptional<'person' | 'agent'>
   declare createdAt: CreationOptional<Date>
   declare updatedAt: CreationOptional<Date>
 
@@ -44,6 +46,11 @@ export class BeitragMedium extends Model<
         art: { type: DataTypes.STRING(16), allowNull: true },
         notiz: { type: DataTypes.STRING(280), allowNull: true },
         hochgeladenVon: { type: DataTypes.INTEGER, allowNull: true },
+        herkunft: {
+          type: DataTypes.STRING(8),
+          allowNull: false,
+          defaultValue: 'person',
+        },
         createdAt: DataTypes.DATE,
         updatedAt: DataTypes.DATE,
       },

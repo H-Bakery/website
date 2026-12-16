@@ -184,6 +184,105 @@ describe('Agent-Router nur direkt von Loopback', () => {
   })
 })
 
+describe('Medien des Agenten (POST /agent/medien)', () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  )
+  const post = (
+    body: Buffer,
+    type: string,
+    headers: Record<string, string> = {}
+  ) =>
+    request(api.app)
+      .post('/api/beitraege/agent/medien')
+      .set(agent())
+      .set('Content-Type', type)
+      .set(headers)
+      .send(body)
+
+  it('ohne oder mit falschem Token 401, mit X-Forwarded-For 404', async () => {
+    const none = await request(api.app)
+      .post('/api/beitraege/agent/medien')
+      .set('Content-Type', 'image/png')
+      .send(png)
+    expect(none.status).toBe(401)
+    expect(
+      (await post(png, 'image/png', { 'X-Forwarded-For': '203.0.113.7' }))
+        .status
+    ).toBe(404)
+    // ein Benutzer-Token öffnet den Pfad nicht
+    const user = await request(api.app)
+      .post('/api/beitraege/agent/medien')
+      .set(tokens['inhaber'])
+      .set('Content-Type', 'image/png')
+      .send(png)
+    expect(user.status).toBe(401)
+  })
+
+  it('Bild und Video: gleiche Prüfung, Herkunft agent, kein Anlass', async () => {
+    const before = await BeitragAnlass.count()
+    const img = await post(png, 'image/png')
+    expect(img.status).toBe(201)
+    expect(img.body.data.anlassId).toBeNull()
+    expect(img.body.data.medium.typ).toBe('bild')
+    const vid = await post(mp4(12), 'video/mp4')
+    expect(vid.status).toBe(201)
+    expect(vid.body.data.medium).toMatchObject({ typ: 'video', dauerSek: 12 })
+    expect(await BeitragAnlass.count()).toBe(before)
+    const row = await BeitragMedium.findByPk(vid.body.data.medium.id)
+    expect(row?.herkunft).toBe('agent')
+    expect(row?.hochgeladenVon).toBeNull()
+    expect((await post(mp4(120), 'video/mp4')).body.error).toBe(
+      'video_too_long'
+    )
+    expect((await post(Buffer.from('kein Bild'), 'image/png')).status).toBe(415)
+    expect((await post(Buffer.from('x'), 'text/plain')).status).toBe(415)
+    // der Agent kann das Medium wieder lesen
+    const get = await request(api.app)
+      .get(`/api/beitraege/agent/medien/${vid.body.data.medium.id}`)
+      .set(agent())
+    expect(get.status).toBe(200)
+  })
+
+  it('nur in Entwürfen des Agenten; eigenes Tageskontingent von 300 MB', async () => {
+    const up = await post(mp4(10), 'video/mp4')
+    const mediumId = up.body.data.medium.id
+    const draft = await newDraft({ medien: [mediumId] })
+    expect(draft.status).toBe('entwurf')
+    // ein Beitrag einer Person darf es nicht aufnehmen
+    const mine = await Beitrag.create({
+      art: 'story',
+      status: 'entwurf',
+      texte: JSON.stringify({ whatsapp: 'Von Hand' }),
+      kanaele: JSON.stringify(['whatsapp']),
+      quelle: 'person',
+    } as never)
+    const patch = await request(api.app)
+      .patch(`/api/beitraege/${mine.id}`)
+      .set(tokens['verkauf'])
+      .send({ medien: [mediumId] })
+    expect(patch.status).toBe(422)
+    expect(patch.body.error).toBe('agent_medium')
+    // Kontingent: der Rest des Tages
+    await BeitragMedium.create({
+      datei: '00000000-0000-0000-0000-0000000000a1.mp4',
+      typ: 'video',
+      mime: 'video/mp4',
+      groesse: 300 * 1024 * 1024 - 10,
+      herkunft: 'agent',
+    } as never)
+    const over = await post(png, 'image/png')
+    expect(over.status).toBe(429)
+    expect(over.body.error).toBe('upload_quota')
+    await BeitragMedium.destroy({
+      where: { datei: '00000000-0000-0000-0000-0000000000a1.mp4' },
+    })
+    // die Kontingente von Personen und Agent sind getrennt
+    expect((await post(png, 'image/png')).status).toBe(201)
+  })
+})
+
 describe('Agent kann nichts freigeben', () => {
   it('es gibt keinen Agent-Pfad zum Freigeben, Ändern oder Verwerfen', async () => {
     const draft = await newDraft()
