@@ -61,6 +61,9 @@ export const PILOT_ALLOWED_ROUTES: readonly string[] = [
   // API: GET /api/abgleich `inhaber`) - ein Kontrollwerkzeug, Hinweise statt
   // Beweise.
   '/admin/abgleich',
+  // Kundenkarte der Kunden-App (TASK-105): Theke für Verkauf und Inhaber,
+  // Einstellungen nur Inhaber (ROLE_ACCESS in roles.ts).
+  '/admin/kundenkarte',
   // Rezepte aus hq (Owner-Wunsch 2026-11-11, aus M5 vorgezogen): lesen
   // Inhaber, Backstubenleitung und Backstube, anlegen/ändern nur Inhaber und
   // Backstubenleitung - das regelt ROLE_ACCESS (roles.ts).

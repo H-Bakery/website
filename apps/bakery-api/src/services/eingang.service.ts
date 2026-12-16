@@ -32,7 +32,13 @@
  *                                ob es eine Bestellung ist → Eintrag
  *                                `whatsapp-ki` (nie automatisch beantwortet)
  *   kiStatistik()                Zähler ohne Inhalte (Inhaber)
+ *
+ * TASK-105 (Kunden-App): `ingestApp` legt eine geprüfte App-Bestellung als
+ * Eintrag `source = app` an (idempotent über die Kennung der App), `appRueckfrage`
+ * hinterlegt eine Rückfrage, die die App anzeigt; `appOrdersOf` liefert der App
+ * den Stand ihrer Bestellungen. Keine WhatsApp-Antworten für diese Einträge.
  */
+import { randomBytes } from 'crypto'
 import { Op, Transaction, UniqueConstraintError } from 'sequelize'
 import type { Request } from 'express'
 
@@ -46,7 +52,7 @@ import {
   Preorder,
 } from '../models'
 import type { InboxStatus } from '../models/InboxEntry'
-import { SOURCE_KI } from '../models/InboxEntry'
+import { SOURCE_APP, SOURCE_KI } from '../models/InboxEntry'
 import type { OutboxKind, OutboxStatus } from '../models/InboxOutbox'
 import { EingangKi } from './eingang-ki'
 import type { KiStats, LlmProduct } from './eingang-ki'
@@ -57,6 +63,7 @@ import type { Failure, Result } from './preorders.service'
 const messageCore = require('./order-message.core')
 const waCore = require('./whatsapp-antworten.core')
 const openingTable = require('./opening-hours.core')
+const kartenCore = require('./kundenkarte.core')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const { LIMITS } = waCore as {
@@ -162,9 +169,12 @@ export interface InboxEntryDto {
   handledReason: string | null
   /** Nur in `GET /:id`: Ursprungsnachricht, Folgenachrichten, Ausgang. */
   verlauf?: InboxVerlaufItem[]
+  /** TASK-105: Bestellung aus der Kunden-App (sonst `null`). */
+  app: { rueckfrage: string | null } | null
 }
 
 export type SendBlockReason =
+  | 'app'
   | 'aus'
   | 'kein_chat'
   | 'chat_inaktiv'
@@ -265,6 +275,10 @@ export function toInboxDto(
     ki,
     kontext: ki ? parseKontext(entry.kontext) : null,
     handledReason: entry.handledReason ?? null,
+    app:
+      entry.source === SOURCE_APP
+        ? { rueckfrage: entry.appRueckfrage ?? null }
+        : null,
   }
 }
 
@@ -290,6 +304,8 @@ function parseKontext(
 
 /** Antworten an den Kunden nur im Einzelchat, der selbst geschrieben hat. */
 function chatBlockReason(entry: InboxEntry, now: Date): SendBlockReason | null {
+  // TASK-105: die Kundschaft der App sieht den Stand in der App, nicht in WhatsApp
+  if (entry.source === SOURCE_APP) return 'app'
   if (!antwortenAktiv()) return 'aus'
   if (entry.anonymizedAt) return 'anonymisiert'
   if (!entry.chatJid) return 'kein_chat'
@@ -869,6 +885,199 @@ export class EingangService {
     })
   }
 
+  // ---------------------------------------------- TASK-105: Kunden-App
+
+  /**
+   * Eine geprüfte Bestellung aus der Kunden-App (`validateAppOrder`) als
+   * Eintrag `source = app`. Dieselbe Kennung der App (`bestellId`) legt nie
+   * einen zweiten Eintrag an (Wiederholung nach Funkloch) → 200 statt 201.
+   */
+  async ingestApp(input: {
+    kundeId: number
+    order: AppOrderInput
+  }): Promise<Result<{ id: number; reference: string; created: boolean }>> {
+    const { kundeId, order } = input
+    const messageId = `app:${kundeId}:${order.clientId}`
+    const known = (
+      entry: InboxEntry
+    ): Result<{ id: number; reference: string; created: boolean }> => ({
+      ok: true,
+      status: 200,
+      data: { id: entry.id, reference: entry.reference, created: false },
+    })
+    const existing = await InboxEntry.findOne({
+      where: { source: SOURCE_APP, messageId },
+    })
+    if (existing) return known(existing)
+    const reference = appReference()
+    const parsed = {
+      reference,
+      items: order.items.map((i) => ({
+        name: i.name,
+        quantity: i.quantity,
+        note: null,
+        text: `${i.quantity}× ${i.name}`,
+      })),
+      pickupDate: order.pickupDate,
+      pickupTime: order.pickupTime,
+      place: 'Laden',
+      name: order.name,
+      note: order.note,
+      estimate: order.estimate,
+      unparsed: [],
+      problems: [],
+    }
+    try {
+      return await getSequelize().transaction(async (transaction) => {
+        const entry = await InboxEntry.create(
+          {
+            source: SOURCE_APP,
+            messageId,
+            reference,
+            phone: order.phone,
+            pushName: null,
+            rawText: appOrderText(parsed),
+            parsed: JSON.stringify(parsed),
+            status: 'neu',
+            receivedAt: this.catalogue.now(),
+            externKundeId: kundeId,
+          },
+          { transaction }
+        )
+        // Kein Name, kein Telefon, kein Text im Audit.
+        await audit(
+          null,
+          'create',
+          'eingang',
+          entry.id,
+          { source: SOURCE_APP, reference, items: order.items.length },
+          { transaction, userId: null }
+        )
+        return {
+          ok: true as const,
+          status: 201,
+          data: { id: entry.id, reference, created: true },
+        }
+      })
+    } catch (error) {
+      if (error instanceof UniqueConstraintError) {
+        const entry = await InboxEntry.findOne({
+          where: { source: SOURCE_APP, messageId },
+        })
+        if (entry) return known(entry)
+      }
+      throw error
+    }
+  }
+
+  /**
+   * „Rückfrage stellen“ an eine App-Bestellung: der Text erscheint in der App
+   * (dort mit Anruf-Knopf). Leerer Text nimmt die Rückfrage zurück.
+   */
+  async appRueckfrage(
+    id: unknown,
+    body: unknown,
+    req: Request
+  ): Promise<Result<InboxEntryDto>> {
+    const raw = (body as Record<string, unknown> | null)?.['text']
+    const text =
+      typeof raw === 'string'
+        ? raw.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim()
+        : null
+    if (text === null || text.length > 500) {
+      return failure(
+        400,
+        'invalid_text',
+        'Bitte einen Text mit höchstens 500 Zeichen angeben.',
+        { field: 'text' }
+      )
+    }
+    return getSequelize().transaction(async (transaction) => {
+      const entry = await findEntry(id, transaction)
+      if (!entry) return notFound<InboxEntryDto>()
+      if (entry.source !== SOURCE_APP) {
+        return failure<InboxEntryDto>(
+          409,
+          'not_app',
+          'Rückfragen an die App gehen nur bei Bestellungen aus der Kunden-App.'
+        )
+      }
+      if (entry.status !== 'neu' || entry.anonymizedAt) {
+        return failure<InboxEntryDto>(
+          409,
+          'already_handled',
+          'Dieser Eintrag ist schon erledigt.'
+        )
+      }
+      await entry.update(
+        {
+          appRueckfrage: text || null,
+          questionOpenAt: text ? new Date() : null,
+        },
+        { transaction }
+      )
+      await audit(
+        req,
+        text ? 'app_rueckfrage' : 'app_rueckfrage_zurueck',
+        'eingang',
+        entry.id,
+        { reference: entry.reference },
+        { transaction }
+      )
+      return {
+        ok: true as const,
+        status: 200,
+        data: await this.detail(entry, transaction),
+      }
+    })
+  }
+
+  /** Die Bestellungen einer Karte für die App (neueste zuerst, höchstens 20). */
+  async appOrdersOf(kundeId: number): Promise<AppOrderDto[]> {
+    const rows = await InboxEntry.findAll({
+      where: { source: SOURCE_APP, externKundeId: kundeId, anonymizedAt: null },
+      order: [['id', 'DESC']],
+      limit: 20,
+    })
+    const preorderIds = rows
+      .map((r) => r.preorderId)
+      .filter((v): v is number => typeof v === 'number')
+    const preorders = preorderIds.length
+      ? await Preorder.findAll({ where: { id: { [Op.in]: preorderIds } } })
+      : []
+    const byId = new Map(preorders.map((p) => [p.id, p]))
+    return rows.map((entry) => {
+      const stored = parseStored(entry) as {
+        items?: Array<{ name: string; quantity: number }>
+        pickupDate?: string
+        pickupTime?: string
+        estimate?: number | null
+      } | null
+      const preorder = entry.preorderId ? byId.get(entry.preorderId) : undefined
+      return {
+        id: entry.id,
+        reference: entry.reference,
+        status: kartenCore.appOrderStatus(entry),
+        eingegangenAm: iso(entry.receivedAt) as string,
+        positionen: (stored?.items ?? []).map((i) => ({
+          name: i.name,
+          menge: i.quantity,
+        })),
+        abholtag: stored?.pickupDate ?? null,
+        abholzeit: stored?.pickupTime ?? null,
+        summe: stored?.estimate ?? null,
+        rueckfrage: entry.status === 'neu' ? entry.appRueckfrage ?? null : null,
+        bestaetigt: preorder
+          ? {
+              abholtag: preorder.pickupDate,
+              abholzeit: preorder.pickupTime ?? null,
+              storniert: preorder.status === 'storniert',
+            }
+          : null,
+      }
+    })
+  }
+
   // ------------------------------------------------ TASK-094: Öffnungszeiten
 
   /** Die gespeicherte Einstellung oder `null` (nicht eingerichtet → immer offen). */
@@ -883,6 +1092,24 @@ export class EingangService {
     } catch {
       return null
     }
+  }
+
+  /**
+   * TASK-105: Öffnungszeit an einem Tag (`YYYY-MM-DD`) für Abholungen aus der
+   * App - eingestellte Zeiten, sonst die Standardzeiten; Ruhetag, Feiertag
+   * und geschlossene Tage aus dem Bäckereikalender sind `null`.
+   */
+  async hoursOnDate(
+    date: string
+  ): Promise<{ opens: string; closes: string } | null> {
+    const hours = (await this.openingHours()) ?? standardOpeningHours()
+    try {
+      if (this.dayClosed?.(date)) return null
+    } catch {
+      // Kalender unlesbar: nur die Wochentabelle gilt
+    }
+    const weekday = new Date(`${date}T12:00:00Z`).getUTCDay() || 7
+    return hours[String(weekday)] ?? null
   }
 
   /** Ist jetzt geöffnet (Zeitfenster **und** kein Ruhetag/Feiertag)? */
@@ -1662,6 +1889,73 @@ export class EingangService {
   }
 }
 
+/** TASK-105: geprüfte App-Bestellung (`kundenkarte.core.js` validateAppOrder). */
+export interface AppOrderInput {
+  clientId: string
+  items: Array<{
+    productId: string
+    name: string
+    quantity: number
+    price: number | null
+  }>
+  pickupDate: string
+  pickupTime: string
+  name: string
+  phone: string
+  note: string | null
+  estimate: number | null
+}
+
+/** TASK-105: eine Bestellung, wie die App sie sieht. */
+export interface AppOrderDto {
+  id: number
+  reference: string
+  status: 'eingegangen' | 'rueckfrage' | 'bestaetigt' | 'abgelehnt'
+  eingegangenAm: string
+  positionen: Array<{ name: string; menge: number }>
+  abholtag: string | null
+  abholzeit: string | null
+  summe: number | null
+  rueckfrage: string | null
+  /** Was die Verkäuferin gespeichert hat (kann vom Wunsch abweichen). */
+  bestaetigt: {
+    abholtag: string
+    abholzeit: string | null
+    storniert: boolean
+  } | null
+}
+
+const REFERENCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+/** Bestell-Nr. einer App-Bestellung: `A-` + 4 Zeichen (wie `W-` der Webseite). */
+function appReference(): string {
+  const bytes = randomBytes(4)
+  let out = 'A-'
+  for (const b of bytes) out += REFERENCE_ALPHABET[b & 31]
+  return out
+}
+
+/** Lesbarer Text der App-Bestellung (Verlauf in der Verwaltung). */
+function appOrderText(order: {
+  reference: string
+  items: Array<{ quantity: number; name: string }>
+  pickupDate: string
+  pickupTime: string
+  name: string
+  note: string | null
+}): string {
+  return [
+    'Bestellung aus der Kunden-App',
+    '',
+    ...order.items.map((i) => `${i.quantity}× ${i.name}`),
+    '',
+    `Abholung: ${order.pickupDate}, ${order.pickupTime} Uhr`,
+    `Name: ${order.name}`,
+    ...(order.note ? [`Anmerkung: ${order.note}`] : []),
+    `Bestell-Nr. ${order.reference}`,
+  ].join('\n')
+}
+
 export interface EingangSettingsDto {
   antwortenAktiv: boolean
   /** `null` = nicht eingerichtet (immer 👀). Schlüssel 1 (Montag) bis 7. */
@@ -1684,6 +1978,7 @@ export type OutboxJobDto =
   | { id: number; art: 'text'; chatJid: string; text: string }
 
 const SEND_BLOCK_MESSAGES: Record<SendBlockReason, string> = {
+  app: 'Diese Bestellung kam aus der Kunden-App - die Kundschaft sieht den Stand und Rückfragen in der App.',
   aus: 'Das Senden von WhatsApp-Antworten ist ausgeschaltet.',
   kein_chat:
     'Zu diesem Eintrag gibt es keinen WhatsApp-Chat (er kam vor dieser Funktion an) - bitte wie bisher im Ladenhandy antworten.',
@@ -2049,6 +2344,9 @@ export async function anonymizeInboxEntries(
         kontext: null,
         questionOpenAt: null,
         replyUnseenAt: null,
+        // TASK-105: Rückfrage an die App und die Verbindung zur Karte
+        appRueckfrage: null,
+        externKundeId: null,
         ...(expired ? { status: 'verworfen', handledAt: options.now } : {}),
       },
       { transaction }

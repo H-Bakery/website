@@ -65,6 +65,7 @@ import {
   InvoicesRouterOptions,
 } from './routes/invoices.routes'
 import { createExternModule, ExternOptions } from './routes/extern.routes'
+import { createKundenApp, KundenAppOptions } from './routes/kunden-app.routes'
 import { createRecipesRouter } from './routes/recipes.routes'
 import { createProductInfoRouter } from './routes/product-info.routes'
 import { RecipesOptions } from './services/recipes.service'
@@ -201,6 +202,8 @@ export interface CreateAppOptions {
    * `EXTERN_API=an` antwortet der ganze Pfad 404.
    */
   extern?: ExternOptions
+  /** Kunden-App (TASK-105): Uhr, Geheimnis und Limits (Tests). */
+  kundenApp?: Partial<Omit<KundenAppOptions, 'eingang' | 'products'>>
 }
 
 export function createApp(options: CreateAppOptions = {}): Application {
@@ -306,10 +309,18 @@ export function createApp(options: CreateAppOptions = {}): Application {
 
   // TASK-104: der öffentliche Zugang für Partner/Kunden - vor dem Guard, weil er
   // keine Verwaltungssitzung kennt, und mit eigenen Tokens. Schalter aus = 404.
+  // TASK-105: Kunden-App - die Kontoart `kunde`; Theke und Inhaber-Verwaltung
+  // hängen unten hinter dem Guard (`/api/kundenkarten`).
+  const kundenApp = createKundenApp({
+    eingang: eingang.service,
+    products: () => hqProducts.service.read.list() as unknown[],
+    ...options.kundenApp,
+  })
   const extern = createExternModule({
     products: () => hqProducts.service.read.list() as unknown[],
     accessLog: options.logRequests !== false,
     ...options.extern,
+    kinds: { kunde: kundenApp.kind, ...options.extern?.kinds },
   })
   app.locals['extern'] = extern
   app.use('/api/extern', extern.router)
@@ -352,6 +363,8 @@ export function createApp(options: CreateAppOptions = {}): Application {
   app.use('/api/deliveries', preorders.deliveries)
   app.use('/api/orders', preorders.orders)
   app.use('/api/eingang', eingang.inbox)
+  // TASK-105: Theke („Kundenkarte scannen“, verkauf) und Inhaber-Verwaltung
+  app.use('/api/kundenkarten', kundenApp.admin)
   // TASK-096: Assistent (nur inhaber, persönliche Sitzung); liest nur GET über Loopback
   app.use(
     '/api/assistent',

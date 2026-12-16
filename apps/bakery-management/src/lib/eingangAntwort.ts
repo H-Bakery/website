@@ -67,6 +67,8 @@ export function buildConfirmationText(input: ConfirmationInput): string {
 /** Warum die Knöpfe „Senden“ / „Rückfrage stellen“ fehlen. */
 export function blockReasonText(reason: SendBlockReason): string {
   switch (reason) {
+    case 'app':
+      return 'Diese Bestellung kam aus der Kunden-App. Rückfragen erscheinen dort; die Kundschaft sieht auch, sobald die Bestellung übernommen ist.'
     case 'aus':
       return 'Das Senden von WhatsApp-Antworten ist auf der Box ausgeschaltet. Bitte wie bisher im Ladenhandy antworten.'
     case 'kein_chat':

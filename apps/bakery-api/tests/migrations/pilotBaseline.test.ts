@@ -72,6 +72,7 @@ const EINGANG = '20270901000000-eingang.js'
 const WHATSAPP_ANTWORTEN = '20270910000000-whatsapp-antworten.js'
 const WHATSAPP_KI = '20270920000000-whatsapp-ki.js'
 const EXTERN = '20271001000000-extern-zugang.js'
+const KUNDEN_APP = '20271020000000-kunden-app.js'
 const OVERTIME = '20270801000000-overtime-choices.js'
 const RECONCILIATION = '20270803000000-lohn-abgleich.js'
 const PAYROLL = '20270720000000-payroll-statements.js'
@@ -162,6 +163,7 @@ describe('pilot baseline on a fresh database', () => {
       WHATSAPP_ANTWORTEN,
       WHATSAPP_KI,
       EXTERN,
+      KUNDEN_APP,
     ])
   })
 
@@ -207,6 +209,10 @@ describe('pilot baseline on a fresh database', () => {
         'app_settings',
         'extern_sessions',
         'extern_refresh_tokens',
+        'kunden_karten',
+        'kunden_stempelregeln',
+        'kunden_gutscheine',
+        'kunden_buchungen',
         'SequelizeMeta',
       ].sort()
     )
@@ -738,6 +744,10 @@ describe('pilot baseline down()', () => {
   it('drops every baseline table (after B7 and B3 auth are undone)', async () => {
     const sequelize = await freshDb()
     await runMigrations(sequelize, quiet)
+    await MIGRATIONS.find((m) => m.name === KUNDEN_APP)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
     await MIGRATIONS.find((m) => m.name === EXTERN)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize

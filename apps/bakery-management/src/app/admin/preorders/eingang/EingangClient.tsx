@@ -31,6 +31,7 @@ import {
   markInboxSeen,
   saveInboxOpeningHours,
   sendInboxText,
+  setAppRueckfrage,
   type InboxEntry,
   type InboxSettings,
   type KiStats,
@@ -434,6 +435,79 @@ function KiStatistik() {
   )
 }
 
+/**
+ * TASK-105: Rückfrage an eine Bestellung aus der Kunden-App. Kein WhatsApp:
+ * der Text erscheint in der App (mit Anruf-Knopf), bis die Bestellung
+ * übernommen oder verworfen ist.
+ */
+function AppRueckfragePanel({
+  entry,
+  onChanged,
+}: {
+  entry: InboxEntry
+  onChanged: () => void
+}) {
+  const current = entry.app?.rueckfrage ?? ''
+  const [text, setText] = useState(current)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+  const save = async (value: string) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await setAppRueckfrage(entry.id, value)
+      setDone(
+        value
+          ? 'Die Rückfrage steht jetzt in der App.'
+          : 'Rückfrage zurückgenommen.'
+      )
+      onChanged()
+    } catch (err) {
+      setError(
+        preorderErrorMessage(
+          err,
+          'Die Rückfrage konnte nicht gespeichert werden.'
+        )
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Stack spacing={1.5} data-testid="eingang-app-rueckfrage">
+      <Typography variant="body2" color="text.secondary">
+        Die Kundschaft sieht die Rückfrage in der Kunden-App und kann im Laden
+        anrufen. Eine Telefonnummer steht auch in der Bestellung.
+      </Typography>
+      <TextField
+        label="Rückfrage"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        multiline
+        minRows={2}
+        inputProps={{ maxLength: 500 }}
+      />
+      {error && <Alert severity="error">{error}</Alert>}
+      {done && <Alert severity="success">{done}</Alert>}
+      <Stack direction="row" spacing={1}>
+        <Button
+          variant="contained"
+          disabled={busy || !text.trim()}
+          onClick={() => save(text.trim())}
+        >
+          In der App zeigen
+        </Button>
+        {current && (
+          <Button disabled={busy} onClick={() => save('')}>
+            Zurücknehmen
+          </Button>
+        )}
+      </Stack>
+    </Stack>
+  )
+}
+
 function EntryCard({
   entry,
   now,
@@ -474,9 +548,13 @@ function EntryCard({
     <Paper
       variant="outlined"
       data-testid="eingang-entry"
-      aria-label={`${entry.ki ? 'KI-Vorschlag' : 'WhatsApp-Bestellung'} ${
-        entry.reference
-      } von ${name}`}
+      aria-label={`${
+        entry.app
+          ? 'Bestellung aus der Kunden-App'
+          : entry.ki
+          ? 'KI-Vorschlag'
+          : 'WhatsApp-Bestellung'
+      } ${entry.reference} von ${name}`}
       sx={{
         p: 2,
         ...(entry.whatsapp?.replyUnseen && {
@@ -507,6 +585,17 @@ function EntryCard({
             </Typography>
           </Box>
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            {entry.app && (
+              <Chip
+                color="primary"
+                label="Kunden-App"
+                data-testid="eingang-app-badge"
+                sx={{ minHeight: 32 }}
+              />
+            )}
+            {entry.app?.rueckfrage && (
+              <Chip label="Rückfrage in der App" sx={{ minHeight: 32 }} />
+            )}
             {entry.ki && (
               <Chip
                 color="secondary"
@@ -579,7 +668,7 @@ function EntryCard({
             aria-expanded={panel === 'rueckfrage'}
             sx={{ minHeight: 48 }}
           >
-            Rückfrage stellen
+            {entry.app ? 'Rückfrage in der App' : 'Rückfrage stellen'}
           </Button>
           <Button
             variant="outlined"
@@ -640,13 +729,17 @@ function EntryCard({
             </>
           )}
         </Stack>
-        {panel && (
-          <ReplyPanel
-            key={panel}
-            entry={entry}
-            mode={panel}
-            onChanged={() => onChanged()}
-          />
+        {panel === 'rueckfrage' && entry.app ? (
+          <AppRueckfragePanel entry={entry} onChanged={() => onChanged()} />
+        ) : (
+          panel && (
+            <ReplyPanel
+              key={panel}
+              entry={entry}
+              mode={panel}
+              onChanged={() => onChanged()}
+            />
+          )
         )}
       </Stack>
     </Paper>

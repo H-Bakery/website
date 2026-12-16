@@ -24,6 +24,8 @@
  *                                                (TASK-094 WhatsApp-Antworten)
  *   ExternSession, ExternRefreshToken            extern_sessions, extern_refresh_tokens
  *                                                (TASK-104 öffentlicher Zugang)
+ *   ExternKunde, KundenStempelregel,
+ *   KundenGutschein, KundenBuchung               kunden_karten, kunden_* (TASK-105 Kunden-App)
  *
  * The legacy models (Cash, Chat, Product, Order, Inventory, Recipe, ...) were
  * deleted with the unmounted code in B12; their tables may still sit in an old
@@ -80,6 +82,10 @@ import { default as InboxOutbox } from './InboxOutbox'
 import { default as AppSetting } from './AppSetting'
 import { default as ExternSession } from './ExternSession'
 import { default as ExternRefreshToken } from './ExternRefreshToken'
+import { default as ExternKunde } from './ExternKunde'
+import { default as KundenStempelregel } from './KundenStempelregel'
+import { default as KundenGutschein } from './KundenGutschein'
+import { default as KundenBuchung } from './KundenBuchung'
 
 // Sequelize instance - set during initializeModels
 let _sequelize: Sequelize | undefined
@@ -143,6 +149,10 @@ export {
   AppSetting,
   ExternSession,
   ExternRefreshToken,
+  ExternKunde,
+  KundenStempelregel,
+  KundenGutschein,
+  KundenBuchung,
 }
 
 /** The models `initializeModels()` sets up, in dependency order. */
@@ -195,6 +205,10 @@ export const PILOT_MODELS = [
   AppSetting,
   ExternSession,
   ExternRefreshToken,
+  ExternKunde,
+  KundenStempelregel,
+  KundenGutschein,
+  KundenBuchung,
 ] as const
 
 export async function initializeModels(seq: Sequelize): Promise<void> {

@@ -73,6 +73,16 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     description: 'Aufgaben des Tages',
   },
   {
+    // TASK-105: Kunden-App - Stempel und Gutscheine an der Theke (Verkauf,
+    // Inhaber); die Einstellungen öffnet der Inhaber von dort. Oben neben
+    // „Heute“: an der Theke geht es schnell, und „Laden“ hat schon vier.
+    group: 'start',
+    label: 'Kundenkarte',
+    href: '/admin/kundenkarte',
+    icon: 'kundenkarte',
+    description: 'Scannen, Stempel, Gutscheine',
+  },
+  {
     group: 'backen',
     label: 'Backzettel',
     href: '/admin/backzettel',

@@ -644,7 +644,8 @@ export default function PreorderForm({
     setCustomerName(fill.customerName)
     setCustomerPhone(fill.customerPhone)
     channelChosenRef.current = true
-    setChannel('whatsapp')
+    // TASK-105: App-Bestellungen laufen unter „Online-Shop“ (kein neuer Kanal)
+    setChannel(src.app ? 'shop' : 'whatsapp')
     setPickupPointId(fill.pickupPointId)
     setPickupDate(fill.pickupDate)
     setPickupTime(fill.pickupTime)

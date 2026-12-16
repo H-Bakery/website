@@ -18,6 +18,8 @@ import {
 
 /** `source` der Einträge, die ein Sprachmodell vorgeschlagen hat (TASK-095). */
 export const SOURCE_KI = 'whatsapp-ki'
+/** `source` der Bestellungen aus der Kunden-App (TASK-105). */
+export const SOURCE_APP = 'app'
 
 export const INBOX_STATUSES = ['neu', 'uebernommen', 'verworfen'] as const
 export type InboxStatus = (typeof INBOX_STATUSES)[number]
@@ -54,6 +56,10 @@ export class InboxEntry extends Model<
   declare kontext: CreationOptional<string | null>
   /** TASK-095: `kein_bestellwunsch`, wenn ein KI-Vorschlag so verworfen wurde. */
   declare handledReason: CreationOptional<string | null>
+  /** TASK-105: Karte der Kunden-App (`source = app`). */
+  declare externKundeId: CreationOptional<number | null>
+  /** TASK-105: Rückfrage der Bäckerei, die die App zeigt (Personendaten-nah). */
+  declare appRueckfrage: CreationOptional<string | null>
   declare createdAt: CreationOptional<Date>
   declare updatedAt: CreationOptional<Date>
 
@@ -94,6 +100,8 @@ export class InboxEntry extends Model<
         replyUnseenAt: { type: DataTypes.DATE, allowNull: true },
         kontext: { type: DataTypes.TEXT, allowNull: true },
         handledReason: { type: DataTypes.STRING(32), allowNull: true },
+        externKundeId: { type: DataTypes.INTEGER, allowNull: true },
+        appRueckfrage: { type: DataTypes.TEXT, allowNull: true },
         createdAt: DataTypes.DATE,
         updatedAt: DataTypes.DATE,
       },

@@ -29,6 +29,8 @@ export interface PrefillSource {
   notice?: string
   /** TASK-095: ein Vorschlag der KI aus einer Freitext-Nachricht. */
   ki?: boolean
+  /** TASK-105: Bestellung aus der Kunden-App (Kanal „Online-Shop“ statt WhatsApp). */
+  app?: boolean
   /** TASK-095: frühere Nachrichten des Chats, die das Modell sah. */
   kontext?: Array<{ text: string; receivedAt: string }>
 }
