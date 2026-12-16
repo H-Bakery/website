@@ -128,6 +128,13 @@ Speichern. Spitznamen („Wecke“) pflegt der Inhaber im hq-Produkt als `auch_g
 Eingang Zähler (vorgeschlagen / übernommen / verworfen / Modellfehler / zu lang). Details und Vertrag:
 [api/eingang.md](../api/eingang.md#ki-vorschläge-für-freitext-task-095).
 
+## Kanal Kunden-App (TASK-105)
+
+Bestellungen aus der Kunden-App landen wie WhatsApp-Bestellungen im Eingang (`source = app`,
+Badge „Kunden-App“) und zählen erst nach „Übernehmen“ + Speichern; der Kanal ist dann
+„Online-Shop“. Rückfragen gehen in die App statt per WhatsApp. Details: `docs/api/eingang.md`,
+`docs/domains/kundenkarte.md`.
+
 ## Regeln (API)
 
 - **Die Regeln stehen genau einmal** in `delivery-preorders.core.js` (bis B12 benutzte auch der

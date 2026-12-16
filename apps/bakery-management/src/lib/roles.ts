@@ -130,6 +130,16 @@ const REST_COUNT_ROUTE: RouteRule = {
   except: ['/admin/rest/auswertung'],
 }
 
+/**
+ * TASK-105 Kundenkarte: die Theke (Scan, Stempel, Einlösen) für Verkauf und
+ * Inhaber; Stempelkarte, Gutscheine und Auswertung nur der Inhaber (API:
+ * `requireRole('inhaber')`).
+ */
+export const KUNDENKARTE_THEKE_ROUTE: RouteRule = {
+  path: '/admin/kundenkarte',
+  except: ['/admin/kundenkarte/einstellungen'],
+}
+
 // Schreibrecht für die Zählliste in REST_COUNT_ROUTE.
 export const REST_COUNT_WRITE_ROLES: readonly PilotRole[] = [
   'verkauf',
@@ -201,6 +211,8 @@ export const ROLE_ACCESS: Record<PilotRole, RoleAccess> = {
       { path: '/admin/backzettel', except: ['/admin/backzettel/grundmengen'] },
       // M4: Rest am Abend zählen (ohne die Auswertung - die ist Inhaber-Sache).
       REST_COUNT_ROUTE,
+      // TASK-105: Kundenkarte an der Theke scannen (ohne die Einstellungen).
+      KUNDENKARTE_THEKE_ROUTE,
       ...COMMON_ROUTES,
     ],
     start: ['/admin', '/admin/preorders'],

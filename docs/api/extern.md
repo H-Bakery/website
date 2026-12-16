@@ -46,6 +46,23 @@ vegan, seasonal, image`. Nur Produkte mit `available !== false` aus dem freigege
 die Landingpage). Öffnungszeiten: die in der Verwaltung gespeicherten (`quelle: eingestellt`), sonst
 die Standardzeiten (`quelle: standard`); Ruhetag = `null`.
 
+## Kontoart `kunde` (TASK-105)
+
+| Methode + Pfad                                       | Anmeldung | Antwort                                                                                    |
+| ---------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------ |
+| `POST /kunde/karte`                                  | nein      | 201 `{ kartennummer, geheimnis, qrSchluessel, sitzung }` - neue Karte, 10 je Stunde und IP |
+| `POST /kunde/anmelden` `{ kartennummer, geheimnis }` | nein      | `{ kartennummer, qrSchluessel, sitzung }`; 401 `invalid_credentials`; 20 je 15 Min. und IP |
+| `GET /kunde/karte`                                   | ja        | Stempelkarten, Gutscheine (mit `eingeloestAm`), letzte Buchungen, `qrSchluessel`           |
+| `GET /kunde/bestellungen`                            | ja        | eigene Bestellungen: `status` eingegangen/rueckfrage/bestaetigt/abgelehnt, `rueckfrage`    |
+| `POST /kunde/bestellungen`                           | ja        | 201 `{ id, reference }` (200 bei gleicher `bestellId`); 400 mit `field`; 10 je Stunde      |
+
+Bestellung: `{ bestellId, positionen: [{ produktId, menge }], abholtag, abholzeit, name, telefon,
+anmerkung }` (Regeln in `kundenkarte.core.js` `validateAppOrder`). Grenzen: 10 je Stunde und Karte,
+20 je Stunde und IP, höchstens 3 offene je Karte (409 `zu_viele_offen`) und 30 offene insgesamt (429
+`eingang_voll`). Buchen (Stempel, Einlösen) gibt es
+hier nicht - nur an der Theke der Verwaltung (`/api/kundenkarten`, siehe
+[domains/kundenkarte.md](../domains/kundenkarte.md)).
+
 ## Tokens
 
 - Access-Token: JWT HS256, 15 Minuten, bei jeder Anfrage gegen Sitzung **und Konto** geprüft (Sperren

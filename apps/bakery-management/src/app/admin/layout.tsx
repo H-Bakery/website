@@ -34,6 +34,7 @@ import {
   Settings as SettingsIcon,
   Kitchen as PartnersIcon,
   RemoveShoppingCart as UnsoldIcon,
+  QrCodeScanner as KundenkarteIcon,
   AccountBalance as FinanceIcon,
   ManageAccounts as UsersIcon,
   Checklist as PickupIcon,
@@ -172,6 +173,7 @@ const iconMap: Record<string, React.ReactElement> = {
   settings: <SettingsIcon />,
   partners: <PartnersIcon />,
   unsold: <UnsoldIcon />,
+  kundenkarte: <KundenkarteIcon />,
   finance: <FinanceIcon />,
   users: <UsersIcon />,
   pickup: <PickupIcon />,
@@ -199,6 +201,7 @@ const DYNAMIC_BREADCRUMB_LABELS: Record<string, string | null> = {
   // Vorbestellungen an der Sammelstelle: die nackte ID sagt niemandem etwas,
   // die Referenz (MO-…) steht auf der Seite selbst.
   '/admin/delivery/preorders/[id]': 'Vorbestellung',
+  '/admin/kundenkarte/einstellungen': 'Einstellungen',
   '/admin/delivery/preorders/new': 'Neue Vorbestellung',
   '/admin/delivery/preorders/backliste': 'Backliste',
   '/admin/delivery/preorders/lieferstelle': 'Lieferstelle',

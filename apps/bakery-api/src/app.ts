@@ -75,6 +75,7 @@ import {
 import { createExternModule, ExternOptions } from './routes/extern.routes'
 import type { InvoicesService } from './services/invoices.service'
 import { createPartnerPortal } from './routes/partner-portal.routes'
+import { createKundenApp, KundenAppOptions } from './routes/kunden-app.routes'
 import { createRecipesRouter } from './routes/recipes.routes'
 import { createProductInfoRouter } from './routes/product-info.routes'
 import { RecipesOptions } from './services/recipes.service'
@@ -231,6 +232,8 @@ export interface CreateAppOptions {
    * Medienverzeichnis (`MEDIEN_DIR`), Adapter und Uhr (Tests).
    */
   beitraege?: BeitraegeRouterOptions & BeitraegeOptions
+  /** Kunden-App (TASK-105): Uhr, Geheimnis und Limits (Tests). */
+  kundenApp?: Partial<Omit<KundenAppOptions, 'eingang' | 'products'>>
 }
 
 export function createApp(options: CreateAppOptions = {}): Application {
@@ -346,6 +349,13 @@ export function createApp(options: CreateAppOptions = {}): Application {
   app.use('/api/beitraege/agent', beitraege.agent)
   // TASK-104: der öffentliche Zugang für Partner/Kunden - vor dem Guard, weil er
   // keine Verwaltungssitzung kennt, und mit eigenen Tokens. Schalter aus = 404.
+  // TASK-105: Kunden-App - die Kontoart `kunde`; Theke und Inhaber-Verwaltung
+  // hängen unten hinter dem Guard (`/api/kundenkarten`).
+  const kundenApp = createKundenApp({
+    eingang: eingang.service,
+    products: () => hqProducts.service.read.list() as unknown[],
+    ...options.kundenApp,
+  })
   // TASK-106: Partnerportal - die Kontoart `partner`; der Verwaltungs-Teil hängt
   // weiter unten hinter dem Guard (`/api/geschaeftskunden`). Rechnungs-PDF kommt
   // vom Rechnungsdienst (erst unten gebaut, daher der späte Zugriff).
@@ -371,7 +381,11 @@ export function createApp(options: CreateAppOptions = {}): Application {
       beitraege.service.externMedienDatei(link)
     ),
     ...options.extern,
-    kinds: { partner: portal.kind, ...options.extern?.kinds },
+    kinds: {
+      kunde: kundenApp.kind,
+      partner: portal.kind,
+      ...options.extern?.kinds,
+    },
   })
   app.locals['extern'] = extern
   app.use('/api/extern', extern.router)
@@ -415,6 +429,8 @@ export function createApp(options: CreateAppOptions = {}): Application {
   app.use('/api/orders', preorders.orders)
   app.use('/api/eingang', eingang.inbox)
   app.use('/api/beitraege', beitraege.api)
+  // TASK-105: Theke („Kundenkarte scannen“, verkauf) und Inhaber-Verwaltung
+  app.use('/api/kundenkarten', kundenApp.admin)
   // TASK-096: Assistent (nur inhaber, persönliche Sitzung); liest nur GET über Loopback
   app.use(
     '/api/assistent',

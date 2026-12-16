@@ -31,9 +31,13 @@ describe('Migration WhatsApp-Eingang', () => {
         Object.keys(await qi.describeTable('eingang_entries')).sort()
       ).toEqual([
         'anonymized_at',
+        // TASK-105 (Migration 20271020)
+        'app_rueckfrage',
         // TASK-094 (Migration 20270910) kommt beim vollen Lauf dazu
         'chat_jid',
         'created_at',
+        // TASK-105 (Migration 20271020)
+        'extern_kunde_id',
         'handled_at',
         'handled_by',
         // TASK-095 (Migration 20270920)

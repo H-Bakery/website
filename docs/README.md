@@ -33,6 +33,7 @@ Die PR-Schritte und Prüfergebnisse stehen in der [Abnahme von TASK-050](../.mc/
 [Personalsteuerung (Konzept)](./domains/personalsteuerung.md) ·
 [Kassenberichte](./domains/kassenberichte.md) ·
 [Kennzahlen & Handlungsempfehlungen](./domains/kennzahlen.md) ·
+[Kundenkarte & Kunden-App](./domains/kundenkarte.md) ·
 [Liefertouren](./domains/liefertouren.md) ·
 [Produkte](./domains/produkte.md) ·
 [Rechnungen (ZUGFeRD)](./domains/rechnungen.md) ·

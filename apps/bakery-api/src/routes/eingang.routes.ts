@@ -35,6 +35,10 @@
  * Eintrag einen Vorschlag `whatsapp-ki` an (201) oder antwortet 204 / 503
  * `llm_unavailable`; `GET /api/eingang/ki-statistik` (nur inhaber) zählt ohne Inhalte.
  *
+ * TASK-105 (Kunden-App): Einträge `source = app` legt `/api/extern/kunde/bestellungen`
+ * an; `POST /api/eingang/:id/app-rueckfrage { text }` hinterlegt eine Rückfrage,
+ * die die App zeigt (leerer Text nimmt sie zurück).
+ *
  * Fehler immer über `sendError` (`error` + deutsche `message`).
  */
 import { createHash, timingSafeEqual } from 'crypto'
@@ -255,6 +259,20 @@ export function createEingangRouters(
       res
         .status(result.status === 201 ? 201 : 200)
         .json({ success: true, data: result.data })
+    })
+  )
+  // TASK-105: Rückfrage an eine Bestellung aus der Kunden-App (zeigt die App)
+  inbox.post(
+    '/:id/app-rueckfrage',
+    requireRole(...READ_ROLES),
+    asyncHandler(async (req, res) => {
+      const result = await service.appRueckfrage(
+        req.params['id'],
+        req.body,
+        req
+      )
+      if (fail(res, result) || !result.ok) return
+      res.json({ success: true, data: result.data })
     })
   )
   inbox.post(

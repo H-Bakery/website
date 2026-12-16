@@ -2,8 +2,12 @@ import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
 
 import { ServiceWorker } from '../components/ServiceWorker'
+import { kundenCsp } from '../lib/csp'
 
 const BASE = process.env['NEXT_PUBLIC_EXTERN_BASE_PATH'] || ''
+/** Wie `lib/api.ts` (ohne den Client im Server-Layout zu laden). */
+const API_URL =
+  process.env['NEXT_PUBLIC_EXTERN_API_URL'] || 'http://localhost:5000'
 
 export const metadata: Metadata = {
   title: 'Bäckerei Heusser',
@@ -23,6 +27,12 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="de">
+      <head>
+        <meta
+          httpEquiv="Content-Security-Policy"
+          content={kundenCsp(API_URL, process.env.NODE_ENV === 'development')}
+        />
+      </head>
       <body>
         <ServiceWorker />
         {children}

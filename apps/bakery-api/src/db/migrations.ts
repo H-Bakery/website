@@ -229,4 +229,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20271010000000-geschaeftskunden-partner.js',
     module: require('../../migrations/20271010000000-geschaeftskunden-partner.js'),
   },
+  {
+    // TASK-105: Kunden-App - Karten ohne Personendaten, Stempelregeln,
+    // Gutscheine, Buchungen der Theke; App-Bestellungen im Eingang, additive
+    name: '20271020000000-kunden-app.js',
+    module: require('../../migrations/20271020000000-kunden-app.js'),
+  },
 ]

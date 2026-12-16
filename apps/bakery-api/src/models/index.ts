@@ -29,6 +29,9 @@
  *                                                partner_bestellungen (TASK-106 Partnerportal)
  *   Beitrag, BeitragMedium, BeitragAnlass        beitraege, beitrag_medien, beitrag_anlaesse
  *                                                (TASK-101 Beiträge)
+ *   ExternKunde, KundenStempelregel,
+ *   KundenGutschein, KundenBuchung,
+ *   KundenScanFehler                             kunden_karten, kunden_* (TASK-105 Kunden-App)
  *
  * The legacy models (Cash, Chat, Product, Order, Inventory, Recipe, ...) were
  * deleted with the unmounted code in B12; their tables may still sit in an old
@@ -91,6 +94,11 @@ import { default as PartnerBestellung } from './PartnerBestellung'
 import { default as Beitrag } from './Beitrag'
 import { default as BeitragMedium } from './BeitragMedium'
 import { default as BeitragAnlass } from './BeitragAnlass'
+import { default as ExternKunde } from './ExternKunde'
+import { default as KundenStempelregel } from './KundenStempelregel'
+import { default as KundenGutschein } from './KundenGutschein'
+import { default as KundenBuchung } from './KundenBuchung'
+import { default as KundenScanFehler } from './KundenScanFehler'
 
 // Sequelize instance - set during initializeModels
 let _sequelize: Sequelize | undefined
@@ -160,6 +168,11 @@ export {
   Beitrag,
   BeitragMedium,
   BeitragAnlass,
+  ExternKunde,
+  KundenStempelregel,
+  KundenGutschein,
+  KundenBuchung,
+  KundenScanFehler,
 }
 
 /** The models `initializeModels()` sets up, in dependency order. */
@@ -218,6 +231,11 @@ export const PILOT_MODELS = [
   BeitragMedium,
   BeitragAnlass,
   Beitrag,
+  ExternKunde,
+  KundenStempelregel,
+  KundenGutschein,
+  KundenBuchung,
+  KundenScanFehler,
 ] as const
 
 export async function initializeModels(seq: Sequelize): Promise<void> {

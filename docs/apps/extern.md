@@ -3,11 +3,11 @@
 Zwei statische Next.js-Apps auf GitHub Pages, gemeinsame Bausteine in einer Lib. Die Daten kommen
 von der schmalen öffentlichen API ([api/extern.md](../api/extern.md)).
 
-| Projekt                     | Pfad auf der Seite | Port (dev) | Inhalt                                                                                            |
-| --------------------------- | ------------------ | ---------- | ------------------------------------------------------------------------------------------------- |
-| `apps/bakery-app`           | `/app/`            | 4224       | Kunden-App (TASK-105) - bisher Platzhalter                                                        |
-| `apps/bakery-partner`       | `/partner/`        | 4225       | Partnerportal „Bäckerei Heusser Partner“, [domains/partnerportal.md](../domains/partnerportal.md) |
-| `libs/shared/extern-client` | -                  | -          | Client, Design-Tokens, PWA, Zustände (`@bakery/shared/extern-client`)                             |
+| Projekt                     | Pfad auf der Seite | Port (dev) | Inhalt                                                                                                       |
+| --------------------------- | ------------------ | ---------- | ------------------------------------------------------------------------------------------------------------ |
+| `apps/bakery-app`           | `/app/`            | 4224       | Kunden-App (TASK-105): Karte, Gutscheine, Vorbestellen ([domains/kundenkarte.md](../domains/kundenkarte.md)) |
+| `apps/bakery-partner`       | `/partner/`        | 4225       | Partnerportal „Bäckerei Heusser Partner“, [domains/partnerportal.md](../domains/partnerportal.md)            |
+| `libs/shared/extern-client` | -                  | -          | Client, Design-Tokens, PWA, Zustände (`@bakery/shared/extern-client`)                                        |
 
 ## Bauen und lokal ausprobieren
 
@@ -25,6 +25,19 @@ EXTERN_BASE_PATH=/partner NEXT_PUBLIC_EXTERN_API_URL=https://api.example.test np
 - Der Pages-Workflow (`.github/workflows/deploy-to-github-pages.yml`) baut beide Apps und hängt sie
   unter `/app/` und `/partner/` in den Export der Landingpage ein; `robots.txt` und `<meta robots>`
   halten sie aus Suchmaschinen.
+
+## Kunden-App (TASK-105)
+
+Eine Seite mit Navigation über `#/karte`, `#/gutscheine`, `#/bestellen`, `#/bestellungen`, `#/mehr`
+(statischer Export, offline-fest). Aussehen nach `docs/design/kunden-und-partner` (Schriften der
+Webseite, Stempelkarte aus Tütenpapier, Himbeere nur für Rabatte) in `src/styles/kunde.ts`; die
+Lib-Tokens nutzt sie nicht. Die Karte liegt im `localStorage` (`bakery-kunde-karte`); den Prüfcode
+rechnet `kundenkarte.core.js` im Browser.
+
+```bash
+EXTERN_API=an EXTERN_CORS_ORIGINS=http://localhost:4224 npx nx serve bakery-api
+NEXT_PUBLIC_EXTERN_API_URL=http://localhost:5000 npx nx serve bakery-app   # http://localhost:4224
+```
 
 ## Die Lib
 

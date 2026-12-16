@@ -71,6 +71,19 @@ Der nächtliche `anonymize-preorders` (`preorders-maintenance.ts`, Bericht `inbo
 Nummer, Namen und `parsed` erledigter Einträge 14 Tage nach der Erledigung, offener nach 30 Tagen
 (sie gelten danach als `verworfen`). `messageId` und Bestell-Nr. bleiben.
 
+## Bestellungen aus der Kunden-App (TASK-105)
+
+Die Kunden-App (`POST /api/extern/kunde/bestellungen`, siehe `extern.md`) legt Einträge mit
+`source = app`, Bestell-Nr. `A-XXXX` und `messageId = app:<karte>:<bestellId>` (idempotent) an.
+Telefon und Name gibt die Kundschaft je Bestellung an. Für solche Einträge:
+
+- `app = { rueckfrage }` im Eintrag; WhatsApp-Antworten sind gesperrt (`sendBlock: 'app'`).
+- `POST /api/eingang/:id/app-rueckfrage` `{ text }` (≤ 500 Zeichen, leer = zurücknehmen) zeigt die
+  Rückfrage in der App; 409 `not_app` bzw. `already_handled`.
+- „Übernehmen“ belegt den Kanal „Online-Shop“ vor; die App zeigt danach „bestätigt“ mit dem
+  gespeicherten Abholtermin.
+- Die Anonymisierung löscht auch `app_rueckfrage` und die Verbindung zur Karte.
+
 ## Antworten an die Kundschaft (TASK-094)
 
 Der Vertrag zwischen API und Empfänger auf der Box. **Alle Pfade** liegen unter `/api/eingang/whatsapp/…`

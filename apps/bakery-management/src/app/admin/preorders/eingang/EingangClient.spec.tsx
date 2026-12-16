@@ -14,6 +14,7 @@ import {
   markInboxSeen,
   saveInboxOpeningHours,
   sendInboxText,
+  setAppRueckfrage,
   type InboxEntry,
 } from '../../../../lib/eingangApi'
 import { WithSession, fakeSession } from '../../../../lib/testing/fakeSession'
@@ -29,6 +30,7 @@ jest.mock('../../../../lib/eingangApi', () => ({
   getInboxSettings: jest.fn(),
   getKiStats: jest.fn(),
   saveInboxOpeningHours: jest.fn(),
+  setAppRueckfrage: jest.fn(),
 }))
 
 const mockList = listInbox as jest.MockedFunction<typeof listInbox>
@@ -501,5 +503,45 @@ describe('KI-Vorschläge', () => {
     await screen.findByTestId('eingang-entry')
     expect(getKiStats).not.toHaveBeenCalled()
     expect(screen.queryByTestId('eingang-ki-statistik')).toBeNull()
+  })
+})
+
+describe('TASK-105: Bestellung aus der Kunden-App', () => {
+  it('zeigt „Kunden-App“ und stellt die Rückfrage in die App statt in WhatsApp', async () => {
+    const appEntry = entry({
+      id: 7,
+      source: 'app',
+      reference: 'A-7K3F',
+      pushName: null,
+      app: { rueckfrage: null },
+    })
+    mockList.mockResolvedValue([appEntry])
+    ;(setAppRueckfrage as jest.Mock).mockReset().mockResolvedValue({
+      ...appEntry,
+      app: { rueckfrage: 'Lieber Mustersemmel?' },
+    })
+    renderIt()
+    const card = within(await screen.findByTestId('eingang-entry'))
+    expect(card.getByTestId('eingang-app-badge')).toHaveTextContent(
+      'Kunden-App'
+    )
+    await userEvent.click(
+      card.getByRole('button', { name: 'Rückfrage in der App' })
+    )
+    const panel = within(card.getByTestId('eingang-app-rueckfrage'))
+    await userEvent.type(
+      panel.getByLabelText('Rückfrage'),
+      'Lieber Mustersemmel?'
+    )
+    await userEvent.click(
+      panel.getByRole('button', { name: 'In der App zeigen' })
+    )
+    await waitFor(() =>
+      expect(setAppRueckfrage).toHaveBeenCalledWith(7, 'Lieber Mustersemmel?')
+    )
+    expect(sendInboxText).not.toHaveBeenCalled()
+    expect(
+      await panel.findByText('Die Rückfrage steht jetzt in der App.')
+    ).toBeVisible()
   })
 })

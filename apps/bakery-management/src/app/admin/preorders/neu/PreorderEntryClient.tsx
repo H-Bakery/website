@@ -144,6 +144,7 @@ export default function PreorderEntryClient({
           phone: entry.phone,
           rawText: entry.rawText,
           ...(entry.ki ? { ki: true, kontext: entry.kontext ?? [] } : {}),
+          ...(entry.app ? { app: true } : {}),
         })
       },
       (err) => {

@@ -463,10 +463,11 @@ describe('Anmeldung und Token', () => {
       ).status
     ).toBe(401)
     const { token } = await partnerLogin(1)
+    // TASK-105: die Art `kunde` gibt es jetzt - ein Partner-Token öffnet sie nicht
     const kunde = await request(api.app)
-      .get('/api/extern/kunde/ping')
+      .get('/api/extern/kunde/karte')
       .set(bearer(token))
-    expect(kunde.status).toBe(404) // diese Art gibt es hier nicht
+    expect(kunde.status).toBe(401)
   })
 })
 
@@ -652,10 +653,12 @@ describe('Anmelde-Bremse und Protokoll (extern_login_failed)', () => {
       enabled: true,
       accessLog: false,
       kinds: {
+        // kleine Schritte: 12 Fehlversuche dauern so ~0,3 s statt ~1,3 s -
+        // unter Last (voller Lauf) blieb sonst wenig Luft (Review #274)
         partner: gatedModule({
           perIpAccountMax: 50,
-          accountDelayStepMs: 40,
-          accountDelayMaxMs: 120,
+          accountDelayStepMs: 10,
+          accountDelayMaxMs: 30,
           perIpMax: 6,
         }),
       },
@@ -669,19 +672,20 @@ describe('Anmelde-Bremse und Protokoll (extern_login_failed)', () => {
     for (let i = 0; i < 12; i += 1) {
       expect((await post('einkauf.beispiel', `10.2.0.${i}`)).status).toBe(401)
     }
-    // echter Nutzer aus anderer IP kommt mit richtigem Passwort durch,
-    // verzögert höchstens um die Obergrenze
+    // echter Nutzer aus anderer IP kommt mit richtigem Passwort durch (die
+    // Obergrenze der Verzögerung prüft der nächste Fall; hier nur grob, mit
+    // viel Luft für einen ausgelasteten Testlauf)
     const t0 = Date.now()
     const ok = await post('einkauf.beispiel', '10.2.0.99', 'richtig')
     expect(ok.status).toBe(200)
-    expect(Date.now() - t0).toBeLessThan(2000)
+    expect(Date.now() - t0).toBeLessThan(5000)
     // Passwort-Sprühen: viele Namen von einer IP
     const codes: number[] = []
     for (let i = 0; i < 8; i += 1)
       codes.push((await post(`konto${i}`, '10.2.1.1')).status)
     expect(codes.slice(0, 6)).toEqual([401, 401, 401, 401, 401, 401])
     expect(codes.slice(6)).toEqual([429, 429])
-  })
+  }, 30_000)
 
   it('verzögert wiederholte Fehlversuche eines Namens, höchstens bis zur Obergrenze', async () => {
     const app = mini({

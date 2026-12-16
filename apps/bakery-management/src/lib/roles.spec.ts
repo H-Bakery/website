@@ -370,9 +370,9 @@ describe('getNavigationForRole', () => {
   })
 
   it.each([
-    ['inhaber', 'personal', 21],
-    ['inhaber', 'station', 16],
-    ['verkauf', 'station', 10],
+    ['inhaber', 'personal', 22],
+    ['inhaber', 'station', 17],
+    ['verkauf', 'station', 11],
     ['fahrer', 'personal', 4],
   ] as const)(
     'zeigt für %s im Pilotbetrieb (%s) %i Menüeinträge',

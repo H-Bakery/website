@@ -35,6 +35,8 @@ export interface InboxEntry {
   whatsapp?: InboxWhatsapp
   /** Nur im Einzelabruf (`getInboxEntry`). */
   verlauf?: InboxVerlaufItem[]
+  /** TASK-105: Bestellung aus der Kunden-App (`source = app`), sonst `null`/fehlt. */
+  app?: { rueckfrage: string | null } | null
 }
 
 export interface InboxKontext {
@@ -44,6 +46,7 @@ export interface InboxKontext {
 
 /** Warum nicht gesendet werden kann (siehe `blockReasonText`). */
 export type SendBlockReason =
+  | 'app'
   | 'aus'
   | 'kein_chat'
   | 'chat_inaktiv'
@@ -160,6 +163,8 @@ export async function listInboxReplies(): Promise<InboxEntry[]> {
 export async function countInboxAttention(): Promise<{
   open: number
   replies: number
+  /** Offene Bestellungen aus der Kunden-App (TASK-105). */
+  appOpen: number
 }> {
   const [open, done] = await Promise.all([
     listInbox('neu'),
@@ -168,8 +173,17 @@ export async function countInboxAttention(): Promise<{
   return {
     open: open.length,
     replies: open.filter((e) => e.whatsapp?.replyUnseen).length + done.length,
+    appOpen: open.filter((e) => e.source === 'app').length,
   }
 }
+
+/**
+ * Ab so vielen offenen App-Bestellungen nimmt die API keine neuen an
+ * (`APP_ORDER_MAX_OPEN_TOTAL` in `kundenkarte.core.js`).
+ */
+export const APP_EINGANG_VOLL: number =
+  // eslint-disable-next-line @typescript-eslint/no-var-requires, @nx/enforce-module-boundaries
+  require('../../../bakery-api/src/services/kundenkarte.core').APP_ORDER_MAX_OPEN_TOTAL
 
 /** Bestätigung oder Rückfrage an den Kunden (`POST /:id/senden`). */
 export async function sendInboxText(
@@ -179,6 +193,20 @@ export async function sendInboxText(
 ): Promise<InboxEntry> {
   const res = await apiClient.post<InboxEntry>(`${BASE}/${id}/senden`, {
     kind,
+    text,
+  })
+  return res?.data as InboxEntry
+}
+
+/**
+ * TASK-105: Rückfrage an eine Bestellung aus der Kunden-App - die App zeigt
+ * sie mit einem Anruf-Knopf. Leerer Text nimmt sie zurück.
+ */
+export async function setAppRueckfrage(
+  id: number,
+  text: string
+): Promise<InboxEntry> {
+  const res = await apiClient.post<InboxEntry>(`${BASE}/${id}/app-rueckfrage`, {
     text,
   })
   return res?.data as InboxEntry
