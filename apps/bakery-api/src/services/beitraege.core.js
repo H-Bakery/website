@@ -72,6 +72,9 @@ const UEBERGAENGE = Object.freeze({
 /** Rollen, die überhaupt freigeben können (der Inhaber immer, ohne Einstellung). */
 const FREIGABE_WAHL = Object.freeze(['backstube', 'verkauf'])
 
+/** Kanäle, die öffentlich ausgespielt werden (Meta). */
+const OEFFENTLICH = Object.freeze(['instagram', 'facebook'])
+
 const LIMITS = Object.freeze({
   /** Bilder werden auf diese Kantenlänge verkleinert. */
   bildKante: 1600,
@@ -140,6 +143,11 @@ function defaultSettings() {
       sonstiges: null,
     },
     freigabeRollen: ['backstube', 'verkauf'],
+    // Wer Beiträge für Instagram/Facebook (öffentlich) freigeben darf; der
+    // Inhaber immer, die anderen nur, wenn er sie hier einträgt.
+    freigabeRollenOeffentlich: ['inhaber'],
+    // Dürfen Morgengruß/Verkaufsstart ohne Mensch auf die öffentlichen Kanäle?
+    autoOeffentlich: { instagram: false, facebook: false },
     freigabeNoetig: {
       morgengruss: true,
       verkaufsstart: true,
@@ -205,6 +213,32 @@ function normalizeSettings(raw) {
     out.freigabeRollen = FREIGABE_WAHL.filter((r) =>
       raw.freigabeRollen.includes(r)
     )
+  }
+  if (raw.freigabeRollenOeffentlich !== undefined) {
+    if (
+      !Array.isArray(raw.freigabeRollenOeffentlich) ||
+      raw.freigabeRollenOeffentlich.some(
+        (r) => !['inhaber', ...FREIGABE_WAHL].includes(r)
+      )
+    ) {
+      return bad(
+        'Für Instagram und Facebook können Backstube und Verkauf freigeben (und immer der Inhaber).'
+      )
+    }
+    out.freigabeRollenOeffentlich = ['inhaber', ...FREIGABE_WAHL].filter(
+      (r) => r === 'inhaber' || raw.freigabeRollenOeffentlich.includes(r)
+    )
+  }
+  if (raw.autoOeffentlich !== undefined) {
+    if (!isPlainObject(raw.autoOeffentlich)) {
+      return bad('Die Einstellung „automatisch öffentlich“ ist ungültig.')
+    }
+    for (const [key, value] of Object.entries(raw.autoOeffentlich)) {
+      if (!OEFFENTLICH.includes(key) || typeof value !== 'boolean') {
+        return bad(`Die Einstellung für „${key}“ ist ungültig.`)
+      }
+      out.autoOeffentlich[key] = value
+    }
   }
   if (raw.freigabeNoetig !== undefined) {
     if (!isPlainObject(raw.freigabeNoetig)) {
@@ -276,6 +310,19 @@ function canApprove(role, settings) {
   return roles.includes(role)
 }
 
+/** Darf `role` diesen Beitrag freigeben? Mit Instagram/Facebook gilt die strengere Liste. */
+function canApprovePost(role, settings, kanaele) {
+  if (!canApprove(role, settings)) return false
+  if (!(kanaele || []).some((k) => OEFFENTLICH.includes(k))) return true
+  if (role === 'inhaber') return true
+  const roles =
+    settings && settings.freigabeRollenOeffentlich
+      ? settings.freigabeRollenOeffentlich
+      : ['inhaber']
+  if (role === 'backstubenleiter') return roles.includes('backstube')
+  return roles.includes(role)
+}
+
 // -------------------------------------------------------- Status & Zeitplan
 
 function transition(status, action) {
@@ -331,13 +378,18 @@ function isStale(beitrag, now) {
  */
 function autoFreigabeErlaubt(settings, art, kontext) {
   const k = kontext || {}
+  const auto = settings.autoOeffentlich || {}
   return (
     LIMITS.autoArten.includes(art) &&
     settings.freigabeNoetig[art] === false &&
     // nur reine Agent-Texte: ein Anlass (Upload/Meldung von Mitarbeitenden) oder
     // ein Medium bräuchte sonst Inhalte ungesehen im Kanal
     (k.anlassId === null || k.anlassId === undefined) &&
-    (!Array.isArray(k.medien) || k.medien.length === 0)
+    (!Array.isArray(k.medien) || k.medien.length === 0) &&
+    // Öffentliche Kanäle nur, wenn der Inhaber das je Kanal ausdrücklich erlaubt hat.
+    (Array.isArray(k.kanaele) ? k.kanaele : [])
+      .filter((c) => OEFFENTLICH.includes(c))
+      .every((c) => auto[c] === true)
   )
 }
 
@@ -646,5 +698,7 @@ module.exports = {
   mp4DurationFromFile,
   isStale,
   autoFreigabeErlaubt,
+  canApprovePost,
+  OEFFENTLICH,
   isRealDay,
 }

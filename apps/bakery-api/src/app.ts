@@ -342,12 +342,17 @@ export function createApp(options: CreateAppOptions = {}): Application {
     options.beitraege
   )
   app.use('/api/beitraege/agent', beitraege.agent)
-
   // TASK-104: der öffentliche Zugang für Partner/Kunden - vor dem Guard, weil er
   // keine Verwaltungssitzung kennt, und mit eigenen Tokens. Schalter aus = 404.
   const extern = createExternModule({
     products: () => hqProducts.service.read.list() as unknown[],
     accessLog: options.logRequests !== false,
+    // TASK-102: signierte, einstündige Medien-Links für Instagram/Facebook unter
+    // `/api/extern/medien/<token>` (vor dem Token-Guard, nur GET/HEAD, Rate-Limit).
+    // Läuft wie der übrige öffentliche Zugang nur mit `EXTERN_API=an`.
+    medien: beitraege.service.meta.extern.router((link) =>
+      beitraege.service.externMedienDatei(link)
+    ),
     ...options.extern,
   })
   app.locals['extern'] = extern

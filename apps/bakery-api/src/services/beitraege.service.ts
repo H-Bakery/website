@@ -19,7 +19,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { randomUUID } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 
 import type { Request } from 'express'
 import { Op, Transaction } from 'sequelize'
@@ -35,6 +35,10 @@ import {
   User,
 } from '../models'
 import { AdapterMap, createTestAdapter } from './beitraege-adapter'
+import { KanalStatus, MetaKanaele } from './beitraege-kanaele'
+import { type BildProfil, bildAbleiten } from './beitraege-bild'
+import type { MedienDatei, MedienLink } from './extern-medien'
+import { ChannelError } from './meta/graph'
 import type { Failure, Result } from './preorders.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
@@ -63,6 +67,8 @@ export interface BeitraegeOptions {
   adapters?: AdapterMap
   /** Datei des Test-Adapters (Standard neben dem Medienverzeichnis). */
   testLog?: string
+  /** Instagram/Facebook (TASK-102); Standard: aus der Umgebung (`META_*`, `IG_USER_ID`, `FB_PAGE_ID`). */
+  meta?: MetaKanaele
   now?: () => Date
   /** Zeitlimit je Adapter-Aufruf (Standard 2 Minuten). */
   adapterTimeoutMs?: number
@@ -84,6 +90,52 @@ function fail<T>(
   extra?: Record<string, unknown>
 ): Result<T> {
   return { ok: false, status, error, message, extra } as Failure
+}
+
+/** C3: eine Instagram-Story hat genau ein Medium. */
+function storyMedienFehler(
+  art: string,
+  kanaele: string[],
+  medien: unknown[]
+): string | null {
+  if (art === 'story' && kanaele.includes('instagram') && medien.length > 1) {
+    return 'Eine Instagram-Story hat genau ein Foto oder Video - bitte nur eins auswählen.'
+  }
+  return null
+}
+
+/** Gespeicherter Adapter-Zustand, der zum aktuellen Inhalt (Hash) gehört? */
+function keepState(
+  result: Record<string, any> | undefined,
+  hash: string
+): boolean {
+  return !!(
+    result &&
+    !result.ok &&
+    result.zustand &&
+    result.zustand.hash === hash
+  )
+}
+
+const UNSICHER_WARNUNG =
+  'Möglicherweise schon veröffentlicht – bitte auf Instagram/Facebook prüfen.'
+
+/** Markierung „Ausgang unklar“ für ein Kanalergebnis aus dem Adapter-Zustand. */
+function unsicherMarke(
+  zustand: Record<string, unknown> | undefined
+): Record<string, unknown> {
+  return zustand?.['unsicher'] === true
+    ? { unsicher: true, warnung: UNSICHER_WARNUNG }
+    : {}
+}
+
+/** Übernimmt Warnung und Markierung eines früheren, nicht erledigten Ergebnisses. */
+function unsicherVonFrueher(
+  prev: Record<string, any> | undefined
+): Record<string, unknown> {
+  return prev && !prev['ok'] && (prev['unsicher'] || prev['zustand']?.unsicher)
+    ? { unsicher: true, warnung: prev['warnung'] ?? UNSICHER_WARNUNG }
+    : {}
 }
 
 function ok<T>(data: T, status = 200): Result<T> {
@@ -140,6 +192,11 @@ export interface BeitragDto {
       fehler?: string
       at?: string
       uebersprungen?: boolean
+      manuell?: boolean
+      warnung?: string
+      unsicher?: boolean
+      blockiert?: boolean
+      zustand?: Record<string, unknown>
     }
   > | null
   veroeffentlichtAm: string | null
@@ -154,6 +211,8 @@ export class BeitraegeService {
   private readonly adapters: AdapterMap
   private readonly adapterTimeoutMs: number
   private lastCleanup = 0
+  /** Instagram-/Facebook-Zugang und öffentliche Medien-Links (TASK-102). */
+  readonly meta: MetaKanaele
   private sources: DaySources = {}
 
   constructor(
@@ -173,9 +232,14 @@ export class BeitraegeService {
       process.env['BEITRAEGE_TEST_LOG'] ||
       path.join(path.dirname(this.medienDir), 'beitraege-test.log')
     const test = createTestAdapter(testLog, this.now)
-    this.adapters =
-      options.adapters ??
-      Object.fromEntries(core.KANAELE.map((k: string) => [k, test]))
+    this.meta = options.meta ?? new MetaKanaele({ now: this.now })
+    // Instagram und Facebook gehen immer über die echten Adapter (ohne
+    // Einrichtung melden sie „nicht eingerichtet“ statt zu täuschen);
+    // WhatsApp bleibt der Test-Adapter (Status wird von Hand geteilt).
+    this.adapters = options.adapters ?? {
+      ...Object.fromEntries(core.KANAELE.map((k: string) => [k, test])),
+      ...this.meta.adapters(),
+    }
   }
 
   /**
@@ -202,6 +266,93 @@ export class BeitraegeService {
   /** `app.ts` hängt die Quellen für den Tageskontext ein (Backzettel, Kalender). */
   useSources(sources: DaySources): void {
     this.sources = sources
+  }
+
+  /**
+   * Für den Router der öffentlichen Medien-Links (C1): die Datei, aber nur,
+   * wenn das Medium zu genau diesem Beitrag gehört und der Beitrag gerade
+   * veröffentlicht wird oder wurde (geplant, veröffentlicht, fehler).
+   */
+  async externMedienDatei(link: MedienLink): Promise<MedienDatei | null> {
+    const beitrag = await Beitrag.findByPk(link.beitragId)
+    if (
+      !beitrag ||
+      !['geplant', 'veroeffentlicht', 'fehler'].includes(beitrag.status)
+    ) {
+      return null
+    }
+    if (!parseJson<number[]>(beitrag.medien, []).includes(link.medienId)) {
+      return null
+    }
+    const result = await this.mediumFile(link.medienId)
+    if (!result.ok) return null
+    if (link.variante === 'original') return result.data
+    const profil: BildProfil =
+      link.variante === 'story' ? 'instagram-story' : 'instagram-feed'
+    const medium = await BeitragMedium.findByPk(link.medienId)
+    if (!medium || medium.typ !== 'bild') return null
+    return this.abgeleitet(medium.datei, profil)
+  }
+
+  /** Abgeleitetes Bild für einen Kanal (gemerkt unter `abgeleitet/`). */
+  private abgeleitet(datei: string, profil: BildProfil) {
+    return bildAbleiten(
+      path.join(this.medienDir, datei),
+      path.join(this.medienDir, 'abgeleitet'),
+      profil
+    )
+  }
+
+  /** Zustand der Kanäle für die Einstellungen (nur Inhaber). */
+  async kanalStatus(fresh = false): Promise<Result<KanalStatus[]>> {
+    // C5: eine frische Prüfung höchstens einmal je Minute.
+    if (fresh && !this.meta.allowFresh()) {
+      return fail(
+        429,
+        'zu_oft',
+        'Die Prüfung läuft höchstens einmal je Minute - bitte kurz warten.'
+      )
+    }
+    const settings = await this.loadSettings()
+    const [instagram, facebook] = await Promise.all([
+      this.meta.status('instagram', fresh),
+      this.meta.status('facebook', fresh),
+    ])
+    const list: KanalStatus[] = [
+      {
+        kanal: 'whatsapp',
+        zustand: 'manuell',
+        text: 'Von Hand: „Für WhatsApp-Status teilen“ am Beitrag.',
+        ablauf: null,
+      },
+      instagram,
+      facebook,
+    ]
+    return ok(
+      list.map((k) => ({ ...k, eingeschaltet: !!settings.kanaele[k.kanal] }))
+    )
+  }
+
+  /** Veröffentlichungen eines Kanals in den letzten 24 Stunden (nicht von Hand). */
+  private async countLast24h(kanal: string, at: Date): Promise<number> {
+    const rows = await Beitrag.findAll({
+      where: {
+        updatedAt: { [Op.gte]: new Date(at.getTime() - 24 * 3600 * 1000) },
+        status: { [Op.in]: ['geplant', 'veroeffentlicht', 'fehler'] },
+      },
+    })
+    let n = 0
+    for (const r of rows) {
+      const e = parseJson<Record<string, any>>(r.ergebnisse, {})[kanal]
+      if (
+        e?.ok &&
+        !e.manuell &&
+        e.at &&
+        new Date(e.at) >= new Date(at.getTime() - 24 * 3600 * 1000)
+      )
+        n += 1
+    }
+    return n
   }
 
   // ------------------------------------------------------------- Einstellungen
@@ -253,7 +404,12 @@ export class BeitraegeService {
         ? (body as Record<string, unknown>)
         : {}
     const merged: Record<string, unknown> = { ...current, ...input }
-    for (const key of ['kanaele', 'zeiten', 'freigabeNoetig'] as const) {
+    for (const key of [
+      'kanaele',
+      'zeiten',
+      'freigabeNoetig',
+      'autoOeffentlich',
+    ] as const) {
       const part = input[key]
       if (part && typeof part === 'object' && !Array.isArray(part)) {
         merged[key] = { ...(current[key] as object), ...(part as object) }
@@ -281,6 +437,8 @@ export class BeitraegeService {
         {
           kanaele: settings.kanaele,
           freigabeRollen: settings.freigabeRollen,
+          freigabeRollenOeffentlich: settings.freigabeRollenOeffentlich,
+          autoOeffentlich: settings.autoOeffentlich,
           freigabeNoetig: settings.freigabeNoetig,
           aktionen: settings.aktionen.length,
         },
@@ -505,6 +663,8 @@ export class BeitraegeService {
       }
       anlassId = anlass.id
     }
+    const storyFehler = storyMedienFehler(art, kanaele, medienIds.value)
+    if (storyFehler) return fail(422, 'invalid_medien', storyFehler)
     const offene = await Beitrag.count({
       where: { status: 'entwurf', quelle: 'agent' },
     })
@@ -521,6 +681,7 @@ export class BeitraegeService {
       core.autoFreigabeErlaubt(settings, art, {
         anlassId,
         medien: medienIds.value,
+        kanaele,
       }) && (await this.autoCountToday()) < core.LIMITS.autoTageslimit
     const created = await getSequelize().transaction(async (transaction) => {
       const row = await Beitrag.create(
@@ -722,6 +883,16 @@ export class BeitraegeService {
         }
         patch['medien'] = JSON.stringify(checked.value)
       }
+      const storyFehler = storyMedienFehler(
+        row.art,
+        kanaele,
+        JSON.parse(
+          (patch['medien'] as string | undefined) ?? row.medien ?? '[]'
+        )
+      )
+      if (storyFehler) {
+        return fail<BeitragDto>(422, 'invalid_medien', storyFehler)
+      }
       if (input['geplantFuer'] !== undefined) {
         const checked = core.checkPlanTime(input['geplantFuer'], now)
         if (!checked.ok)
@@ -735,11 +906,33 @@ export class BeitraegeService {
         patch['freigegebenAm'] = null
         patch['freigabeAutomatisch'] = false
         patch['fehler'] = null
-        // Was schon in einem Kanal steht, bleibt - außer der Text dort änderte sich.
+      }
+      if (contentChanged) {
+        // Was zum Kanal noch passt (Text und Medien unverändert, Kanal weiter
+        // gewählt), bleibt samt Adapter-Zustand erhalten - der Hash prüft vor
+        // dem Senden. Fehler und Container zu geändertem Inhalt entfallen (A1).
+        // Ein unklarer Ausgang („unsicher“) bleibt IMMER stehen, auch wenn der
+        // Kanal abgewählt wird oder sich der Inhalt ändert: erst die Bestätigung
+        // „geprüft - nicht veröffentlicht“ oder ein erfolgreiches Veröffentlichen
+        // löscht ihn.
         const old = parseJson<Record<string, string>>(row.texte, {})
-        const results = parseJson<Record<string, unknown>>(row.ergebnisse, {})
+        const mediaChanged = changes.includes('medien')
+        const results = parseJson<Record<string, any>>(row.ergebnisse, {})
         for (const kanal of Object.keys(results)) {
-          if (old[kanal] !== texte[kanal]) delete results[kanal]
+          const r = results[kanal]
+          if (r && !r.ok && (r.unsicher || r.zustand?.unsicher)) {
+            results[kanal] = {
+              ...r,
+              unsicher: true,
+              warnung: r.warnung ?? UNSICHER_WARNUNG,
+            }
+            continue
+          }
+          const same =
+            kanaele.includes(kanal) &&
+            !mediaChanged &&
+            old[kanal] === texte[kanal]
+          if (!same) delete results[kanal]
         }
         patch['ergebnisse'] = JSON.stringify(results)
       }
@@ -766,6 +959,81 @@ export class BeitraegeService {
       return ok((await this.dtos([fresh as Beitrag]))[0])
     })
     return outcome
+  }
+
+  /**
+   * Ein Mensch hat am Kanal nachgesehen: der Beitrag ist dort NICHT erschienen.
+   * Löscht die Markierung „unsicher“ samt Warnung und Adapter-Zustand dieses
+   * Kanals; erst danach darf erneut gesendet werden, wenn sich der Inhalt
+   * geändert hat. Nur für Beiträge, die nicht gerade veröffentlicht werden.
+   */
+  async kanalGeprueft(
+    id: unknown,
+    kanal: unknown,
+    req: Request
+  ): Promise<Result<BeitragDto>> {
+    const denied = await this.requireApprover(req)
+    if (denied) return denied
+    if (typeof kanal !== 'string' || !core.KANAELE.includes(kanal)) {
+      return fail(422, 'invalid_kanal', 'Der Kanal ist unbekannt.')
+    }
+    return getSequelize().transaction(async (transaction) => {
+      const row = await this.find(id, transaction)
+      if (!row) {
+        return fail<BeitragDto>(
+          404,
+          'not_found',
+          'Der Beitrag wurde nicht gefunden.'
+        )
+      }
+      if (!['entwurf', 'freigegeben', 'fehler'].includes(row.status)) {
+        return fail<BeitragDto>(
+          409,
+          'not_editable',
+          'Dieser Beitrag lässt sich jetzt nicht bestätigen.'
+        )
+      }
+      if (
+        !core.canApprovePost(req.user?.role, await this.loadSettings(), [kanal])
+      ) {
+        return fail<BeitragDto>(
+          403,
+          'forbidden_oeffentlich',
+          'Das darf nur der Inhaber (einstellbar unter „Wer darf für Instagram und Facebook freigeben?“).'
+        )
+      }
+      const results = parseJson<Record<string, any>>(row.ergebnisse, {})
+      const r = results[kanal]
+      if (!r || r.ok || !(r.unsicher || r.zustand?.unsicher)) {
+        return fail<BeitragDto>(
+          409,
+          'nichts_zu_pruefen',
+          'Für diesen Kanal gibt es nichts zu bestätigen.'
+        )
+      }
+      delete results[kanal]
+      const [changed] = await Beitrag.update(
+        { ergebnisse: JSON.stringify(results) },
+        { where: { id: row.id, status: row.status }, transaction }
+      )
+      if (changed !== 1) {
+        return fail<BeitragDto>(
+          409,
+          'conflict',
+          'Der Beitrag hat sich gerade geändert. Bitte die Seite neu laden.'
+        )
+      }
+      await audit(
+        req,
+        'beitrag.kanal_geprueft',
+        'beitrag',
+        row.id,
+        { kanal },
+        { transaction }
+      )
+      const fresh = await this.find(row.id, transaction)
+      return ok((await this.dtos([fresh as Beitrag]))[0])
+    })
   }
 
   /** `freigeben` | `zurueckziehen` | `verwerfen` | `erneut`. */
@@ -813,6 +1081,28 @@ export class BeitraegeService {
             422,
             'incomplete',
             'Der Beitrag hat keinen Text für jeden Kanal.'
+          )
+        }
+        const storyFehler = storyMedienFehler(
+          row.art,
+          kanaele,
+          parseJson<number[]>(row.medien, [])
+        )
+        if (storyFehler) {
+          return fail<BeitragDto>(422, 'invalid_medien', storyFehler)
+        }
+        // Öffentliche Kanäle (Instagram/Facebook): nur die Rollen der strengeren Liste.
+        if (
+          !core.canApprovePost(
+            req.user?.role,
+            await this.loadSettings(),
+            kanaele
+          )
+        ) {
+          return fail<BeitragDto>(
+            403,
+            'forbidden_oeffentlich',
+            'Beiträge für Instagram oder Facebook darf nur der Inhaber freigeben (einstellbar unter „Wer darf öffentlich freigeben?“).'
           )
         }
         patch['freigegebenVon'] = req.user?.id ?? null
@@ -1633,6 +1923,14 @@ export class BeitraegeService {
       if (used.has(medium.id)) continue
       if (core.MEDIEN_DATEI.test(medium.datei)) {
         fs.rmSync(path.join(this.medienDir, medium.datei), { force: true })
+        const dir = path.join(this.medienDir, 'abgeleitet')
+        if (fs.existsSync(dir)) {
+          for (const f of fs.readdirSync(dir)) {
+            if (f.startsWith(`${medium.datei}.`)) {
+              fs.rmSync(path.join(dir, f), { force: true })
+            }
+          }
+        }
       }
       // Verweise von erledigten Anlässen lösen, dann die Zeile entfernen.
       await BeitragAnlass.update(
@@ -1800,7 +2098,11 @@ export class BeitraegeService {
       )
       if (claimed !== 1) continue
       done += 1
-      await this.publishOne(row, settings, at)
+      // Die Zeile aus der Liste kann veraltet sein (Text geändert und neu
+      // freigegeben, Kanal von Hand geteilt): mit dem aktuellen Stand arbeiten.
+      const current = await Beitrag.findByPk(row.id)
+      if (!current || current.status !== 'geplant') continue
+      await this.publishOne(current, settings, at)
     }
     return done
   }
@@ -1820,20 +2122,30 @@ export class BeitraegeService {
     }
   }
 
-  /** `adapter.publish` mit Zeitlimit; bei Zeitüberschreitung ein Fehler. */
+  /**
+   * `adapter.publish` mit Zeitlimit; bei Zeitüberschreitung ein Fehler. Der
+   * Adapter bekommt ein `AbortSignal`, das beim Zeitlimit ausgelöst wird (er
+   * hört auf, laufende Anfragen werden abgebrochen). Ein Adapter kann ein
+   * eigenes, längeres Limit verlangen (Video-Upload).
+   */
   private async publishWithTimeout(
     adapter: AdapterMap[string],
     job: Parameters<AdapterMap[string]['publish']>[0]
   ) {
+    const controller = new AbortController()
+    const limit = adapter.timeoutMs?.(job) ?? this.adapterTimeoutMs
     let timer: NodeJS.Timeout | undefined
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error('Zeitüberschreitung')),
-        this.adapterTimeoutMs
-      )
+      timer = setTimeout(() => {
+        controller.abort()
+        reject(new Error('Zeitüberschreitung'))
+      }, limit)
     })
     try {
-      return await Promise.race([adapter.publish(job), timeout])
+      return await Promise.race([
+        adapter.publish({ ...job, signal: controller.signal }),
+        timeout,
+      ])
     } finally {
       if (timer) clearTimeout(timer)
     }
@@ -1843,9 +2155,11 @@ export class BeitraegeService {
     const kanaele = parseJson<string[]>(row.kanaele, [])
     const texte = parseJson<Record<string, string>>(row.texte, {})
     const previous = parseJson<Record<string, any>>(row.ergebnisse, {})
-    const medienRows = await BeitragMedium.findAll({
-      where: { id: parseJson<number[]>(row.medien, []) },
-    })
+    const medienIds = parseJson<number[]>(row.medien, [])
+    // Reihenfolge wie im Beitrag (Karussell, Titelbild), nicht die der Datenbank.
+    const medienRows = (
+      await BeitragMedium.findAll({ where: { id: medienIds } })
+    ).sort((a, b) => medienIds.indexOf(a.id) - medienIds.indexOf(b.id))
     const medien = medienRows.map((m) => ({
       id: m.id,
       typ: m.typ,
@@ -1853,13 +2167,51 @@ export class BeitraegeService {
       pfad: path.join(this.medienDir, m.datei),
     }))
     const ergebnisse: Record<string, any> = {}
+    const hashOf = (kanal: string) =>
+      createHash('sha256')
+        .update(
+          JSON.stringify({
+            art: row.art,
+            medien: medien.map((m) => m.id),
+            text: texte[kanal] ?? '',
+          })
+        )
+        .digest('hex')
     // Jedes Ergebnis sofort speichern: stirbt der Prozess nach Kanal 1,
     // überspringt der Neuversuch (nach der Lease) die schon erledigten Kanäle.
+    // Nur schreiben, solange der Beitrag noch genau der ist, der gelesen wurde.
+    const guard = {
+      id: row.id,
+      status: 'geplant',
+      art: row.art,
+      texte: row.texte,
+      kanaele: row.kanaele,
+      medien: row.medien,
+    }
+    // Unklarer Ausgang eines inzwischen abgewählten Kanals bleibt stehen.
+    const carried: Record<string, any> = {}
+    for (const [k, r] of Object.entries(previous)) {
+      if (
+        !kanaele.includes(k) &&
+        r &&
+        !r.ok &&
+        (r.unsicher || r.zustand?.unsicher)
+      ) {
+        carried[k] = r
+      }
+    }
     const persist = () =>
       Beitrag.update(
-        { ergebnisse: JSON.stringify(ergebnisse) },
-        { where: { id: row.id, status: 'geplant' } }
+        { ergebnisse: JSON.stringify({ ...carried, ...ergebnisse }) },
+        { where: guard }
       )
+    // Zustand und Markierung eines früheren Ergebnisses, wenn dieser Lauf nicht sendet.
+    const behalte = (kanal: string) => ({
+      ...(keepState(previous[kanal], hashOf(kanal))
+        ? { zustand: previous[kanal].zustand }
+        : {}),
+      ...unsicherVonFrueher(previous[kanal]),
+    })
     for (const kanal of kanaele) {
       if (previous[kanal]?.ok) {
         ergebnisse[kanal] = previous[kanal]
@@ -1870,21 +2222,89 @@ export class BeitraegeService {
           ok: false,
           uebersprungen: true,
           fehler: 'Kanal ausgeschaltet',
+          ...behalte(kanal),
         }
         continue
       }
       const adapter = this.adapters[kanal]
       if (!adapter) {
-        ergebnisse[kanal] = { ok: false, fehler: 'Kein Adapter eingerichtet' }
+        ergebnisse[kanal] = {
+          ok: false,
+          fehler: 'Kein Adapter eingerichtet',
+          ...behalte(kanal),
+        }
+        continue
+      }
+      // Unklarer Ausgang und der Inhalt ist nicht mehr derselbe: nicht senden,
+      // bevor ein Mensch am Kanal nachgesehen und bestätigt hat.
+      if (
+        previous[kanal]?.unsicher &&
+        !keepState(previous[kanal], hashOf(kanal))
+      ) {
+        ergebnisse[kanal] = {
+          ok: false,
+          blockiert: true,
+          fehler:
+            'Möglicherweise schon veröffentlicht – bitte auf dem Kanal nachsehen und „geprüft – nicht veröffentlicht“ bestätigen, bevor erneut gesendet wird.',
+          ...(previous[kanal].zustand
+            ? { zustand: previous[kanal].zustand }
+            : {}),
+          ...unsicherVonFrueher(previous[kanal]),
+          at: at.toISOString(),
+        }
+        continue
+      }
+      if (
+        (kanal === 'instagram' || kanal === 'facebook') &&
+        (await this.countLast24h(kanal, at)) >= this.meta.tageslimit
+      ) {
+        ergebnisse[kanal] = {
+          ok: false,
+          fehler: `Tagesgrenze erreicht (höchstens ${this.meta.tageslimit} Beiträge je 24 Stunden) - später erneut versuchen.`,
+          ...behalte(kanal),
+          at: at.toISOString(),
+        }
         continue
       }
       try {
+        const hash = hashOf(kanal)
         const out = await this.publishWithTimeout(adapter, {
           beitragId: row.id,
           art: row.art,
           kanal,
           text: texte[kanal] ?? '',
           medien,
+          inhaltsHash: hash,
+          // Nur Zustand, der zu genau diesem Inhalt gehört (A1).
+          fortsetzen: keepState(previous[kanal], hash)
+            ? previous[kanal].zustand
+            : undefined,
+          // A2: Container-ID sofort ins Kanalergebnis, vor dem Warten auf Meta.
+          merke: async (z) => {
+            ergebnisse[kanal] = {
+              ok: false,
+              ausstehend: true,
+              zustand: { ...z, hash },
+              ...unsicherMarke(z),
+              at: at.toISOString(),
+            }
+            // Der Adapter sendet erst nach dem Speichern: ein abgelehntes
+            // Schreiben (Beitrag inzwischen verändert) heißt NICHT senden.
+            const [written] = await persist()
+            if (written !== 1) {
+              throw new ChannelError(
+                'Der Beitrag wurde währenddessen geändert - nicht gesendet.',
+                'meta'
+              )
+            }
+          },
+          bildFuer: (m, profil) => {
+            const medium = medienRows.find((r) => r.id === m.id)
+            if (!medium) {
+              throw new ChannelError('Das Medium fehlt.', 'medium')
+            }
+            return this.abgeleitet(medium.datei, profil)
+          },
         })
         ergebnisse[kanal] = {
           ok: true,
@@ -1899,15 +2319,36 @@ export class BeitraegeService {
           `[WARN] Beiträge: Veröffentlichen von ${row.id} in ${kanal} fehlgeschlagen:`,
           timedOut
             ? 'Zeitüberschreitung'
+            : error instanceof ChannelError
+            ? `${error.name}:${error.kind}`
             : error instanceof Error
             ? error.name
             : 'Error'
         )
+        // Nur ein bewusst formulierter Text eines ChannelError darf gespeichert werden.
+        const hash = hashOf(kanal)
+        // Zustand: der neueste (Fehler, vorher gemerkt) oder der alte zum selben Inhalt.
+        let zustand: Record<string, unknown> | undefined
+        if (error instanceof ChannelError && error.zustand) {
+          zustand = { ...error.zustand, hash }
+          if (Object.keys(error.zustand).length === 0) zustand = undefined
+        } else if (ergebnisse[kanal]?.zustand) {
+          zustand = ergebnisse[kanal].zustand
+        } else if (keepState(previous[kanal], hash)) {
+          zustand = previous[kanal].zustand
+        }
         ergebnisse[kanal] = {
           ok: false,
           fehler: timedOut
             ? 'Zeitüberschreitung'
+            : error instanceof ChannelError
+            ? error.userMessage
             : 'Veröffentlichen fehlgeschlagen',
+          ...(error instanceof ChannelError && error.kind === 'token'
+            ? { tokenErneuern: true }
+            : {}),
+          ...(zustand ? { zustand } : {}),
+          ...unsicherMarke(zustand),
           at: at.toISOString(),
         }
       }
@@ -1925,15 +2366,31 @@ export class BeitraegeService {
       status = 'fehler'
       fehler = 'Kein Kanal ist eingeschaltet.'
     }
-    await Beitrag.update(
+    const [written] = await Beitrag.update(
       {
         status,
         fehler,
-        ergebnisse: JSON.stringify(ergebnisse),
+        ergebnisse: JSON.stringify({ ...carried, ...ergebnisse }),
         veroeffentlichtAm: status === 'veroeffentlicht' ? at : null,
       },
-      { where: { id: row.id } }
+      { where: guard }
     )
+    if (written !== 1) {
+      // Der Beitrag wurde währenddessen verändert (zurückgezogen, verworfen,
+      // Inhalt geändert): das Ergebnis nicht darüberschreiben.
+      console.warn(
+        `[WARN] Beiträge: Beitrag ${row.id} wurde während des Veröffentlichens geändert - Ergebnis nicht gespeichert.`
+      )
+      await audit(
+        null,
+        'beitrag.ergebnis_verworfen',
+        'beitrag',
+        row.id,
+        { art: row.art, kanaele },
+        { userId: null }
+      )
+      return
+    }
     await audit(
       null,
       status === 'veroeffentlicht'

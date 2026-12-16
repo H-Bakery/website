@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   Alert,
   Button,
@@ -18,7 +18,9 @@ import {
   ART_LABELS,
   KANAELE,
   KANAL_LABELS,
+  getKanalStatus,
   saveBeitraegeSettings,
+  type KanalStatus,
   type Aktion,
   type BeitraegeSettings,
 } from '../../../lib/beitraegeApi'
@@ -41,6 +43,17 @@ export function BeitraegeSettingsPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
+  const [status, setStatus] = useState<KanalStatus[]>([])
+
+  useEffect(() => {
+    let alive = true
+    getKanalStatus()
+      .then((s) => alive && setStatus(s))
+      .catch(() => undefined) // Zustand ist nur eine Anzeige
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const save = async () => {
     setBusy(true)
@@ -75,26 +88,46 @@ export function BeitraegeSettingsPanel({
           Kanäle
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Bis die Anbindung steht, landet nichts wirklich bei Instagram oder
-          Facebook; WhatsApp-Status wird von Hand geteilt.
+          Instagram und Facebook werden automatisch bedient, sobald sie
+          eingerichtet sind; WhatsApp-Status wird von Hand geteilt.
         </Typography>
-        {KANAELE.map((k) => (
-          <FormControlLabel
-            key={k}
-            control={
-              <Switch
-                checked={draft.kanaele[k]}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    kanaele: { ...d.kanaele, [k]: e.target.checked },
-                  }))
+        {KANAELE.map((k) => {
+          const st = status.find((s) => s.kanal === k)
+          return (
+            <React.Fragment key={k}>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={draft.kanaele[k]}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        kanaele: { ...d.kanaele, [k]: e.target.checked },
+                      }))
+                    }
+                  />
                 }
+                label={KANAL_LABELS[k]}
               />
-            }
-            label={KANAL_LABELS[k]}
-          />
-        ))}
+              {st && (
+                <Typography
+                  variant="body2"
+                  data-testid={`kanal-status-${k}`}
+                  color={
+                    st.zustand === 'abgelaufen' || st.zustand === 'fehler'
+                      ? 'error'
+                      : st.zustand === 'laeuft_ab'
+                      ? 'warning.main'
+                      : 'text.secondary'
+                  }
+                  sx={{ pl: 6, mt: -0.5 }}
+                >
+                  {st.text}
+                </Typography>
+              )}
+            </React.Fragment>
+          )
+        })}
       </Stack>
 
       <Divider />
@@ -126,6 +159,72 @@ export function BeitraegeSettingsPanel({
               />
             }
             label={role === 'backstube' ? 'Backstube' : 'Verkauf'}
+          />
+        ))}
+      </Stack>
+
+      <Divider />
+      <Stack spacing={0.5}>
+        <Typography variant="h3" sx={{ fontSize: '1.1rem' }}>
+          Wer darf für Instagram und Facebook freigeben?
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          Diese Beiträge sind öffentlich. Der Inhaber immer; Standard: nur er.
+        </Typography>
+        {(['backstube', 'verkauf'] as const).map((role) => {
+          const list = draft.freigabeRollenOeffentlich ?? ['inhaber']
+          return (
+            <FormControlLabel
+              key={role}
+              control={
+                <Switch
+                  checked={list.includes(role)}
+                  onChange={(e) =>
+                    setDraft((d) => ({
+                      ...d,
+                      freigabeRollenOeffentlich: (
+                        ['inhaber', 'backstube', 'verkauf'] as const
+                      ).filter((r) =>
+                        r === 'inhaber'
+                          ? true
+                          : r === role
+                          ? e.target.checked
+                          : (
+                              d.freigabeRollenOeffentlich ?? ['inhaber']
+                            ).includes(r)
+                      ),
+                    }))
+                  }
+                />
+              }
+              label={role === 'backstube' ? 'Backstube' : 'Verkauf'}
+            />
+          )
+        })}
+        <Typography variant="body2" color="text.secondary" sx={{ pt: 1 }}>
+          Morgengruß und Verkaufsstart ohne Freigabe auch auf diese Kanäle
+          (Standard: aus):
+        </Typography>
+        {(['instagram', 'facebook'] as const).map((kanal) => (
+          <FormControlLabel
+            key={kanal}
+            control={
+              <Switch
+                checked={draft.autoOeffentlich?.[kanal] ?? false}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    autoOeffentlich: {
+                      instagram: false,
+                      facebook: false,
+                      ...d.autoOeffentlich,
+                      [kanal]: e.target.checked,
+                    },
+                  }))
+                }
+              />
+            }
+            label={kanal === 'instagram' ? 'Instagram' : 'Facebook'}
           />
         ))}
       </Stack>

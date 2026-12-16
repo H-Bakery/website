@@ -29,6 +29,7 @@
 #                                                    root; die API kommt nicht heran)
 #   /etc/bakery/github-app.pem                       root:root 0600 (nur hq-token.sh)
 #   /etc/bakery/hq-token                             root:bakery 0640 (App-Token, 1 h gültig)
+#   /etc/bakery/extern-medien-secret                 root:bakery 0640 (Signier-Geheimnis der Medien-Links, TASK-102)
 #
 # Exit-Codes: 0 ok · 1 Prüfung fehlgeschlagen (--check) · 2 falsche Umgebung
 set -euo pipefail
@@ -321,6 +322,15 @@ ensure_env() {
     secret="$(openssl rand -hex 32)"
     sed -i "s/^JWT_SECRET=\$/JWT_SECRET=$secret/" "$real"
     log "JWT_SECRET erzeugt"
+  fi
+  # TASK-102: Signier-Geheimnis der öffentlichen Medien-Links (Instagram holt Medien
+  # über /api/extern/medien/<Token>). Datei root:bakery 0640, in bakery.env als
+  # EXTERN_MEDIEN_SECRET_FILE eingetragen (ohne Geheimnis gibt es keine Links).
+  if [ ! -f "$BAKERY_ETC/extern-medien-secret" ]; then
+    (umask 0027 && openssl rand -hex 32 >"$BAKERY_ETC/extern-medien-secret")
+    chown root:"$APP_USER" "$BAKERY_ETC/extern-medien-secret"
+    chmod 0640 "$BAKERY_ETC/extern-medien-secret"
+    log "$BAKERY_ETC/extern-medien-secret erzeugt (EXTERN_MEDIEN_SECRET_FILE in bakery.env eintragen)"
   fi
   if [ ! -f "$BAKERY_ETC/restic-password" ]; then
     (umask 0077 && openssl rand -base64 32 >"$BAKERY_ETC/restic-password")
