@@ -23,6 +23,9 @@ const core = require('../../src/services/kundenkarte.core')
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const waCore = require('../../src/services/whatsapp-antworten.core')
 
+// Viele Anfragen je Fall (Scan, Buchen, Eingang) - unter Last mehr Zeit
+jest.setTimeout(30_000)
+
 let api: TestApp
 /** Verschiebt die Uhr des Dienstes (Prüfcode, 60 s, Tageslimit). */
 let offsetMs = 0
