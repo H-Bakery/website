@@ -5,4 +5,4 @@
 :HL["/assets/images/brand/wappen.svg","image"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"about","h":64,"c":"$Q2"}]]
-0:{"b":"zMnd6TgSc5I3WWM2gy8Bw","t":{"t":{"s":"","h":16,"c":"$Q1"}}}
+0:{"b":"T8I39hsi7axPY2XtbXlqZ","t":{"t":{"s":"","h":16,"c":"$Q1"}}}
