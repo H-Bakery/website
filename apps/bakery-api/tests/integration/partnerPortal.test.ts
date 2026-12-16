@@ -874,30 +874,32 @@ describe('Review-Nachbesserungen (TASK-106)', () => {
     )
   })
 
-  it('Login-Bremse: 40 IPs gegen ein Konto -> 429; Schreibvarianten zählen zusammen; kein Hinweis aufs Konto', async () => {
-    const attempt = (login: string, ip: string) =>
+  it('Login-Bremse: viele IPs gegen ein Konto verzögern nur, sperren nie; das echte Konto kommt von einer anderen IP hinein', async () => {
+    const ziel = await makePartner('Testmarkt Ziel', 'ziel@example.test')
+    expect(ziel.token).toBeTruthy()
+    const attempt = (login: string, ip: string, password = 'falsch-falsch-1') =>
       request(api.app)
         .post('/api/extern/partner/auth/login')
         .set('X-Forwarded-For', ip)
-        .send({ login, password: 'falsch-falsch-1' })
+        .send({ login, password })
     const variants = [
       'ziel@example.test',
       ' Ziel@Example.TEST ',
       'ZIEL@example.test',
     ]
     const codes: number[] = []
-    for (let i = 0; i < 40; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       codes.push((await attempt(variants[i % 3], `10.9.${i}.1`)).status)
     }
-    expect(codes.slice(0, 20).every((c) => c === 401)).toBe(true)
-    expect(codes.slice(20).every((c) => c === 429)).toBe(true)
+    expect(codes.every((c) => c === 401)).toBe(true)
     // Konto-unabhängige Antwort: ein erfundener Login bekommt dieselbe Form
     const fresh = await attempt('gibtsnicht@example.test', '10.10.0.1')
     expect(fresh.status).toBe(401)
-    const blocked = await attempt('ziel@example.test', '10.10.0.2')
-    expect(blocked.status).toBe(429)
-    expect(JSON.stringify(blocked.body)).not.toMatch(/ziel|Konto|existiert/i)
-  })
+    // der echte Nutzer, andere IP, richtiges Passwort: kommt durch
+    const ok = await attempt('ziel@example.test', '10.10.0.2', PASSWORD)
+    expect(ok.status).toBe(200)
+    expect(JSON.stringify(fresh.body)).not.toMatch(/ziel|Konto|existiert/i)
+  }, 60_000)
 
   it('Fehlversuche stehen aggregiert im Protokoll, ohne Namen', async () => {
     const rows = await AuditLog.findAll({

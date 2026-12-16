@@ -1327,6 +1327,10 @@ export class PreordersService {
       const refused = options.guard?.(current)
       if (refused) return refused
       const points = await this.pickupPoints(transaction)
+      const owned = await Preorder.findByPk(current.id, {
+        attributes: ['id', 'businessCustomerId'],
+        transaction,
+      })
       const input = options.mapBody ? options.mapBody(current) : body
       const result = core.normalizeOrderInput(
         input,
@@ -1336,7 +1340,7 @@ export class PreordersService {
           options.requireVariant !== false,
           options.lockCancelled === true,
           options.strictPickup === true,
-          current.businessCustomerId != null
+          owned?.businessCustomerId != null
         )
       )
       if (result.error) {

@@ -99,7 +99,6 @@ export function createPartnerPortal(deps: PartnerPortalDeps): {
         {
           windowMs: 10 * 60 * 1000,
           perIpAccountMax: 10,
-          perAccountMax: 20,
           perIpMax: 30,
         }
       ),
