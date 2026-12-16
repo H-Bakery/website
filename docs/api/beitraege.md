@@ -134,6 +134,9 @@ Der Marketing-Agent (TASK-100) rendert Videos mit `tools/marketing-video` und h�
   404; ohne Token 401/503) und dieselbe Prüfung wie beim Personen-Upload: Typ an den Bytes, Fotos bis 15 MB und auf
   1600 px verkleinert, Videos MP4/MOV bis 100 MB und 60 s, Videos werden in eine Temp-Datei gestreamt.
 - Eigenes Tageskontingent für den Agenten: 300 MB je Berliner Tag (429 `upload_quota`), getrennt von den 500 MB je Person.
+  Parallele und chunked Uploads werden vorab reserviert (Content-Length, sonst die Obergrenze) und unter einem Mutex
+  nachgeprüft; passt der Content-Type nicht zum Inhalt eines Fotos: 415. Liegengebliebene `.upload`-Dateien räumt der
+  Aufräumlauf nach 1 h weg.
 - Das Medium hat `herkunft = 'agent'` (Migration `20271001000200`), erzeugt **keinen Anlass** und darf nur in Entwürfen
   des Agenten stecken: `PATCH` eines Beitrags einer Person mit so einem Medium gibt 422 `agent_medium`. Der Agent
   nennt die Medium-Id danach beim Anlegen des Entwurfs (`medien: [id]`).
@@ -143,5 +146,6 @@ Der Marketing-Agent (TASK-100) rendert Videos mit `tools/marketing-video` und h�
 - `GET /api/beitraege/agent/kontext` enthält `zeiten`: die festen Zeiten je Art aus den Einstellungen (Berlin, `HH:MM`),
   z. B. `{ "morgengruss": "06:00", "verkaufsstart": "07:00", "angebot": "08:00" }` (Arten ohne feste Zeit fehlen).
 - `GET /api/beitraege/agent/entwuerfe`: jeder Eintrag trägt `createdAt` (ISO, UTC mit `Z`).
-- `POST /api/beitraege/agent/anlaesse/:id/verwerfen` `{ grund? }`: verwirft einen **offenen** Anlass (sonst 409, unbekannt
-  404). Der Grund (höchstens 200 Zeichen) steht nur im Audit (`beitrag.anlass_verworfen`, ohne Person, `durch: agent`).
+- `POST /api/beitraege/agent/anlaesse/:id/verwerfen` `{ grund? }`: verwirft einen **offenen** Anlass **ohne Medium** (sonst 409; Anlässe mit
+  Foto/Video verwirft nie der Agent: 409 `anlass_mit_medium`; höchstens 10 am Berliner Tag, danach 429 `verwerfen_limit`;
+  unbekannt 404). Ein Medium wird dabei nie gelöscht. Der Grund (höchstens 200 Zeichen) steht nur im Audit (`beitrag.anlass_verworfen`, ohne Person, `durch: agent`).

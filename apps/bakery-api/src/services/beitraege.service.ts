@@ -27,6 +27,7 @@ import { Op, Transaction } from 'sequelize'
 import { audit } from '../auth/audit'
 import {
   AppSetting,
+  AuditLog,
   Beitrag,
   BeitragAnlass,
   BeitragMedium,
@@ -99,6 +100,8 @@ function parseJson<T>(value: string | null | undefined, fallback: T): T {
 }
 
 const MAX_OFFENE_ENTWUERFE = 50
+/** Höchstens so viele Anlässe darf der Agent pro Berliner Tag verwerfen. */
+const AGENT_VERWERFEN_PRO_TAG = 10
 
 export interface MediumDto {
   id: number
@@ -488,7 +491,6 @@ export class BeitraegeService {
       }
     }
     let anlassId: number | null = null
-    let anlassFreitext = false
     if (input['anlassId'] !== undefined && input['anlassId'] !== null) {
       const n = Number(input['anlassId'])
       const anlass = Number.isInteger(n)
@@ -502,9 +504,6 @@ export class BeitraegeService {
         )
       }
       anlassId = anlass.id
-      const daten = parseJson<Record<string, unknown>>(anlass.daten, {})
-      anlassFreitext =
-        typeof daten['notiz'] === 'string' && daten['notiz'] !== ''
     }
     const offene = await Beitrag.count({
       where: { status: 'entwurf', quelle: 'agent' },
@@ -516,8 +515,8 @@ export class BeitraegeService {
         'Es warten schon zu viele Entwürfe auf die Freigabe.'
       )
     }
-    // Automatische Freigabe nur für Morgengruß/Verkaufsstart, nie mit Freitext
-    // eines Anlasses und höchstens 5 am Tag; sonst wartet der Entwurf auf einen Menschen.
+    // Automatische Freigabe nur für Morgengruß/Verkaufsstart, nie mit Anlass
+    // oder Medien und höchstens 5 am Tag; sonst wartet der Entwurf auf einen Menschen.
     const automatisch =
       core.autoFreigabeErlaubt(settings, art, {
         anlassId,
@@ -933,6 +932,54 @@ export class BeitraegeService {
     return path.join(this.medienDir, `${randomUUID()}.upload`)
   }
 
+  /** Laufende Uploads (reservierte Bytes) je Kontingent: `agent` oder `u<id>`. */
+  private readonly inflight = new Map<string, number>()
+  /** Serialisiert Nachprüfung + Insert, damit parallele Uploads das Kontingent nicht umgehen. */
+  private uploadLock: Promise<unknown> = Promise.resolve()
+
+  private async withUploadLock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.uploadLock.then(fn, fn)
+    this.uploadLock = run.catch(() => undefined)
+    return run
+  }
+
+  /**
+   * Reserviert `bytes` im Kontingent, bevor etwas geschrieben wird (synchron
+   * eingetragen, dann gegen Datenbank + andere laufende Uploads geprüft).
+   * Gibt die Freigabe-Funktion zurück oder die Ablehnung.
+   */
+  async reserveUpload(
+    userId: number | null | undefined,
+    bytes: number,
+    herkunft: 'person' | 'agent' = 'person'
+  ): Promise<Failure | (() => void)> {
+    const key = herkunft === 'agent' ? 'agent' : `u${userId ?? 0}`
+    this.inflight.set(key, (this.inflight.get(key) ?? 0) + bytes)
+    let released = false
+    const release = () => {
+      if (released) return
+      released = true
+      const left = (this.inflight.get(key) ?? 0) - bytes
+      if (left > 0) this.inflight.set(key, left)
+      else this.inflight.delete(key)
+    }
+    try {
+      const denied = await this.checkUploadQuota(
+        userId,
+        this.inflight.get(key) ?? bytes,
+        herkunft
+      )
+      if (denied) {
+        release()
+        return denied
+      }
+    } catch (error) {
+      release()
+      throw error
+    }
+    return release
+  }
+
   /** Vorab (Content-Length): ist der Tagesrahmen des Nutzers noch groß genug? */
   async checkUploadQuota(
     userId: number | null | undefined,
@@ -985,7 +1032,7 @@ export class BeitraegeService {
    */
   async uploadMedium(
     body: unknown,
-    query: { art?: unknown; notiz?: unknown },
+    query: { art?: unknown; notiz?: unknown; contentType?: unknown },
     req: Request | null,
     herkunft: 'person' | 'agent' = 'person'
   ): Promise<Result<{ medium: MediumDto; anlassId: number | null }>> {
@@ -1010,7 +1057,7 @@ export class BeitraegeService {
   private async storeUpload(
     body: unknown,
     tempFile: { file: string; size: number } | null,
-    query: { art?: unknown; notiz?: unknown },
+    query: { art?: unknown; notiz?: unknown; contentType?: unknown },
     req: Request | null,
     herkunft: 'person' | 'agent'
   ): Promise<Result<{ medium: MediumDto; anlassId: number | null }>> {
@@ -1048,6 +1095,23 @@ export class BeitraegeService {
     let dauerSek: number | null = null
 
     const image = buffer ? (core.detectImage(buffer) as string | null) : null
+    const declaredType = String(query.contentType ?? '')
+      .split(';')[0]
+      .trim()
+      .toLowerCase()
+    if (
+      buffer &&
+      image &&
+      declaredType &&
+      core.MEDIEN_TYPEN[declaredType] === 'bild' &&
+      declaredType !== image
+    ) {
+      return fail(
+        415,
+        'unsupported_media',
+        'Der Dateityp passt nicht zum Inhalt der Datei.'
+      )
+    }
     if (buffer && image) {
       if (buffer.length > core.LIMITS.bildBytes) {
         return fail(
@@ -1145,6 +1209,44 @@ export class BeitraegeService {
     }
     const mediumArt = (herkunft === 'agent' ? detected : art) as string
 
+    return this.withUploadLock(() =>
+      this.persistUpload({
+        datei,
+        data,
+        tempFile,
+        size,
+        typ,
+        mime,
+        breite,
+        hoehe,
+        dauerSek,
+        mediumArt,
+        notiz: notiz.value,
+        req,
+        herkunft,
+      })
+    )
+  }
+
+  /** Unter dem Upload-Mutex: Kontingent nachprüfen, Datei ablegen, Zeile anlegen. */
+  private async persistUpload(p: {
+    datei: string
+    data: Buffer | null
+    tempFile: { file: string; size: number } | null
+    size: number
+    typ: 'bild' | 'video'
+    mime: string
+    breite: number | null
+    hoehe: number | null
+    dauerSek: number | null
+    mediumArt: string
+    notiz: string | null
+    req: Request | null
+    herkunft: 'person' | 'agent'
+  }): Promise<Result<{ medium: MediumDto; anlassId: number | null }>> {
+    const { datei, data, tempFile, size, typ, mime, breite, hoehe } = p
+    const { dauerSek, mediumArt, req, herkunft } = p
+    const notiz = { value: p.notiz }
     const quota = await this.checkUploadQuota(req?.user?.id, size, herkunft)
     if (quota) return quota
 
@@ -1390,6 +1492,29 @@ export class BeitraegeService {
       const row = await BeitragAnlass.findByPk(n, { transaction })
       if (!row)
         return fail(404, 'not_found', 'Der Anlass wurde nicht gefunden.')
+      if (row.mediumId) {
+        return fail(
+          409,
+          'anlass_mit_medium',
+          'Anlässe mit Foto oder Video kann nur ein Mensch verwerfen.'
+        )
+      }
+      const day = waCore.berlinParts(this.now()).date as string
+      const heute = await AuditLog.count({
+        where: {
+          action: 'beitrag.anlass_verworfen',
+          createdAt: { [Op.gte]: core.berlinInstant(day, '00:00') },
+          userId: null,
+        },
+        transaction,
+      })
+      if (heute >= AGENT_VERWERFEN_PRO_TAG) {
+        return fail(
+          429,
+          'verwerfen_limit',
+          'Der Agent darf höchstens 10 Anlässe am Tag verwerfen.'
+        )
+      }
       const [count] = await BeitragAnlass.update(
         { status: 'verworfen' },
         { where: { id: n, status: 'offen' }, transaction }
@@ -1460,6 +1585,25 @@ export class BeitraegeService {
     )
   }
 
+  /** Liegengebliebene `.upload`/`.tmp`-Dateien (Absturz mitten im Upload), älter als 1 h. */
+  private cleanupStaleTemp(at: Date): void {
+    try {
+      const limit = at.getTime() - 3600 * 1000
+      for (const name of fs.readdirSync(this.medienDir)) {
+        if (
+          !/^[0-9a-f-]{36}\.[a-z0-9]+\.(upload|tmp)$|^[0-9a-f-]{36}\.upload$/.test(
+            name
+          )
+        )
+          continue
+        const file = path.join(this.medienDir, name)
+        if (fs.statSync(file).mtimeMs < limit) fs.rmSync(file, { force: true })
+      }
+    } catch {
+      // Verzeichnis fehlt noch: nichts zu tun.
+    }
+  }
+
   /**
    * Medien löschen, die älter als 14 Tage sind und weder zu einem Beitrag noch
    * zu einem offenen Anlass gehören (Datei und Zeile).
@@ -1468,6 +1612,7 @@ export class BeitraegeService {
     const cutoff = new Date(
       at.getTime() - core.LIMITS.medienAufraeumenTage * 24 * 3600 * 1000
     )
+    this.cleanupStaleTemp(at)
     const old = await BeitragMedium.findAll({
       where: { createdAt: { [Op.lt]: cutoff } },
       limit: 200,

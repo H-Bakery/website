@@ -26,12 +26,11 @@ module.exports = {
     }
   },
 
-  async down(queryInterface) {
-    const tables = (await queryInterface.showAllTables()).map((t) =>
-      typeof t === 'string' ? t : t.tableName
-    )
-    if (!tables.includes(TABLE)) return
-    const columns = await queryInterface.describeTable(TABLE)
-    if (columns[COLUMN]) await queryInterface.removeColumn(TABLE, COLUMN)
-  },
+  /**
+   * Bewusst ein No-op: `removeColumn` baut die Tabelle unter SQLite neu. Mit
+   * FOREIGN_KEYS=ON setzt das `beitrag_anlaesse.medium_id` (ON DELETE SET NULL)
+   * auf NULL und der Unique-Index auf `datei` geht verloren. Die Spalte ist
+   * additiv und harmlos (Standard `person`), sie bleibt stehen.
+   */
+  async down() {},
 }

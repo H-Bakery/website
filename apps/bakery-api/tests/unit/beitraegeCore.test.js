@@ -309,7 +309,7 @@ describe('Begrenzungen (Review TASK-101)', () => {
     }
   })
 
-  it('autoFreigabeErlaubt: nie mit Anlass-Freitext, nie für andere Arten', () => {
+  it('autoFreigabeErlaubt: nie mit Anlass, nie mit Medien, nie für andere Arten', () => {
     const s = core.normalizeSettings({
       freigabeNoetig: { morgengruss: false },
     }).settings

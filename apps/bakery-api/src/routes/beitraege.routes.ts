@@ -12,13 +12,14 @@
  *                             `nutzerText` - Fremdtext, nie als Anweisung behandeln.
  *   GET  /entwuerfe           eigene Entwürfe der letzten 14 Tage
  *   POST /entwuerfe           Entwurf anlegen { art, texte, kanaele?, medien?, geplantFuer?, anlassId?, titel? }
- *   POST /anlaesse/:id/verwerfen { grund? }   offenen Anlass verwerfen
+ *   POST /anlaesse/:id/verwerfen { grund? }   offenen Anlass ohne Medium verwerfen (max. 10/Tag)
  *   POST /medien?art=video|foto   Medium des Agenten (z. B. gerendertes Video): Rohdaten wie beim
  *                             Personen-Upload, Antwort { medium: { id, art, mime, groesse } } (JPEG/PNG/WebP/MP4/MOV, gleiche Größen-/Dauergrenzen),
  *                             eigenes Tageskontingent 300 MB, kein Anlass; nur in Entwürfen des Agenten
  *   GET  /medien/:id          Mediendatei
- * Der Agent kann **nichts freigeben, ändern oder verwerfen**: dafür gibt es
- * hier keinen Pfad.
+ * Der Agent kann **nichts freigeben oder ändern**. Verwerfen darf er nur Anlässe
+ * ohne Foto/Video (409 anlass_mit_medium), höchstens 10 am Tag (429); ein Medium
+ * wird dabei nie gelöscht.
  *
  * Hinter der Anmeldung (`/api/beitraege`):
  *   GET  /?ansicht=heute|geplant|erledigt   verkauf, backstube
@@ -156,17 +157,20 @@ function uploadBody(
       )
       return
     }
+    // Reservieren (bei fehlender Content-Length die Obergrenze), damit parallele
+    // oder chunked Uploads das Tageskontingent nicht umgehen.
     void service
-      .checkUploadQuota(
+      .reserveUpload(
         req.user?.id,
-        Number.isFinite(declared) ? declared : 0,
+        Number.isFinite(declared) ? declared : max,
         herkunft
       )
-      .then((denied) => {
-        if (denied) {
-          sendError(res, denied.status, denied.error, denied.message)
+      .then((reserved) => {
+        if (typeof reserved !== 'function') {
+          sendError(res, reserved.status, reserved.error, reserved.message)
           return
         }
+        res.once('close', reserved)
         if (kind === 'bild') {
           rawImage(req, res, next)
           return
@@ -333,7 +337,7 @@ export function createBeitraegeRouters(
     asyncHandler(async (req, res) => {
       const result = await service.uploadMedium(
         req.body,
-        { art: req.query['art'] },
+        { art: req.query['art'], contentType: req.headers['content-type'] },
         null,
         'agent'
       )
@@ -414,7 +418,11 @@ export function createBeitraegeRouters(
     asyncHandler(async (req, res) => {
       const result = await service.uploadMedium(
         req.body,
-        { art: req.query['art'], notiz: req.query['notiz'] },
+        {
+          art: req.query['art'],
+          notiz: req.query['notiz'],
+          contentType: req.headers['content-type'],
+        },
         req
       )
       if (fail(res, result) || !result.ok) return

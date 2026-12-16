@@ -11,6 +11,7 @@ import * as path from 'path'
 import request from 'supertest'
 import sharp from 'sharp'
 
+import { BeitraegeService } from '../../src/services/beitraege.service'
 import {
   AuditLog,
   Beitrag,
@@ -313,6 +314,55 @@ describe('Medien des Agenten (POST /agent/medien)', () => {
     // die Kontingente von Personen und Agent sind getrennt
     expect((await post(png, 'image/png')).status).toBe(201)
   })
+
+  it('parallele Uploads umgehen das Tageskontingent nicht', async () => {
+    const size = mp4(5).length
+    const used =
+      (await BeitragMedium.sum('groesse', { where: { herkunft: 'agent' } })) ||
+      0
+    const seed = await BeitragMedium.create({
+      datei: '00000000-0000-0000-0000-0000000000b1.mp4',
+      typ: 'video',
+      mime: 'video/mp4',
+      groesse: 300 * 1024 * 1024 - used - size - 1, // es passt genau einer
+      herkunft: 'agent',
+    } as never)
+    const results = await Promise.all(
+      [1, 2, 3].map(() => post(mp4(5), 'video/mp4'))
+    )
+    const codes = results.map((r) => r.status).sort()
+    await BeitragMedium.destroy({ where: { id: seed.id } })
+    expect(codes).toEqual([201, 429, 429])
+  })
+
+  it('Content-Type und Inhalt eines Fotos müssen zusammenpassen (415)', async () => {
+    const res = await post(png, 'image/jpeg')
+    expect(res.status).toBe(415)
+  })
+
+  it('der Aufräumlauf entfernt liegengebliebene .upload-Dateien nach einer Stunde', async () => {
+    const svc = new BeitraegeService(
+      { products: async () => [], now: () => NOW } as never,
+      { medienDir, now: () => NOW }
+    )
+    const old = path.join(
+      medienDir,
+      '00000000-0000-0000-0000-0000000000c1.upload'
+    )
+    const fresh = path.join(
+      medienDir,
+      '00000000-0000-0000-0000-0000000000c2.upload'
+    )
+    fs.writeFileSync(old, 'x')
+    fs.writeFileSync(fresh, 'x')
+    const past = new Date(NOW.getTime() - 2 * 3600 * 1000)
+    fs.utimesSync(old, past, past)
+    fs.utimesSync(fresh, NOW, NOW)
+    await svc.cleanupMedia(NOW)
+    expect(fs.existsSync(old)).toBe(false)
+    expect(fs.existsSync(fresh)).toBe(true)
+    fs.rmSync(fresh, { force: true })
+  })
 })
 
 describe('Agent: Entwürfe mit Zeit, Anlässe verwerfen', () => {
@@ -325,18 +375,16 @@ describe('Agent: Entwürfe mit Zeit, Anlässe verwerfen', () => {
     expect(found.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/)
   })
 
+  const ausverkauf = () =>
+    BeitragAnlass.create({
+      typ: 'ausverkauf',
+      art: 'ausverkauf',
+      daten: JSON.stringify({ notiz: 'Brötchen aus' }),
+      status: 'offen',
+    } as never)
+
   it('der Agent verwirft einen offenen Anlass, einmal, mit Audit ohne Person', async () => {
-    const up = await request(api.app)
-      .post('/api/beitraege/medien')
-      .set(tokens['verkauf'])
-      .set('Content-Type', 'image/png')
-      .send(
-        Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-          'base64'
-        )
-      )
-    const id = up.body.data.anlassId
+    const id = (await ausverkauf()).id
     const url = `/api/beitraege/agent/anlaesse/${id}/verwerfen`
     expect((await request(api.app).post(url).send({})).status).toBe(401)
     expect(
@@ -374,6 +422,47 @@ describe('Agent: Entwürfe mit Zeit, Anlässe verwerfen', () => {
     })
     expect(rows).toHaveLength(1)
     expect(rows[0].userId).toBeNull()
+  })
+
+  it('Anlässe mit Foto oder Video verwirft der Agent nie (409, Medium bleibt)', async () => {
+    const up = await request(api.app)
+      .post('/api/beitraege/medien')
+      .set(tokens['verkauf'])
+      .set('Content-Type', 'image/png')
+      .send(
+        Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64'
+        )
+      )
+    const id = up.body.data.anlassId
+    const res = await request(api.app)
+      .post(`/api/beitraege/agent/anlaesse/${id}/verwerfen`)
+      .set(agent())
+      .send({})
+    expect(res.status).toBe(409)
+    expect(res.body.error).toBe('anlass_mit_medium')
+    expect((await BeitragAnlass.findByPk(id))?.status).toBe('offen')
+    expect(await BeitragMedium.findByPk(up.body.data.medium.id)).not.toBeNull()
+  })
+
+  it('höchstens 10 verworfene Anlässe pro Berliner Tag (429)', async () => {
+    await AuditLog.destroy({ where: { action: 'beitrag.anlass_verworfen' } })
+    const codes: number[] = []
+    for (let n = 0; n < 11; n += 1) {
+      const a = await ausverkauf()
+      const r = await request(api.app)
+        .post(`/api/beitraege/agent/anlaesse/${a.id}/verwerfen`)
+        .set(agent())
+        .send({})
+      codes.push(r.status)
+      if (n === 10) {
+        expect(r.body.error).toBe('verwerfen_limit')
+        expect((await BeitragAnlass.findByPk(a.id))?.status).toBe('offen')
+      }
+    }
+    expect(codes.slice(0, 10)).toEqual(Array(10).fill(200))
+    expect(codes[10]).toBe(429)
   })
 })
 
