@@ -274,7 +274,8 @@ ensure_user() {
 ensure_dirs() {
   install -d -m 0750 -o root -g "$APP_USER" "$BAKERY_ETC"
   install -d -m 0750 -o "$APP_USER" -g "$APP_USER" "$BAKERY_VAR" "$STATE_DIR" \
-    "$BAKERY_VAR/backup" "$BAKERY_VAR/backup/snapshots" "$BAKERY_VAR/backup/current"
+    "$BAKERY_VAR/backup" "$BAKERY_VAR/backup/snapshots" "$BAKERY_VAR/backup/current" \
+    "$BAKERY_VAR/medien"
   # /opt/bakery gehört root: sonst könnte bakery (oder ein npm-Skript beim
   # Build) bin/ umbenennen und root ein eigenes deploy.sh unterschieben.
   install -d -m 0755 -o root -g root "$BAKERY_ROOT" "$BAKERY_ROOT/bin"

@@ -27,6 +27,8 @@
  *   Geschaeftskunde, ExternPartnerZugang,
  *   PartnerBestellung                            geschaeftskunden, extern_partner_zugaenge,
  *                                                partner_bestellungen (TASK-106 Partnerportal)
+ *   Beitrag, BeitragMedium, BeitragAnlass        beitraege, beitrag_medien, beitrag_anlaesse
+ *                                                (TASK-101 Beiträge)
  *
  * The legacy models (Cash, Chat, Product, Order, Inventory, Recipe, ...) were
  * deleted with the unmounted code in B12; their tables may still sit in an old
@@ -86,6 +88,9 @@ import { default as ExternRefreshToken } from './ExternRefreshToken'
 import { default as Geschaeftskunde } from './Geschaeftskunde'
 import { default as ExternPartnerZugang } from './ExternPartnerZugang'
 import { default as PartnerBestellung } from './PartnerBestellung'
+import { default as Beitrag } from './Beitrag'
+import { default as BeitragMedium } from './BeitragMedium'
+import { default as BeitragAnlass } from './BeitragAnlass'
 
 // Sequelize instance - set during initializeModels
 let _sequelize: Sequelize | undefined
@@ -152,6 +157,9 @@ export {
   Geschaeftskunde,
   ExternPartnerZugang,
   PartnerBestellung,
+  Beitrag,
+  BeitragMedium,
+  BeitragAnlass,
 }
 
 /** The models `initializeModels()` sets up, in dependency order. */
@@ -207,6 +215,9 @@ export const PILOT_MODELS = [
   Geschaeftskunde,
   ExternPartnerZugang,
   PartnerBestellung,
+  BeitragMedium,
+  BeitragAnlass,
+  Beitrag,
 ] as const
 
 export async function initializeModels(seq: Sequelize): Promise<void> {

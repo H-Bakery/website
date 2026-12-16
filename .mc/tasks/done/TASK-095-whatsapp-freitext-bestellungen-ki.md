@@ -2,7 +2,7 @@
 id: TASK-095
 title: WhatsApp-Freitext-Bestellungen - lokale KI (Qwen) schlägt Einträge vor, die Verkäuferin entscheidet
 slug: whatsapp-freitext-bestellungen-ki
-status: in-progress
+status: done
 priority: 2
 owner: ''
 projects: []

@@ -248,6 +248,36 @@ export async function startServer(
     ? setInterval(purgeExtern, 60 * 60 * 1000)
     : null
   externPurgeTimer?.unref()
+  // TASK-101: fällige, von Menschen freigegebene Beiträge → Kanal-Adapter
+  // (nur „Test“). Bedingtes UPDATE im Dienst: auch mit mehreren Prozessen sicher.
+  const beitraegeJob = app.locals['beitraegeJob'] as
+    | (() => Promise<number>)
+    | undefined
+  const beitraegeLease = app.locals['beitraegeLease'] as
+    | (() => Promise<void>)
+    | undefined
+  ;(app.locals['beitraegeStartup'] as (() => void) | undefined)?.()
+  let publishing = false
+  const beitraegeTimer = beitraegeJob
+    ? setInterval(() => {
+        // Verlorene Aufträge zurücksetzen - auch wenn ein Lauf gerade hängt.
+        void beitraegeLease?.().catch(() => undefined)
+        if (publishing) return
+        publishing = true
+        Promise.resolve()
+          .then(() => beitraegeJob())
+          .catch((error) =>
+            console.warn(
+              '[WARN] Beiträge: Veröffentlichungslauf fehlgeschlagen:',
+              error instanceof Error ? error.name : 'Error'
+            )
+          )
+          .finally(() => {
+            publishing = false
+          })
+      }, Math.max(1000, Number(process.env['BEITRAEGE_JOB_MS']) || 60_000))
+    : null
+  beitraegeTimer?.unref()
   // W4: catch up Backzettel deltas missed while no master data was loadable
   // (or written by the CLI import) - in the background, never fatal.
   const reconcile = app.locals['reconcileBackzettelDeltas'] as
@@ -304,6 +334,7 @@ export async function startServer(
           zeiterfassung.stop()
           if (eingangTimer) clearInterval(eingangTimer)
           if (externPurgeTimer) clearInterval(externPurgeTimer)
+          if (beitraegeTimer) clearInterval(beitraegeTimer)
           return zeiterfassung.idle()
         })
         .then(() => sequelize.close())

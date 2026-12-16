@@ -48,6 +48,14 @@ import {
   EingangRouterOptions,
 } from './routes/eingang.routes'
 import { EingangService } from './services/eingang.service'
+import {
+  BeitraegeRouterOptions,
+  createBeitraegeRouters,
+} from './routes/beitraege.routes'
+import {
+  BeitraegeOptions,
+  BeitraegeService,
+} from './services/beitraege.service'
 import { createPriceListRouter } from './routes/price-list.routes'
 import { PreordersOptions } from './services/preorders.service'
 import { createDeliveryToursRouter } from './routes/delivery-tours.routes'
@@ -79,10 +87,19 @@ import {
 import { VoiceOptions } from './services/sprache.service'
 import { createAbgleichService } from './services/abgleich.service'
 import { createKennzahlenRouter } from './routes/kennzahlen.routes'
+import { createKassenpflegeRouter } from './routes/kassenpflege.routes'
+import {
+  createKassenpflegeService,
+  type KassenpflegeOptions,
+} from './services/kassenpflege.service'
 import { createKennzahlenWocheService } from './services/kennzahlen-woche.service'
 import { DienstplanService } from './services/dienstplan.service'
+import { WochenplanService } from './services/wochenplan.service'
+import { createWochenplanRouter } from './routes/wochenplan.routes'
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const vacationCore = require('./services/vacation.core')
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const openingHoursTable = require('./services/opening-hours.core')
 import {
   createAbgleichRouter,
   AbgleichRouterOptions,
@@ -168,6 +185,11 @@ export interface CreateAppOptions {
    */
   abgleich?: AbgleichRouterOptions
   /**
+   * Kassenpflege-Liste (TASK-098, inhaber): Skript aus hq. Default: `hqDir` des
+   * Backzettels; Tests setzen `run`.
+   */
+  kassenpflege?: KassenpflegeOptions
+  /**
    * Dienstplan (TASK-042, in the pilot for the owner): clock and finance dir (Ruhetage
    * from `config/targets.json`) for tests. Default: `hq.financeDir`.
    */
@@ -203,6 +225,12 @@ export interface CreateAppOptions {
    * `EXTERN_API=an` antwortet der ganze Pfad 404.
    */
   extern?: ExternOptions
+  /**
+   * Beiträge (TASK-101): Token des Marketing-Agenten (Standard
+   * `MARKETING_AGENT_TOKEN`; ohne Token antwortet die Schnittstelle 503),
+   * Medienverzeichnis (`MEDIEN_DIR`), Adapter und Uhr (Tests).
+   */
+  beitraege?: BeitraegeRouterOptions & BeitraegeOptions
 }
 
 export function createApp(options: CreateAppOptions = {}): Application {
@@ -303,6 +331,19 @@ export function createApp(options: CreateAppOptions = {}): Application {
     options.eingang
   )
   app.use('/api/eingang/whatsapp', eingang.ingest)
+  // TASK-101: Beiträge. Der Marketing-Agent auf der Box hat ein eigenes Token
+  // (kein Benutzer), nur unter `/api/beitraege/agent`; er kann nichts freigeben.
+  const beitraege = createBeitraegeRouters(
+    new BeitraegeService(
+      {
+        products: () => preorders.service.catalogueForLlm(),
+        now: () => preorders.service.now(),
+      },
+      options.beitraege
+    ),
+    options.beitraege
+  )
+  app.use('/api/beitraege/agent', beitraege.agent)
 
   // TASK-104: der öffentliche Zugang für Partner/Kunden - vor dem Guard, weil er
   // keine Verwaltungssitzung kennt, und mit eigenen Tokens. Schalter aus = 404.
@@ -368,6 +409,7 @@ export function createApp(options: CreateAppOptions = {}): Application {
   app.use('/api/deliveries', preorders.deliveries)
   app.use('/api/orders', preorders.orders)
   app.use('/api/eingang', eingang.inbox)
+  app.use('/api/beitraege', beitraege.api)
   // TASK-096: Assistent (nur inhaber, persönliche Sitzung); liest nur GET über Loopback
   app.use(
     '/api/assistent',
@@ -449,23 +491,27 @@ export function createApp(options: CreateAppOptions = {}): Application {
     }
   )
   app.use('/api/abgleich', createAbgleichRouter(abgleich))
+  // Eine Instanz: Verwaltung (/api/kassenpflege) und Montagsplan teilen sich
+  // Zwischenspeicher und Skriptlauf.
+  const kassenpflege = createKassenpflegeService({
+    hqDir: backzettel.source.paths.hqDir,
+    log: options.hq?.log?.warn,
+    ...options.kassenpflege,
+  })
+  app.use('/api/kassenpflege', createKassenpflegeRouter(kassenpflege))
   const dienstplanConfig = {
     financeDir: options.hq?.financeDir,
     log: options.hq?.log?.warn,
     ...options.dienstplan,
   }
-  app.use(
-    '/api/kennzahlen',
-    createKennzahlenRouter(
-      createKennzahlenWocheService(
-        backzettel.source,
-        rest,
-        abgleich,
-        new DienstplanService(dienstplanConfig),
-        { today: options.hq?.today, log: options.hq?.log?.warn }
-      )
-    )
+  const kennzahlenWoche = createKennzahlenWocheService(
+    backzettel.source,
+    rest,
+    abgleich,
+    new DienstplanService(dienstplanConfig),
+    { today: options.hq?.today, log: options.hq?.log?.warn }
   )
+  app.use('/api/kennzahlen', createKennzahlenRouter(kennzahlenWoche))
   // Z14: closed days of the calendar (kalender.yaml) block the pickup date.
   preorders.service.useCalendar(() => {
     const loaded = backzettel.source.load()
@@ -499,6 +545,45 @@ export function createApp(options: CreateAppOptions = {}): Application {
   )
   // `server.ts` ruft das jede Minute auf (💤 → 👀, sobald geöffnet ist).
   app.locals['eingangSweep'] = () => eingang.service.sweepOpening()
+  // TASK-101: Tageskontext des Marketing-Agenten - Backzettel (nur Namen),
+  // Öffnungszeiten wie bei den WhatsApp-Reaktionen (Einstellung des Inhabers,
+  // sonst die Ladenzeiten) samt Ruhetagen und Feiertagen.
+  beitraege.service.useSources({
+    backzettel: async (date) => {
+      const list: any = await backzettel.service.getBakeList(date)
+      if (!list || list.status !== 'ok') return null
+      const names: string[] = []
+      for (const section of list.sections ?? []) {
+        for (const line of section.lines ?? []) {
+          const name = String(line.name ?? '').trim()
+          if (name && !names.includes(name)) names.push(name)
+        }
+      }
+      return names
+    },
+    oeffnungszeiten: async (date) => {
+      const closed = vacationCore.dayInfo(
+        date,
+        eingangDays.closedWeekdays().weekdays,
+        eingangDays.calendarData()
+      ).closed as boolean
+      if (closed) return { geschlossen: true }
+      const weekday = new Date(`${date}T12:00:00Z`).getUTCDay() || 7
+      const custom = await eingang.service.openingHours()
+      const hours = custom
+        ? custom[String(weekday)]
+        : openingHoursTable.openingHoursForWeekday(weekday)
+      return hours
+        ? { geschlossen: false, opens: hours.opens, closes: hours.closes }
+        : { geschlossen: true }
+    },
+  })
+  // `server.ts` ruft das regelmäßig auf: fällige freigegebene Beiträge → Adapter.
+  app.locals['beitraegeJob'] = () => beitraege.service.publishDue()
+  app.locals['beitraegeLease'] = () => beitraege.service.resetStaleClaims()
+  app.locals['beitraegeStartup'] = () => {
+    beitraege.service.checkMedienDir()
+  }
   // Tests: wait for the background catch-ups a GET started.
   app.locals['backzettelIdle'] = () => backzettel.service.idle()
   // TASK-042 Dienstplan: employees, shifts, absences, vacation balance;
@@ -514,6 +599,25 @@ export function createApp(options: CreateAppOptions = {}): Application {
       zeiterfassung: options.zeiterfassung,
       ...dienstplanConfig,
     })
+  )
+  // TASK-097 Wochenplan: Anna (Bot-Konto, Rolle verkauf) liest ihn für den
+  // Montagsplan; Namen nur für den Inhaber-Teil.
+  app.use(
+    '/api/wochenplan',
+    createWochenplanRouter(
+      new WochenplanService(
+        new DienstplanService({
+          ...dienstplanConfig,
+          calendar: () => {
+            const loaded = backzettel.source.load()
+            return loaded.ok ? loaded.config.calendar : null
+          },
+        }),
+        kennzahlenWoche,
+        kassenpflege,
+        options.hq?.log?.warn
+      )
+    )
   )
   // Rezepte: reads inhaber/backstubenleiter/backstube, writes
   // inhaber/backstubenleiter; hq markdown, written like the products (B5/B5b).
