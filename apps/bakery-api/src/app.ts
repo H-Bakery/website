@@ -309,13 +309,16 @@ export function createApp(options: CreateAppOptions = {}): Application {
   // TASK-106: Partnerportal - die Kontoart `partner`; der Verwaltungs-Teil hängt
   // weiter unten hinter dem Guard (`/api/geschaeftskunden`). Rechnungs-PDF kommt
   // vom Rechnungsdienst (erst unten gebaut, daher der späte Zugriff).
-  let invoicePdf: (id: number) => ReturnType<InvoicesService['pdf']> = () => {
+  let invoicePdf: (
+    id: number,
+    variant?: 'original' | 'storniert'
+  ) => ReturnType<InvoicesService['pdf']> = () => {
     throw new Error('Rechnungsdienst noch nicht bereit')
   }
   const portal = createPartnerPortal({
     preorders: preorders.service,
     catalogue: () => hqProducts.service.read.list() as unknown[],
-    invoicePdf: (id) => invoicePdf(id),
+    invoicePdf: (id, variant) => invoicePdf(id, variant),
     appUrl: process.env['PARTNER_APP_URL'],
   })
   const extern = createExternModule({
@@ -545,7 +548,7 @@ export function createApp(options: CreateAppOptions = {}): Application {
     preorders: preorders.service,
     ...options.invoices,
   })
-  invoicePdf = (id) => invoices.service.pdf(id)
+  invoicePdf = (id, variant) => invoices.service.pdf(id, variant)
   app.use('/api/invoices', invoices.router)
   // TASK-106: Geschäftskunden, Einladungen, Eingang der Portal-Bestellungen
   app.use('/api/geschaeftskunden', portal.admin)

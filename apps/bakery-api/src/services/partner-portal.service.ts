@@ -15,7 +15,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto'
 import type { Request } from 'express'
-import { Op } from 'sequelize'
+import { Op, Transaction } from 'sequelize'
 
 import { leadTimeRuleForItems } from '@bakery/shop/feature-cart/lead-time'
 
@@ -33,7 +33,7 @@ import {
   getSequelize,
 } from '../models'
 import type { ExternAuthService } from './extern-auth.service'
-import type { PreordersService } from './preorders.service'
+import { isFailure, type PreordersService } from './preorders.service'
 import * as partnerStats from './partner-stats.service'
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -67,7 +67,8 @@ export interface PartnerPortalDeps {
   catalogue: () => unknown[]
   /** PDF einer ausgestellten Rechnung (`InvoicesService.pdf`). */
   invoicePdf: (
-    id: number
+    id: number,
+    variant?: 'original' | 'storniert'
   ) => Promise<{ filename: string; pdf: Buffer; sha256: string }>
   /** Basis der Einladungs-Links (z. B. Adresse der Partner-App), optional. */
   appUrl?: string
@@ -107,6 +108,8 @@ function toNumber(value: unknown, code = 'invalid_id'): number {
 
 export class PartnerPortalService {
   private extern: ExternAuthService | null = null
+  /** Letzte Protokollzeile je Konto und Rechnung (PDF-Abrufe). */
+  private readonly pdfAudit = new Map<string, number>()
 
   constructor(private readonly deps: PartnerPortalDeps) {}
 
@@ -329,51 +332,68 @@ export class PartnerPortalService {
     const expires = new Date(
       this.now().getTime() + core.INVITE_DAYS * 86_400_000
     )
-    const zugang = await getSequelize().transaction(async (transaction) => {
-      const existing = await ExternPartnerZugang.findOne({
-        where: { login },
-        transaction,
+    const taken = new PortalError(
+      409,
+      'login_taken',
+      'Dieses Login ist schon vergeben.'
+    )
+    const zugang = await getSequelize()
+      .transaction(async (transaction) => {
+        const existing = await ExternPartnerZugang.findOne({
+          where: { login },
+          transaction,
+        })
+        if (existing && existing.geschaeftskundeId !== kunde.id) {
+          throw new PortalError(
+            409,
+            'login_taken',
+            'Dieses Login ist schon vergeben.'
+          )
+        }
+        const fields = {
+          geschaeftskundeId: kunde.id,
+          login,
+          displayName,
+          passwordHash: null,
+          status: 'eingeladen' as const,
+          inviteHash: sha(token),
+          inviteExpiresAt: expires,
+          createdBy: req.user?.id ?? null,
+        }
+        let row: ExternPartnerZugang
+        if (existing) {
+          await existing.update(fields, { transaction })
+          await this.auth.revokeAccountSessions(
+            'partner',
+            existing.id,
+            'neu_eingeladen',
+            transaction
+          )
+          row = existing
+        } else {
+          row = await ExternPartnerZugang.create(fields, { transaction })
+        }
+        await audit(
+          req,
+          existing ? 'reinvite' : 'invite',
+          'extern_partner_zugang',
+          row.id,
+          { geschaeftskundeId: kunde.id },
+          { transaction }
+        )
+        return row
       })
-      if (existing && existing.geschaeftskundeId !== kunde.id) {
-        throw new PortalError(
-          409,
-          'login_taken',
-          'Dieses Login ist schon vergeben.'
-        )
-      }
-      const fields = {
-        geschaeftskundeId: kunde.id,
-        login,
-        displayName,
-        passwordHash: null,
-        status: 'eingeladen' as const,
-        inviteHash: sha(token),
-        inviteExpiresAt: expires,
-        createdBy: req.user?.id ?? null,
-      }
-      let row: ExternPartnerZugang
-      if (existing) {
-        await existing.update(fields, { transaction })
-        await this.auth.revokeAccountSessions(
-          'partner',
-          existing.id,
-          'neu_eingeladen',
-          transaction
-        )
-        row = existing
-      } else {
-        row = await ExternPartnerZugang.create(fields, { transaction })
-      }
-      await audit(
-        req,
-        existing ? 'reinvite' : 'invite',
-        'extern_partner_zugang',
-        row.id,
-        { geschaeftskundeId: kunde.id },
-        { transaction }
-      )
-      return row
-    })
+      .catch((error: unknown) => {
+        // Zwei Einladungen mit demselben Login gleichzeitig: der Unique-Index
+        // entscheidet, die zweite bekommt ein sauberes 409.
+        if (
+          (error as { name?: string })?.name ===
+          'SequelizeUniqueConstraintError'
+        ) {
+          throw taken
+        }
+        throw error
+      })
     const base = (this.deps.appUrl ?? '').replace(/\/+$/, '')
     return {
       zugang: this.zugangDto(zugang),
@@ -402,7 +422,13 @@ export class PartnerPortalService {
       )
     }
     await getSequelize().transaction(async (transaction) => {
-      await zugang.update({ status }, { transaction })
+      // Gesperrt: eine noch nicht eingelöste Einladung ist damit tot.
+      await zugang.update(
+        status === 'gesperrt'
+          ? { status, inviteHash: null, inviteExpiresAt: null }
+          : { status },
+        { transaction }
+      )
       if (status === 'gesperrt') {
         await this.auth.revokeAccountSessions(
           'partner',
@@ -456,14 +482,20 @@ export class PartnerPortalService {
     return row
   }
 
-  /** Rechnung oder Vorbestellung einem Geschäftskunden zuordnen (`null` = lösen). */
+  /**
+   * Rechnung oder Vorbestellung einem Geschäftskunden zuordnen. Gehört sie
+   * schon einem ANDEREN Kunden, ist das ein 409 `already_assigned`, solange
+   * der Aufrufer das Umhängen nicht ausdrücklich bestätigt (`confirm`) - sonst
+   * verschwindet sie ohne Spur aus dem Portal des bisherigen Partners.
+   */
   async assign(
     what: 'invoice' | 'preorder',
     entityId: unknown,
-    kundeId: number | null,
-    req: Request
+    kundeId: number,
+    req: Request,
+    confirm = false
   ) {
-    if (kundeId !== null) await this.findKunde(kundeId)
+    await this.findKunde(kundeId)
     const id = toNumber(entityId)
     const model: any = what === 'invoice' ? Invoice : Preorder
     const row = await model.findByPk(
@@ -481,18 +513,65 @@ export class PartnerPortalService {
           : 'Diese Vorbestellung gibt es nicht.'
       )
     }
-    await model.update(
+    const before: number | null = row.businessCustomerId ?? null
+    if (before !== null && before !== kundeId && !confirm) {
+      const other = await Geschaeftskunde.findByPk(before)
+      throw new PortalError(
+        409,
+        'already_assigned',
+        `${
+          what === 'invoice' ? 'Diese Rechnung' : 'Diese Vorbestellung'
+        } gehört schon zu „${
+          other?.name ?? 'einem anderen Geschäftskunden'
+        }“. Soll sie wirklich umgehängt werden?`
+      )
+    }
+    // Bedingt auf den gelesenen Stand: wer dazwischenfunkt, bekommt 409.
+    const [changed] = await model.update(
       { businessCustomerId: kundeId },
-      { where: { id }, silent: true }
+      {
+        where: { id, businessCustomerId: before },
+        silent: true,
+      }
     )
-    await audit(
-      req,
-      kundeId === null ? 'zuordnung_loesen' : 'zuordnen',
-      what,
-      id,
-      { geschaeftskundeId: kundeId }
-    )
+    if (changed !== 1) {
+      throw new PortalError(
+        409,
+        'conflict',
+        'Die Zuordnung hat sich gerade geändert. Bitte neu laden.'
+      )
+    }
+    await audit(req, before === null ? 'zuordnen' : 'umhaengen', what, id, {
+      geschaeftskundeId: kundeId,
+      vorher: before,
+    })
     return { id, businessCustomerId: kundeId }
+  }
+
+  /** Zuordnung lösen - nur dort, wo sie wirklich zu diesem Kunden gehört. */
+  async unassign(
+    what: 'invoice' | 'preorder',
+    entityId: unknown,
+    kundeId: number,
+    req: Request
+  ) {
+    const id = toNumber(entityId)
+    const model: any = what === 'invoice' ? Invoice : Preorder
+    const [changed] = await model.update(
+      { businessCustomerId: null },
+      { where: { id, businessCustomerId: kundeId }, silent: true }
+    )
+    if (changed !== 1) {
+      throw new PortalError(
+        409,
+        'not_assigned',
+        'Das gehört nicht (mehr) zu diesem Geschäftskunden.'
+      )
+    }
+    await audit(req, 'zuordnung_loesen', what, id, {
+      geschaeftskundeId: kundeId,
+    })
+    return { id, businessCustomerId: null }
   }
 
   // --------------------------------------------------------------- Eingang
@@ -557,70 +636,57 @@ export class PartnerPortalService {
         : row.pickupDate
     const pickupTime =
       src['pickupTime'] === undefined ? row.pickupTime : src['pickupTime']
-    // Anspruch anmelden: genau ein „Übernehmen“ gewinnt, auch bei Doppelklick.
-    const [claimed] = await PartnerBestellung.update(
+    // Alles in EINER Transaktion (der der Vorbestellung): Anspruch anmelden
+    // (genau ein „Übernehmen“ gewinnt, auch bei Doppelklick), Vorbestellung samt
+    // Geschäftskunde anlegen, Anfrage verknüpfen. Scheitert etwas, bleibt die
+    // Anfrage unverändert „neu“ - kein Zwischenzustand, kein Aufräumen von Hand.
+    const created = await this.deps.preorders.create(
       {
-        status: 'uebernommen',
-        handledAt: this.now(),
-        handledBy: req.user?.id ?? null,
+        channel: 'telefon',
+        customerName: kunde.name,
+        customerPhone: kunde.phone ?? undefined,
+        pickupDate,
+        pickupTime: pickupTime ?? undefined,
+        note: [`Partnerportal ${row.reference ?? ''}`.trim(), row.note]
+          .filter(Boolean)
+          .join(' · '),
+        items: row
+          .positions()
+          .map((p) => ({ productId: p.productId, quantity: p.quantity })),
       },
-      { where: { id: row.id, status: 'neu' } }
-    )
-    if (claimed !== 1) {
-      throw new PortalError(
-        409,
-        'already_handled',
-        'Diese Anfrage ist schon bearbeitet.'
-      )
-    }
-    const release = () =>
-      PartnerBestellung.update(
-        { status: 'neu', handledAt: null, handledBy: null },
-        { where: { id: row.id } }
-      )
-    let created
-    try {
-      created = await this.deps.preorders.create(
-        {
-          channel: 'telefon',
-          customerName: kunde.name,
-          customerPhone: kunde.phone ?? undefined,
-          pickupDate,
-          pickupTime: pickupTime ?? undefined,
-          note: [`Partnerportal ${row.reference ?? ''}`.trim(), row.note]
-            .filter(Boolean)
-            .join(' · '),
-          items: row
-            .positions()
-            .map((p) => ({ productId: p.productId, quantity: p.quantity })),
+      req,
+      {
+        requireVariant: false,
+        strictPickup: true,
+        auditAction: 'create_partnerportal',
+        businessCustomerId: kunde.id,
+        beforeCommit: async (record, transaction) => {
+          const [claimed] = await PartnerBestellung.update(
+            {
+              status: 'uebernommen',
+              handledAt: this.now(),
+              handledBy: req.user?.id ?? null,
+              preorderId: record.id,
+              pickupDate,
+            },
+            { where: { id: row.id, status: 'neu' }, transaction }
+          )
+          if (claimed !== 1) {
+            throw new PortalError(
+              409,
+              'already_handled',
+              'Diese Anfrage ist schon bearbeitet.'
+            )
+          }
         },
-        req,
-        {
-          requireVariant: false,
-          strictPickup: true,
-          auditAction: 'create_partnerportal',
-        }
-      )
-    } catch (error) {
-      await release()
-      throw error
-    }
-    if (!created.ok) {
-      await release()
+      }
+    )
+    if (isFailure(created)) {
       throw new PortalError(created.status, created.error, created.message)
     }
-    const preorderId = created.data.id
-    await Preorder.update(
-      { businessCustomerId: kunde.id },
-      { where: { id: preorderId }, silent: true }
-    )
-    await PartnerBestellung.update(
-      { preorderId, pickupDate },
-      { where: { id: row.id } }
-    )
     await row.reload()
     await audit(req, 'uebernehmen', 'partner_bestellung', row.id, {
-      preorderId,
+      preorderId: created.data.id,
     })
     return {
       ...this.bestellungDto(row, kunde.name),
@@ -681,14 +747,7 @@ export class PartnerPortalService {
       ? await Geschaeftskunde.findByPk(zugang.geschaeftskundeId)
       : null
     if (!zugang || !ok || zugang.status !== 'aktiv' || !kunde?.active) {
-      await auditQuietly(
-        null,
-        'extern_login_failed',
-        'extern_partner_zugang',
-        zugang?.id ?? null,
-        null,
-        { userId: null }
-      )
+      // Fehlversuche protokolliert der gemeinsame Baustein `loginGate` (aggregiert).
       throw new PortalError(
         401,
         'invalid_credentials',
@@ -735,6 +794,7 @@ export class PartnerPortalService {
     })
     if (
       !zugang ||
+      zugang.status !== 'eingeladen' ||
       !zugang.inviteExpiresAt ||
       zugang.inviteExpiresAt.getTime() < this.now().getTime()
     ) {
@@ -753,7 +813,14 @@ export class PartnerPortalService {
           inviteExpiresAt: null,
           lastLoginAt: this.now(),
         },
-        { where: { id: zugang.id, inviteHash: sha(token) }, transaction }
+        {
+          where: {
+            id: zugang.id,
+            inviteHash: sha(token),
+            status: 'eingeladen',
+          },
+          transaction,
+        }
       )
       if (claimed !== 1) throw refuse()
       await auditQuietly(
@@ -807,7 +874,8 @@ export class PartnerPortalService {
   private invoiceDto(row: Invoice) {
     // Festgeschriebene Summen der Rechnung (`invoice.core.js`) - nicht neu gerechnet.
     const sums = ((row.totals ?? {}) as Record<string, any>)['totals'] ?? {}
-    const amountCents = Number(sums['grandTotalCents'] ?? sums['dueCents'] ?? 0)
+    // Der zu zahlende Betrag (`dueCents`), nicht die Bruttosumme: Anzahlungen o. Ä. sind schon abgezogen.
+    const amountCents = Number(sums['dueCents'] ?? sums['grandTotalCents'] ?? 0)
     let state: 'bezahlt' | 'offen' | 'ueberfaellig' | 'storniert' = 'offen'
     if (row.status === 'storniert') state = 'storniert'
     else if (row.paid) state = 'bezahlt'
@@ -857,20 +925,33 @@ export class PartnerPortalService {
         businessCustomerId: kunde.id,
         status: { [Op.in]: ['ausgestellt', 'storniert'] },
       },
-      attributes: ['id'],
+      attributes: ['id', 'status'],
     })
     // Fremde und unbekannte Rechnungen sehen gleich aus: 404.
     if (!row)
       throw new PortalError(404, 'not_found', 'Diese Rechnung gibt es nicht.')
-    await auditQuietly(
-      null,
-      'extern_invoice_pdf',
-      'invoice',
+    // Höchstens eine Protokollzeile je Konto und Rechnung und Stunde: wiederholtes
+    // Herunterladen füllt das Protokoll nicht.
+    const key = `${zugangId}:${row.id}`
+    const nowMs = this.now().getTime()
+    const last = this.pdfAudit.get(key)
+    if (last === undefined || nowMs - last >= 3_600_000) {
+      if (this.pdfAudit.size >= 5000) this.pdfAudit.clear()
+      this.pdfAudit.set(key, nowMs)
+      await auditQuietly(
+        null,
+        'extern_invoice_pdf',
+        'invoice',
+        row.id,
+        { geschaeftskundeId: kunde.id },
+        { userId: null }
+      )
+    }
+    // Eine stornierte Rechnung wird in der Storno-Fassung ausgeliefert.
+    return this.deps.invoicePdf(
       row.id,
-      { geschaeftskundeId: kunde.id },
-      { userId: null }
+      row.status === 'storniert' ? 'storniert' : 'original'
     )
-    return this.deps.invoicePdf(row.id)
   }
 
   private catalogue(): Map<string, CatalogueProduct> {
@@ -956,52 +1037,109 @@ export class PartnerPortalService {
         lastDate: days?.to ?? '9999-12-31',
       })
     )
-    const open = await PartnerBestellung.count({
-      where: { geschaeftskundeId: kunde.id, status: 'neu' },
-    })
-    if (open >= core.MAX_OPEN_REQUESTS) {
-      throw new PortalError(
-        429,
-        'too_many_open',
-        'Es liegen schon viele offene Bestellungen vor. Wir melden uns - bitte etwas Geduld.'
+    const pieces = (value.items as Array<{ quantity: number }>).reduce(
+      (sum, i) => sum + i.quantity,
+      0
+    )
+    // Zählen, Wiederholung erkennen und Anlegen in EINER Transaktion mit
+    // sofortiger Schreibsperre (BEGIN IMMEDIATE): parallele Anfragen laufen
+    // nacheinander durch, das Limit lässt sich nicht überrennen.
+    const outcome = await getSequelize()
+      .transaction(
+        { type: Transaction.TYPES.IMMEDIATE },
+        async (transaction) => {
+          if (value.requestId) {
+            const earlier = await PartnerBestellung.findOne({
+              where: {
+                geschaeftskundeId: kunde.id,
+                requestId: value.requestId,
+              },
+              transaction,
+            })
+            if (earlier) return { row: earlier, duplicate: true }
+          }
+          const open = await PartnerBestellung.count({
+            where: { geschaeftskundeId: kunde.id, status: 'neu' },
+            transaction,
+          })
+          if (open >= core.MAX_OPEN_REQUESTS) {
+            throw new PortalError(
+              429,
+              'too_many_open',
+              'Es liegen schon viele offene Bestellungen vor. Wir melden uns - bitte etwas Geduld.'
+            )
+          }
+          const since = new Date(this.now().getTime() - 86_400_000)
+          const recent = await PartnerBestellung.findAll({
+            where: {
+              geschaeftskundeId: kunde.id,
+              createdAt: { [Op.gte]: since },
+            },
+            attributes: ['items'],
+            transaction,
+          })
+          const sentToday = recent.reduce(
+            (sum, r) => sum + r.positions().reduce((s, p) => s + p.quantity, 0),
+            0
+          )
+          if (sentToday + pieces > core.MAX_DAILY_PIECES) {
+            throw new PortalError(
+              429,
+              'daily_limit',
+              'Für heute sind schon sehr viele Stück bestellt worden. Bitte rufen Sie uns an.'
+            )
+          }
+          const created = await PartnerBestellung.create(
+            {
+              geschaeftskundeId: kunde.id,
+              zugangId: zugang.id,
+              status: 'neu',
+              pickupDate: value.pickupDate,
+              pickupTime: value.pickupTime,
+              note: value.note,
+              items: JSON.stringify(value.items),
+              totalCents: value.totalCents,
+              requestId: value.requestId,
+            },
+            { transaction }
+          )
+          await created.update(
+            { reference: `P-${String(created.id).padStart(4, '0')}` },
+            { transaction }
+          )
+          await auditQuietly(
+            null,
+            'extern_order',
+            'partner_bestellung',
+            created.id,
+            { geschaeftskundeId: kunde.id },
+            { userId: null, transaction }
+          )
+          return { row: created, duplicate: false }
+        }
       )
-    }
-    if (value.requestId) {
-      const earlier = await PartnerBestellung.findOne({
-        where: { geschaeftskundeId: kunde.id, requestId: value.requestId },
+      .catch(async (error: unknown) => {
+        // Unique-Index (Kunde, requestId) gewonnen von einer Parallelanfrage:
+        // das ist dieselbe Bestellung, kein Fehler.
+        if (
+          value.requestId &&
+          (error as { name?: string })?.name ===
+            'SequelizeUniqueConstraintError'
+        ) {
+          const earlier = await PartnerBestellung.findOne({
+            where: {
+              geschaeftskundeId: kunde.id,
+              requestId: value.requestId,
+            },
+          })
+          if (earlier) return { row: earlier, duplicate: true }
+        }
+        throw error
       })
-      if (earlier)
-        return { ...this.partnerOrderDto(earlier, null), duplicate: true }
+    if (outcome.duplicate) {
+      return { ...this.partnerOrderDto(outcome.row, null), duplicate: true }
     }
-    const row = await getSequelize().transaction(async (transaction) => {
-      const created = await PartnerBestellung.create(
-        {
-          geschaeftskundeId: kunde.id,
-          zugangId: zugang.id,
-          status: 'neu',
-          pickupDate: value.pickupDate,
-          pickupTime: value.pickupTime,
-          note: value.note,
-          items: JSON.stringify(value.items),
-          totalCents: value.totalCents,
-          requestId: value.requestId,
-        },
-        { transaction }
-      )
-      await created.update(
-        { reference: `P-${String(created.id).padStart(4, '0')}` },
-        { transaction }
-      )
-      await auditQuietly(
-        null,
-        'extern_order',
-        'partner_bestellung',
-        created.id,
-        { geschaeftskundeId: kunde.id },
-        { userId: null, transaction }
-      )
-      return created
-    })
+    const row = outcome.row
     return this.partnerOrderDto(row, null)
   }
 

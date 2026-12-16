@@ -155,9 +155,13 @@ export async function removeZugang(zugangId: number): Promise<void> {
 
 export async function assignInvoice(
   kundeId: number,
-  invoiceId: number
+  invoiceId: number,
+  confirm = false
 ): Promise<void> {
-  await apiClient.put(`${BASE}/${kundeId}/rechnungen/${invoiceId}`, {})
+  await apiClient.put(
+    `${BASE}/${kundeId}/rechnungen/${invoiceId}`,
+    confirm ? { confirm: true } : {}
+  )
 }
 
 export async function unassignInvoice(

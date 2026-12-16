@@ -17,7 +17,17 @@ Verwaltung `apps/bakery-management/src/app/admin/geschaeftskunden/`. API: [partn
   Abholliste). Wie beim WhatsApp-Eingang.
 - **Eigene Daten:** jede Abfrage der Partner-Seite filtert auf den Geschäftskunden des Tokens.
 - **Zugang:** Einladungslink (7 Tage, einmalig) → Partner setzt sein Passwort selbst. Sperren, neuer Link
-  und Deaktivieren des Kunden wirken sofort (Sitzungen enden).
+  und Deaktivieren des Kunden wirken sofort (Sitzungen enden). Sperren macht auch einen noch nicht
+  eingelösten Link unbrauchbar. **„Erneut einladen“ entsperrt:** wer einen gesperrten Zugang neu einlädt,
+  setzt ihn auf „eingeladen“; der neue Link (und das neue Passwort) gelten wieder.
+- **Anmelde-Bremse:** der gemeinsame Baustein `loginGate` aus TASK-104 (je IP + Login, je Login über alle
+  IPs 20 in 30 min, je IP); der Login wird vorher normalisiert; Fehlversuche stehen aggregiert als
+  `extern_login_failed` im Protokoll. Neue Bestellungen: höchstens 20 offene Anfragen und 2000 Stück je 24 h
+  je Partner; Prüfen und Anlegen laufen in einer Sofort-Transaktion.
+- **Zuordnung:** Umhängen einer schon zugeordneten Rechnung/Vorbestellung braucht eine Bestätigung (409
+  `already_assigned`, dann `confirm: true`); Lösen nur beim richtigen Kunden. Der Eingang ist wie die Seite
+  nur für den Inhaber (offen: Kachel „offene Partner-Anfragen“ auf „Heute“ und Zugriff für `verkauf`).
+- **Beträge:** der Partner sieht `dueCents` (zu zahlender Betrag); stornierte Rechnungen liefern das PDF in der Storno-Fassung.
 - **Zahlenstatus der Rechnung** kommt aus der Rechnung (`paid`, Fälligkeit); der Inhaber trägt die
   Zahlung wie bisher dort ein. Kein Bankabgleich.
 - **Preise für Partner:** die Katalogpreise (Ladenpreise); es gibt keine Partner-Preislisten (offene Frage).

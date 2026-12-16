@@ -151,9 +151,10 @@ module.exports = {
     await ensureIndex(
       queryInterface,
       KUNDEN,
-      'geschaeftskunden_partner_index',
+      // Ein Backschrank gehört höchstens einem Geschäftskunden (NULL ist mehrfach erlaubt).
+      'geschaeftskunden_partner_unique',
       ['partner_id'],
-      false
+      true
     )
     await ensureIndex(
       queryInterface,
@@ -206,16 +207,19 @@ module.exports = {
     }
   },
 
+  /**
+   * Nur die neuen Tabellen und die Indizes auf `invoices`/`preorders` entfernen.
+   * Die nullable Spalten `business_customer_id` bleiben bewusst stehen:
+   * `removeColumn` baut die Tabelle auf SQLite neu auf und löscht dabei per
+   * CASCADE `invoice_lines`/`preorder_items`, verliert Indizes und den
+   * AUTOINCREMENT-Zähler. Eine leere Spalte stört nichts.
+   */
   async down(queryInterface) {
     for (const table of ['invoices', 'preorders']) {
       const indexes = await queryInterface.showIndex(table)
       const name = `${table}_business_customer_index`
       if (indexes.some((i) => i.name === name)) {
         await queryInterface.removeIndex(table, name)
-      }
-      const columns = await queryInterface.describeTable(table)
-      if (columns['business_customer_id']) {
-        await queryInterface.removeColumn(table, 'business_customer_id')
       }
     }
     const existing = await tableNames(queryInterface)

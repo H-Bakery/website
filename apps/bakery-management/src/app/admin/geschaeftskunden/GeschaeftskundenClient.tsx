@@ -644,7 +644,24 @@ function KundeDialog(props: {
                   disabled={!invoiceId}
                   onClick={() =>
                     run(async () => {
-                      await assignInvoice(detail.id, Number(invoiceId))
+                      try {
+                        await assignInvoice(detail.id, Number(invoiceId))
+                      } catch (err) {
+                        // Gehört schon einem anderen Kunden: nur nach Rückfrage umhängen.
+                        if (
+                          (err as { code?: string }).code ===
+                            'already_assigned' &&
+                          window.confirm((err as Error).message)
+                        ) {
+                          await assignInvoice(
+                            detail.id,
+                            Number(invoiceId),
+                            true
+                          )
+                        } else {
+                          throw err
+                        }
+                      }
                       setInvoiceId('')
                       await reload()
                     }, 'Das Zuordnen ist fehlgeschlagen.')

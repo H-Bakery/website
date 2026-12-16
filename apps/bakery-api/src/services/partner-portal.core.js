@@ -28,6 +28,8 @@ const MAX_ITEMS = 50
 const MAX_QUANTITY = 999
 const MAX_NOTE = 500
 const MAX_OPEN_REQUESTS = 20
+/** Stück je Partner in 24 Stunden (alle Anfragen zusammen). */
+const MAX_DAILY_PIECES = 2000
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -327,6 +329,8 @@ function weekStart(date) {
   const shift = (d.getUTCDay() + 6) % 7
   d.setUTCDate(d.getUTCDate() - shift)
   const out = d.toISOString().slice(0, 10)
+  // Begrenzt: Daten kommen aus Anfragen, der Speicher soll nicht mitwachsen.
+  if (ISO_WEEK_CACHE.size >= 500) ISO_WEEK_CACHE.clear()
   ISO_WEEK_CACHE.set(date, out)
   return out
 }
@@ -378,6 +382,7 @@ module.exports = {
   ART_LABELS,
   INVITE_DAYS,
   MAX_OPEN_REQUESTS,
+  MAX_DAILY_PIECES,
   PREORDER_STATUS,
   REQUEST_STATUS,
   normalizeLogin,

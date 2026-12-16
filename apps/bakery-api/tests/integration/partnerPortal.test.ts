@@ -414,10 +414,8 @@ describe('Bestellungen: Eingang statt Backzettel', () => {
     expect(res.body.data.total).toBe(0.9)
   })
 
-  it('der Eingang zeigt die Anfrage; backstube sieht ihn nicht', async () => {
-    const res = await admin(verkauf).get(
-      '/api/geschaeftskunden/eingang?status=neu'
-    )
+  it('der Eingang zeigt die Anfrage; verkauf und backstube sehen ihn nicht', async () => {
+    const res = await owner().get('/api/geschaeftskunden/eingang?status=neu')
     expect(res.status).toBe(200)
     expect(res.body.data.map((r: { id: number }) => r.id)).toContain(requestId)
     expect(
@@ -427,10 +425,13 @@ describe('Bestellungen: Eingang statt Backzettel', () => {
     expect(
       (await admin(backstube).get('/api/geschaeftskunden/eingang')).status
     ).toBe(403)
+    expect(
+      (await admin(verkauf).get('/api/geschaeftskunden/eingang')).status
+    ).toBe(403)
   })
 
   it('„Übernehmen“ legt die Vorbestellung an - einmal; der Partner sieht „bestätigt“', async () => {
-    const res = await admin(verkauf)
+    const res = await owner()
       .post(`/api/geschaeftskunden/eingang/${requestId}/uebernehmen`)
       .send({})
     expect(res.status).toBe(200)
@@ -440,7 +441,7 @@ describe('Bestellungen: Eingang statt Backzettel', () => {
     expect(preorder?.businessCustomerId).toBe(nord.kundeId)
     expect(preorder?.pickupDate).toBe(date)
 
-    const twice = await admin(verkauf)
+    const twice = await owner()
       .post(`/api/geschaeftskunden/eingang/${requestId}/uebernehmen`)
       .send({})
     expect(twice.status).toBe(409)
@@ -461,7 +462,7 @@ describe('Bestellungen: Eingang statt Backzettel', () => {
         items: [{ productId: 'kornbrot-500g', quantity: 3 }],
       })
     const id = Number(created.body.data.ref.slice(1))
-    const res = await admin(verkauf)
+    const res = await owner()
       .post(`/api/geschaeftskunden/eingang/${id}/verwerfen`)
       .send({ reason: 'An dem Tag backen wir nicht.' })
     expect(res.status).toBe(200)
@@ -472,7 +473,7 @@ describe('Bestellungen: Eingang statt Backzettel', () => {
     expect(mine.body.data.rejectReason).toBe('An dem Tag backen wir nicht.')
     expect(
       (
-        await admin(verkauf)
+        await owner()
           .post(`/api/geschaeftskunden/eingang/${id}/verwerfen`)
           .send({})
       ).status
@@ -811,5 +812,286 @@ describe('Keine Geheimnisse im Audit-Log', () => {
         'uebernehmen',
       ])
     )
+  })
+})
+
+describe('Review-Nachbesserungen (TASK-106)', () => {
+  async function invite(kundeId: number, loginName: string) {
+    const res = await owner()
+      .post(`/api/geschaeftskunden/${kundeId}/einladung`)
+      .send({ login: loginName })
+    expect(res.status).toBe(201)
+    return res.body.data as { token: string; zugang: { id: number } }
+  }
+  const redeem = (token: string) =>
+    request(api.app)
+      .post('/api/extern/partner/auth/einladung')
+      .send({ token, password: PASSWORD })
+
+  it('eine gesperrte, noch nicht eingelöste Einladung lässt sich nicht mehr einlösen', async () => {
+    const kunde = await owner()
+      .post('/api/geschaeftskunden')
+      .send({ name: 'Testmarkt Gesperrt', art: 'gastro' })
+    const inv = await invite(kunde.body.data.id, 'gesperrt@example.test')
+    expect(
+      (
+        await owner().post(
+          `/api/geschaeftskunden/zugaenge/${inv.zugang.id}/sperren`
+        )
+      ).status
+    ).toBe(200)
+    const res = await redeem(inv.token)
+    expect(res.status).toBe(410)
+    const row = await ExternPartnerZugang.scope('withSecrets').findByPk(
+      inv.zugang.id
+    )
+    expect(row?.status).toBe('gesperrt')
+    expect(row?.passwordHash).toBeFalsy()
+    // Erneut einladen entsperrt: der neue Link funktioniert
+    const again = await invite(kunde.body.data.id, 'gesperrt@example.test')
+    expect((await redeem(again.token)).status).toBe(200)
+  })
+
+  it('zwei gleichzeitige Einladungen mit demselben Login: 409 login_taken, nie 500', async () => {
+    const a = await owner()
+      .post('/api/geschaeftskunden')
+      .send({ name: 'Testmarkt Eins', art: 'gastro' })
+    const b = await owner()
+      .post('/api/geschaeftskunden')
+      .send({ name: 'Testmarkt Zwei', art: 'gastro' })
+    const results = await Promise.all([
+      owner()
+        .post(`/api/geschaeftskunden/${a.body.data.id}/einladung`)
+        .send({ login: 'gleich@example.test' }),
+      owner()
+        .post(`/api/geschaeftskunden/${b.body.data.id}/einladung`)
+        .send({ login: 'gleich@example.test' }),
+    ])
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409])
+    expect(results.find((r) => r.status === 409)?.body.error).toBe(
+      'login_taken'
+    )
+  })
+
+  it('Login-Bremse: 40 IPs gegen ein Konto -> 429; Schreibvarianten zählen zusammen; kein Hinweis aufs Konto', async () => {
+    const attempt = (login: string, ip: string) =>
+      request(api.app)
+        .post('/api/extern/partner/auth/login')
+        .set('X-Forwarded-For', ip)
+        .send({ login, password: 'falsch-falsch-1' })
+    const variants = [
+      'ziel@example.test',
+      ' Ziel@Example.TEST ',
+      'ZIEL@example.test',
+    ]
+    const codes: number[] = []
+    for (let i = 0; i < 40; i += 1) {
+      codes.push((await attempt(variants[i % 3], `10.9.${i}.1`)).status)
+    }
+    expect(codes.slice(0, 20).every((c) => c === 401)).toBe(true)
+    expect(codes.slice(20).every((c) => c === 429)).toBe(true)
+    // Konto-unabhängige Antwort: ein erfundener Login bekommt dieselbe Form
+    const fresh = await attempt('gibtsnicht@example.test', '10.10.0.1')
+    expect(fresh.status).toBe(401)
+    const blocked = await attempt('ziel@example.test', '10.10.0.2')
+    expect(blocked.status).toBe(429)
+    expect(JSON.stringify(blocked.body)).not.toMatch(/ziel|Konto|existiert/i)
+  })
+
+  it('Fehlversuche stehen aggregiert im Protokoll, ohne Namen', async () => {
+    const rows = await AuditLog.findAll({
+      where: { action: 'extern_login_failed' },
+    })
+    expect(rows.length).toBeLessThan(10)
+    expect(JSON.stringify(rows.map((r) => r.toJSON()))).not.toMatch(/ziel@/)
+  })
+
+  it('stornierte Rechnung: PDF in der Storno-Fassung, Liste zeigt „Storniert“', async () => {
+    const inv = await Invoice.create({
+      number: 'RE-NORD-STORNO',
+      status: 'storniert',
+      buyerName: 'Synthetisch',
+      buyerCareOf: '',
+      buyerStreet: 'Musterstraße 1',
+      buyerPostcode: '66000',
+      buyerCity: 'Beispielstadt',
+      invoiceDate: '2026-03-02',
+      dueDate: '2026-03-16',
+      xml: '<x/>',
+      pdf: Buffer.from('%PDF-1.4 ORIGINAL RE-NORD-STORNO'),
+      pdfSha256: 'a'.repeat(64),
+      cancelPdf: Buffer.from('%PDF-1.4 STORNO RE-NORD-STORNO'),
+      cancelPdfSha256: 'b'.repeat(64),
+      cancelledAt: new Date(),
+      cancelReason: 'Test',
+      totals: { vat: [], totals: { grandTotalCents: 500, dueCents: 400 } },
+      businessCustomerId: nord.kundeId,
+    } as never)
+    const list = await portal(nord.token).get('/rechnungen')
+    const row = list.body.data.find(
+      (r: { number: string }) => r.number === 'RE-NORD-STORNO'
+    )
+    expect(row).toMatchObject({
+      status: 'storniert',
+      statusLabel: 'Storniert',
+      open: 0,
+      amount: 4,
+    })
+    const pdf = await portal(nord.token).get(`/rechnungen/${inv.id}/pdf`)
+    expect(pdf.status).toBe(200)
+    expect(Buffer.from(pdf.body).toString()).toContain('STORNO')
+    expect(Buffer.from(pdf.body).toString()).not.toContain('ORIGINAL')
+  })
+
+  it('PDF-Abrufe: höchstens eine Protokollzeile je Konto und Rechnung und Stunde', async () => {
+    const inv = (await Invoice.findOne({ where: { number: 'RE-NORD-1' } }))!
+    const count = () =>
+      AuditLog.count({
+        where: { action: 'extern_invoice_pdf', entityId: String(inv.id) },
+      })
+    await portal(nord.token).get(`/rechnungen/${inv.id}/pdf`)
+    const first = await count()
+    for (let i = 0; i < 5; i += 1) {
+      await portal(nord.token).get(`/rechnungen/${inv.id}/pdf`)
+    }
+    expect(await count()).toBe(first)
+    expect(first).toBe(1)
+  })
+
+  it('Zuordnung: Umhängen braucht Bestätigung, Lösen nur beim richtigen Kunden', async () => {
+    const inv = await Invoice.create({
+      number: 'RE-UMHAENGEN',
+      status: 'ausgestellt',
+      buyerName: 'x',
+      buyerCareOf: '',
+      buyerStreet: 'x',
+      buyerPostcode: '1',
+      buyerCity: 'x',
+      xml: '<x/>',
+      pdf: Buffer.from('%PDF'),
+      totals: { vat: [], totals: { dueCents: 100 } },
+      businessCustomerId: sv.kundeId,
+    } as never)
+    const refused = await owner()
+      .put(`/api/geschaeftskunden/${nord.kundeId}/rechnungen/${inv.id}`)
+      .send({})
+    expect(refused.status).toBe(409)
+    expect(refused.body.error).toBe('already_assigned')
+    expect((await Invoice.findByPk(inv.id))?.businessCustomerId).toBe(
+      sv.kundeId
+    )
+    // Lösen über den falschen Kunden: nichts passiert
+    const wrong = await owner().delete(
+      `/api/geschaeftskunden/${nord.kundeId}/rechnungen/${inv.id}`
+    )
+    expect(wrong.status).toBe(409)
+    expect((await Invoice.findByPk(inv.id))?.businessCustomerId).toBe(
+      sv.kundeId
+    )
+    const confirmed = await owner()
+      .put(`/api/geschaeftskunden/${nord.kundeId}/rechnungen/${inv.id}`)
+      .send({ confirm: true })
+    expect(confirmed.status).toBe(200)
+    expect((await Invoice.findByPk(inv.id))?.businessCustomerId).toBe(
+      nord.kundeId
+    )
+  })
+
+  describe('Bestellungen parallel', () => {
+    let partner: Partner
+    const date = futureDate(15)
+    beforeAll(async () => {
+      partner = await makePartner('Testmarkt Parallel', 'parallel@example.test')
+    })
+    const order = (requestId: string, quantity = 1) =>
+      portal(partner.token)
+        .post('/bestellungen')
+        .send({
+          pickupDate: date,
+          requestId,
+          items: [{ productId: 'musterweck', quantity }],
+        })
+
+    it('dieselbe requestId gleichzeitig: eine Zeile, die zweite Antwort ist ein Treffer (kein 500)', async () => {
+      const res = await Promise.all(
+        [1, 2, 3, 4].map(() => order('gleiche-anfrage-01'))
+      )
+      expect(res.every((r) => r.status === 201 || r.status === 200)).toBe(true)
+      expect(res.filter((r) => r.body.data?.duplicate === true).length).toBe(3)
+      expect(
+        await PartnerBestellung.count({
+          where: {
+            geschaeftskundeId: partner.kundeId,
+            requestId: 'gleiche-anfrage-01',
+          },
+        })
+      ).toBe(1)
+    })
+
+    it('das Limit offener Anfragen lässt sich nicht überrennen', async () => {
+      const res = await Promise.all(
+        Array.from({ length: 30 }, (_, i) => order(`parallel-${i}-xxxxxx`))
+      )
+      expect(res.filter((r) => r.status >= 500)).toHaveLength(0)
+      const open = await PartnerBestellung.count({
+        where: { geschaeftskundeId: partner.kundeId, status: 'neu' },
+      })
+      expect(open).toBeLessThanOrEqual(20)
+      expect(res.some((r) => r.status === 429)).toBe(true)
+    })
+
+    it('Tageslimit je Partner (Stück gesamt)', async () => {
+      const big = await makePartner('Testmarkt Gross', 'gross@example.test')
+      const bulk = (n: number, id: string) =>
+        portal(big.token)
+          .post('/bestellungen')
+          .send({
+            pickupDate: date,
+            requestId: id,
+            items: [{ productId: 'musterweck', quantity: n }],
+          })
+      for (let i = 0; i < 2; i += 1) {
+        expect((await bulk(999, `gross-${i}-xxxxxxxx`)).status).toBe(201)
+      }
+      const over = await bulk(999, 'gross-2-xxxxxxxx')
+      expect(over.status).toBe(429)
+      expect(over.body.error).toBe('daily_limit')
+    })
+  })
+
+  it('„Übernehmen“ ist atomar: schlägt es fehl, bleibt die Anfrage „neu“, sonst gehört die Vorbestellung gleich dem Kunden', async () => {
+    const p = await makePartner('Testmarkt Atomar', 'atomar@example.test')
+    const created = await portal(p.token)
+      .post('/bestellungen')
+      .send({
+        pickupDate: futureDate(16),
+        items: [{ productId: 'musterweck', quantity: 2 }],
+      })
+    const id = Number(created.body.data.ref.slice(1))
+    // ungültiger Abholtag im Übernehmen -> Fehler, Anfrage unverändert
+    const bad = await owner()
+      .post(`/api/geschaeftskunden/eingang/${id}/uebernehmen`)
+      .send({ pickupDate: '2001-01-01' })
+    expect(bad.status).toBeGreaterThanOrEqual(400)
+    const stillOpen = await PartnerBestellung.findByPk(id)
+    expect(stillOpen?.status).toBe('neu')
+    expect(stillOpen?.preorderId).toBeNull()
+    const [a, b] = await Promise.all([
+      owner().post(`/api/geschaeftskunden/eingang/${id}/uebernehmen`).send({}),
+      owner().post(`/api/geschaeftskunden/eingang/${id}/uebernehmen`).send({}),
+    ])
+    expect([a.status, b.status].sort()).toEqual([200, 409])
+    expect(
+      await Preorder.count({ where: { businessCustomerId: p.kundeId } })
+    ).toBe(1)
+  })
+
+  it('Eingang nur für den Inhaber (wie die Seite)', async () => {
+    expect(
+      (await admin(verkauf).get('/api/geschaeftskunden/eingang/anzahl')).status
+    ).toBe(403)
+    expect(
+      (await owner().get('/api/geschaeftskunden/eingang/anzahl')).status
+    ).toBe(200)
   })
 })

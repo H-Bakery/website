@@ -9,8 +9,7 @@
  *             `/backschrank`.
  *   admin     Verwaltung unter `/api/geschaeftskunden` (hinter dem globalen Guard):
  *             Geschäftskunden, Einladungen, Zuordnung, Eingang.
- *             Kunden/Einladungen/Zuordnung: nur `inhaber` mit persönlicher
- *             Anmeldung. Eingang: `inhaber` und `verkauf`.
+ *             Alles nur für `inhaber` mit persönlicher Anmeldung (wie die Seite).
  *
  * Jede Partner-Abfrage nimmt die Konto-Nummer aus dem Token (`req.extern`),
  * nie aus der Anfrage.
@@ -28,8 +27,11 @@ import {
   PortalError,
 } from '../services/partner-portal.service'
 import type { ExternAuthService } from '../services/extern-auth.service'
-import type { ExternKindModule } from './extern.routes'
+import type { ExternKindModule, ExternModule } from './extern.routes'
 import { sendError } from '../utils/http-error'
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const core = require('../services/partner-portal.core')
 
 type Handler = (req: Request, res: Response) => Promise<unknown>
 
@@ -64,27 +66,43 @@ const account = (req: Request): number => {
 
 export function createPartnerPortal(deps: PartnerPortalDeps): {
   service: PartnerPortalService
-  kind: (auth: ExternAuthService) => ExternKindModule
+  kind: (
+    auth: ExternAuthService,
+    helpers: { loginGate: ExternModule['loginGate'] }
+  ) => ExternKindModule
   admin: Router
 } {
   const service = new PartnerPortalService(deps)
 
-  const kind = (auth: ExternAuthService): ExternKindModule => {
+  const kind = (
+    auth: ExternAuthService,
+    helpers: { loginGate: ExternModule['loginGate'] }
+  ): ExternKindModule => {
     service.attachAuth(auth)
 
     const pub = Router()
-    // Zehn falsche Versuche je Login und IP, dazu eine Bremse je IP allein.
+    // Gemeinsame Anmelde-Bremse (TASK-104): je IP + Login, je Login über alle
+    // IPs (verteilter Angriff auf ein Konto) und je IP allein; der Login wird
+    // vorher normalisiert (trim/klein), Schreibvarianten zählen zusammen.
+    // Die 429 sagt nichts darüber, ob es das Konto gibt.
     const perIp = loginRateLimit({ max: 30 })
     pub.post(
       '/auth/login',
-      perIp,
-      loginRateLimit({
-        keyOf: (req) =>
-          `pl:${String(body(req)['login'] ?? '')
-            .toLowerCase()
-            .slice(0, 254)}`,
-        max: 10,
-      }),
+      ...helpers.loginGate(
+        'partner',
+        (req) => {
+          const raw = body(req)['login']
+          return typeof raw === 'string'
+            ? core.normalizeLogin(raw) ?? raw.trim().toLowerCase()
+            : ''
+        },
+        {
+          windowMs: 10 * 60 * 1000,
+          perIpAccountMax: 10,
+          perAccountMax: 20,
+          perIpMax: 30,
+        }
+      ),
       handle(async (req) => {
         const b = body(req)
         if (
@@ -186,27 +204,28 @@ export function createPartnerPortal(deps: PartnerPortalDeps): {
   const admin = Router()
   const inhaber = [requireRole('inhaber'), requirePersonalSession]
 
-  // Eingang: auch `verkauf` darf Anfragen bearbeiten.
+  // Eingang: wie die Seite nur für den Inhaber (persönliche Anmeldung) - die
+  // Seite `/admin/geschaeftskunden` ist für andere Rollen gesperrt.
   admin.get(
     '/eingang',
-    requireRole('inhaber', 'verkauf'),
+    ...inhaber,
     handle(async (req) =>
       service.listEingang(req.query as Record<string, unknown>)
     )
   )
   admin.get(
     '/eingang/anzahl',
-    requireRole('inhaber', 'verkauf'),
+    ...inhaber,
     handle(async () => ({ open: await service.openCount() }))
   )
   admin.post(
     '/eingang/:id/uebernehmen',
-    requireRole('inhaber', 'verkauf'),
+    ...inhaber,
     handle(async (req) => service.adopt(req.params['id'], req.body, req))
   )
   admin.post(
     '/eingang/:id/verwerfen',
-    requireRole('inhaber', 'verkauf'),
+    ...inhaber,
     handle(async (req) => service.reject(req.params['id'], req.body, req))
   )
 
@@ -254,14 +273,20 @@ export function createPartnerPortal(deps: PartnerPortalDeps): {
         'invoice',
         req.params['invoiceId'],
         Number(req.params['id']),
-        req
+        req,
+        body(req)['confirm'] === true
       )
     )
   )
   admin.delete(
     '/:id/rechnungen/:invoiceId',
     handle(async (req) =>
-      service.assign('invoice', req.params['invoiceId'], null, req)
+      service.unassign(
+        'invoice',
+        req.params['invoiceId'],
+        Number(req.params['id']),
+        req
+      )
     )
   )
   admin.put(
@@ -271,14 +296,20 @@ export function createPartnerPortal(deps: PartnerPortalDeps): {
         'preorder',
         req.params['preorderId'],
         Number(req.params['id']),
-        req
+        req,
+        body(req)['confirm'] === true
       )
     )
   )
   admin.delete(
     '/:id/vorbestellungen/:preorderId',
     handle(async (req) =>
-      service.assign('preorder', req.params['preorderId'], null, req)
+      service.unassign(
+        'preorder',
+        req.params['preorderId'],
+        Number(req.params['id']),
+        req
+      )
     )
   )
 

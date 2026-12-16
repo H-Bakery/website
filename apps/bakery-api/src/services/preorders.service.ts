@@ -1113,6 +1113,13 @@ export class PreordersService {
       auditAction?: string
       /** Abholtag-Regeln von `/api/preorders` (siehe `normalizeOptions`). */
       strictPickup?: boolean
+      /** Partnerportal (TASK-106): die Vorbestellung gehört gleich einem Geschäftskunden. */
+      businessCustomerId?: number
+      /** Läuft in der Transaktion der Vorbestellung; ein Fehler macht alles rückgängig. */
+      beforeCommit?: (
+        record: PreorderRecord,
+        transaction: Transaction
+      ) => Promise<void>
     } = {}
   ): Promise<Result<PreorderRecord>> {
     // W4-verify r4: the entry form's id for this save, kept across retries.
@@ -1267,6 +1274,7 @@ export class PreordersService {
           createdBy: userId,
           updatedBy: userId,
           requestId,
+          businessCustomerId: options.businessCustomerId ?? null,
         },
         { transaction }
       )
@@ -1285,6 +1293,7 @@ export class PreordersService {
       )
       if (inboxId !== null)
         await adoptEntry(inboxId, record.id, req, transaction, this.now())
+      if (options.beforeCommit) await options.beforeCommit(record, transaction)
       await this.notifyWrite([record.pickupDate], transaction, req, 'create')
       return { ok: true as const, status: 201, data: record }
     })
