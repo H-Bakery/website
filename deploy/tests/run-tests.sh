@@ -159,6 +159,9 @@ echo "Arbeitsverzeichnis: $TEST_TMP"
 # ---------------------------------------------------------------------------
 echo "sqlite-tool.js"
 
+# CADDY_ONLY (CI-Job test-caddy): ohne npm-Module, nur die Caddy-Abschnitte.
+if [ "${CADDY_ONLY:-0}" != 1 ]; then
+
 DB="$TEST_TMP/sample.db"
 node -e "
 const sqlite3 = require(require.resolve('sqlite3', { paths: ['$REPO_ROOT'] }));
@@ -184,6 +187,7 @@ expect 0 "check der Kopie" node "$SCRIPTS/sqlite-tool.js" check "$TEST_TMP/copy.
 check "check zählt Zeilen" log_has "users .* 2"
 printf 'kein sqlite' >"$TEST_TMP/broken.db"
 expect 1 "check einer kaputten Datei" node "$SCRIPTS/sqlite-tool.js" check "$TEST_TMP/broken.db" "$REPO_ROOT"
+fi
 
 # ---------------------------------------------------------------------------
 echo "lib.sh"
