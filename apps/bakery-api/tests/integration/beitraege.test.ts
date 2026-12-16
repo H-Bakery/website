@@ -751,7 +751,7 @@ describe('Freigabe nicht nötig (begrenzt)', () => {
     await put({ freigabeNoetig: { morgengruss: true } })
   })
 
-  it('nie mit Freitext eines Anlasses', async () => {
+  it('nie mit einem Anlass und nie mit Medien, nur ein reiner Agent-Text', async () => {
     // das Tageslimit des vorigen Tests zurücksetzen
     await Beitrag.update(
       { freigabeAutomatisch: false },
@@ -779,11 +779,21 @@ describe('Freigabe nicht nötig (begrenzt)', () => {
     const b = await post(
       draftBody({ art: 'verkaufsstart', anlassId: without.body.data.anlassId })
     )
-    expect(b.body.data.status).toBe('freigegeben')
+    // auch ein Anlass ohne Notiz: Medien von Mitarbeitenden nie ungesehen
+    expect(b.body.data.status).toBe('entwurf')
+    const c = await post(
+      draftBody({
+        art: 'verkaufsstart',
+        medien: [without.body.data.medium.id],
+      })
+    )
+    expect(c.body.data.status).toBe('entwurf')
+    const d = await post(draftBody({ art: 'verkaufsstart' }))
+    expect(d.body.data.status).toBe('freigegeben')
     await put({ freigabeNoetig: { verkaufsstart: true } })
     await Beitrag.update(
       { status: 'verworfen' },
-      { where: { id: b.body.data.id } }
+      { where: { id: d.body.data.id } }
     )
   })
 })

@@ -519,8 +519,10 @@ export class BeitraegeService {
     // Automatische Freigabe nur für Morgengruß/Verkaufsstart, nie mit Freitext
     // eines Anlasses und höchstens 5 am Tag; sonst wartet der Entwurf auf einen Menschen.
     const automatisch =
-      core.autoFreigabeErlaubt(settings, art, anlassFreitext) &&
-      (await this.autoCountToday()) < core.LIMITS.autoTageslimit
+      core.autoFreigabeErlaubt(settings, art, {
+        anlassId,
+        medien: medienIds.value,
+      }) && (await this.autoCountToday()) < core.LIMITS.autoTageslimit
     const created = await getSequelize().transaction(async (transaction) => {
       const row = await Beitrag.create(
         {

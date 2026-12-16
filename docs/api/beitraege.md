@@ -98,7 +98,7 @@ Zwischenablage kopiert), ohne Share-API Download + „Text kopieren“. Danach �
   Backstube mit ihrer PIN Beiträge freigeben, ändern und verwerfen. Nur die Einstellungen bleiben dem
   persönlichen Konto des Inhabers vorbehalten.
 - **Automatische Freigabe** („Freigabe nötig: nein“) gibt es nur für `morgengruss` und `verkaufsstart`
-  (Speichern anderer Arten mit „nein“ → 422), nie für einen Beitrag, dessen Anlass Freitext trägt, höchstens
+  (Speichern anderer Arten mit „nein“ → 422), nie für einen Beitrag mit Anlass (`anlassId`) oder mit Medien (nur reine Agent-Texte, sonst gingen Medien von Mitarbeitenden ungesehen raus), höchstens
   **5 am Tag** (`automatisch.heute`/`limit` in `GET /einstellungen`; der sechste bleibt Entwurf) und der Job
   veröffentlicht sie frühestens **5 Minuten nach der Anlage** (Zeit zum Verwerfen). Standard überall „Freigabe nötig“.
 - **Fremdtext:** der Freitext zu Uploads und Ausverkauf-Meldungen heißt für den Agenten `nutzerText` (die Antwort

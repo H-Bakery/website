@@ -327,13 +327,17 @@ function isStale(beitrag, now) {
 /**
  * Darf der Beitrag der Art ohne Menschen freigegeben werden? Nur
  * Morgengruß/Verkaufsstart, nur wenn der Inhaber „Freigabe nötig: nein“
- * gewählt hat und nie mit Freitext eines Anlasses (`anlassFreitext`).
+ * gewählt hat und nie mit einem Anlass (`anlassId`) und nie mit Medien: nur ein reiner Agent-Text.
  */
-function autoFreigabeErlaubt(settings, art, anlassFreitext) {
+function autoFreigabeErlaubt(settings, art, kontext) {
+  const k = kontext || {}
   return (
     LIMITS.autoArten.includes(art) &&
     settings.freigabeNoetig[art] === false &&
-    !anlassFreitext
+    // nur reine Agent-Texte: ein Anlass (Upload/Meldung von Mitarbeitenden) oder
+    // ein Medium bräuchte sonst Inhalte ungesehen im Kanal
+    (k.anlassId === null || k.anlassId === undefined) &&
+    (!Array.isArray(k.medien) || k.medien.length === 0)
   )
 }
 
