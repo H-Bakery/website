@@ -117,20 +117,50 @@ export interface ExternLoginLimits {
   perIpMax?: number
 }
 
-/** Antwort 401 beim Anmelden = Fehlversuch: `extern_login_failed` (ohne Namen). */
+/**
+ * Antwort 401 beim Anmelden = Fehlversuch. Protokoll `extern_login_failed`
+ * (nur Kontoart, nie Namen) **aggregiert**: der erste Fehlversuch eines
+ * Fensters schreibt sofort eine Zeile, weitere zählen nur und werden am Ende
+ * des Fensters als eine Zeile mit `count` nachgetragen - ein Angreifer füllt
+ * so nicht das Protokoll.
+ */
+const LOGIN_AUDIT_WINDOW_MS = 60 * 1000
+const loginAuditState = new Map<
+  string,
+  { pending: number; timer: ReturnType<typeof setTimeout> | null }
+>()
+
+function writeLoginFailed(kind: ExternKind, count: number) {
+  return auditQuietly(
+    null,
+    'extern_login_failed',
+    `extern_${kind}`,
+    null,
+    { kind, count },
+    { userId: null }
+  )
+}
+
 function loginAudit(kind: ExternKind): RequestHandler {
   return (_req, res, next) => {
     res.on('finish', () => {
-      if (res.statusCode === 401) {
-        void auditQuietly(
-          null,
-          'extern_login_failed',
-          `extern_${kind}`,
-          null,
-          { kind },
-          { userId: null }
-        )
+      if (res.statusCode !== 401) return
+      const state = loginAuditState.get(kind)
+      if (state) {
+        state.pending += 1
+        return
       }
+      const fresh = {
+        pending: 0,
+        timer: null as ReturnType<typeof setTimeout> | null,
+      }
+      loginAuditState.set(kind, fresh)
+      void writeLoginFailed(kind, 1)
+      fresh.timer = setTimeout(() => {
+        loginAuditState.delete(kind)
+        if (fresh.pending > 0) void writeLoginFailed(kind, fresh.pending)
+      }, LOGIN_AUDIT_WINDOW_MS)
+      fresh.timer.unref()
     })
     next()
   }
