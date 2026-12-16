@@ -1376,7 +1376,7 @@ Freigabe; `tailscale funnel reset` löscht alles und gehört nicht in diesen Abl
 Die Limits der API (je IP) arbeiten mit `req.ip`. Hinter `cloudflared` kommt jede Anfrage von
 `127.0.0.1`; ohne weitere Maßnahme wäre das **eine** IP für alle Besucher - ein Angreifer sperrt dann
 alle aus, oder die Bremse greift nie. Nach dem Einschalten prüfen: zwei Geräte (Mobilfunk und WLAN)
-rufen `https://api.<domain>/api/extern/oeffentlich/oeffnungszeiten` auf; in der Antwort `RateLimit`-
+rufen `https://api.baeckerei-heusser.de/api/extern/oeffentlich/oeffnungszeiten` auf; in der Antwort `RateLimit`-
 Kopfzeile bzw. mit einer Testanfrage `X-Forwarded-For`/`Cf-Connecting-Ip` prüfen, was die API als
 `req.ip` sieht (z. B. kurz `console.log` im Testlauf oder die 429 eines Gerätes darf das andere nicht
 treffen). Zeigt sich überall `127.0.0.1`: im Caddy-Block `extern` im `reverse_proxy` ergänzen
