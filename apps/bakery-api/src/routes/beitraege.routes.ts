@@ -71,6 +71,19 @@ function fail(res: Response, result: Result<unknown>): boolean {
   return true
 }
 
+/**
+ * Der Agent-Router gilt nur für Verbindungen direkt von 127.0.0.1 / ::1 ohne
+ * `X-Forwarded-For` (Caddy setzt es; ein Weg über den Proxy ist nie der Agent).
+ */
+export function isDirectLoopback(req: {
+  socket?: { remoteAddress?: string }
+  headers: Record<string, unknown>
+}): boolean {
+  if (req.headers['x-forwarded-for'] !== undefined) return false
+  const addr = req.socket?.remoteAddress ?? ''
+  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1'
+}
+
 let warnedShortToken = false
 
 function configuredToken(options: BeitraegeRouterOptions): string | null {
@@ -246,6 +259,13 @@ export function createBeitraegeRouters(
     }
     next()
   }
+  agent.use((req, res, next) => {
+    if (isDirectLoopback(req)) {
+      next()
+      return
+    }
+    sendError(res, 404, 'not_found', 'Unbekannter Endpunkt.')
+  })
   agent.use(requireAgent)
   agent.get(
     '/kontext',

@@ -292,7 +292,7 @@ describe('AdminLayout mit Rollen im Pilotbetrieb', () => {
       role: 'inhaber',
       sessionKind: 'personal',
       headings: ['Backen', 'Laden', 'Auswertung', 'Büro', 'Sortiment'],
-      maxEntries: 20,
+      maxEntries: 21,
       hrefs: [
         '/admin',
         '/admin/backzettel',

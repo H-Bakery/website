@@ -155,6 +155,35 @@ describe('Agent-Schnittstelle: Token', () => {
   })
 })
 
+describe('Agent-Router nur direkt von Loopback', () => {
+  it('mit X-Forwarded-For (Weg über den Proxy) antwortet er 404, auch mit gültigem Token', async () => {
+    const res = await request(api.app)
+      .get('/api/beitraege/agent/kontext')
+      .set(agent())
+      .set('X-Forwarded-For', '203.0.113.7')
+    expect(res.status).toBe(404)
+    const direct = await request(api.app)
+      .get('/api/beitraege/agent/kontext')
+      .set(agent())
+    expect(direct.status).toBe(200)
+  })
+
+  it('fremde Adressen sind nie direkt', () => {
+    const { isDirectLoopback } = require('../../src/routes/beitraege.routes')
+    const req = (addr: string, headers = {}) => ({
+      socket: { remoteAddress: addr },
+      headers,
+    })
+    expect(isDirectLoopback(req('127.0.0.1'))).toBe(true)
+    expect(isDirectLoopback(req('::1'))).toBe(true)
+    expect(isDirectLoopback(req('::ffff:127.0.0.1'))).toBe(true)
+    expect(isDirectLoopback(req('192.0.2.10'))).toBe(false)
+    expect(
+      isDirectLoopback(req('127.0.0.1', { 'x-forwarded-for': '1.2.3.4' }))
+    ).toBe(false)
+  })
+})
+
 describe('Agent kann nichts freigeben', () => {
   it('es gibt keinen Agent-Pfad zum Freigeben, Ändern oder Verwerfen', async () => {
     const draft = await newDraft()

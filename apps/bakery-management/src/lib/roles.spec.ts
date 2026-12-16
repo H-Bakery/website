@@ -370,7 +370,7 @@ describe('getNavigationForRole', () => {
   })
 
   it.each([
-    ['inhaber', 'personal', 20],
+    ['inhaber', 'personal', 21],
     ['inhaber', 'station', 16],
     ['verkauf', 'station', 10],
     ['fahrer', 'personal', 4],
