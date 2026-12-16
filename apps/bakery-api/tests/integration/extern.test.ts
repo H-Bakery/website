@@ -621,7 +621,13 @@ describe('Anmelde-Bremse und Protokoll (extern_login_failed)', () => {
       where: { action: 'extern_login_failed' },
       order: [['id', 'ASC']],
     })
-    expect(rows.length - before).toBe(3)
+    // aggregiert: der erste Fehlversuch schreibt sofort eine Zeile, die
+    // weiteren zählen im selben Fenster nur mit (kein Protokoll-Fluten)
+    expect(rows.length - before).toBe(1)
+    expect(rows[rows.length - 1].data).toMatchObject({
+      kind: 'partner',
+      count: 1,
+    })
     const last = rows[rows.length - 1]
     expect(last.entity).toBe('extern_partner')
     expect(last.userId).toBeNull()
