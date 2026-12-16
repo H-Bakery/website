@@ -90,3 +90,21 @@ Push kommt später (TASK-102).
 - Doku: `docs/domains/kundenkarte.md`, `docs/api/extern.md`, `docs/apps/extern.md`.
 - Bewusst nicht: Kamera-Scan ohne HTTPS/BarcodeDetector (kein neues Paket, Hand-Scanner und
   Abtippen gehen), Tagesangebot (keine Datenquelle), Push, mehrere Stempelkarten in der App.
+
+### Nachbesserung nach dem Review (2026-12-16)
+
+- Übertragen-Link einer anderen Karte: erst fragen, „Link der alten Karte sichern“, Kontakt nicht mitnehmen.
+- Eingang: 3 offene je Karte, 30 offen insgesamt (Hinweis für den Inhaber), IP-Limit; `A-XXXX` eindeutig.
+- Rückgängig: Stempel vor einer eingelösten Prämie erst nach der Prämie; Stand nicht mehr bei 0 abgeschnitten;
+  nach 60 s korrigiert der Inhaber („Zurücknehmen“, Audit `korrektur`).
+- Prüfcode: Fenster ±1, Fehlversuche in `kunden_scan_fehler` (je Karte 5/10 Min., je Konto 10/Std. → Hinweis);
+  6 Ziffern bleiben (Abtippen an der Theke).
+- Migration down(): lässt die Spalten an `eingang_entries` stehen (kein `removeColumn`, vgl. TASK-107).
+- CSP als `<meta>` in der App.
+
+### Folgeaufgaben
+
+- **Geheimnis beim Anmelden rotieren:** ein Übertragen-Link bleibt heute gültig, bis die Karte gesperrt wird.
+  Besser: `POST /anmelden` gibt ein neues Geheimnis zurück und macht das alte ungültig (das alte Handy
+  verliert die Karte dann - Ablauf mit dem Inhaber klären).
+- CSP als HTTP-Header (mit `frame-ancestors`), sobald die App nicht mehr nur statisch ausgeliefert wird.

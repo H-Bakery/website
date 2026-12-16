@@ -45,6 +45,7 @@ import type { Request } from 'express'
 import { audit } from '../auth/audit'
 import {
   AppSetting,
+  AuditLog,
   getSequelize,
   InboxEntry,
   InboxMessage,
@@ -909,9 +910,8 @@ export class EingangService {
       where: { source: SOURCE_APP, messageId },
     })
     if (existing) return known(existing)
-    const reference = appReference()
     const parsed = {
-      reference,
+      reference: '',
       items: order.items.map((i) => ({
         name: i.name,
         quantity: i.quantity,
@@ -927,8 +927,59 @@ export class EingangService {
       unparsed: [],
       problems: [],
     }
+    type Created = Result<{ id: number; reference: string; created: boolean }>
     try {
       return await getSequelize().transaction(async (transaction) => {
+        // Grenzen zählen in der Datenbank (überleben einen Neustart); die
+        // Transaktion ist serialisiert, zwei Bestellungen zählen nicht gleich.
+        const open = { source: SOURCE_APP, status: 'neu', anonymizedAt: null }
+        const ownOpen = await InboxEntry.count({
+          where: { ...open, externKundeId: kundeId },
+          transaction,
+        })
+        if (ownOpen >= kartenCore.APP_ORDER_MAX_OPEN_PER_CARD) {
+          return failure(
+            409,
+            'zu_viele_offen',
+            `Sie haben schon ${ownOpen} offene Bestellungen. Bitte warten Sie, bis wir sie bestätigt haben, oder rufen Sie uns an.`
+          ) as Created
+        }
+        const allOpen = await InboxEntry.count({ where: open, transaction })
+        if (allOpen >= kartenCore.APP_ORDER_MAX_OPEN_TOTAL) {
+          const since = new Date(
+            this.catalogue.now().getTime() - 60 * 60 * 1000
+          )
+          const noted = await AuditLog.count({
+            where: {
+              action: 'app_eingang_voll',
+              createdAt: { [Op.gte]: since },
+            },
+            transaction,
+          })
+          if (noted === 0) {
+            await audit(
+              null,
+              'app_eingang_voll',
+              'eingang',
+              null,
+              { offen: allOpen },
+              { transaction, userId: null }
+            )
+          }
+          return failure(
+            429,
+            'eingang_voll',
+            'Gerade gehen sehr viele Bestellungen ein. Bitte versuchen Sie es später noch einmal oder rufen Sie uns an.'
+          ) as Created
+        }
+        const reference = await uniqueAppReference(
+          async (ref) =>
+            (await InboxEntry.count({
+              where: { reference: ref },
+              transaction,
+            })) > 0
+        )
+        parsed.reference = reference
         const entry = await InboxEntry.create(
           {
             source: SOURCE_APP,
@@ -1928,6 +1979,21 @@ export interface AppOrderDto {
 const REFERENCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 /** Bestell-Nr. einer App-Bestellung: `A-` + 4 Zeichen (wie `W-` der Webseite). */
+/**
+ * Eine Bestell-Nr. `A-XXXX`, die es im Eingang noch nicht gibt (bei einer
+ * Kollision neu würfeln; 32^4 ≈ 1 Mio. Nummern, Review #274).
+ */
+export async function uniqueAppReference(
+  taken: (reference: string) => Promise<boolean>,
+  next: () => string = appReference
+): Promise<string> {
+  for (let i = 0; i < 20; i += 1) {
+    const reference = next()
+    if (!(await taken(reference))) return reference
+  }
+  throw new Error('Keine freie Bestell-Nr. gefunden')
+}
+
 function appReference(): string {
   const bytes = randomBytes(4)
   let out = 'A-'

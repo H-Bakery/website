@@ -162,12 +162,15 @@ export async function anmelden(
   }>('/kunde/anmelden', { kartennummer, geheimnis }, { auth: false })
   client.adopt(res.data.sitzung)
   const vorher = ladeKarte()
+  // Name/Telefon und Stand gehören zur Karte - bei einer anderen Karte nicht
+  // mitnehmen (sonst sähe der neue Karteninhaber die Kontaktdaten).
+  const gleich = vorher?.kartennummer === res.data.kartennummer
   const karte: GespeicherteKarte = {
     kartennummer: res.data.kartennummer,
     geheimnis,
     qrSchluessel: res.data.qrSchluessel,
-    stand: vorher?.kartennummer === res.data.kartennummer ? vorher.stand : null,
-    kontakt: vorher?.kontakt,
+    stand: gleich && vorher ? vorher.stand : null,
+    kontakt: gleich && vorher ? vorher.kontakt : undefined,
   }
   speichereKarte(karte)
   return karte

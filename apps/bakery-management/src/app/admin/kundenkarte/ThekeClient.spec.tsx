@@ -215,3 +215,32 @@ it('Einstellungen nur für den Inhaber', async () => {
     '/admin/kundenkarte/einstellungen'
   )
 })
+
+it('Inhaber nimmt eine Buchung von heute nachträglich zurück; Verkauf sieht den Knopf nicht', async () => {
+  const buchung = {
+    id: 7,
+    am: new Date().toISOString(),
+    kartennummer: 'K7Q4-M2',
+    art: 'stempel',
+    anzahl: 1,
+    text: '1 Stempel',
+    storniert: false,
+  }
+  jest.mocked(heuteLaden).mockResolvedValue([buchung])
+  const view = renderIt('verkauf')
+  expect(await screen.findByText(/1 Stempel/)).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: /zurücknehmen/ })
+  ).not.toBeInTheDocument()
+  view.unmount()
+
+  jest.spyOn(window, 'confirm').mockReturnValue(true)
+  jest.mocked(rueckgaengig).mockResolvedValue({ karte: karte() })
+  renderIt('inhaber')
+  await userEvent.click(
+    await screen.findByRole('button', {
+      name: '1 Stempel auf Karte K7Q4-M2 zurücknehmen',
+    })
+  )
+  await waitFor(() => expect(rueckgaengig).toHaveBeenCalledWith(7))
+})

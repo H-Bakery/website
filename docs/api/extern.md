@@ -57,7 +57,9 @@ die Standardzeiten (`quelle: standard`); Ruhetag = `null`.
 | `POST /kunde/bestellungen`                           | ja        | 201 `{ id, reference }` (200 bei gleicher `bestellId`); 400 mit `field`; 10 je Stunde      |
 
 Bestellung: `{ bestellId, positionen: [{ produktId, menge }], abholtag, abholzeit, name, telefon,
-anmerkung }` (Regeln in `kundenkarte.core.js` `validateAppOrder`). Buchen (Stempel, Einlösen) gibt es
+anmerkung }` (Regeln in `kundenkarte.core.js` `validateAppOrder`). Grenzen: 10 je Stunde und Karte,
+20 je Stunde und IP, höchstens 3 offene je Karte (409 `zu_viele_offen`) und 30 offene insgesamt (429
+`eingang_voll`). Buchen (Stempel, Einlösen) gibt es
 hier nicht - nur an der Theke der Verwaltung (`/api/kundenkarten`, siehe
 [domains/kundenkarte.md](../domains/kundenkarte.md)).
 

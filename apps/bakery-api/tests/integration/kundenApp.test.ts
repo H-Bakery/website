@@ -12,8 +12,12 @@ import {
   getSequelize,
   InboxEntry,
   KundenBuchung,
+  KundenScanFehler,
 } from '../../src/models'
-import { anonymizeInboxEntries } from '../../src/services/eingang.service'
+import {
+  anonymizeInboxEntries,
+  uniqueAppReference,
+} from '../../src/services/eingang.service'
 import { bearer, sessionFor } from '../helpers/auth'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
 import { makeProductsDir, removeTempDirs } from '../helpers/hqProducts'
@@ -46,7 +50,11 @@ beforeAll(async () => {
       },
       kundenApp: {
         now: clock,
-        limits: { registerPerHour: 1000, ordersPerHour: 1000 },
+        limits: {
+          registerPerHour: 1000,
+          ordersPerHour: 1000,
+          ordersPerHourIp: 1000,
+        },
       },
     },
   })
@@ -56,6 +64,9 @@ beforeAll(async () => {
   tokens['verkauf2'] = bearer(
     await sessionFor(api.app, 'test.verkauf2', 'verkauf')
   )
+  tokens['verkauf3'] = bearer(
+    await sessionFor(api.app, 'test.verkauf3', 'verkauf')
+  )
 })
 
 afterAll(async () => {
@@ -63,8 +74,10 @@ afterAll(async () => {
   removeTempDirs()
 })
 
-beforeEach(() => {
+beforeEach(async () => {
   offsetMs = 0
+  // Fehlversuche je Konto/Karte stehen in der Datenbank - je Fall frisch
+  await KundenScanFehler.destroy({ where: {} })
 })
 
 interface NeueKarte {
@@ -266,6 +279,47 @@ describe('Theke: Scan', () => {
     expect(later.status).toBe(200)
   })
 
+  it('je Konto: 10 falsche Prüfcodes über viele Karten → Scannen 1 Stunde gesperrt, Hinweis für den Inhaber (Review #274)', async () => {
+    const karten = []
+    for (let i = 0; i < 4; i += 1) karten.push(await neueKarte())
+    const send = (body: Record<string, unknown>, who = 'verkauf3') =>
+      request(api.app)
+        .post('/api/kundenkarten/scan')
+        .set(tokens[who])
+        .send(body)
+    // je Karte unter der Kartensperre (5), zusammen 10 - auch unbekannte Karten zählen
+    for (let i = 0; i < 9; i += 1) {
+      const karte = karten[i % 4]
+      await send({
+        kartennummer: karte.kartennummer,
+        code: `1${String(i).padStart(5, '0')}`,
+      }).expect(422)
+    }
+    await send({ kartennummer: 'ZZZZ22', code: '123456' }).expect(404)
+    // jetzt gesperrt - auch mit dem richtigen Code
+    const locked = await send({ qr: qr(karten[0]) })
+    expect(locked.status).toBe(429)
+    expect(locked.body.error).toBe('theke_gesperrt')
+    // ein anderes Konto scannt weiter
+    await send({ qr: qr(karten[0]) }, 'verkauf2').expect(200)
+    // Hinweis für den Inhaber, nur für ihn
+    await request(api.app)
+      .get('/api/kundenkarten/hinweise')
+      .set(tokens['verkauf'])
+      .expect(403)
+    const hinweise = await request(api.app)
+      .get('/api/kundenkarten/hinweise')
+      .set(tokens['inhaber'])
+      .expect(200)
+    expect(hinweise.body.data[0]).toMatchObject({ art: 'scan_gesperrt' })
+    expect(hinweise.body.data[0].text).toContain('falsche Prüfcodes')
+    // die Sperre steht in der Datenbank (überlebt einen Neustart) …
+    expect(await KundenScanFehler.count()).toBe(10)
+    // … und endet nach einer Stunde
+    offsetMs = 61 * 60_000
+    await send({ qr: qr(karten[0]) }).expect(200)
+  })
+
   it('fremder QR-Code: 422; unbekannte Karte: 404; Backstube: 403; ohne Sitzung: 401', async () => {
     const karte = await neueKarte()
     await request(api.app)
@@ -419,13 +473,92 @@ describe('Theke: Stempel, Prämie, rückgängig', () => {
     offsetMs = 61_000
     const late = await request(api.app)
       .post(`/api/kundenkarten/buchungen/${id2}/rueckgaengig`)
-      .set(tokens['inhaber'])
+      .set(tokens['verkauf'])
     expect(late.status).toBe(409)
     expect(late.body.error).toBe('zu_spaet')
+    expect(late.body.message).toContain('nur der Inhaber')
     const audit = await AuditLog.findAll({
       where: { entity: 'extern_kunde', action: 'rueckgaengig' },
     })
     expect(audit.length).toBeGreaterThanOrEqual(1)
+    // Danach korrigiert der Inhaber - mit eigenem Audit
+    const korrektur = await request(api.app)
+      .post(`/api/kundenkarten/buchungen/${id2}/rueckgaengig`)
+      .set(tokens['inhaber'])
+    expect(korrektur.status).toBe(200)
+    expect(korrektur.body.data.karte.karten[0].stand).toBe(0)
+    const kundeId = (await KundenBuchung.findByPk(id2))!.kundeId
+    expect(
+      await AuditLog.count({
+        where: {
+          entity: 'extern_kunde',
+          entityId: String(kundeId),
+          action: 'korrektur',
+        },
+      })
+    ).toBe(1)
+  })
+
+  it('Stempel vor einer eingelösten Prämie geht erst nach der Prämie zurück (Review #274)', async () => {
+    const karte = await neueKarte()
+    const kunde = await ExternKunde.findOne({
+      where: { kartenNummer: karte.kartennummer },
+    })
+    await KundenBuchung.create({
+      kundeId: kunde!.id,
+      art: 'stempel',
+      regelId,
+      anzahl: 2,
+      userId: null,
+      createdAt: new Date(Date.now() - 2 * 86_400_000),
+    } as never)
+    const scanToken = await scan(karte)
+    const stempel = await request(api.app)
+      .post('/api/kundenkarten/stempel')
+      .set(tokens['verkauf'])
+      .send({ scanToken, regelId, anzahl: 1 })
+      .expect(201)
+    const praemie = await request(api.app)
+      .post('/api/kundenkarten/praemie')
+      .set(tokens['verkauf'])
+      .send({ scanToken, regelId })
+      .expect(201)
+    // Stempel zurück, obwohl die Prämie schon eingelöst ist: abgelehnt
+    const undo = await request(api.app)
+      .post(
+        `/api/kundenkarten/buchungen/${stempel.body.data.buchung.id}/rueckgaengig`
+      )
+      .set(tokens['verkauf'])
+    expect(undo.status).toBe(409)
+    expect(undo.body.error).toBe('praemie_danach')
+    expect(undo.body.message).toContain('Erst die Prämie zurücknehmen')
+    // auch der Inhaber nicht
+    await request(api.app)
+      .post(
+        `/api/kundenkarten/buchungen/${stempel.body.data.buchung.id}/rueckgaengig`
+      )
+      .set(tokens['inhaber'])
+      .expect(409)
+    // Reihenfolge: erst Prämie, dann Stempel
+    const p = await request(api.app)
+      .post(
+        `/api/kundenkarten/buchungen/${praemie.body.data.buchung.id}/rueckgaengig`
+      )
+      .set(tokens['verkauf'])
+      .expect(200)
+    expect(p.body.data.karte.karten[0].stand).toBe(3)
+    const s = await request(api.app)
+      .post(
+        `/api/kundenkarten/buchungen/${stempel.body.data.buchung.id}/rueckgaengig`
+      )
+      .set(tokens['verkauf'])
+      .expect(200)
+    expect(s.body.data.karte.karten[0].stand).toBe(2)
+    // nie eine Prämie ohne volle Karte
+    const buchungen = await KundenBuchung.findAll({
+      where: { kundeId: kunde!.id },
+    })
+    expect(core.cardBalance(buchungen)).toBe(2)
   })
 
   it('gesperrte Karte: Scan 403, Sitzungen beendet', async () => {
@@ -576,6 +709,95 @@ describe('Bestellung aus der App', () => {
     telefon: '+49 151 00000000',
     anmerkung: 'bitte geschnitten',
     ...extra,
+  })
+
+  async function bestellen(karte: NeueKarte, extra = {}) {
+    return request(api.app)
+      .post('/api/extern/kunde/bestellungen')
+      .set(bearer(karte.sitzung.token))
+      .send(order(extra))
+  }
+
+  it('höchstens 3 offene Bestellungen je Karte (409), danach wieder nach dem Erledigen (Review #274)', async () => {
+    const karte = await neueKarte()
+    const ids: number[] = []
+    for (let i = 0; i < 3; i += 1) {
+      const res = await bestellen(karte)
+      expect(res.status).toBe(201)
+      ids.push(res.body.data.id)
+    }
+    const vierte = await bestellen(karte)
+    expect(vierte.status).toBe(409)
+    expect(vierte.body.error).toBe('zu_viele_offen')
+    expect(vierte.body.message).toContain('3 offene Bestellungen')
+    // eine andere Karte bestellt weiter
+    expect((await bestellen(await neueKarte())).status).toBe(201)
+    await InboxEntry.update({ status: 'verworfen' }, { where: { id: ids[0] } })
+    expect((await bestellen(karte)).status).toBe(201)
+    await InboxEntry.update(
+      { status: 'verworfen' },
+      { where: { source: 'app', status: 'neu' } }
+    )
+  })
+
+  it('Eingang voll: ab 30 offenen App-Bestellungen 429 und ein Hinweis für den Inhaber (Review #274)', async () => {
+    const now = new Date()
+    const offen = await InboxEntry.count({
+      where: { source: 'app', status: 'neu' },
+    })
+    const fueller = []
+    for (let i = offen; i < core.APP_ORDER_MAX_OPEN_TOTAL; i += 1) {
+      fueller.push({
+        source: 'app',
+        messageId: `app:0:fuell${i}xxxx`,
+        reference: `A-F${String(i).padStart(3, '0')}`,
+        phone: '+4915100000000',
+        rawText: 'Testbestellung',
+        status: 'neu',
+        receivedAt: now,
+      })
+    }
+    await InboxEntry.bulkCreate(fueller as never)
+    const karte = await neueKarte()
+    const res = await bestellen(karte)
+    expect(res.status).toBe(429)
+    expect(res.body.error).toBe('eingang_voll')
+    expect(res.body.message).toContain('rufen Sie uns an')
+    // zweimal voll: ein Hinweis (je Stunde höchstens einer)
+    expect((await bestellen(karte)).status).toBe(429)
+    expect(
+      await AuditLog.count({ where: { action: 'app_eingang_voll' } })
+    ).toBe(1)
+    const hinweise = await request(api.app)
+      .get('/api/kundenkarten/hinweise')
+      .set(tokens['inhaber'])
+      .expect(200)
+    expect(
+      hinweise.body.data.some(
+        (h: { art: string }) => h.art === 'app_eingang_voll'
+      )
+    ).toBe(true)
+    await InboxEntry.update(
+      { status: 'verworfen' },
+      { where: { source: 'app', status: 'neu' } }
+    )
+    expect((await bestellen(karte)).status).toBe(201)
+  })
+
+  it('Bestell-Nr. A-XXXX ist eindeutig: bei einer Kollision neu gewürfelt (Review #274)', async () => {
+    const vergeben = new Set(['A-AAAA', 'A-BBBB'])
+    const folge = ['A-AAAA', 'A-BBBB', 'A-CCCC']
+    const ref = await uniqueAppReference(
+      async (r) => vergeben.has(r),
+      () => folge.shift() as string
+    )
+    expect(ref).toBe('A-CCCC')
+    await expect(
+      uniqueAppReference(
+        async () => true,
+        () => 'A-AAAA'
+      )
+    ).rejects.toThrow()
   })
 
   it('→ Eingang (source app), idempotent; Übernehmen → in der App „bestätigt“', async () => {

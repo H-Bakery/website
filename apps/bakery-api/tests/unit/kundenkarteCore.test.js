@@ -52,16 +52,17 @@ describe('Prüfcode', () => {
     }
   })
 
-  it('wechselt jede Minute und gilt ±2 Minuten', () => {
+  it('wechselt jede Minute und gilt eine Minute davor/danach (±1, Review #274)', () => {
     const t = Date.UTC(2026, 11, 16, 9, 30, 10)
     const code = core.currentCode(keyB64, t)
     expect(code).toMatch(/^\d{6}$/)
+    expect(core.CODE_WINDOW).toBe(1)
     expect(core.currentCode(keyB64, t + 40_000)).toBe(code)
     expect(core.verifyCode(key, code, t)).toBe(true)
-    expect(core.verifyCode(key, code, t + 2 * 60_000)).toBe(true)
-    expect(core.verifyCode(key, code, t - 2 * 60_000)).toBe(true)
-    expect(core.verifyCode(key, code, t + 4 * 60_000)).toBe(false)
-    expect(core.verifyCode(key, code, t - 4 * 60_000)).toBe(false)
+    expect(core.verifyCode(key, code, t + 60_000)).toBe(true)
+    expect(core.verifyCode(key, code, t - 60_000)).toBe(true)
+    expect(core.verifyCode(key, code, t + 2 * 60_000)).toBe(false)
+    expect(core.verifyCode(key, code, t - 2 * 60_000)).toBe(false)
   })
 
   it('lehnt fremde Schlüssel und Unsinn ab', () => {
@@ -138,6 +139,15 @@ describe('Buchungen', () => {
         { art: 'praemie', anzahl: -3, createdAt: '2026-12-16T09:00:00Z' },
       ])
     ).toBe(0)
+  })
+
+  it('schneidet den Stand nicht bei 0 ab (Review #274)', () => {
+    expect(
+      core.cardBalance([
+        { art: 'stempel', anzahl: 2 },
+        { art: 'praemie', anzahl: -3 },
+      ])
+    ).toBe(-1)
   })
 
   it('zählt Stempel des Tages und begrenzt', () => {

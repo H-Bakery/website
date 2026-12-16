@@ -225,6 +225,30 @@ export default function ThekeClient() {
     }
   }
 
+  /** Inhaber: eine Buchung von heute nachträglich zurücknehmen (Korrektur). */
+  async function korrigieren(b: HeuteBuchung) {
+    if (
+      !window.confirm(
+        `${b.text} auf Karte ${b.kartennummer} zurücknehmen? Das steht im Protokoll.`
+      )
+    ) {
+      return
+    }
+    setLaeuft(true)
+    setFehler(null)
+    try {
+      const res = await rueckgaengig(b.id)
+      if (karte && res.karte.kartennummer === karte.kartennummer) {
+        setKarte(res.karte)
+      }
+      heuteNeu()
+    } catch (error) {
+      setFehler(fehlerText(error))
+    } finally {
+      setLaeuft(false)
+    }
+  }
+
   async function zuruecknehmen() {
     if (!ergebnis) return
     setLaeuft(true)
@@ -605,6 +629,17 @@ export default function ThekeClient() {
                 >
                   {uhr(b.am)} · {b.kartennummer} · {b.text}
                   {b.storniert ? ' (zurückgenommen)' : ''}
+                  {istInhaber && !b.storniert ? (
+                    <Button
+                      size="small"
+                      disabled={laeuft}
+                      onClick={() => void korrigieren(b)}
+                      sx={{ ml: 1, py: 0 }}
+                      aria-label={`${b.text} auf Karte ${b.kartennummer} zurücknehmen`}
+                    >
+                      Zurücknehmen
+                    </Button>
+                  ) : null}
                 </li>
               ))}
             </Box>

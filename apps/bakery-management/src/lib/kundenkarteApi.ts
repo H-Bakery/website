@@ -224,6 +224,18 @@ export async function auswertungLaden(): Promise<Auswertung> {
   return res?.data as Auswertung
 }
 
+/** Hinweis für den Inhaber: Scan-Sperre eines Kontos, Eingang voll. */
+export interface Hinweis {
+  art: 'scan_gesperrt' | 'app_eingang_voll' | string
+  am: string
+  text: string
+}
+
+export async function hinweiseLaden(): Promise<Hinweis[]> {
+  const res = await apiClient.get<Hinweis[]>(`${BASE}/hinweise`)
+  return res?.data ?? []
+}
+
 /** „K7Q4-M2“ → „K7Q4M2“; Kleinbuchstaben und Leerzeichen sind egal. */
 export function normalisiereNummer(raw: string): string {
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, '')

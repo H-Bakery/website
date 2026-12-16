@@ -158,3 +158,107 @@ it('Übertragen-Link meldet die Karte auf dem neuen Handy an und löscht ihn aus
   expect(await screen.findByText('3 von 10')).toBeVisible()
   expect(window.location.hash).toBe('')
 })
+
+describe('Übertragen-Link einer anderen Karte (Review #274)', () => {
+  const FREMD = `/#karte=ZZ99XX.${'f'.repeat(43)}`
+
+  beforeEach(() => {
+    karteAufHandy()
+    window.localStorage.setItem(
+      'bakery-kunde-karte',
+      JSON.stringify({
+        ...JSON.parse(
+          window.localStorage.getItem('bakery-kunde-karte') ?? '{}'
+        ),
+        kontakt: { name: 'Erika Beispiel', telefon: '+49 000 000000' },
+      })
+    )
+    window.history.replaceState(null, '', FREMD)
+  })
+
+  it('fragt zuerst, meldet nicht an und lässt die Karte auf dem Handy', async () => {
+    render(<Home />)
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Auf diesem Handy ist schon eine Karte',
+    })
+    expect(within(dialog).getByText('K7Q4-M2')).toBeVisible()
+    expect(within(dialog).getByText('ZZ99-XX')).toBeVisible()
+    expect(mockClient.post).not.toHaveBeenCalled()
+    expect(window.location.hash).toBe('')
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Bisherige Karte behalten' })
+    )
+    expect(await screen.findByText('3 von 10')).toBeVisible()
+    expect(mockClient.post).not.toHaveBeenCalled()
+    expect(
+      JSON.parse(window.localStorage.getItem('bakery-kunde-karte') ?? '{}')
+    ).toMatchObject({ kartennummer: 'K7Q4M2', geheimnis: 'g'.repeat(43) })
+  })
+
+  it('„Link der alten Karte sichern“ kopiert den Link der bisherigen Karte', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    })
+    render(<Home />)
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Link der alten Karte sichern',
+      })
+    )
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining(`#karte=K7Q4M2.${'g'.repeat(43)}`)
+    )
+    expect(await screen.findByText('Link kopiert.')).toBeVisible()
+  })
+
+  it('ersetzt erst nach Bestätigung - ohne Name und Telefon der alten Karte', async () => {
+    mockClient.post.mockResolvedValue({
+      data: {
+        kartennummer: 'ZZ99XX',
+        qrSchluessel: KEY,
+        sitzung: { token: 't', refreshToken: 'r', expiresIn: 900 },
+      },
+    })
+    render(<Home />)
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Karte ZZ99-XX übernehmen' })
+    )
+    await waitFor(() =>
+      expect(mockClient.post).toHaveBeenCalledWith(
+        '/kunde/anmelden',
+        { kartennummer: 'ZZ99XX', geheimnis: 'f'.repeat(43) },
+        { auth: false }
+      )
+    )
+    await waitFor(() =>
+      expect(
+        JSON.parse(window.localStorage.getItem('bakery-kunde-karte') ?? '{}')
+          .kartennummer
+      ).toBe('ZZ99XX')
+    )
+    const gespeichert = JSON.parse(
+      window.localStorage.getItem('bakery-kunde-karte') ?? '{}'
+    )
+    expect(gespeichert.kontakt).toBeUndefined()
+    expect(gespeichert.geheimnis).toBe('f'.repeat(43))
+  })
+})
+
+it('ein fremder Link im schon offenen Tab fragt ebenfalls zuerst', async () => {
+  karteAufHandy()
+  render(<Home />)
+  expect(await screen.findByText('3 von 10')).toBeVisible()
+  act(() => {
+    window.history.replaceState(null, '', `/#karte=ZZ99XX.${'f'.repeat(43)}`)
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+  })
+  expect(
+    await screen.findByRole('alertdialog', {
+      name: 'Auf diesem Handy ist schon eine Karte',
+    })
+  ).toBeVisible()
+  expect(mockClient.post).not.toHaveBeenCalled()
+})

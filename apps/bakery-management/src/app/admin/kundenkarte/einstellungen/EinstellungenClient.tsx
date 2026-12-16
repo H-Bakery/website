@@ -16,12 +16,14 @@ import { ApiError } from '@bakery/shared/data-access'
 import { PageLayout } from '../../../../components/layout'
 import {
   auswertungLaden,
+  hinweiseLaden,
   gutscheineLaden,
   gutscheinSpeichern,
   REGEL_VORSCHLAG,
   regelnLaden,
   regelSpeichern,
   type Auswertung,
+  type Hinweis,
   type Gutschein,
   type GutscheinEingabe,
   type Regel,
@@ -264,6 +266,7 @@ export default function EinstellungenClient() {
   const [regeln, setRegeln] = useState<Regel[] | null>(null)
   const [gutscheine, setGutscheine] = useState<Gutschein[] | null>(null)
   const [auswertung, setAuswertung] = useState<Auswertung | null>(null)
+  const [hinweise, setHinweise] = useState<Hinweis[]>([])
   const [fehler, setFehler] = useState<string | null>(null)
   const [regelEdit, setRegelEdit] = useState<{
     id: number | null
@@ -283,6 +286,9 @@ export default function EinstellungenClient() {
         setFehler(null)
       })
       .catch((error) => setFehler(fehlerText(error)))
+    hinweiseLaden()
+      .then(setHinweise)
+      .catch(() => setHinweise([]))
   }, [])
   useEffect(laden, [laden])
 
@@ -305,6 +311,23 @@ export default function EinstellungenClient() {
     >
       <Stack spacing={3}>
         {fehler ? <Alert severity="error">{fehler}</Alert> : null}
+        {hinweise.length > 0 ? (
+          <Alert severity="warning" role="status">
+            <strong>Hinweise (letzte 14 Tage)</strong>
+            <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+              {hinweise.map((h) => (
+                <li key={`${h.art}-${h.am}`}>
+                  {new Date(h.am).toLocaleString('de-DE', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                    timeZone: 'Europe/Berlin',
+                  })}
+                  : {h.text}
+                </li>
+              ))}
+            </Box>
+          </Alert>
+        ) : null}
 
         <Paper variant="outlined" sx={{ p: 2 }}>
           <Typography variant="h6" component="h2">

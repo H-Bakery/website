@@ -15,6 +15,9 @@
  * kunden_buchungen       jede Buchung der Theke: `stempel` (+n), `praemie`
  *                        (−Feldzahl), `gutschein` (Einlösung); Rückgängig setzt
  *                        `storniert_at`, gelöscht wird nichts
+ * kunden_scan_fehler     falsche Prüfcodes/unbekannte Karten an der Theke (Konto,
+ *                        Karte, Zeit) - Sperren je Karte und je Konto überleben
+ *                        einen Neustart; Zeilen älter als ein Tag werden gelöscht
  *
  * `eingang_entries` (alte Einträge bleiben gültig):
  *   extern_kunde_id      Karte, von der eine App-Bestellung kam (`source = app`)
@@ -22,16 +25,24 @@
  *                        (Personendaten-nah: wird mit dem Eintrag anonymisiert)
  *
  * Idempotent: Tabellen, Spalten und Indizes nur, wenn sie fehlen.
+ *
+ * down(): löscht die `kunden_*`-Tabellen, lässt die zwei Spalten und den Index
+ * an `eingang_entries` aber **bewusst stehen** (dokumentierter No-op, wie
+ * TASK-107): `removeColumn` baut die Tabelle unter SQLite neu und löscht dabei
+ * über `ON DELETE CASCADE` alle `eingang_messages` und verliert Indizes. Die
+ * Spalten sind nullable und stören älteren Code nicht; ein erneutes up()
+ * erkennt sie.
  */
 
 const KUNDEN = 'kunden_karten'
 const REGELN = 'kunden_stempelregeln'
 const GUTSCHEINE = 'kunden_gutscheine'
 const BUCHUNGEN = 'kunden_buchungen'
+const SCAN_FEHLER = 'kunden_scan_fehler'
 const ENTRIES = 'eingang_entries'
 
 /** Tables this migration creates (the pilot baseline test lists them). */
-const TABLES = [KUNDEN, REGELN, GUTSCHEINE, BUCHUNGEN]
+const TABLES = [KUNDEN, REGELN, GUTSCHEINE, BUCHUNGEN, SCAN_FEHLER]
 
 async function tableNames(queryInterface) {
   return (await queryInterface.showAllTables()).map((t) =>
@@ -128,6 +139,28 @@ module.exports = {
         created_at: { type: Sequelize.DATE, allowNull: false },
       })
     }
+    if (!existing.includes(SCAN_FEHLER)) {
+      await queryInterface.createTable(SCAN_FEHLER, {
+        id: id(Sequelize),
+        user_id: { type: Sequelize.INTEGER, allowNull: true },
+        kunde_id: { type: Sequelize.INTEGER, allowNull: true },
+        am: { type: Sequelize.DATE, allowNull: false },
+      })
+    }
+    await ensureIndex(
+      queryInterface,
+      SCAN_FEHLER,
+      'kunden_scan_fehler_user_index',
+      ['user_id', 'am'],
+      false
+    )
+    await ensureIndex(
+      queryInterface,
+      SCAN_FEHLER,
+      'kunden_scan_fehler_kunde_index',
+      ['kunde_id', 'am'],
+      false
+    )
     await ensureIndex(
       queryInterface,
       KUNDEN,
@@ -173,19 +206,10 @@ module.exports = {
   },
 
   async down(queryInterface) {
-    const columns = await queryInterface.describeTable(ENTRIES)
-    const indexes = await queryInterface.showIndex(ENTRIES)
-    if (indexes.some((i) => i.name === 'eingang_entries_extern_kunde_index')) {
-      await queryInterface.removeIndex(
-        ENTRIES,
-        'eingang_entries_extern_kunde_index'
-      )
-    }
-    for (const name of ['app_rueckfrage', 'extern_kunde_id']) {
-      if (columns[name]) await queryInterface.removeColumn(ENTRIES, name)
-    }
+    // `eingang_entries.extern_kunde_id`, `app_rueckfrage` und ihr Index
+    // bleiben stehen (siehe Kopf) - kein removeColumn unter SQLite.
     const existing = await tableNames(queryInterface)
-    for (const table of [BUCHUNGEN, GUTSCHEINE, REGELN, KUNDEN]) {
+    for (const table of [SCAN_FEHLER, BUCHUNGEN, GUTSCHEINE, REGELN, KUNDEN]) {
       if (existing.includes(table)) await queryInterface.dropTable(table)
     }
   },

@@ -9,7 +9,9 @@
  *   POST /anmelden             { kartennummer, geheimnis } → neue Sitzung
  *   GET  /karte                Stand: Stempelkarten, Gutscheine, Verlauf, QR-Schlüssel
  *   GET  /bestellungen         eigene Bestellungen mit Status
- *   POST /bestellungen         Vorbestellung → Eingang der Verwaltung (`source = app`)
+ *   POST /bestellungen         Vorbestellung → Eingang der Verwaltung (`source = app`);
+ *                              10 je Stunde und Karte, 20 je Stunde und IP, höchstens
+ *                              3 offene je Karte (409) und 30 offene insgesamt (429)
  *   Buchen kann die App **nicht** - dafür gibt es hier keinen Endpunkt.
  *
  * `/api/kundenkarten` (hinter dem Guard der Verwaltung):
@@ -17,7 +19,9 @@
  *                              POST /buchungen/:id/rueckgaengig, GET /heute
  *   inhaber:                   GET/POST /regeln, PUT /regeln/:id,
  *                              GET/POST /gutscheine, PUT /gutscheine/:id,
- *                              GET /auswertung, PUT /karten/:nummer/status
+ *                              GET /auswertung, PUT /karten/:nummer/status,
+ *                              GET /hinweise (Scan-Sperren, Eingang voll)
+ *   Rückgängig: 60 s, wer gebucht hat; danach nur der Inhaber (Korrektur).
  */
 import { Request, Response, Router } from 'express'
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
@@ -49,6 +53,7 @@ export interface KundenAppOptions extends KundenkarteOptions {
     registerPerHour?: number
     loginPer15Min?: number
     ordersPerHour?: number
+    ordersPerHourIp?: number
     scansPerMinute?: number
   }
 }
@@ -146,6 +151,12 @@ export function createKundenApp(options: KundenAppOptions): KundenApp {
     )
     closed.post(
       '/bestellungen',
+      limiter(
+        60 * 60 * 1000,
+        limits.ordersPerHourIp ?? 20,
+        ipKey('kunde-bestellung-ip'),
+        'Zu viele Bestellungen von diesem Anschluss. Bitte rufen Sie uns an.'
+      ),
       limiter(
         60 * 60 * 1000,
         limits.ordersPerHour ?? 10,
@@ -293,6 +304,14 @@ export function createKundenApp(options: KundenAppOptions): KundenApp {
     asyncHandler(async (req, res) => {
       const svc = needService(res)
       if (svc) send(res, await svc.auswertung(req.query))
+    })
+  )
+  admin.get(
+    '/hinweise',
+    inhaber,
+    asyncHandler(async (_req, res) => {
+      const svc = needService(res)
+      if (svc) send(res, await svc.hinweise())
     })
   )
   admin.put(

@@ -221,6 +221,7 @@ describe('pilot baseline on a fresh database', () => {
         'kunden_stempelregeln',
         'kunden_gutscheine',
         'kunden_buchungen',
+        'kunden_scan_fehler',
         'SequelizeMeta',
       ].sort()
     )

@@ -163,6 +163,8 @@ export async function listInboxReplies(): Promise<InboxEntry[]> {
 export async function countInboxAttention(): Promise<{
   open: number
   replies: number
+  /** Offene Bestellungen aus der Kunden-App (TASK-105). */
+  appOpen: number
 }> {
   const [open, done] = await Promise.all([
     listInbox('neu'),
@@ -171,8 +173,17 @@ export async function countInboxAttention(): Promise<{
   return {
     open: open.length,
     replies: open.filter((e) => e.whatsapp?.replyUnseen).length + done.length,
+    appOpen: open.filter((e) => e.source === 'app').length,
   }
 }
+
+/**
+ * Ab so vielen offenen App-Bestellungen nimmt die API keine neuen an
+ * (`APP_ORDER_MAX_OPEN_TOTAL` in `kundenkarte.core.js`).
+ */
+export const APP_EINGANG_VOLL: number =
+  // eslint-disable-next-line @typescript-eslint/no-var-requires, @nx/enforce-module-boundaries
+  require('../../../bakery-api/src/services/kundenkarte.core').APP_ORDER_MAX_OPEN_TOTAL
 
 /** Bestätigung oder Rückfrage an den Kunden (`POST /:id/senden`). */
 export async function sendInboxText(

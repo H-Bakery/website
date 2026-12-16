@@ -25,8 +25,17 @@ const CARD_PATTERN = new RegExp(`^[${ALPHABET}]{${CARD_LENGTH}}$`)
 
 /** Ein Prüfcode gilt eine Minute … */
 const CODE_STEP_SECONDS = 60
-/** … und wird bis zu zwei Schritte davor/danach angenommen (Uhr des Handys). */
-const CODE_WINDOW = 2
+/**
+ * … und wird einen Schritt davor/danach angenommen (Uhr des Handys, Weg zur
+ * Theke). Review #274: ±1 statt ±2 - drei gültige Codes je Karte statt fünf.
+ */
+const CODE_WINDOW = 1
+/**
+ * 6 Ziffern, nicht 8: der Code wird an der Theke auch abgetippt (Kamera ohne
+ * HTTPS). Raten bremsen die Sperren je Karte (5/10 Min.) und je Konto (10/Std.,
+ * `kundenkarte.service.ts`): ein Konto trifft mit 10 Versuchen je Stunde mit
+ * Wahrscheinlichkeit ≈ 10 · 3 / 10^6 = 0,003 % eine Karte.
+ */
 const CODE_DIGITS = 6
 
 const QR_PREFIX = 'HK1'
@@ -292,7 +301,10 @@ function cardBalance(bookings) {
   for (const b of bookings || []) {
     if (b && !b.storniertAt && Number.isInteger(b.anzahl)) stand += b.anzahl
   }
-  return Math.max(0, stand)
+  // Nicht bei 0 abschneiden (Review #274): ein negativer Stand hieße, dass eine
+  // Prämie ohne volle Karte stünde - das verhindert `rueckgaengig`, statt es hier
+  // zu verstecken.
+  return stand
 }
 
 /** Stempel dieser Karte an einem Tag (`date` = `YYYY-MM-DD` in Berlin). */
@@ -466,6 +478,13 @@ function validateVoucher(input) {
 // ------------------------------------------------- Bestellung aus der App
 
 const APP_ORDER_MAX_ITEMS = 30
+/**
+ * Gegen Eingang-Spam (Review #274): höchstens 3 offene (`neu`) App-Bestellungen
+ * je Karte und 30 offene insgesamt - darüber nimmt die API nichts an, bis die
+ * Theke den Eingang abgearbeitet hat (Hinweis auf „Heute“).
+ */
+const APP_ORDER_MAX_OPEN_PER_CARD = 3
+const APP_ORDER_MAX_OPEN_TOTAL = 30
 const APP_ORDER_MAX_QTY = 20
 const APP_ORDER_MAX_DAYS = 14
 /** Vorlauf am selben Tag (wie der Warenkorb der Webseite). */
@@ -627,6 +646,8 @@ module.exports = {
   APP_ORDER_MAX_QTY,
   APP_ORDER_MAX_DAYS,
   APP_ORDER_LEAD_MINUTES,
+  APP_ORDER_MAX_OPEN_PER_CARD,
+  APP_ORDER_MAX_OPEN_TOTAL,
   addDays,
   validateAppOrder,
   appOrderStatus,

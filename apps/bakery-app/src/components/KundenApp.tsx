@@ -27,6 +27,7 @@ import {
 import { kundeStyles } from '../styles/kunde'
 import { Bestellen } from './Bestellen'
 import { Bestellungen } from './Bestellungen'
+import { KarteErsetzen } from './KarteErsetzen'
 import { QrVollbild } from './QrVollbild'
 import { Stempelkarte } from './Stempelkarte'
 
@@ -51,25 +52,58 @@ export function KundenApp() {
   const [karte, setKarte] = useState<GespeicherteKarte | null>(null)
   const [seite, setSeite] = useState<Seite>('karte')
   const [fehler, setFehler] = useState<string | null>(null)
+  // Übertragen-Link einer ANDEREN Karte, während schon eine Karte auf dem
+  // Handy liegt: erst nach ausdrücklicher Bestätigung ersetzen (Review #274) -
+  // sonst übernimmt ein fremder Link das Handy samt Stempeln und Bestellungen.
+  const [ersetzen, setErsetzen] = useState<{
+    alt: GespeicherteKarte
+    neu: { kartennummer: string; geheimnis: string }
+  } | null>(null)
+
+  const mitLinkAnmelden = useCallback(
+    (link: { kartennummer: string; geheimnis: string }) => {
+      setBereit(false)
+      anmelden(link.kartennummer, link.geheimnis)
+        .then((k) => setKarte(k))
+        .catch((e) => {
+          setKarte(ladeKarte())
+          setFehler(errorMessage(e))
+        })
+        .finally(() => setBereit(true))
+    },
+    []
+  )
+
+  /** `#karte=…` in der Adresse? Dann anmelden - oder erst fragen. */
+  const linkPruefen = useCallback((): boolean => {
+    const link = ausLink(window.location.hash)
+    if (!link) return false
+    history.replaceState(null, '', window.location.pathname)
+    const vorhanden = ladeKarte()
+    if (vorhanden && vorhanden.kartennummer !== link.kartennummer) {
+      setKarte(vorhanden)
+      setErsetzen({ alt: vorhanden, neu: link })
+      setBereit(true)
+    } else {
+      mitLinkAnmelden(link)
+    }
+    return true
+  }, [mitLinkAnmelden])
 
   // Karte vom Handy, Übertragen-Link, Hash-Navigation
   useEffect(() => {
-    const link = ausLink(window.location.hash)
-    if (link) {
-      history.replaceState(null, '', window.location.pathname)
-      anmelden(link.kartennummer, link.geheimnis)
-        .then((k) => setKarte(k))
-        .catch((e) => setFehler(errorMessage(e)))
-        .finally(() => setBereit(true))
-    } else {
+    if (!linkPruefen()) {
       setKarte(ladeKarte())
       setSeite(seiteAusHash(window.location.hash))
       setBereit(true)
     }
-    const onHash = () => setSeite(seiteAusHash(window.location.hash))
+    // Ein Link kann auch in einem offenen Tab ankommen (nur der Hash ändert sich)
+    const onHash = () => {
+      if (!linkPruefen()) setSeite(seiteAusHash(window.location.hash))
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
-  }, [])
+  }, [linkPruefen])
 
   if (!bereit) {
     return (
@@ -78,9 +112,31 @@ export function KundenApp() {
       </div>
     )
   }
+  if (ersetzen) {
+    return (
+      <div className="hb-app">
+        <style>{kundeStyles}</style>
+        <KarteErsetzen
+          alt={ersetzen.alt}
+          neuNummer={ersetzen.neu.kartennummer}
+          onBehalten={() => setErsetzen(null)}
+          onErsetzen={() => {
+            const neu = ersetzen.neu
+            setErsetzen(null)
+            mitLinkAnmelden(neu)
+          }}
+        />
+      </div>
+    )
+  }
   return (
     <div className="hb-app">
       <style>{kundeStyles}</style>
+      {fehler && karte ? (
+        <p className="fehler" role="alert" style={{ margin: 16 }}>
+          {fehler}
+        </p>
+      ) : null}
       {karte ? (
         <MitKarte
           karte={karte}

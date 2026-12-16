@@ -25,13 +25,16 @@ import { Op, Transaction, UniqueConstraintError } from 'sequelize'
 
 import { audit } from '../auth/audit'
 import {
+  AuditLog,
   ExternKunde,
   ExternSession,
   getSequelize,
   InboxEntry,
   KundenBuchung,
   KundenGutschein,
+  KundenScanFehler,
   KundenStempelregel,
+  User,
 } from '../models'
 import type {
   ExternAuthService,
@@ -47,8 +50,18 @@ const waCore = require('./whatsapp-antworten.core')
 
 export const SCAN_TOKEN_TTL_MS = 5 * 60 * 1000
 export const UNDO_WINDOW_MS = 60 * 1000
+/** Falsche Prüfcodes je Karte: 5 in 10 Minuten → Karte 10 Minuten zu. */
 export const CODE_FAIL_MAX = 5
 export const CODE_FAIL_WINDOW_MS = 10 * 60 * 1000
+/**
+ * Falsche Prüfcodes/unbekannte Karten je Konto der Verwaltung: 10 in einer
+ * Stunde → Scannen für dieses Konto gesperrt, bis die Stunde vorbei ist; der
+ * Inhaber sieht es unter Kundenkarte → Einstellungen (Review #274: Raten über
+ * viele Karten verteilt).
+ */
+export const USER_FAIL_MAX = 10
+export const USER_FAIL_WINDOW_MS = 60 * 60 * 1000
+const SCAN_FAIL_KEEP_MS = 24 * 60 * 60 * 1000
 
 function failure<T>(
   status: number,
@@ -220,10 +233,6 @@ export class KundenkarteService {
   readonly now: () => Date
   private readonly qrMaster: Buffer
   private readonly scanKey: Buffer
-  private readonly codeFails = new Map<
-    number,
-    { count: number; since: number }
-  >()
 
   constructor(
     private readonly auth: ExternAuthService,
@@ -542,8 +551,21 @@ export class KundenkarteService {
         )
       }
     }
+    const nowMs = this.now().getTime()
+    const userId = req.user?.id ?? null
+    if (
+      (await this.scanFehler({ userId }, nowMs - USER_FAIL_WINDOW_MS)) >=
+      USER_FAIL_MAX
+    ) {
+      return failure(
+        429,
+        'theke_gesperrt',
+        'Zu viele falsche Prüfcodes von diesem Konto in der letzten Stunde. Scannen ist für eine Stunde gesperrt - der Inhaber sieht den Hinweis. Bis dahin ohne Karte kassieren.'
+      )
+    }
     const kunde = await ExternKunde.findOne({ where: { kartenNummer: nummer } })
     if (!kunde) {
+      await this.scanFehlerMerken(req, null, nowMs)
       return failure(
         404,
         'karte_unbekannt',
@@ -557,11 +579,12 @@ export class KundenkarteService {
         'Diese Karte ist gesperrt. Ohne Karte kassieren.'
       )
     }
-    const nowMs = this.now().getTime()
-    const fails = this.codeFails.get(kunde.id)
-    if (fails && nowMs - fails.since > CODE_FAIL_WINDOW_MS) {
-      this.codeFails.delete(kunde.id)
-    } else if (fails && fails.count >= CODE_FAIL_MAX) {
+    if (
+      (await this.scanFehler(
+        { kundeId: kunde.id },
+        nowMs - CODE_FAIL_WINDOW_MS
+      )) >= CODE_FAIL_MAX
+    ) {
       return failure(
         429,
         'zu_viele_versuche',
@@ -569,19 +592,14 @@ export class KundenkarteService {
       )
     }
     if (!core.verifyCode(this.qrKey(kunde.id), code, nowMs)) {
-      const current = this.codeFails.get(kunde.id)
-      this.codeFails.set(kunde.id, {
-        count: (current?.count ?? 0) + 1,
-        since: current?.since ?? nowMs,
-      })
       await audit(req, 'scan_fehler', 'extern_kunde', kunde.id, {})
+      await this.scanFehlerMerken(req, kunde.id, nowMs)
       return failure(
         422,
         'code_abgelaufen',
         'Der Prüfcode passt nicht oder ist abgelaufen. Bitte den QR-Code neu zeigen lassen (Uhrzeit am Handy prüfen).'
       )
     }
-    this.codeFails.delete(kunde.id)
     const karte = await this.thekenKarte(kunde)
     karte.gewaehlterGutschein =
       gutscheinId && karte.gutscheine.some((g) => g.id === gutscheinId)
@@ -596,6 +614,39 @@ export class KundenkarteService {
         scanToken: this.signScan({ k: kunde.id, u: req.user?.id ?? 0, e: exp }),
         gueltigBis: new Date(exp).toISOString(),
       },
+    }
+  }
+
+  /** Falsche Scans seit `sinceMs` (je Konto oder je Karte). */
+  private async scanFehler(
+    where: { userId?: number | null; kundeId?: number },
+    sinceMs: number
+  ): Promise<number> {
+    return KundenScanFehler.count({
+      where: { ...where, am: { [Op.gte]: new Date(sinceMs) } },
+    })
+  }
+
+  /**
+   * Einen falschen Scan merken. Erreicht das Konto damit die Grenze, steht ein
+   * Audit `scan_gesperrt` für den Inhaber da (einmal je Sperre).
+   */
+  private async scanFehlerMerken(
+    req: Request,
+    kundeId: number | null,
+    nowMs: number
+  ): Promise<void> {
+    const userId = req.user?.id ?? null
+    await KundenScanFehler.destroy({
+      where: { am: { [Op.lt]: new Date(nowMs - SCAN_FAIL_KEEP_MS) } },
+    })
+    await KundenScanFehler.create({ userId, kundeId, am: new Date(nowMs) })
+    const count = await this.scanFehler({ userId }, nowMs - USER_FAIL_WINDOW_MS)
+    if (count === USER_FAIL_MAX) {
+      await audit(req, 'scan_gesperrt', 'user', userId, {
+        fehler: count,
+        bis: new Date(nowMs + USER_FAIL_WINDOW_MS).toISOString(),
+      })
     }
   }
 
@@ -957,7 +1008,13 @@ export class KundenkarteService {
     })
   }
 
-  /** Buchung zurücknehmen - 60 Sekunden lang, wer gebucht hat oder der Inhaber. */
+  /**
+   * Buchung zurücknehmen: 60 Sekunden lang, wer gebucht hat (oder der
+   * Inhaber). Danach nur noch der Inhaber - als Korrektur mit eigenem Audit
+   * (`korrektur`). Ein Stempel, nach dem auf derselben Karte schon eine Prämie
+   * eingelöst wurde, geht erst nach der Prämie zurück (sonst wäre die Prämie
+   * geschenkt, Review #274).
+   */
   async rueckgaengig(
     id: unknown,
     req: Request
@@ -990,12 +1047,36 @@ export class KundenkarteService {
         )
       }
       const age = this.now().getTime() - (buchung.createdAt as Date).getTime()
-      if (age > UNDO_WINDOW_MS) {
+      const korrektur = age > UNDO_WINDOW_MS
+      if (korrektur && req.user?.role !== 'inhaber') {
         return failure<{ karte: ThekenKarteDto }>(
           409,
           'zu_spaet',
-          'Rückgängig geht nur 60 Sekunden lang. Bitte den Inhaber fragen.'
+          'Rückgängig geht nur 60 Sekunden lang. Danach kann nur der Inhaber die Buchung zurücknehmen (Kundenkarte → „Heute an der Theke“).'
         )
+      }
+      if (buchung.art === 'stempel' && buchung.regelId !== null) {
+        const spaeter = await KundenBuchung.findAll({
+          where: {
+            kundeId: buchung.kundeId,
+            regelId: buchung.regelId,
+            storniertAt: null,
+          },
+          transaction,
+        })
+        const praemieDanach = spaeter.some(
+          (b) => b.art === 'praemie' && b.id > buchung.id
+        )
+        const ohne = core.cardBalance(
+          spaeter.filter((b) => b.id !== buchung.id)
+        ) as number
+        if (praemieDanach || ohne < 0) {
+          return failure<{ karte: ThekenKarteDto }>(
+            409,
+            'praemie_danach',
+            'Nach diesem Stempel wurde auf der Karte schon die Prämie eingelöst. Erst die Prämie zurücknehmen, dann den Stempel.'
+          )
+        }
       }
       await buchung.update(
         { storniertAt: this.now(), storniertBy: req.user?.id ?? null },
@@ -1003,7 +1084,7 @@ export class KundenkarteService {
       )
       await audit(
         req,
-        'rueckgaengig',
+        korrektur ? 'korrektur' : 'rueckgaengig',
         'extern_kunde',
         buchung.kundeId,
         { buchungId: buchung.id, art: buchung.art },
@@ -1327,6 +1408,48 @@ export class KundenkarteService {
   }
 
   /** Offene Sitzungen einer Karte (Tests, Diagnose). */
+  /**
+   * Hinweise für den Inhaber (letzte 14 Tage): gesperrtes Scannen eines Kontos
+   * nach zu vielen falschen Prüfcodes, und wann der Eingang für App-
+   * Bestellungen voll war. Neueste zuerst.
+   */
+  async hinweise(): Promise<
+    Result<Array<{ art: string; am: string; text: string }>>
+  > {
+    const since = new Date(this.now().getTime() - 14 * 24 * 60 * 60 * 1000)
+    const rows = await AuditLog.findAll({
+      where: {
+        action: { [Op.in]: ['scan_gesperrt', 'app_eingang_voll'] },
+        createdAt: { [Op.gte]: since },
+      },
+      order: [['id', 'DESC']],
+      limit: 50,
+    })
+    const userIds = [
+      ...new Set(
+        rows
+          .filter((r) => r.action === 'scan_gesperrt' && r.entityId)
+          .map((r) => Number(r.entityId))
+      ),
+    ]
+    const users = await User.findAll({ where: { id: { [Op.in]: userIds } } })
+    const name = new Map(users.map((u) => [u.id, u.displayName || u.username]))
+    return {
+      ok: true,
+      status: 200,
+      data: rows.map((r) => ({
+        art: r.action,
+        am: (r.createdAt as Date).toISOString(),
+        text:
+          r.action === 'scan_gesperrt'
+            ? `${
+                name.get(Number(r.entityId)) ?? 'Ein Konto'
+              }: ${USER_FAIL_MAX} falsche Prüfcodes in einer Stunde - Scannen eine Stunde gesperrt.`
+            : `Eingang voll: ${core.APP_ORDER_MAX_OPEN_TOTAL} offene App-Bestellungen, neue wurden abgelehnt.`,
+      })),
+    }
+  }
+
   async sessionCount(kundeId: number): Promise<number> {
     return ExternSession.count({
       where: { kind: 'kunde', accountId: kundeId, revokedAt: null },
