@@ -68,6 +68,11 @@ Caddy auf der Box: NUR /api/extern/* → bakery-api :5000, alles andere 404
 
 Empfehlung: **Cloudflare Tunnel** (eigene Domain, Schutz davor). Funnel nur zum Ausprobieren.
 
+**Entscheidung des Inhabers (2026-12-16):** Cloudflare Tunnel, die öffentliche API unter
+`api.baeckerei-heusser.de` (Domain ohne Umlaut, nicht die Pages-Domain mit DMARC `p=reject`). Nur diese
+Domain zieht mit der DNS-Verwaltung von STRATO zu Cloudflare; die Haupt-Domain samt E-Mail bleibt bei
+STRATO. CORS-Allowlist: die Pages-Herkunft in Punycode. Runbook §7.1 Schritt 0-3.
+
 ## Umfang
 
 1. Router `/api/extern/*` mit Schalter, CORS, Rate-Limit, Fehlerformat, Tests (inkl. „Verwaltungs-Token

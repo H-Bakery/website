@@ -85,6 +85,16 @@ export interface ExternOptions {
       ) => ExternKindModule
     >
   >
+  /**
+   * Öffentlich abrufbare, signierte Medien-Links (`GET /api/extern/medien/<token>`,
+   * z. B. für Instagram, TASK-102). Wird VOR dem Token-Guard und den Router der
+   * Kontoarten eingehängt - das Token im Pfad ist die Berechtigung. Davor: nur
+   * GET/HEAD, ein enges eigenes Rate-Limit je IP, und das Token landet nie im
+   * Zugriffsprotokoll.
+   */
+  medien?: Router
+  /** Anfragen je IP und Fenster für `/medien` (Standard 60 je Minute). */
+  medienLimit?: number
   /** Produkte des freigegebenen hq-Standes (`app.ts` reicht den Katalog durch). */
   products?: () => unknown[]
 }
@@ -111,8 +121,14 @@ export interface ExternLoginLimits {
   windowMs?: number
   /** Fehlversuche je IP + Name im Fenster (Standard 5 in 5 min). */
   perIpAccountMax?: number
-  /** Fehlversuche je Name über alle IPs (Standard 10 in 15 min). */
-  perAccountMax?: number
+  /**
+   * Verzögerung je Fehlversuch eines Namens über alle IPs (Standard 250 ms
+   * pro Fehlversuch im Fenster von 3 × windowMs). Sperrt NIE - sonst könnte
+   * ein Fremder ein Konto dauerhaft aussperren.
+   */
+  accountDelayStepMs?: number
+  /** Obergrenze dieser Verzögerung (Standard 3000 ms). */
+  accountDelayMaxMs?: number
   /** Fehlversuche je IP über alle Namen (Standard 30 in 5 min). */
   perIpMax?: number
 }
@@ -185,11 +201,17 @@ function bodyOf(req: express.Request): Record<string, unknown> {
     : {}
 }
 
+/** Pfad fürs Protokoll: das Token eines Medien-Links wird nie geschrieben. */
+function loggedPath(req: express.Request): string {
+  const full = `${req.baseUrl}${req.path}`
+  return full.replace(/^(\/api\/extern\/medien\/).*$/i, '$1:token')
+}
+
 /** Zugriffsprotokoll: Methode, Pfad ohne Query, Status, Dauer - sonst nichts. */
 const accessLog: RequestHandler = (req, res, next) => {
   const started = Date.now()
   res.on('finish', () => {
-    const line = `[extern] ${req.method} ${req.baseUrl}${req.path} - ${
+    const line = `[extern] ${req.method} ${loggedPath(req)} - ${
       res.statusCode
     } - ${Date.now() - started}ms`
     if (res.statusCode >= 500) console.error(line)
@@ -239,7 +261,7 @@ const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
   console.error(
     `[extern] Fehler ${(error as Error | null)?.name ?? 'Error'} bei ${
       req.method
-    } ${req.baseUrl}${req.path}`
+    } ${loggedPath(req)}`
   )
   sendError(res, 500, 'internal_error', 'Interner Serverfehler.')
 }
@@ -248,6 +270,12 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
   const enabled = options.enabled ?? externEnabled()
   const router = Router()
   const auth = createExternAuth(options.auth)
+  // Antworten sind standardmäßig nie cachebar; nur /oeffentlich/* setzt
+  // weiter unten ein eigenes Cache-Control.
+  router.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store')
+    next()
+  })
   const loginGate = (
     kind: ExternKind,
     usernameOf: (req: express.Request) => string,
@@ -264,6 +292,51 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
       }
     }
     const windowMs = limits.windowMs ?? 5 * 60 * 1000
+    // Nur Bremse, keine Sperre: ein Angreifer kann so den Namen verlangsamen
+    // (höchstens accountDelayMaxMs), aber den echten Nutzer nicht aussperren.
+    const accountFailures = new Map<
+      string,
+      { failures: number; resetAt: number }
+    >()
+    const accountDelay: RequestHandler = (req, res, next) => {
+      const key = normalized(req)
+      const now = Date.now()
+      if (accountFailures.size > 5000) {
+        for (const [k, v] of accountFailures)
+          if (v.resetAt <= now) accountFailures.delete(k)
+        if (accountFailures.size > 5000) accountFailures.clear()
+      }
+      let e = accountFailures.get(key)
+      if (e && e.resetAt <= now) {
+        accountFailures.delete(key)
+        e = undefined
+      }
+      const delay = Math.min(
+        limits.accountDelayMaxMs ?? 3000,
+        (limits.accountDelayStepMs ?? 250) * (e?.failures ?? 0)
+      )
+      res.once('finish', () => {
+        if (res.statusCode < 400 || res.statusCode >= 500) return
+        if (res.statusCode === 429) return
+        const at = Date.now()
+        const cur = accountFailures.get(key)
+        if (cur && cur.resetAt > at) {
+          cur.failures += 1
+          cur.resetAt = at + windowMs * 3
+        } else {
+          accountFailures.set(key, { failures: 1, resetAt: at + windowMs * 3 })
+        }
+      })
+      if (delay <= 0) {
+        next()
+        return
+      }
+      const timer = setTimeout(() => {
+        if (!res.destroyed && !res.writableEnded) next()
+      }, delay)
+      timer.unref?.()
+      res.once('close', () => clearTimeout(timer))
+    }
     const gate = (
       max: number,
       keyOf: ((req: express.Request) => string) | undefined,
@@ -274,7 +347,7 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
       loginAudit(kind),
       // gestaffelt: je länger die Serie, desto länger die Sperre
       gate(limits.perIpMax ?? 30, undefined, true),
-      gate(limits.perAccountMax ?? 10, normalized, false, windowMs * 3),
+      accountDelay,
       gate(limits.perIpAccountMax ?? 5, normalized, true),
     ]
   }
@@ -331,6 +404,27 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
     limiter(windowMs, ipMax, (req) => `ip:${ipKeyGenerator(req.ip ?? 'x')}`)
   )
   router.use(express.json({ limit: BODY_LIMIT }))
+
+  // ------------------------------------------------------ Medien-Links
+  if (options.medien) {
+    router.use(
+      '/medien',
+      (req, res, next) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.setHeader('Allow', 'GET, HEAD')
+          sendError(res, 405, 'method_not_allowed', 'Nicht erlaubt.')
+          return
+        }
+        next()
+      },
+      limiter(
+        windowMs,
+        options.medienLimit ?? 60,
+        (req) => `medien:${ipKeyGenerator(req.ip ?? 'x')}`
+      ),
+      options.medien
+    )
+  }
 
   // ------------------------------------------------------------ öffentlich
   router.get('/oeffentlich/sortiment', (_req, res) => {

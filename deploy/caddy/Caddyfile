@@ -214,7 +214,8 @@ intern.{$BAKERY_DOMAIN} {
 # durchreicht (api.<domain>); `bind` hält den Port trotzdem auf Loopback.
 # Kein TLS (der Tunnel terminiert es), kein Zugriffsprotokoll (URLs können
 # Eingaben enthalten), kleiner Körper (die API begrenzt zusätzlich auf 32 kB).
-# Ohne EXTERN_API=an in /etc/bakery/bakery.env antwortet auch /api/extern/* 404.
+# Ohne EXTERN_API=an in /etc/bakery/bakery.env startet der Listener :5001 nicht;
+# Caddy beantwortet /api/extern/* dann selbst mit 404 (handle_errors, statt 502).
 http://:8081 {
 	bind 127.0.0.1
 
@@ -229,10 +230,23 @@ http://:8081 {
 
 	@extern expression `{http.request.uri}.matches("^/api/extern(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
 	handle @extern {
-		reverse_proxy 127.0.0.1:5001
+		# Die Client-IP für die IP-Bremsen kommt von Cloudflare. Ein
+		# mitgeschicktes X-Forwarded-For wird ersetzt, nicht ergänzt - so kann es
+		# niemand fälschen. Fehlt Cf-Connecting-Ip (z. B. Tailscale Funnel), ist der
+		# Wert leer und die API sieht 127.0.0.1: alle teilen sich dann ein Limit
+		# (docs/runbook.md, Prüfschritt "echte Client-IP").
+		reverse_proxy 127.0.0.1:5001 {
+			header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
+		}
 	}
 
 	handle {
+		respond "Nicht gefunden." 404
+	}
+
+	# Ist der extern-Listener nicht da (EXTERN_API=aus: er startet gar nicht), würde
+	# Caddy mit 502 antworten. Von außen soll das wie "gibt es nicht" aussehen.
+	handle_errors {
 		respond "Nicht gefunden." 404
 	}
 }

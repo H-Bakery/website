@@ -1150,7 +1150,7 @@ Kein Router-Port wird geöffnet; ein Tunnel verbindet die Box nach außen.
 
 ```
 Browser -> https://xn--bckerei-heusser-0kb.de/partner/   GitHub Pages (Seiten)
-        -> https://api.<domain>/api/extern/*             Tunnel
+        -> https://api.baeckerei-heusser.de/api/extern/*             Tunnel
              -> Caddy 127.0.0.1:8081  (Positivliste auf der rohen URI, sonst 404)
              -> bakery-api, EIGENER Listener 127.0.0.1:5001 (kennt nur /api/extern)
 ```
@@ -1163,8 +1163,13 @@ Zwei Sicherungen hintereinander, damit ein Fehler in einer nicht die Verwaltung 
    _bereinigten_ Pfad, `reverse_proxy` schickt aber das _Original_ weiter; so kamen
    `/health/../api/extern/x` oder `/api/users/..%2fextern%2fx` an einer Pfadprüfung vorbei. Alles
    andere beantwortet Caddy mit 404 `Nicht gefunden.`. Der Block hat bewusst keinen Host (`http://:8081`):
-   der Tunnel reicht `Host: api.<domain>` durch, und ein Host-Matcher auf 127.0.0.1 lieferte sonst
-   eine leere 200.
+   der Tunnel reicht `Host: api.baeckerei-heusser.de` durch, und ein Host-Matcher auf 127.0.0.1 lieferte sonst
+   eine leere 200. Die Client-IP für die IP-Bremsen setzt Caddy aus `Cf-Connecting-Ip`
+   (`header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}`): ein vom Client mitgeschicktes
+   `X-Forwarded-For` wird ersetzt, nicht ergänzt, und kann nichts fälschen. **Funnel:** dort gibt es
+   `Cf-Connecting-Ip` nicht - der Wert ist leer, die API sieht 127.0.0.1, alle Besucher teilen sich
+   dann ein Limit. Vor dem Funnel-Betrieb prüfen, welche Kopfzeile die echte Adresse trägt, und
+   `header_up` entsprechend anpassen.
 2. **Eigener Listener `127.0.0.1:5001`** (`EXTERN_PORT`, immer Loopback, nur mit `EXTERN_API=an`):
    ein eigener Express-Server, der nur den `/api/extern`-Router kennt - keine Verwaltungs-Route,
    keine Sitzungen. Selbst wenn Caddy etwas Falsches durchließe, gibt es dort nur `/api/extern/*`.
@@ -1181,16 +1186,17 @@ Gelegenheit ist auch das `abort` für Fremdadressen auf `handle @outside { abort
 
 **Schalter (Standard aus).** In `/etc/bakery/bakery.env` (Vorlage `deploy/bakery.env.example`):
 
-| Variable              | Bedeutung                                                                                                                                                                                                                                 |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EXTERN_API`          | `an` schaltet `/api/extern/*` ein und startet den Listener auf `EXTERN_PORT`. Alles andere (auch leer): die API antwortet dort 404.                                                                                                       |
-| `EXTERN_PORT`         | Port des extern-Listeners, Standard `5001`, nur auf 127.0.0.1. Muss zum Caddy-Block passen und sich von `PORT` unterscheiden.                                                                                                             |
-| `EXTERN_CORS_ORIGINS` | Komma-getrennt, genau die Pages-Origins **in Punycode**, ohne Pfad und ohne `/` am Ende: `https://xn--bckerei-heusser-0kb.de` (und `https://www.xn--bckerei-heusser-0kb.de`, falls `www` benutzt wird). Browser senden die Punycode-Form. |
-| `EXTERN_JWT_SECRET`   | Optional, mind. 32 Zeichen, **anders als `JWT_SECRET`**. Ohne: wird aus `JWT_SECRET` abgeleitet (anderer Schlüssel).                                                                                                                      |
+| Variable               | Bedeutung                                                                                                                                                                                                                                                               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EXTERN_API`           | `an` schaltet `/api/extern/*` ein und startet den Listener auf `EXTERN_PORT`. Alles andere (auch leer): die API antwortet dort 404.                                                                                                                                     |
+| `EXTERN_PORT`          | Port des extern-Listeners, Standard `5001`, nur auf 127.0.0.1. Muss zum Caddy-Block passen und sich von `PORT` unterscheiden.                                                                                                                                           |
+| `EXTERN_CORS_ORIGINS`  | Komma-getrennt, genau die Pages-Origins **in Punycode**, ohne Pfad und ohne `/` am Ende: `https://xn--bckerei-heusser-0kb.de` (und `https://www.xn--bckerei-heusser-0kb.de`, falls `www` benutzt wird). Browser senden die Punycode-Form.                               |
+| `EXTERN_MEDIEN_SECRET` | Optional, mind. 32 Zeichen, in allen Prozessen gleich: Signatur der Medien-Links `/api/extern/medien/<token>` (1 h gültig; Token aus `[A-Za-z0-9_-]` und genau einem `.`; nur GET/HEAD, 60 Aufrufe je Minute und IP, Token nie im Protokoll). Ohne: keine Medien-Links. |
+| `EXTERN_JWT_SECRET`    | Optional, mind. 32 Zeichen, **anders als `JWT_SECRET`**. Ohne: wird aus `JWT_SECRET` abgeleitet (anderer Schlüssel).                                                                                                                                                    |
 
 Nach einer Änderung `sudo systemctl restart bakery-api`. Auf der Seite braucht der Build die
 Repository-Variable **`EXTERN_API_URL`** (GitHub → Settings → Secrets and variables → Actions →
-Variables), z. B. `https://api.<domain>`; ohne sie baut der Pages-Workflow die Apps ohne Verbindung
+Variables), z. B. `https://api.baeckerei-heusser.de`; ohne sie baut der Pages-Workflow die Apps ohne Verbindung
 (Warnung im Lauf). Nach dem Setzen den Workflow „Deploy to GitHub Pages“ neu starten.
 
 Die Apps halten das Zugriffs-Token nur im Arbeitsspeicher und das Refresh-Token in `sessionStorage`
@@ -1203,22 +1209,26 @@ auf der Seite, geht aber nur, wenn die API in derselben „Site“ liegt wie die
 DNS-Verwaltung der Domain **für den Tunnel-Hostnamen** bei Cloudflare liegt. Die Domains liegen heute
 bei STRATO.
 
-#### Schritt 0: Welche Domain bekommt `api.`? (Entscheidung des Inhabers)
+#### Schritt 0: Welche Domain bekommt `api.`? (entschieden)
 
-Die Seiten laufen unter `bäckerei-heusser.de` (`xn--bckerei-heusser-0kb.de`), die E-Mail der
-Bäckerei hängt an derselben Domain. Es gibt zwei Wege:
+**Entscheidung des Inhabers:** die öffentliche API läuft unter **`api.baeckerei-heusser.de`** - der
+zweiten Domain ohne Umlaut, nicht unter der Pages-Domain `bäckerei-heusser.de`
+(`xn--bckerei-heusser-0kb.de`), an der die E-Mail der Bäckerei hängt (DMARC `p=reject`). Folgen:
 
-|              | A: `api.` unter der Haupt-Domain (`bäckerei-heusser.de`)                            | B: `api.` unter der zweiten Domain `baeckerei-heusser.de` (**Empfehlung**)                                |
-| ------------ | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| DNS-Umzug    | Die ganze Zone zieht zu Cloudflare - Web **und E-Mail** hängen am Umzug.            | Nur die zweite Domain zieht um. Die E-Mail der Haupt-Domain bleibt bei STRATO unberührt.                  |
-| Risiko       | Ein vergessener Eintrag (DKIM, DMARC, MX) stoppt oder verfälscht Mail der Bäckerei. | Ein Fehler trifft nur `api.`; ist die zweite Domain nicht für Mail genutzt, ist nichts anderes betroffen. |
-| Cookies/Site | Gleiche Site wie die Seiten (Cookie-Variante wäre möglich).                         | Eigene Site; CORS ist ohnehin Pflicht und eingerichtet.                                                   |
-| Zurückdrehen | Nameserver bei STRATO zurück; Wirkung bis **24 h** (TTL der NS-Einträge).           | Dasselbe, aber nur für die zweite Domain.                                                                 |
-
-Empfehlung **B**. Vor einer Entscheidung für A gilt Schritt 1 in voller Länge.
-Gilt B: Schritt 1 wird für `baeckerei-heusser.de` ausgeführt (dort zuerst prüfen, ob die Domain
-Mail oder Web trägt), `api.baeckerei-heusser.de` ist die Tunnel-Adresse, `EXTERN_API_URL` zeigt
-darauf, `EXTERN_CORS_ORIGINS` bleibt die Pages-Origin in Punycode.
+- Nur `baeckerei-heusser.de` zieht mit der DNS-Verwaltung zu Cloudflare (Schritt 1, `DOM=baeckerei-heusser.de`);
+  die Zone der Haupt-Domain und ihre E-Mail bleiben bei STRATO unberührt. Vorher prüfen, ob an
+  `baeckerei-heusser.de` selbst Mail oder Web hängt (Schritt 1, Bestand sichern) - dann gilt dort alles
+  aus Schritt 1.
+- Tunnel-Adresse: `api.baeckerei-heusser.de`. Repository-Variable `EXTERN_API_URL` (Pages-Build, `API_BASE`
+  der Kunden- und Partner-App) = `https://api.baeckerei-heusser.de`; `EXTERN_BASIS_URL` in
+  `bakery.env` ebenso.
+- `EXTERN_CORS_ORIGINS` = die Pages-Herkunft der Apps, **Punycode**: `https://xn--bckerei-heusser-0kb.de`
+  (und `https://www.…`, falls benutzt). Die API ist damit eine andere „Site“ als die Seiten: CORS ist Pflicht
+  und eingerichtet, ein Cookie-Token (`SameSite=Strict`) ginge nicht - deshalb liegt das Refresh-Token in
+  `sessionStorage`.
+- Die Tabelle der Alternative (Haupt-Domain) entfällt; die Schritte 1 ff. beschreiben den Umzug von
+  `baeckerei-heusser.de`. Würde der Inhaber doch die Haupt-Domain nehmen, gilt Schritt 1 in voller Länge
+  für sie (DKIM `strato-dkim-0001/0002`, `_dmarc`, MX, `autoconfig`/`autodiscover`).
 
 #### Schritt 1: DNS von STRATO zu Cloudflare umziehen
 
@@ -1231,7 +1241,7 @@ nicht Freitag Abend).
    per Bildschirmfoto (das Kundenmenü zeigt nicht alles, z. B. Platzhalter-Einträge):
 
    ```bash
-   DOM=xn--bckerei-heusser-0kb.de            # bzw. baeckerei-heusser.de
+   DOM=baeckerei-heusser.de
    NS=$(dig +short NS $DOM | head -1)         # …rzone.de
    for T in SOA NS A AAAA MX TXT CAA CNAME; do echo "== $T"; dig +noall +answer @$NS $DOM $T; done
    for N in www mail autoconfig autodiscover _dmarc strato-dkim-0001._domainkey strato-dkim-0002._domainkey \
@@ -1289,7 +1299,7 @@ schreibt eine `cert.pem`, die für das **ganze Konto** DNS ändern darf - sie da
 # auf dem Mac
 cloudflared tunnel login                          # Browser, Domain wählen -> ~/.cloudflared/cert.pem (bleibt hier)
 cloudflared tunnel create bakery-extern           # -> ~/.cloudflared/<tunnel-id>.json (Zugangsdaten des Tunnels)
-cloudflared tunnel route dns bakery-extern api.<domain>
+cloudflared tunnel route dns bakery-extern api.baeckerei-heusser.de
 
 # auf die Box kommt NUR die Zugangsdaten-Datei, root:root 600
 scp ~/.cloudflared/<tunnel-id>.json <box>:/tmp/
@@ -1298,7 +1308,7 @@ ssh <box> 'sudo tee /etc/cloudflared/config.yml >/dev/null' <<'YAML'
 tunnel: <tunnel-id>
 credentials-file: /etc/cloudflared/<tunnel-id>.json
 ingress:
-  - hostname: api.<domain>
+  - hostname: api.baeckerei-heusser.de
     service: http://127.0.0.1:8081      # NUR der Tunnel-Ausgang von Caddy, nie :80/:443
   - service: http_status:404
 YAML
@@ -1312,9 +1322,9 @@ die Unit-Datei oder in die Kommandozeile (sichtbar in `ps`/Journal). Stattdessen
 `/etc/cloudflared/token` (`root:root`, 600) und in einem Drop-in
 (`/etc/systemd/system/cloudflared.service.d/token.conf`) `ExecStart=` leeren und
 `ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate run --token-file /etc/cloudflared/token`
-setzen. Der Hostname `api.<domain>` zeigt dort auf `http://127.0.0.1:8081`.
+setzen. Der Hostname `api.baeckerei-heusser.de` zeigt dort auf `http://127.0.0.1:8081`.
 
-Dann in Cloudflare für `api.<domain>`: **WAF → Rate-Limiting-Regel** für `/api/extern/*` (siehe
+Dann in Cloudflare für `api.baeckerei-heusser.de`: **WAF → Rate-Limiting-Regel** für `/api/extern/*` (siehe
 10-Sekunden-Fenster oben; die API hat zusätzlich eigene Limits) und „Bot Fight Mode“ an. Optional
 eine **WAF-Regel auf dem rohen Pfad** (zweite Linie vor Caddy): _Block_, wenn
 `http.request.uri.path` `..`, `%2f`, `%2e`, `%5c` oder `//` enthält. Der Tunnel-Hostname darf
@@ -1330,7 +1340,7 @@ ss -ltn | grep -E ':(5001|8081) '                                   # beide nur 
 
 # erlaubt
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/api/extern/oeffentlich/oeffnungszeiten   # 200
-curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: api.<domain>' http://127.0.0.1:8081/api/extern/oeffentlich/sortiment   # 200, nicht leer
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: api.baeckerei-heusser.de' http://127.0.0.1:8081/api/extern/oeffentlich/sortiment   # 200, nicht leer
 # Umgehungsversuche: --path-as-is, sonst bereinigt curl den Pfad vorher. Alle MÜSSEN 404 sein
 # UND den Text "Nicht gefunden." liefern (eine leere Antwort ist ein Fehler).
 for P in /api/auth/me /health / '/health/../api/extern/x' '/api/users/..%2fextern%2fx' \
@@ -1338,9 +1348,9 @@ for P in /api/auth/me /health / '/health/../api/extern/x' '/api/users/..%2fexter
   printf '%s -> ' "$P"; curl -s --path-as-is -w ' [%{http_code}]\n' "http://127.0.0.1:8081$P"
 done
 # von außen, durch den Tunnel
-curl -s -o /dev/null -w '%{http_code}\n' https://api.<domain>/api/extern/oeffentlich/sortiment   # 200
-curl -s --path-as-is -w ' [%{http_code}]\n' 'https://api.<domain>/health/../api/extern/x'         # 404 Nicht gefunden.
-curl -s -o /dev/null -w '%{http_code}\n' https://api.<domain>/api/users                           # 404
+curl -s -o /dev/null -w '%{http_code}\n' https://api.baeckerei-heusser.de/api/extern/oeffentlich/sortiment   # 200
+curl -s --path-as-is -w ' [%{http_code}]\n' 'https://api.baeckerei-heusser.de/health/../api/extern/x'         # 404 Nicht gefunden.
+curl -s -o /dev/null -w '%{http_code}\n' https://api.baeckerei-heusser.de/api/users                           # 404
 ```
 
 `deploy/tests/run-tests.sh` prüft dieselben Pfade automatisch gegen einen echten Caddy (wird
@@ -1369,11 +1379,12 @@ Freigabe; `tailscale funnel reset` löscht alles und gehört nicht in diesen Abl
 #### Notaus (von sanft nach hart)
 
 1. `EXTERN_API=aus` (oder die Zeile löschen) in `/etc/bakery/bakery.env`, `sudo systemctl restart bakery-api`:
-   der Listener `:5001` startet nicht mehr, `/api/extern/*` antwortet 404, bestehende Anmeldungen
-   bleiben in der Datenbank.
+   der Listener `:5001` startet nicht mehr. Ohne Listener würde Caddy mit 502 antworten; der Block
+   `extern` hat dafür `handle_errors { respond "Nicht gefunden." 404 }` - von außen kommt also 404
+   (Test: `deploy/tests/run-tests.sh`, „Notaus“). Bestehende Anmeldungen bleiben in der Datenbank.
 2. `sudo systemctl stop cloudflared` (bzw. `tailscale funnel --https=8443 off`): von außen kommt
    nichts mehr durch (Apps zeigen „keine Verbindung“).
-3. Im Cloudflare-Dashboard den DNS-Eintrag `api.<domain>` löschen oder den Tunnel entfernen.
+3. Im Cloudflare-Dashboard den DNS-Eintrag `api.baeckerei-heusser.de` löschen oder den Tunnel entfernen.
 
 Ein einzelnes Konto sperrt der Inhaber in der Verwaltung (beendet dessen Sitzungen sofort).
 
@@ -1384,7 +1395,7 @@ nie Namen. Viele 429er in kurzer Zeit = jemand probiert; die Cloudflare-Regel ve
 
 #### Datenschutz: Cloudflare als Auftragsverarbeiter
 
-Cloudflare sieht als Tunnel-/DNS-Anbieter die IP-Adressen der Besucher von `api.<domain>`. Vor dem
+Cloudflare sieht als Tunnel-/DNS-Anbieter die IP-Adressen der Besucher von `api.baeckerei-heusser.de`. Vor dem
 Livegang: Auftragsverarbeitungsvertrag (DPA) mit Cloudflare abschließen (im Dashboard unter
 Konto → Rechtliches) und die Datenschutzerklärung der Seite ergänzen. Textvorschlag zur Prüfung
 durch den Inhaber:

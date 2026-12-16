@@ -181,6 +181,19 @@ describe('Schalter EXTERN_API', () => {
 })
 
 describe('öffentliche Daten', () => {
+  it('Antworten sind standardmäßig no-store, nur /oeffentlich/* ist cachebar', async () => {
+    const sorti = await request(api.app).get(
+      '/api/extern/oeffentlich/sortiment'
+    )
+    expect(sorti.headers['cache-control']).toBe('public, max-age=60')
+    const priv = await request(api.app).get('/api/extern/partner/nope')
+    expect(priv.headers['cache-control']).toBe('no-store')
+    const nf = await request(
+      createExternApp(api.app.locals['extern'] as ExternModule)
+    ).get('/api/extern/gibtsnicht')
+    expect(nf.headers['cache-control']).toBe('no-store')
+  })
+
   it('liefert das Sortiment nur mit öffentlichen Feldern, ohne Anmeldung', async () => {
     const res = await request(api.app).get('/api/extern/oeffentlich/sortiment')
     expect(res.status).toBe(200)
@@ -591,7 +604,7 @@ describe('Anmelde-Bremse und Protokoll (extern_login_failed)', () => {
       kinds: {
         partner: gatedModule({
           perIpAccountMax: 3,
-          perAccountMax: 50,
+          accountDelayStepMs: 1,
           perIpMax: 50,
         }),
       },
@@ -635,31 +648,66 @@ describe('Anmelde-Bremse und Protokoll (extern_login_failed)', () => {
     expect(JSON.stringify(last.data)).not.toMatch(/Testmarkt|falsch/i)
   })
 
-  it('sperrt einen Namen über alle IPs und eine IP über alle Namen', async () => {
+  it('bremst einen Namen über alle IPs nur, sperrt ihn nie; eine IP über alle Namen wird gesperrt', async () => {
     const app = mini({
       enabled: true,
       accessLog: false,
       kinds: {
         partner: gatedModule({
           perIpAccountMax: 50,
-          perAccountMax: 4,
+          accountDelayStepMs: 40,
+          accountDelayMaxMs: 120,
           perIpMax: 6,
         }),
       },
     })
-    const post = (name: string, ip: string) =>
+    const post = (name: string, ip: string, password = 'falsch') =>
       request(app)
         .post('/api/extern/partner/login')
         .set('X-Forwarded-For', ip)
-        .send({ name, password: 'falsch' })
-    for (let i = 0; i < 4; i += 1) await post('einkauf.beispiel', `10.2.0.${i}`)
-    expect((await post('einkauf.beispiel', '10.2.0.99')).status).toBe(429)
+        .send({ name, password })
+    // Angriff auf das Konto aus vielen IPs
+    for (let i = 0; i < 12; i += 1) {
+      expect((await post('einkauf.beispiel', `10.2.0.${i}`)).status).toBe(401)
+    }
+    // echter Nutzer aus anderer IP kommt mit richtigem Passwort durch,
+    // verzögert höchstens um die Obergrenze
+    const t0 = Date.now()
+    const ok = await post('einkauf.beispiel', '10.2.0.99', 'richtig')
+    expect(ok.status).toBe(200)
+    expect(Date.now() - t0).toBeLessThan(2000)
     // Passwort-Sprühen: viele Namen von einer IP
     const codes: number[] = []
     for (let i = 0; i < 8; i += 1)
       codes.push((await post(`konto${i}`, '10.2.1.1')).status)
     expect(codes.slice(0, 6)).toEqual([401, 401, 401, 401, 401, 401])
     expect(codes.slice(6)).toEqual([429, 429])
+  })
+
+  it('verzögert wiederholte Fehlversuche eines Namens, höchstens bis zur Obergrenze', async () => {
+    const app = mini({
+      enabled: true,
+      accessLog: false,
+      kinds: {
+        partner: gatedModule({
+          perIpAccountMax: 50,
+          perIpMax: 50,
+          accountDelayStepMs: 60,
+          accountDelayMaxMs: 100,
+        }),
+      },
+    })
+    const post = (ip: string) =>
+      request(app)
+        .post('/api/extern/partner/login')
+        .set('X-Forwarded-For', ip)
+        .send({ name: 'sv.beispielstadt', password: 'falsch' })
+    for (let i = 0; i < 4; i += 1) await post(`10.3.0.${i}`)
+    const t0 = Date.now()
+    await post('10.3.0.50')
+    const took = Date.now() - t0
+    expect(took).toBeGreaterThanOrEqual(90)
+    expect(took).toBeLessThan(1500)
   })
 })
 
@@ -765,5 +813,75 @@ describe('Fehlermeldungen und Erneuerung', () => {
     expect(removed).toBeGreaterThanOrEqual(1)
     expect(await ExternSession.findByPk(session!.id)).toBeNull()
     expect(refreshToken).toBeTruthy()
+  })
+})
+
+describe('Medien-Links (/api/extern/medien/<token>)', () => {
+  const medien = Router()
+  medien.get('/:token', (req, res) => {
+    res.json({ success: true, token: req.params['token'] })
+  })
+  const app = () =>
+    mini({
+      enabled: true,
+      medien,
+      medienLimit: 3,
+      kinds: { partner: partnerModule },
+    })
+  const TOKEN = 'eyJtIjo3LCJlIjoxfQ_-9.AbC-d_E123'
+
+  it('läuft ohne Anmeldung, nur GET/HEAD, auch über den extern-Listener', async () => {
+    const a = app()
+    expect(
+      (await request(a).get(`/api/extern/medien/${TOKEN}`)).body.token
+    ).toBe(TOKEN)
+    expect((await request(a).head(`/api/extern/medien/${TOKEN}`)).status).toBe(
+      200
+    )
+    for (const method of ['post', 'put', 'delete'] as const) {
+      expect(
+        (await request(a)[method](`/api/extern/medien/${TOKEN}`)).status
+      ).toBe(405)
+    }
+    // derselbe Router am eigenen Listener (127.0.0.1:EXTERN_PORT)
+    const listener = createExternApp(
+      createExternModule({ enabled: true, medien, accessLog: false })
+    )
+    expect(
+      (await request(listener).get(`/api/extern/medien/${TOKEN}`)).status
+    ).toBe(200)
+  })
+
+  it('hat ein eigenes enges Limit je IP', async () => {
+    const a = app()
+    const codes: number[] = []
+    for (let i = 0; i < 5; i += 1) {
+      codes.push((await request(a).get(`/api/extern/medien/${TOKEN}`)).status)
+    }
+    expect(codes).toEqual([200, 200, 200, 429, 429])
+  })
+
+  it('schreibt das Token nie ins Zugriffsprotokoll', async () => {
+    const lines: string[] = []
+    const spy = jest.spyOn(console, 'log').mockImplementation((...a) => {
+      lines.push(a.join(' '))
+    })
+    try {
+      await request(app()).get(`/api/extern/medien/${TOKEN}`)
+      await new Promise((r) => setTimeout(r, 50))
+    } finally {
+      spy.mockRestore()
+    }
+    expect(lines.some((l) => l.includes('/api/extern/medien/:token'))).toBe(
+      true
+    )
+    expect(lines.join('\n')).not.toContain(TOKEN)
+  })
+
+  it('ohne die Option gibt es den Pfad nicht', async () => {
+    const res = await request(mini({ enabled: true })).get(
+      `/api/extern/medien/${TOKEN}`
+    )
+    expect(res.status).toBe(404)
   })
 })
