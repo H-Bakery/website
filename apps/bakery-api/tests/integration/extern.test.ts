@@ -16,7 +16,9 @@ import {
 import type { ExternAuthService } from '../../src/services/extern-auth.service'
 import { bearer, createUser, login, sessionFor } from '../helpers/auth'
 import {
+  createExternApp,
   createExternModule,
+  ExternModule,
   ExternOptions,
 } from '../../src/routes/extern.routes'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
@@ -29,7 +31,7 @@ const accounts = new Map<number, { active: boolean }>([
 ])
 let extern: ExternAuthService
 
-function partnerModule(auth: ExternAuthService) {
+function partnerModule(auth: ExternAuthService, _helpers?: unknown) {
   extern = auth
   const open = Router()
   open.post('/login', async (req, res) => {
@@ -550,5 +552,218 @@ describe('Schutz', () => {
       )
     }
     expect(codes).toEqual([200, 200, 200, 429, 429])
+  })
+})
+
+/** Ein Partner-Login mit der gemeinsamen Anmelde-Bremse (TASK-104, Baustein). */
+function gatedModule(limits: Parameters<ExternModule['loginGate']>[2]) {
+  return (
+    auth: ExternAuthService,
+    helpers: { loginGate: ExternModule['loginGate'] }
+  ) => {
+    const base = partnerModule(auth)
+    const open = Router()
+    open.post(
+      '/login',
+      ...helpers.loginGate(
+        'partner',
+        (req) => String(req.body?.name ?? ''),
+        limits
+      ),
+      async (req, res) => {
+        const ok = req.body?.password === 'richtig'
+        if (!ok) {
+          res.status(401).json({ success: false, error: 'invalid_credentials' })
+          return
+        }
+        res.json({ success: true })
+      }
+    )
+    return { ...base, public: open }
+  }
+}
+
+describe('Anmelde-Bremse und Protokoll (extern_login_failed)', () => {
+  it('sperrt nach Fehlversuchen je IP + Name, protokolliert ohne den Namen', async () => {
+    const app = mini({
+      enabled: true,
+      accessLog: false,
+      kinds: {
+        partner: gatedModule({
+          perIpAccountMax: 3,
+          perAccountMax: 50,
+          perIpMax: 50,
+        }),
+      },
+    })
+    const before = await AuditLog.count({
+      where: { action: 'extern_login_failed' },
+    })
+    const post = (name: string, password: string, ip = '10.1.0.1') =>
+      request(app)
+        .post('/api/extern/partner/login')
+        .set('X-Forwarded-For', ip)
+        .send({ name, password })
+    for (let i = 0; i < 3; i += 1) {
+      expect((await post('Testmarkt.Nord', 'falsch')).status).toBe(401)
+    }
+    const locked = await post('Testmarkt.Nord', 'richtig')
+    expect(locked.status).toBe(429)
+    // andere Schreibweise desselben Namens: dieselbe Sperre
+    expect((await post('  testmarkt.NORD ', 'richtig')).status).toBe(429)
+    // anderer Name von derselben IP, und derselbe Name von einer anderen IP: frei
+    expect((await post('sv.beispielstadt', 'richtig')).status).toBe(200)
+    expect((await post('Testmarkt.Nord', 'richtig', '10.1.0.2')).status).toBe(
+      200
+    )
+
+    await new Promise((r) => setTimeout(r, 100))
+    const rows = await AuditLog.findAll({
+      where: { action: 'extern_login_failed' },
+      order: [['id', 'ASC']],
+    })
+    // aggregiert: der erste Fehlversuch schreibt sofort eine Zeile, die
+    // weiteren zählen im selben Fenster nur mit (kein Protokoll-Fluten)
+    expect(rows.length - before).toBe(1)
+    expect(rows[rows.length - 1].data).toMatchObject({
+      kind: 'partner',
+      count: 1,
+    })
+    const last = rows[rows.length - 1]
+    expect(last.entity).toBe('extern_partner')
+    expect(last.userId).toBeNull()
+    expect(JSON.stringify(last.data)).not.toMatch(/Testmarkt|falsch/i)
+  })
+
+  it('sperrt einen Namen über alle IPs und eine IP über alle Namen', async () => {
+    const app = mini({
+      enabled: true,
+      accessLog: false,
+      kinds: {
+        partner: gatedModule({
+          perIpAccountMax: 50,
+          perAccountMax: 4,
+          perIpMax: 6,
+        }),
+      },
+    })
+    const post = (name: string, ip: string) =>
+      request(app)
+        .post('/api/extern/partner/login')
+        .set('X-Forwarded-For', ip)
+        .send({ name, password: 'falsch' })
+    for (let i = 0; i < 4; i += 1) await post('einkauf.beispiel', `10.2.0.${i}`)
+    expect((await post('einkauf.beispiel', '10.2.0.99')).status).toBe(429)
+    // Passwort-Sprühen: viele Namen von einer IP
+    const codes: number[] = []
+    for (let i = 0; i < 8; i += 1)
+      codes.push((await post(`konto${i}`, '10.2.1.1')).status)
+    expect(codes.slice(0, 6)).toEqual([401, 401, 401, 401, 401, 401])
+    expect(codes.slice(6)).toEqual([429, 429])
+  })
+})
+
+describe('Eigener Listener nur für /api/extern (createExternApp)', () => {
+  const BYPASS = [
+    '/api/users/..%2fextern%2fx',
+    '/health/../api/extern/x',
+    '/api/auth/login;/../../extern/x',
+    '//api/extern/x',
+    '/api/extern%2fx',
+    '/api/extern/../users',
+    '/api/extern/%2e%2e/users',
+  ]
+  const ADMIN = [
+    '/api/users',
+    '/api/auth/me',
+    '/api/partners',
+    '/api/invoices',
+    '/api/preorders',
+    '/api/products',
+    '/api/eingang/whatsapp',
+    '/health',
+    '/',
+  ]
+
+  it('kennt keine einzige Verwaltungs-Route - auch nicht mit Admin-Token', async () => {
+    const app = createExternApp(api.app.locals['extern'] as ExternModule)
+    const admin = await sessionFor(api.app, 'test.inhaber.listener', 'inhaber')
+    for (const method of ['get', 'post', 'put', 'delete'] as const) {
+      for (const path of [...ADMIN, ...BYPASS]) {
+        const res = await request(app)[method](path).set(bearer(admin))
+        expect(res.status).toBe(404)
+        // keine Verwaltungsdaten, kein Spiegel des Pfads
+        expect(JSON.stringify(res.body)).not.toMatch(
+          /inhaber|username|partners/i
+        )
+        expect(JSON.stringify(res.body)).not.toContain('extern/x')
+      }
+    }
+    // dagegen: der eigene Pfad läuft
+    expect(
+      (await request(app).get('/api/extern/oeffentlich/oeffnungszeiten')).status
+    ).toBe(200)
+  })
+
+  it('antwortet auch bei Groß-/Kleinschreibung nur im extern-Router', async () => {
+    const app = createExternApp(api.app.locals['extern'] as ExternModule)
+    const admin = await sessionFor(api.app, 'test.inhaber.listener2', 'inhaber')
+    const res = await request(app).get('/API/EXTERN/auth/me').set(bearer(admin))
+    expect(res.status).toBe(404)
+    expect(res.body.error).toBe('not_found')
+  })
+
+  it('der Haupt-Listener behandelt /API/EXTERN wie /api/extern (eigenes CORS)', async () => {
+    const lower = await request(api.app)
+      .get('/api/extern/oeffentlich/oeffnungszeiten')
+      .set('Origin', ORIGIN)
+    const upper = await request(api.app)
+      .get('/API/EXTERN/oeffentlich/oeffnungszeiten')
+      .set('Origin', ORIGIN)
+    expect(upper.status).toBe(lower.status)
+    expect(upper.headers['access-control-allow-origin']).toBe(ORIGIN)
+    expect(lower.headers['access-control-allow-origin']).toBe(ORIGIN)
+  })
+})
+
+describe('Fehlermeldungen und Erneuerung', () => {
+  it('spiegelt bei 404 keinen Pfad zurück', async () => {
+    const res = await request(api.app).get(
+      '/api/extern/<script>alert(1)</script>'
+    )
+    expect(res.status).toBe(404)
+    expect(res.body.message).toBe('Unbekannter Endpunkt.')
+    expect(JSON.stringify(res.body)).not.toContain('script')
+  })
+
+  it('zwei gleichzeitige Erneuerungen: genau eine gewinnt, keine zweite Kette', async () => {
+    const first = await partnerLogin(2)
+    const [a, b] = await Promise.all([
+      request(api.app)
+        .post('/api/extern/auth/refresh')
+        .send({ refreshToken: first.refreshToken }),
+      request(api.app)
+        .post('/api/extern/auth/refresh')
+        .send({ refreshToken: first.refreshToken }),
+    ])
+    expect([a.status, b.status].sort()).toEqual([200, 409])
+    const winner = a.status === 200 ? a : b
+    // die Gewinner-Kette lebt weiter, die Sitzung wurde nicht als Missbrauch beendet
+    const next = await request(api.app)
+      .post('/api/extern/auth/refresh')
+      .send({ refreshToken: winner.body.data.refreshToken })
+    expect(next.status).toBe(200)
+  })
+
+  it('räumt abgelaufene Sitzungen weg (purgeExpired)', async () => {
+    const { refreshToken } = await partnerLogin(1)
+    const session = await ExternSession.findOne({ order: [['id', 'DESC']] })
+    expect(session).not.toBeNull()
+    session!.expiresAt = new Date(Date.now() - 40 * 24 * 3600 * 1000)
+    await session!.save()
+    const removed = await extern.purgeExpired()
+    expect(removed).toBeGreaterThanOrEqual(1)
+    expect(await ExternSession.findByPk(session!.id)).toBeNull()
+    expect(refreshToken).toBeTruthy()
   })
 })

@@ -24,7 +24,7 @@ import cors from 'cors'
 import express, { ErrorRequestHandler, RequestHandler, Router } from 'express'
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
 
-import { asyncHandler, bearerToken } from '../auth/middleware'
+import { asyncHandler, bearerToken, loginRateLimit } from '../auth/middleware'
 import { AppSetting } from '../models'
 import type { ExternKind } from '../models/ExternSession'
 import { audit, auditQuietly } from '../auth/audit'
@@ -77,7 +77,13 @@ export interface ExternOptions {
    * (Anmeldung) und zu beenden (Sperren).
    */
   kinds?: Partial<
-    Record<ExternKind, (auth: ExternAuthService) => ExternKindModule>
+    Record<
+      ExternKind,
+      (
+        auth: ExternAuthService,
+        helpers: { loginGate: ExternModule['loginGate'] }
+      ) => ExternKindModule
+    >
   >
   /** Produkte des freigegebenen hq-Standes (`app.ts` reicht den Katalog durch). */
   products?: () => unknown[]
@@ -89,6 +95,75 @@ export interface ExternModule {
   auth: ExternAuthService
   /** Guard einer Kontoart - für Router, die `app.ts` selbst einhängt. */
   requireExtern: (kind: ExternKind) => RequestHandler
+  /**
+   * Bremse + Protokoll für Anmelde-Endpunkte aller Kontoarten (Baustein, den
+   * jede Art vor ihren Login hängt): `usernameOf` liefert den Namen, den die
+   * Anfrage versucht.
+   */
+  loginGate: (
+    kind: ExternKind,
+    usernameOf: (req: express.Request) => string,
+    limits?: ExternLoginLimits
+  ) => RequestHandler[]
+}
+
+export interface ExternLoginLimits {
+  windowMs?: number
+  /** Fehlversuche je IP + Name im Fenster (Standard 5 in 5 min). */
+  perIpAccountMax?: number
+  /** Fehlversuche je Name über alle IPs (Standard 10 in 15 min). */
+  perAccountMax?: number
+  /** Fehlversuche je IP über alle Namen (Standard 30 in 5 min). */
+  perIpMax?: number
+}
+
+/**
+ * Antwort 401 beim Anmelden = Fehlversuch. Protokoll `extern_login_failed`
+ * (nur Kontoart, nie Namen) **aggregiert**: der erste Fehlversuch eines
+ * Fensters schreibt sofort eine Zeile, weitere zählen nur und werden am Ende
+ * des Fensters als eine Zeile mit `count` nachgetragen - ein Angreifer füllt
+ * so nicht das Protokoll.
+ */
+const LOGIN_AUDIT_WINDOW_MS = 60 * 1000
+const loginAuditState = new Map<
+  string,
+  { pending: number; timer: ReturnType<typeof setTimeout> | null }
+>()
+
+function writeLoginFailed(kind: ExternKind, count: number) {
+  return auditQuietly(
+    null,
+    'extern_login_failed',
+    `extern_${kind}`,
+    null,
+    { kind, count },
+    { userId: null }
+  )
+}
+
+function loginAudit(kind: ExternKind): RequestHandler {
+  return (_req, res, next) => {
+    res.on('finish', () => {
+      if (res.statusCode !== 401) return
+      const state = loginAuditState.get(kind)
+      if (state) {
+        state.pending += 1
+        return
+      }
+      const fresh = {
+        pending: 0,
+        timer: null as ReturnType<typeof setTimeout> | null,
+      }
+      loginAuditState.set(kind, fresh)
+      void writeLoginFailed(kind, 1)
+      fresh.timer = setTimeout(() => {
+        loginAuditState.delete(kind)
+        if (fresh.pending > 0) void writeLoginFailed(kind, fresh.pending)
+      }, LOGIN_AUDIT_WINDOW_MS)
+      fresh.timer.unref()
+    })
+    next()
+  }
 }
 
 export function externEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -173,11 +248,50 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
   const enabled = options.enabled ?? externEnabled()
   const router = Router()
   const auth = createExternAuth(options.auth)
+  const loginGate = (
+    kind: ExternKind,
+    usernameOf: (req: express.Request) => string,
+    limits: ExternLoginLimits = {}
+  ): RequestHandler[] => {
+    const normalized = (req: express.Request) => {
+      try {
+        return `${kind}:${String(usernameOf(req) ?? '')
+          .trim()
+          .toLowerCase()
+          .slice(0, 200)}`
+      } catch {
+        return `${kind}:`
+      }
+    }
+    const windowMs = limits.windowMs ?? 5 * 60 * 1000
+    const gate = (
+      max: number,
+      keyOf: ((req: express.Request) => string) | undefined,
+      perIp: boolean,
+      window = windowMs
+    ) => loginRateLimit({ keyOf, perIp, max, windowMs: window })
+    return [
+      loginAudit(kind),
+      // gestaffelt: je länger die Serie, desto länger die Sperre
+      gate(limits.perIpMax ?? 30, undefined, true),
+      gate(limits.perAccountMax ?? 10, normalized, false, windowMs * 3),
+      gate(limits.perIpAccountMax ?? 5, normalized, true),
+    ]
+  }
+
   const kinds: Partial<Record<ExternKind, ExternKindModule>> = {}
   for (const [kind, factory] of Object.entries(options.kinds ?? {}) as Array<
-    [ExternKind, (a: ExternAuthService) => ExternKindModule]
+    [
+      ExternKind,
+      (
+        a: ExternAuthService,
+        h: { loginGate: ExternModule['loginGate'] }
+      ) => ExternKindModule
+    ]
   >) {
-    kinds[kind] = factory(auth)
+    kinds[kind] = factory(auth, {
+      loginGate: (k, usernameOf, limits) => loginGate(k, usernameOf, limits),
+    })
     auth.registerKind(kind, kinds[kind].hooks)
   }
 
@@ -194,14 +308,9 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
 
   if (!enabled) {
     router.use((req, res) => {
-      sendError(
-        res,
-        404,
-        'not_found',
-        `Unbekannter Endpunkt: ${req.method} /api/extern${req.path}`
-      )
+      sendError(res, 404, 'not_found', 'Unbekannter Endpunkt.')
     })
-    return { enabled, router, auth, requireExtern }
+    return { enabled, router, auth, requireExtern, loginGate }
   }
 
   const origins = options.corsOrigins ?? externCorsOrigins()
@@ -340,13 +449,27 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
   }
 
   router.use((req, res) => {
-    sendError(
-      res,
-      404,
-      'not_found',
-      `Unbekannter Endpunkt: ${req.method} /api/extern${req.path}`
-    )
+    sendError(res, 404, 'not_found', 'Unbekannter Endpunkt.')
   })
   router.use(errorHandler)
-  return { enabled, router, auth, requireExtern }
+  return { enabled, router, auth, requireExtern, loginGate }
+}
+
+/**
+ * Der eigene Express-Server für den Tunnel (`EXTERN_PORT`, nur 127.0.0.1):
+ * kennt AUSSCHLIESSLICH den extern-Router - keine Verwaltungs-Route, keinen
+ * globalen Guard, keine Sitzungen. Caddy filtert zusätzlich auf der rohen URI;
+ * fällt dieser Filter, bleibt hier trotzdem nur `/api/extern/*` übrig, alles
+ * andere ist ein 404 ohne Details.
+ */
+export function createExternApp(extern: ExternModule): express.Application {
+  const app = express()
+  app.disable('x-powered-by')
+  app.set('trust proxy', 'loopback')
+  app.use('/api/extern', extern.router)
+  app.use((_req, res) => {
+    sendError(res, 404, 'not_found', 'Nicht gefunden.')
+  })
+  app.use(errorHandler)
+  return app
 }

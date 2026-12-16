@@ -24,6 +24,8 @@
  *                                                (TASK-094 WhatsApp-Antworten)
  *   ExternSession, ExternRefreshToken            extern_sessions, extern_refresh_tokens
  *                                                (TASK-104 öffentlicher Zugang)
+ *   Beitrag, BeitragMedium, BeitragAnlass        beitraege, beitrag_medien, beitrag_anlaesse
+ *                                                (TASK-101 Beiträge)
  *   ExternKunde, KundenStempelregel,
  *   KundenGutschein, KundenBuchung               kunden_karten, kunden_* (TASK-105 Kunden-App)
  *
@@ -82,6 +84,9 @@ import { default as InboxOutbox } from './InboxOutbox'
 import { default as AppSetting } from './AppSetting'
 import { default as ExternSession } from './ExternSession'
 import { default as ExternRefreshToken } from './ExternRefreshToken'
+import { default as Beitrag } from './Beitrag'
+import { default as BeitragMedium } from './BeitragMedium'
+import { default as BeitragAnlass } from './BeitragAnlass'
 import { default as ExternKunde } from './ExternKunde'
 import { default as KundenStempelregel } from './KundenStempelregel'
 import { default as KundenGutschein } from './KundenGutschein'
@@ -149,6 +154,9 @@ export {
   AppSetting,
   ExternSession,
   ExternRefreshToken,
+  Beitrag,
+  BeitragMedium,
+  BeitragAnlass,
   ExternKunde,
   KundenStempelregel,
   KundenGutschein,
@@ -205,6 +213,9 @@ export const PILOT_MODELS = [
   AppSetting,
   ExternSession,
   ExternRefreshToken,
+  BeitragMedium,
+  BeitragAnlass,
+  Beitrag,
   ExternKunde,
   KundenStempelregel,
   KundenGutschein,

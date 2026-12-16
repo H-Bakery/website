@@ -1,0 +1,9 @@
+{
+  "titel": "Angebot der Woche",
+  "produkt": "Beispiel-Nusszopf",
+  "preis_alt": "5,50 €",
+  "preis_neu": "3,99 €",
+  "zeitraum": "Nur Do. bis Sa.",
+  "hinweis": "Solange der Vorrat reicht.",
+  "medien": [{ "datei": "medien/testclip-2.mp4" }]
+}

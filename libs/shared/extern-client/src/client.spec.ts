@@ -156,24 +156,61 @@ describe('createExternClient', () => {
     expect(changed).toHaveBeenCalled()
   })
 
-  it('übernimmt bei 409 das Token des anderen Tabs', async () => {
-    const { client, storage, calls } = setup((url) =>
-      url.endsWith('/auth/refresh')
+  it('erneuert bei 409 mit dem Refresh-Token des anderen Fensters', async () => {
+    let refreshes = 0
+    const { client, storage, calls } = setup((url, init) => {
+      if (!url.endsWith('/auth/refresh')) return reply(200, { success: true })
+      refreshes += 1
+      const sent = JSON.parse(init.body as string).refreshToken
+      return sent === 'r1'
         ? reply(409, { error: 'refresh_superseded', message: 'schon erneuert' })
-        : reply(200, { success: true })
-    )
+        : reply(200, {
+            data: { token: 'a10', refreshToken: 'r10', expiresIn: 900 },
+          })
+    })
     client.adopt({ token: 'a1', refreshToken: 'r1', expiresIn: 1 })
-    // der andere Tab hat inzwischen neue Tokens gespeichert
+    // das andere Fenster hat inzwischen ein neues Refresh-Token gespeichert
     storage.setItem(
       'bakery-extern-partner',
-      JSON.stringify({
-        token: 'a9',
-        refreshToken: 'r9',
-        expiresAt: Date.now() + 1e9,
-      })
+      JSON.stringify({ refreshToken: 'r9' })
     )
     await client.get('/partner/x')
-    expect(auth(calls[calls.length - 1].init)).toBe('Bearer a9')
+    expect(refreshes).toBe(2)
+    expect(auth(calls[calls.length - 1].init)).toBe('Bearer a10')
+  })
+
+  it('speichert nur das Refresh-Token, nie das Zugriffs-Token', () => {
+    const { client, storage } = setup(() => reply(200, {}))
+    client.adopt({ token: 'a-geheim', refreshToken: 'r1', expiresIn: 900 })
+    const stored = [...storage.data.values()].join(' ')
+    expect(stored).toContain('r1')
+    expect(stored).not.toContain('a-geheim')
+  })
+
+  it('stellt nach einem Neuladen die Sitzung über das Refresh-Token wieder her', async () => {
+    const storage = memoryStorage()
+    storage.setItem(
+      'bakery-extern-partner',
+      JSON.stringify({ refreshToken: 'r1' })
+    )
+    const calls: Array<{ url: string; init: RequestInit }> = []
+    const client = createExternClient({
+      baseUrl: 'https://api.example.test',
+      kind: 'partner',
+      storage,
+      fetchImpl: async (url, init) => {
+        calls.push({ url: String(url), init: init ?? {} })
+        return String(url).endsWith('/auth/refresh')
+          ? reply(200, {
+              data: { token: 'a2', refreshToken: 'r2', expiresIn: 900 },
+            })
+          : reply(200, { success: true })
+      },
+    })
+    expect(client.isLoggedIn()).toBe(true)
+    await client.get('/partner/x')
+    expect(calls[0].url).toContain('/auth/refresh')
+    expect(auth(calls[1].init)).toBe('Bearer a2')
   })
 
   it('meldet beim Abmelden den Server und leert den Speicher', async () => {

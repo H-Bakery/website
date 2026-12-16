@@ -201,10 +201,22 @@ export const MIGRATIONS: MigrationEntry[] = [
     module: require('../../migrations/20270920000000-whatsapp-ki.js'),
   },
   {
+    // TASK-098: kassenpflege_erledigt - abgehakte Punkte der Kassenpflege-
+    // Liste (Schlüssel + Wert beim Abhaken), additive
+    name: '20270925000000-kassenpflege.js',
+    module: require('../../migrations/20270925000000-kassenpflege.js'),
+  },
+  {
     // TASK-104: extern_sessions + extern_refresh_tokens - Sitzungen der
     // externen Konten (Partner, Kunden-App), getrennt von der Verwaltung, additive
     name: '20271001000000-extern-zugang.js',
     module: require('../../migrations/20271001000000-extern-zugang.js'),
+  },
+  {
+    // TASK-101: beitraege, beitrag_medien, beitrag_anlaesse - Marketing-
+    // Beiträge mit Freigabe durch Menschen, additive
+    name: '20271001000100-beitraege.js',
+    module: require('../../migrations/20271001000100-beitraege.js'),
   },
   {
     // TASK-105: Kunden-App - Karten ohne Personendaten, Stempelregeln,

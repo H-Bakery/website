@@ -42,7 +42,7 @@ NEXT_PUBLIC_EXTERN_API_URL=http://localhost:5000 npx nx serve bakery-app   # htt
 ## Die Lib
 
 - `createExternClient({ baseUrl, kind })`: Bearer-Token, Erneuerung kurz vor Ablauf und nach 401
-  (ein Flug), 409 → Token des anderen Tabs, Sitzung im `localStorage` (`bakery-extern-<art>`),
+  (ein Flug), 409 → mit dem Refresh-Token des anderen Fensters erneuern. Das Zugriffs-Token liegt nur im Arbeitsspeicher, das Refresh-Token in `sessionStorage` (`bakery-extern-<art>`; nicht `localStorage`, weil `/app` und `/partner` eine Origin teilen - Tab zu = abgemeldet, Neuladen behält die Sitzung),
   deutsche Fehlertexte, `ApiError { status, code, message }`.
 - **Design-Tokens** an einer Stelle: `src/tokens.ts` (Farben, Schrift, Abstände, Radien, Layout aus
   `brand-identity.md`) und `src/styles.ts` (Grundstile nur über `var(--…)`). Ein Redesign beginnt dort;

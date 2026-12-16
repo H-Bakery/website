@@ -162,6 +162,8 @@ const RECIPES_READ_ROUTE: RouteRule = {
 const BACKSTUBE_ROUTES: readonly RouteRule[] = [
   '/admin',
   '/admin/backzettel',
+  // TASK-101: Fotos/Videos hochladen, Beiträge ansehen (freigeben je nach Einstellung)
+  '/admin/beitraege',
   '/backstube',
   // M4: die Zählung nur lesen (die API lässt die Backstube nicht zählen).
   REST_COUNT_ROUTE,
@@ -200,6 +202,8 @@ export const ROLE_ACCESS: Record<PilotRole, RoleAccess> = {
       '/admin/products/preisliste',
       '/admin/products/info',
       '/admin/partners',
+      // TASK-101: Beiträge freigeben, Foto/Video hochladen, Ausverkauf melden
+      '/admin/beitraege',
       // Z5: nur lesen (die API erlaubt jeder Sitzung GET /api/backzettel) -
       // im Laden sieht man, was gebacken wird. Planen/Freigeben verweigert
       // die Seite (und die API) außer Inhaber und Backstube. Die Grundmengen
@@ -304,6 +308,9 @@ export const PERSONAL_ONLY_ROUTES: readonly string[] = [
   // Rechnungen: Kundenanschriften und rechtsverbindliche Belege; die API
   // verlangt `requirePersonalSession` auf dem ganzen Router.
   '/admin/rechnungen',
+  // Kassenpflege (TASK-098): Haken mit Name und Zeit; die API verlangt für das
+  // Abhaken `requirePersonalSession`.
+  '/admin/kassenpflege',
 ]
 
 /** Sitzungsart, wie sie `authSession.ts` speichert (hier ohne Import-Zyklus). */

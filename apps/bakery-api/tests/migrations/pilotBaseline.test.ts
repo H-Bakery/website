@@ -72,6 +72,8 @@ const EINGANG = '20270901000000-eingang.js'
 const WHATSAPP_ANTWORTEN = '20270910000000-whatsapp-antworten.js'
 const WHATSAPP_KI = '20270920000000-whatsapp-ki.js'
 const EXTERN = '20271001000000-extern-zugang.js'
+const KASSENPFLEGE = '20270925000000-kassenpflege.js'
+const BEITRAEGE = '20271001000100-beitraege.js'
 const KUNDEN_APP = '20271020000000-kunden-app.js'
 const OVERTIME = '20270801000000-overtime-choices.js'
 const RECONCILIATION = '20270803000000-lohn-abgleich.js'
@@ -162,7 +164,9 @@ describe('pilot baseline on a fresh database', () => {
       EINGANG,
       WHATSAPP_ANTWORTEN,
       WHATSAPP_KI,
+      KASSENPFLEGE,
       EXTERN,
+      BEITRAEGE,
       KUNDEN_APP,
     ])
   })
@@ -186,6 +190,7 @@ describe('pilot baseline on a fresh database', () => {
         'ze_month_snapshots',
         'kennzahlen_ziele',
         'kennzahlen_experimente',
+        'kassenpflege_erledigt',
         'wage_rates',
         'responsibility_levels',
         'responsibility_level_rates',
@@ -209,6 +214,9 @@ describe('pilot baseline on a fresh database', () => {
         'app_settings',
         'extern_sessions',
         'extern_refresh_tokens',
+        'beitraege',
+        'beitrag_anlaesse',
+        'beitrag_medien',
         'kunden_karten',
         'kunden_stempelregeln',
         'kunden_gutscheine',
@@ -752,6 +760,10 @@ describe('pilot baseline down()', () => {
       sequelize.getQueryInterface(),
       Sequelize
     )
+    await MIGRATIONS.find((m) => m.name === KASSENPFLEGE)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
     await MIGRATIONS.find((m) => m.name === WHATSAPP_KI)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize
@@ -813,6 +825,10 @@ describe('pilot baseline down()', () => {
       Sequelize
     )
     await MIGRATIONS.find((m) => m.name === ZEITERFASSUNG)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
+    await MIGRATIONS.find((m) => m.name === BEITRAEGE)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize
     )

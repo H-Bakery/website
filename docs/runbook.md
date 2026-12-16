@@ -375,6 +375,13 @@ sudo systemctl reload caddy          # (restart tut es auch)
 curl -s -o /dev/null -w '%{http_code}\n' -X POST http://<Adresse der Box>/api/eingang/whatsapp   # 404 über Caddy
 ```
 
+**Beiträge (TASK-101).** Der Marketing-Agent auf der Box spricht `/api/beitraege/agent/*` mit eigenem Token
+(`MARKETING_AGENT_TOKEN` in `/etc/bakery/bakery.env`, mindestens 32 Zeichen, sonst 503) über Loopback; beide
+Caddyfiles antworten dort von außen mit 404 und lassen für `POST /api/beitraege/medien` 101 MB zu - die
+Caddyfile also wie oben neu installieren (`install.sh`, `reload caddy`). Uploads liegen in `MEDIEN_DIR`
+(`/var/lib/bakery/medien`, von `install.sh` angelegt, Besitzer `bakery`; die API warnt beim Start laut, wenn der Ordner nicht beschreibbar ist; `backup.sh` sichert ihn off-site mit). Bis TASK-102 schreibt der Veröffentlichungslauf nur in `BEITRAEGE_TEST_LOG`.
+Details: [api/beitraege.md](api/beitraege.md).
+
 **WhatsApp-Antworten (TASK-094, Standard aus).** Mit `WHATSAPP_ANTWORTEN=an` in `/etc/bakery/bakery.env`
 (und `sudo systemctl restart bakery-api`) legt die API Aufträge für den Empfänger an: eine Reaktion
 👀 / 💤 auf jede neue Warenkorb-Bestellung, ✅ nach dem Speichern, dazu die Texte, die die Verkäuferin in
@@ -1142,131 +1149,254 @@ kommen von der Box über **einen** öffentlichen Pfad: `/api/extern/*` ([api/ext
 Kein Router-Port wird geöffnet; ein Tunnel verbindet die Box nach außen.
 
 ```
-Browser -> https://baeckerei-heusser.de/partner/        GitHub Pages (Seiten)
-        -> https://api.<domain>/api/extern/*            Tunnel -> Caddy 127.0.0.1:8081 -> bakery-api :5000
+Browser -> https://xn--bckerei-heusser-0kb.de/partner/   GitHub Pages (Seiten)
+        -> https://api.<domain>/api/extern/*             Tunnel
+             -> Caddy 127.0.0.1:8081  (Positivliste auf der rohen URI, sonst 404)
+             -> bakery-api, EIGENER Listener 127.0.0.1:5001 (kennt nur /api/extern)
 ```
 
-Die Verwaltung bleibt unter `intern.<domain>` bzw. im LAN. Caddy hat dafür einen **eigenen, nur auf
-127.0.0.1 gebundenen Ausgang** (`http://127.0.0.1:8081`, Block `extern` in beiden Caddyfiles): Er
-reicht nur `/api/extern/*` an die API weiter, alles andere (`/api/auth`, `/health`, die Verwaltung)
-beantwortet er mit 404. Der Tunnel zeigt ausschließlich auf diese Adresse - nie auf Port 80/443.
+Zwei Sicherungen hintereinander, damit ein Fehler in einer nicht die Verwaltung öffnet:
+
+1. **Caddy** (`http://:8081`, nur 127.0.0.1, Block `extern` in beiden Caddyfiles) lässt nur Anfragen
+   durch, deren **rohes Request-Target** `^/api/extern(/<Segment>)*/?(\?…)?$` entspricht - Segmente
+   ohne führenden Punkt, ohne `%`-Kodierung, ohne `//`. Wichtig: Caddys `path`-Matcher sieht den
+   _bereinigten_ Pfad, `reverse_proxy` schickt aber das _Original_ weiter; so kamen
+   `/health/../api/extern/x` oder `/api/users/..%2fextern%2fx` an einer Pfadprüfung vorbei. Alles
+   andere beantwortet Caddy mit 404 `Nicht gefunden.`. Der Block hat bewusst keinen Host (`http://:8081`):
+   der Tunnel reicht `Host: api.<domain>` durch, und ein Host-Matcher auf 127.0.0.1 lieferte sonst
+   eine leere 200.
+2. **Eigener Listener `127.0.0.1:5001`** (`EXTERN_PORT`, immer Loopback, nur mit `EXTERN_API=an`):
+   ein eigener Express-Server, der nur den `/api/extern`-Router kennt - keine Verwaltungs-Route,
+   keine Sitzungen. Selbst wenn Caddy etwas Falsches durchließe, gibt es dort nur `/api/extern/*`.
+   Der Haupt-Listener `:5000` hängt den Router weiterhin ein (Entwicklung, Tests, LAN-Test ohne
+   Tunnel): dort schützt ihn derselbe Token-Check, und `:5000` ist von außen nie erreichbar.
+
+Die Verwaltung bleibt unter `intern.<domain>` bzw. im LAN. Zusätzlich trennt die Haupt-Site
+(`(bakery_site)`) jede Anfrage mit `Cf-Connecting-Ip`, `Cf-Ray` oder `Tailscale-Funnel-Request`
+ohne Antwort: Zeigt ein Tunnel versehentlich auf Port 80/443, öffnet er die Verwaltung nicht.
+(`Tailscale-Funnel-Request` steht nicht in der Tailscale-Doku; beim Einrichten von Funnel prüfen,
+welche Kopfzeilen tatsächlich ankommen, z. B. mit dem Testaufruf unter „Funnel“.) Bei dieser
+Gelegenheit ist auch das `abort` für Fremdadressen auf `handle @outside { abort }` umgestellt:
+`abort` allein sortiert Caddy _nach_ `handle` und lief deshalb nie.
 
 **Schalter (Standard aus).** In `/etc/bakery/bakery.env` (Vorlage `deploy/bakery.env.example`):
 
-| Variable              | Bedeutung                                                                                                            |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `EXTERN_API`          | `an` schaltet `/api/extern/*` ein. Alles andere (auch leer): die API antwortet dort 404.                             |
-| `EXTERN_CORS_ORIGINS` | Komma-getrennt, genau die Pages-Origins, z. B. `https://<die Domain der Seite>` (ohne Pfad, ohne `/` am Ende).       |
-| `EXTERN_JWT_SECRET`   | Optional, mind. 32 Zeichen, **anders als `JWT_SECRET`**. Ohne: wird aus `JWT_SECRET` abgeleitet (anderer Schlüssel). |
+| Variable              | Bedeutung                                                                                                                                                                                                                                 |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EXTERN_API`          | `an` schaltet `/api/extern/*` ein und startet den Listener auf `EXTERN_PORT`. Alles andere (auch leer): die API antwortet dort 404.                                                                                                       |
+| `EXTERN_PORT`         | Port des extern-Listeners, Standard `5001`, nur auf 127.0.0.1. Muss zum Caddy-Block passen und sich von `PORT` unterscheiden.                                                                                                             |
+| `EXTERN_CORS_ORIGINS` | Komma-getrennt, genau die Pages-Origins **in Punycode**, ohne Pfad und ohne `/` am Ende: `https://xn--bckerei-heusser-0kb.de` (und `https://www.xn--bckerei-heusser-0kb.de`, falls `www` benutzt wird). Browser senden die Punycode-Form. |
+| `EXTERN_JWT_SECRET`   | Optional, mind. 32 Zeichen, **anders als `JWT_SECRET`**. Ohne: wird aus `JWT_SECRET` abgeleitet (anderer Schlüssel).                                                                                                                      |
 
 Nach einer Änderung `sudo systemctl restart bakery-api`. Auf der Seite braucht der Build die
 Repository-Variable **`EXTERN_API_URL`** (GitHub → Settings → Secrets and variables → Actions →
 Variables), z. B. `https://api.<domain>`; ohne sie baut der Pages-Workflow die Apps ohne Verbindung
 (Warnung im Lauf). Nach dem Setzen den Workflow „Deploy to GitHub Pages“ neu starten.
 
-**Entscheidung des Inhabers: Cloudflare Tunnel** (eigene Domain, DDoS-Schutz, WAF-Regeln). Er
-braucht, dass die DNS-Verwaltung der Domain bei Cloudflare liegt. Die Domain liegt heute bei STRATO.
+Die Apps halten das Zugriffs-Token nur im Arbeitsspeicher und das Refresh-Token in `sessionStorage`
+(nicht `localStorage`: `/app` und `/partner` teilen eine Origin). Schließt man den Tab, ist man
+abgemeldet; ein Neuladen behält die Sitzung. Ein HttpOnly-Cookie wäre noch sicherer gegen Skripte
+auf der Seite, geht aber nur, wenn die API in derselben „Site“ liegt wie die Seiten
+(`SameSite=Strict`) - mit der empfohlenen zweiten Domain für `api.` wäre sie es nicht.
+
+**Entscheidung des Inhabers: Cloudflare Tunnel** (DDoS-Schutz, WAF-Regeln). Er braucht, dass die
+DNS-Verwaltung der Domain **für den Tunnel-Hostnamen** bei Cloudflare liegt. Die Domains liegen heute
+bei STRATO.
+
+#### Schritt 0: Welche Domain bekommt `api.`? (Entscheidung des Inhabers)
+
+Die Seiten laufen unter `bäckerei-heusser.de` (`xn--bckerei-heusser-0kb.de`), die E-Mail der
+Bäckerei hängt an derselben Domain. Es gibt zwei Wege:
+
+|              | A: `api.` unter der Haupt-Domain (`bäckerei-heusser.de`)                            | B: `api.` unter der zweiten Domain `baeckerei-heusser.de` (**Empfehlung**)                                |
+| ------------ | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| DNS-Umzug    | Die ganze Zone zieht zu Cloudflare - Web **und E-Mail** hängen am Umzug.            | Nur die zweite Domain zieht um. Die E-Mail der Haupt-Domain bleibt bei STRATO unberührt.                  |
+| Risiko       | Ein vergessener Eintrag (DKIM, DMARC, MX) stoppt oder verfälscht Mail der Bäckerei. | Ein Fehler trifft nur `api.`; ist die zweite Domain nicht für Mail genutzt, ist nichts anderes betroffen. |
+| Cookies/Site | Gleiche Site wie die Seiten (Cookie-Variante wäre möglich).                         | Eigene Site; CORS ist ohnehin Pflicht und eingerichtet.                                                   |
+| Zurückdrehen | Nameserver bei STRATO zurück; Wirkung bis **24 h** (TTL der NS-Einträge).           | Dasselbe, aber nur für die zweite Domain.                                                                 |
+
+Empfehlung **B**. Vor einer Entscheidung für A gilt Schritt 1 in voller Länge.
+Gilt B: Schritt 1 wird für `baeckerei-heusser.de` ausgeführt (dort zuerst prüfen, ob die Domain
+Mail oder Web trägt), `api.baeckerei-heusser.de` ist die Tunnel-Adresse, `EXTERN_API_URL` zeigt
+darauf, `EXTERN_CORS_ORIGINS` bleibt die Pages-Origin in Punycode.
 
 #### Schritt 1: DNS von STRATO zu Cloudflare umziehen
 
-Nur die **DNS-Verwaltung** zieht um (wer antwortet auf „wo ist baeckerei-heusser.de?“). Die Domain
-bleibt bei STRATO registriert, auch E-Mail-Postfächer und Webspace bleiben dort. Fehler hier legen
-Webseite **und E-Mail** lahm - darum diese Reihenfolge und ein ruhiger Zeitpunkt (nicht zu den
-Stoßzeiten, nicht Freitag Abend).
+Nur die **DNS-Verwaltung** zieht um (wer antwortet auf „wo ist die Domain?“). Die Domain bleibt bei
+STRATO registriert, auch Postfächer und Webspace bleiben dort. Fehler hier legen bei A Webseite
+**und E-Mail** lahm - darum diese Reihenfolge und ein ruhiger Zeitpunkt (nicht zu den Stoßzeiten,
+nicht Freitag Abend).
 
-1. **Bestand sichern, vor allem anderen.** Im STRATO-Kundenbereich (Domain → DNS-Einstellungen)
-   **alle Einträge abfotografieren oder abschreiben**, jede Zeile mit Typ, Name, Wert, Priorität
-   und TTL:
-   - GitHub Pages: vier `A`-Einträge (und `AAAA`) auf die GitHub-Pages-Adressen, ggf. `CNAME` für `www`
-     auf `h-bakery.github.io`, ggf. ein `TXT _github-pages-challenge-…`
-   - **E-Mail:** `MX`-Einträge, `TXT` für SPF (`v=spf1 …`), DKIM (`…_domainkey…`), DMARC (`_dmarc`),
-     `CNAME`/`SRV` für Autodiscover bzw. Autoconfig
-   - alles Übrige (Verifizierungs-`TXT` für Google/Bing, `CAA`, Subdomains wie `intern`)
-   - Ist **DNSSEC** bei STRATO eingeschaltet, vorher ausschalten und die Wartezeit der Vorgabe
-     abwarten, sonst wird die Domain nach dem Umzug nicht mehr aufgelöst.
-2. **Cloudflare-Konto** anlegen (Tarif „Free“), „Domain hinzufügen“, die Domain eingeben. Cloudflare
-   liest die bestehenden Einträge automatisch ein - **das ist nur ein Vorschlag, nie vollständig**.
-3. **Einträge abgleichen:** jede Zeile aus Schritt 1 in Cloudflare prüfen, fehlende von Hand ergänzen.
-   Wichtig: Einträge für **GitHub Pages und E-Mail auf „Nur DNS“ (graue Wolke) stellen**, nicht
-   „Proxied“. Sonst bekommt GitHub kein Zertifikat, und Mail-Server sind nicht mehr erreichbar.
-4. **TTL senken** (bei STRATO die TTL der Einträge auf 300 Sekunden, einen Tag vorher), damit ein
-   Zurückdrehen schnell wirkt.
-5. **Nameserver bei STRATO umstellen:** im STRATO-Kundenbereich bei der Domain die Nameserver auf
-   die zwei Namen ändern, die Cloudflare anzeigt (`<name>.ns.cloudflare.com`). Die Menüführung bei
-   STRATO unterscheidet sich je Paket („Domainverwaltung → Nameserver“ bzw. „DNS-Einstellungen →
-   Eigene Nameserver“); hilft die Oberfläche nicht, fragt der STRATO-Kundenservice.
-6. **Warten und prüfen** (Minuten bis wenige Stunden): Cloudflare zeigt „Aktiv“. Dann der Reihe nach:
-   - Webseite lädt, Zertifikat von GitHub gültig, `www` und ohne `www`
-   - E-Mail: eine Nachricht **an** die Domain senden und **von** ihr empfangen/senden
-   - `dig NS <domain>` zeigt Cloudflare; `dig MX <domain>` zeigt dieselben Ziele wie vorher
+1. **Bestand sichern, vor allem anderen - mit `dig` direkt gegen die STRATO-Nameserver**, nicht nur
+   per Bildschirmfoto (das Kundenmenü zeigt nicht alles, z. B. Platzhalter-Einträge):
+
+   ```bash
+   DOM=xn--bckerei-heusser-0kb.de            # bzw. baeckerei-heusser.de
+   NS=$(dig +short NS $DOM | head -1)         # …rzone.de
+   for T in SOA NS A AAAA MX TXT CAA CNAME; do echo "== $T"; dig +noall +answer @$NS $DOM $T; done
+   for N in www mail autoconfig autodiscover _dmarc strato-dkim-0001._domainkey strato-dkim-0002._domainkey \
+            _autodiscover._tcp intern api '*'; do
+     for T in A AAAA CNAME MX TXT SRV; do dig +noall +answer @$NS $N.$DOM $T; done
+   done > dns-sicherung-$(date +%F).txt
+   ```
+
+   Ausdrücklich festhalten und nach dem Umzug wiedererkennen:
+
+   - GitHub Pages: vier `A`- (und `AAAA`-)Einträge, `CNAME` für `www`, ggf. `TXT _github-pages-challenge-…`
+   - **E-Mail:** alle `MX`-Einträge, **auch ein Platzhalter-MX (`*`)**; die DKIM-Schlüssel
+     **`strato-dkim-0001._domainkey`** und **`strato-dkim-0002._domainkey`** (jeweils `CNAME`
+     oder `TXT`); **`_dmarc`** (steht auf `p=reject`, und es gibt **keinen SPF-Eintrag** - die
+     Zustellbarkeit hängt also allein an DKIM; fehlt ein DKIM-Eintrag nach dem Umzug, werden
+     Nachrichten abgewiesen); `autoconfig` und `autodiscover` (`CNAME`/`SRV`)
+   - Verifizierungs-`TXT` (Google, Bing), `CAA`, Subdomains wie `intern`
+   - Ist **DNSSEC** bei STRATO eingeschaltet, vorher ausschalten und die Wartezeit der Vorgabe abwarten.
+   - **Offene Frage an STRATO (vor dem Umzug klären):** „Rotiert STRATO die DKIM-Schlüssel
+     (`strato-dkim-0001/0002`) bei externem DNS weiter?“ Bei STRATO-DNS tauscht STRATO die Einträge
+     selbst. Bei Cloudflare-DNS würde eine Rotation unbemerkt ins Leere laufen, bis jemand den neuen
+     Wert dort einträgt. Antwort und ggf. Prüfrhythmus hier eintragen: _(offen)_.
+
+2. **Cloudflare-Konto** anlegen (Tarif „Free“), „Domain hinzufügen“. Cloudflare liest die Einträge
+   automatisch ein - **das ist nur ein Vorschlag, nie vollständig**.
+3. **Einträge abgleichen:** jede Zeile der Sicherung in Cloudflare prüfen, fehlende von Hand
+   ergänzen. **GitHub Pages und E-Mail auf „Nur DNS“ (graue Wolke)**, nicht „Proxied“. Nur der
+   Tunnel-Eintrag `api.` ist orange.
+4. **TTL senken** (bei STRATO auf 300 s, einen Tag vorher). Die TTL der **NS-Einträge** selbst
+   (bis zu 24 h) bleibt: das ist die Zeit, in der ein Zurückdrehen noch auf die alten Server
+   verweisen kann.
+5. **Nameserver bei STRATO umstellen:** auf die zwei Namen, die Cloudflare anzeigt
+   (`<name>.ns.cloudflare.com`). Menüführung je Paket verschieden („Domainverwaltung →
+   Nameserver“); sonst Kundenservice.
+6. **Warten und prüfen:** Cloudflare zeigt „Aktiv“. Dann der Reihe nach: Webseite lädt (Zertifikat
+   von GitHub gültig, mit und ohne `www`); E-Mail **an** die Domain senden und **von** ihr senden,
+   Kopfzeilen der empfangenen Nachricht zeigen `dkim=pass`; `dig NS`/`dig MX`/`dig TXT _dmarc`/
+   die beiden DKIM-Namen gegen die Sicherung vergleichen.
 7. **Zurück, falls etwas fehlt:** bei STRATO wieder die alten Nameserver eintragen - die alten
-   Einträge dort sind unverändert. Erst wenn alles geprüft ist, die Sicherung aufbewahren.
+   Einträge dort sind unverändert. Bis zu 24 h (NS-TTL) kann es dauern, bis alle Resolver wieder
+   dort fragen; Sicherung aufbewahren.
 
-Nebeneffekt: Mit Cloudflare als DNS-Anbieter funktioniert auch das DNS-01-Zertifikat der Box (§3.7)
-direkt - der Alternativ-Block `dns cloudflare` im `Caddyfile` ersetzt dann die STRATO-CNAME-Umleitung
-zu deSEC.
+Cloudflare Free: Rate-Limiting-Regeln haben ein **festes 10-Sekunden-Fenster** (nicht „je Minute“);
+die Regel unten entsprechend wählen (z. B. 30 Anfragen / 10 s je IP).
 
-#### Schritt 2: Tunnel auf der Box einrichten (Inhaber / Entwickler, auf der Box)
+Nebeneffekt bei A: Mit Cloudflare als DNS-Anbieter funktioniert auch das DNS-01-Zertifikat der Box
+(§3.7) direkt (Alternativ-Block `dns cloudflare` im `Caddyfile`).
+
+#### Schritt 2: Tunnel einrichten
+
+Anmelden und Tunnel anlegen **auf dem Mac, nicht auf der Box**: `cloudflared tunnel login`
+schreibt eine `cert.pem`, die für das **ganze Konto** DNS ändern darf - sie darf nie auf die Box.
 
 ```bash
-# cloudflared aus der offiziellen Paketquelle (Anleitung: developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads)
-cloudflared tunnel login                          # Link im Browser, Domain wählen
-cloudflared tunnel create bakery-extern           # legt Zugangsdaten unter ~/.cloudflared an
+# auf dem Mac
+cloudflared tunnel login                          # Browser, Domain wählen -> ~/.cloudflared/cert.pem (bleibt hier)
+cloudflared tunnel create bakery-extern           # -> ~/.cloudflared/<tunnel-id>.json (Zugangsdaten des Tunnels)
 cloudflared tunnel route dns bakery-extern api.<domain>
-sudo mkdir -p /etc/cloudflared
-sudo tee /etc/cloudflared/config.yml >/dev/null <<'YAML'
-tunnel: bakery-extern
+
+# auf die Box kommt NUR die Zugangsdaten-Datei, root:root 600
+scp ~/.cloudflared/<tunnel-id>.json <box>:/tmp/
+ssh <box> 'sudo install -o root -g root -m 600 /tmp/<tunnel-id>.json /etc/cloudflared/<tunnel-id>.json && rm /tmp/<tunnel-id>.json'
+ssh <box> 'sudo tee /etc/cloudflared/config.yml >/dev/null' <<'YAML'
+tunnel: <tunnel-id>
 credentials-file: /etc/cloudflared/<tunnel-id>.json
 ingress:
   - hostname: api.<domain>
     service: http://127.0.0.1:8081      # NUR der Tunnel-Ausgang von Caddy, nie :80/:443
   - service: http_status:404
 YAML
-sudo cp ~/.cloudflared/<tunnel-id>.json /etc/cloudflared/ && sudo chmod 600 /etc/cloudflared/<tunnel-id>.json
-sudo cloudflared service install && sudo systemctl enable --now cloudflared
+ssh <box> 'sudo cloudflared --config /etc/cloudflared/config.yml service install && sudo systemctl enable --now cloudflared'
 ```
 
-(Alternativ im Cloudflare-Dashboard „Zero Trust → Networks → Tunnels“ einen Tunnel mit Token anlegen
-und `sudo cloudflared service install <TOKEN>` ausführen; der Hostname `api.<domain>` zeigt dort auf
-`http://127.0.0.1:8081`.)
+Prüfen: auf der Box darf es **keine** `~/.cloudflared/cert.pem` geben (`sudo find / -name cert.pem -path '*cloudflared*'`).
 
-Dann in Cloudflare für `api.<domain>`: **WAF → Rate-Limiting-Regel** für `/api/extern/*` (z. B. 60
-Anfragen je Minute je IP; die API hat zusätzlich eigene Limits) und „Bot Fight Mode“ an. Der
-Tunnel-Hostname darf **nie** auf `intern.<domain>` oder Port 80/443 zeigen.
+Token-Variante (Dashboard „Zero Trust → Networks → Tunnels“, Tunnel mit Token): den Token **nie** in
+die Unit-Datei oder in die Kommandozeile (sichtbar in `ps`/Journal). Stattdessen eine Datei
+`/etc/cloudflared/token` (`root:root`, 600) und in einem Drop-in
+(`/etc/systemd/system/cloudflared.service.d/token.conf`) `ExecStart=` leeren und
+`ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate run --token-file /etc/cloudflared/token`
+setzen. Der Hostname `api.<domain>` zeigt dort auf `http://127.0.0.1:8081`.
+
+Dann in Cloudflare für `api.<domain>`: **WAF → Rate-Limiting-Regel** für `/api/extern/*` (siehe
+10-Sekunden-Fenster oben; die API hat zusätzlich eigene Limits) und „Bot Fight Mode“ an. Optional
+eine **WAF-Regel auf dem rohen Pfad** (zweite Linie vor Caddy): _Block_, wenn
+`http.request.uri.path` `..`, `%2f`, `%2e`, `%5c` oder `//` enthält. Der Tunnel-Hostname darf
+**nie** auf `intern.<domain>` oder Port 80/443 zeigen.
 
 #### Schritt 3: einschalten und prüfen
 
 ```bash
 sudo /opt/bakery/bin/install.sh && sudo systemctl reload caddy      # Caddy-Block „extern“
-# in /etc/bakery/bakery.env: EXTERN_API=an, EXTERN_CORS_ORIGINS=https://<Pages-Domain>
+# in /etc/bakery/bakery.env: EXTERN_API=an, EXTERN_CORS_ORIGINS=https://xn--bckerei-heusser-0kb.de
 sudo systemctl restart bakery-api
+ss -ltn | grep -E ':(5001|8081) '                                   # beide nur auf 127.0.0.1
 
+# erlaubt
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/api/extern/oeffentlich/oeffnungszeiten   # 200
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/api/auth/me                             # 404 (Caddy)
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8081/health                                  # 404 (Caddy)
-curl -s -o /dev/null -w '%{http_code}\n' https://api.<domain>/api/extern/oeffentlich/sortiment         # 200 über den Tunnel
-curl -s -o /dev/null -w '%{http_code}\n' https://api.<domain>/api/users                                # 404
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: api.<domain>' http://127.0.0.1:8081/api/extern/oeffentlich/sortiment   # 200, nicht leer
+# Umgehungsversuche: --path-as-is, sonst bereinigt curl den Pfad vorher. Alle MÜSSEN 404 sein
+# UND den Text "Nicht gefunden." liefern (eine leere Antwort ist ein Fehler).
+for P in /api/auth/me /health / '/health/../api/extern/x' '/api/users/..%2fextern%2fx' \
+         '/api/auth/login;/../../extern/x' '//api/extern/x' '/api/extern%2fx' '/api/extern/../users'; do
+  printf '%s -> ' "$P"; curl -s --path-as-is -w ' [%{http_code}]\n' "http://127.0.0.1:8081$P"
+done
+# von außen, durch den Tunnel
+curl -s -o /dev/null -w '%{http_code}\n' https://api.<domain>/api/extern/oeffentlich/sortiment   # 200
+curl -s --path-as-is -w ' [%{http_code}]\n' 'https://api.<domain>/health/../api/extern/x'         # 404 Nicht gefunden.
+curl -s -o /dev/null -w '%{http_code}\n' https://api.<domain>/api/users                           # 404
 ```
+
+`deploy/tests/run-tests.sh` prüft dieselben Pfade automatisch gegen einen echten Caddy (wird
+übersprungen, wenn `caddy` fehlt).
 
 #### Alternative zum Ausprobieren: Tailscale Funnel
 
-Keine eigene Domain, keine Zusatzdienste, aber auch kein Schutz davor: `sudo tailscale funnel --bg 8081`
-(Funnel in der ACL erlauben, `nodeAttrs` → `funnel`). Die Adresse ist `https://<box>.<tailnet>.ts.net`;
-sie gehört in `EXTERN_API_URL`. Nur zum Testen, nicht für den Dauerbetrieb.
+Keine eigene Domain, kein Zusatzdienst - aber auch kein DDoS-/WAF-Schutz. Nur zum Testen.
+
+**Nur auf dem eigenen Port 8443**, nie 443 oder 80: Die Box teilt die Verwaltung bereits per
+`tailscale serve` (§7, „Zugriff über Tailscale“); `tailscale funnel --bg 8081` ohne `--https`
+würde auf 443 die vorhandene Freigabe **verdrängen** und die Verwaltung wäre öffentlich im Netz.
+
+```bash
+tailscale serve status                                  # erst ansehen, was schon geteilt wird
+sudo tailscale funnel --bg --https=8443 8081            # Funnel kennt 443, 8443, 10000 - hier nur 8443
+curl -s -o /dev/null -w '%{http_code}\n' https://<box>.<tailnet>.ts.net:8443/api/extern/oeffentlich/sortiment   # 200
+tailscale funnel status                                 # darf NUR :8443 -> 127.0.0.1:8081 zeigen
+```
+
+Die Adresse (mit `:8443`) gehört in `EXTERN_API_URL`. Funnel muss in der Tailnet-Richtlinie erlaubt
+sein (`nodeAttrs` → `funnel`). **Ausschalten:** `sudo tailscale funnel --https=8443 off` (nur diese
+Freigabe; `tailscale funnel reset` löscht alles und gehört nicht in diesen Ablauf). Danach
+`tailscale serve status` prüfen: die bisherige Verwaltungs-Freigabe muss unverändert da sein.
 
 #### Notaus (von sanft nach hart)
 
 1. `EXTERN_API=aus` (oder die Zeile löschen) in `/etc/bakery/bakery.env`, `sudo systemctl restart bakery-api`:
-   `/api/extern/*` antwortet sofort 404, bestehende Anmeldungen bleiben in der Datenbank.
-2. `sudo systemctl stop cloudflared`: von außen kommt nichts mehr durch (Apps zeigen „keine Verbindung“).
+   der Listener `:5001` startet nicht mehr, `/api/extern/*` antwortet 404, bestehende Anmeldungen
+   bleiben in der Datenbank.
+2. `sudo systemctl stop cloudflared` (bzw. `tailscale funnel --https=8443 off`): von außen kommt
+   nichts mehr durch (Apps zeigen „keine Verbindung“).
 3. Im Cloudflare-Dashboard den DNS-Eintrag `api.<domain>` löschen oder den Tunnel entfernen.
 
 Ein einzelnes Konto sperrt der Inhaber in der Verwaltung (beendet dessen Sitzungen sofort).
 
 **Beobachten:** Zugriffe stehen als `[extern] <Methode> <Pfad> - <Status>` im Journal (`journalctl -u
 bakery-api | grep '\[extern\]'`), ohne Query und ohne Inhalte. Auffälligkeiten (`extern_login_failed`,
-`extern_refresh_reuse`) stehen im `audit_log`. Viele 429er in kurzer Zeit = jemand probiert; die
-Cloudflare-Regel aus Schritt 2 verschärfen.
+`extern_refresh_reuse`) stehen im `audit_log`; `extern_login_failed` enthält nur die Kontoart,
+nie Namen. Viele 429er in kurzer Zeit = jemand probiert; die Cloudflare-Regel verschärfen.
+
+#### Datenschutz: Cloudflare als Auftragsverarbeiter
+
+Cloudflare sieht als Tunnel-/DNS-Anbieter die IP-Adressen der Besucher von `api.<domain>`. Vor dem
+Livegang: Auftragsverarbeitungsvertrag (DPA) mit Cloudflare abschließen (im Dashboard unter
+Konto → Rechtliches) und die Datenschutzerklärung der Seite ergänzen. Textvorschlag zur Prüfung
+durch den Inhaber:
+
+> **Cloudflare.** Für den Zugriff auf unsere Bestell- und Partnerfunktionen nutzen wir den Dienst
+> Cloudflare (Cloudflare, Inc., 101 Townsend St., San Francisco, CA 94107, USA). Cloudflare leitet
+> Anfragen an unseren Server weiter und schützt ihn vor Missbrauch. Dabei werden technisch
+> notwendige Verbindungsdaten (insbesondere Ihre IP-Adresse) verarbeitet. Rechtsgrundlage ist
+> unser berechtigtes Interesse an einem sicheren und stabilen Betrieb (Art. 6 Abs. 1 lit. f
+> DSGVO). Mit Cloudflare besteht ein Vertrag zur Auftragsverarbeitung; die Übermittlung in die
+> USA stützt sich auf den Angemessenheitsbeschluss zum EU-US Data Privacy Framework bzw.
+> Standardvertragsklauseln.
 
 ## 8. Störungen
 
