@@ -1,0 +1,3154 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#2a1812" />
+    <title>Prototyp Kunden-App – Bäckerei Heusser</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <style>
+      /* ---------- Prototyp-Bühne (nur Desktop, nicht Teil der App) ---------- */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      body.buehne {
+        font-family: var(--hb-font-ui);
+        background: #d9c4a0
+          radial-gradient(120% 80% at 70% 10%, #e8d6b6 0%, #cdb58c 70%) fixed;
+        display: grid;
+        grid-template-columns: minmax(260px, 340px) auto;
+        justify-content: center;
+        align-items: center;
+        gap: 64px;
+        min-height: 100vh;
+        padding: 32px;
+        box-sizing: border-box;
+      }
+      .proto-nav {
+        color: var(--hb-text);
+        max-width: 340px;
+      }
+      .proto-nav h1 {
+        font: 400 30px/1.15 var(--hb-font-kunde);
+        color: var(--hb-kruste);
+        margin: 0 0 8px;
+      }
+      .proto-nav p {
+        margin: 0 0 20px;
+        font-size: 15px;
+        color: var(--hb-text-2);
+      }
+      .proto-nav ol {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 2px;
+      }
+      .proto-nav a {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        color: var(--hb-text);
+        text-decoration: none;
+        font-size: 15px;
+      }
+      .proto-nav a:hover {
+        background: rgba(255, 255, 255, 0.35);
+      }
+      .proto-nav a[aria-current='true'] {
+        background: var(--hb-kruste);
+        color: var(--hb-mehl);
+      }
+      .proto-nav small {
+        display: block;
+        margin-top: 20px;
+        font-size: 13px;
+        color: var(--hb-text-2);
+      }
+      .proto-nav a:focus-visible {
+        outline: 3px solid var(--hb-kruste);
+        outline-offset: 2px;
+      }
+
+      .geraet {
+        position: relative;
+        width: 390px;
+        height: 844px;
+        border-radius: 52px;
+        overflow: hidden;
+        background: var(--hb-mehl);
+        box-shadow: 0 0 0 11px #1c110d, 0 0 0 12px #4a3329,
+          0 50px 90px -30px rgba(42, 24, 18, 0.75);
+        isolation: isolate;
+      }
+      @media (max-width: 760px) {
+        body.buehne {
+          display: block;
+          padding: 0;
+          background: var(--hb-ofen);
+        }
+        .proto-nav {
+          display: none;
+        }
+        .geraet {
+          width: 100vw;
+          height: 100vh;
+          height: 100dvh;
+          border-radius: 0;
+          box-shadow: none;
+        }
+      }
+
+      /* ---------- App-Gerüst ---------- */
+      .app {
+        --tab-h: 76px;
+        position: absolute;
+        inset: 0;
+      }
+      .screen {
+        position: absolute;
+        inset: 0 0 var(--tab-h) 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        display: none;
+        background: var(--hb-mehl);
+        scrollbar-width: none;
+      }
+      .screen::-webkit-scrollbar {
+        display: none;
+      }
+      .screen.aktiv {
+        display: block;
+      }
+      .screen.vollbild {
+        bottom: 0;
+      }
+      .app[data-tabs='aus'] .tabs {
+        display: none;
+      }
+
+      .tabs {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: var(--tab-h);
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        background: var(--hb-papier);
+        border-top: 1px solid var(--hb-linie);
+        padding: 6px 8px 14px;
+        box-sizing: border-box;
+        z-index: 5;
+      }
+      .tabs a {
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        gap: 2px;
+        text-decoration: none;
+        color: var(--hb-text-2);
+        font-size: 13px;
+        border-radius: 14px;
+        min-height: var(--hb-ziel);
+      }
+      .tabs a .pille {
+        display: grid;
+        place-items: center;
+        width: 56px;
+        height: 30px;
+        border-radius: 99px;
+        transition: background var(--hb-dauer) var(--hb-ease);
+      }
+      .tabs a[aria-current='page'] {
+        color: var(--hb-kruste);
+        font-weight: 700;
+      }
+      .tabs a[aria-current='page'] .pille {
+        background: var(--hb-tuete);
+      }
+
+      /* ---------- Typo & Grundelemente ---------- */
+      .display {
+        font-family: var(--t-display);
+        font-weight: 400;
+        letter-spacing: -0.01em;
+        margin: 0;
+      }
+      h2.display {
+        font-size: var(--fs-2xl);
+        line-height: 1.1;
+        color: var(--hb-kruste);
+      }
+      h3.abschnitt {
+        font: 400 var(--fs-xl) / 1.2 var(--t-display);
+        color: var(--hb-kruste);
+        margin: 0 0 12px;
+      }
+      p {
+        margin: 0;
+      }
+      .neben {
+        color: var(--hb-text-2);
+        font-size: var(--fs-s);
+      }
+      .inhalt {
+        padding: 24px 20px 32px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 28px;
+      }
+
+      .knopf {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-height: var(--hb-ziel-gross);
+        padding: 0 24px;
+        border-radius: var(--r-pill);
+        font: 700 var(--fs-m) / 1 var(--t-ui);
+        text-decoration: none;
+        border: 0;
+        cursor: pointer;
+        background: var(--hb-kruste);
+        color: var(--hb-mehl);
+        transition: transform var(--hb-dauer-kurz) var(--hb-ease),
+          background var(--hb-dauer-kurz);
+      }
+      .knopf:active {
+        transform: scale(0.97);
+      }
+      .knopf.breit {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .knopf.aprikose {
+        background: var(--hb-aprikose);
+        color: var(--hb-ofen);
+      }
+      .knopf.leise {
+        background: transparent;
+        color: var(--hb-kruste);
+        box-shadow: inset 0 0 0 2px var(--hb-tuete-tief);
+      }
+      .knopf.klein {
+        min-height: var(--hb-ziel);
+        padding: 0 18px;
+        font-size: var(--fs-s);
+      }
+      .knopf.himbeere {
+        background: var(--hb-himbeere-tief);
+        color: #fff;
+      }
+
+      /* ---------- Ofen-Kopf (dunkel) ---------- */
+      .ofenkopf {
+        background: var(--hb-ofen);
+        background-image: radial-gradient(
+            90% 70% at 100% 0%,
+            rgba(255, 170, 90, 0.22),
+            transparent 60%
+          ),
+          radial-gradient(
+            60% 50% at 0% 100%,
+            rgba(255, 206, 131, 0.07),
+            transparent 70%
+          );
+        color: var(--hb-mehl);
+        padding: 22px 20px 120px;
+        position: relative;
+      }
+      .kopfzeile {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .logo {
+        width: 108px;
+        height: 34px;
+        color: var(--hb-aprikose);
+      }
+      .offen {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px 7px 10px;
+        border-radius: 99px;
+        background: rgba(255, 248, 238, 0.09);
+        font-size: var(--fs-s);
+        color: var(--hb-mehl);
+      }
+      .offen::before {
+        content: '';
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #8fd18a;
+        box-shadow: 0 0 0 3px rgba(143, 209, 138, 0.25);
+      }
+      .offen.zu::before {
+        background: #e9a48c;
+        box-shadow: 0 0 0 3px rgba(233, 164, 140, 0.25);
+      }
+      .gruss {
+        margin-top: 30px;
+      }
+      .gruss .display {
+        font-size: var(--fs-3xl);
+        line-height: 1.05;
+        color: var(--hb-mehl);
+      }
+      .gruss p {
+        margin-top: 8px;
+        color: #e7cfae;
+        font-size: var(--fs-m);
+      }
+
+      /* ---------- Stempelkarte (Tütenpapier mit Zackenrand) ---------- */
+      .stempelkarte {
+        --stempel-grund: var(--hb-tuete);
+        position: relative;
+        background: var(--hb-tuete);
+        background-image: radial-gradient(
+            rgba(90, 46, 42, 0.07) 0.8px,
+            transparent 1px
+          ),
+          radial-gradient(rgba(255, 255, 255, 0.25) 0.8px, transparent 1px);
+        background-size: 7px 7px, 11px 11px;
+        background-position: 0 0, 3px 5px;
+        border-radius: var(--r-l) var(--r-l) 0 0;
+        padding: 20px 20px 30px;
+        color: var(--hb-kruste);
+        filter: drop-shadow(0 18px 18px rgba(42, 24, 18, 0.35));
+      }
+      .stempelkarte-huelle {
+        margin: -96px 16px 0;
+        position: relative;
+        z-index: 1;
+        filter: drop-shadow(0 16px 20px rgba(42, 24, 18, 0.28));
+      }
+      .stempelkarte-huelle .stempelkarte {
+        filter: none;
+      }
+      .karte-kopf {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .karte-kopf .display {
+        font-size: var(--fs-xl);
+        color: var(--hb-kruste);
+      }
+      .zaehler {
+        font: 700 var(--fs-s) / 1 var(--t-ui);
+        color: var(--hb-kruste);
+        background: rgba(255, 248, 238, 0.6);
+        padding: 6px 10px;
+        border-radius: 99px;
+        white-space: nowrap;
+      }
+      .felder {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 10px 8px;
+        margin: 18px 0 14px;
+        padding: 0;
+        list-style: none;
+      }
+      .feld {
+        aspect-ratio: 1;
+        min-width: 0;
+        min-height: 0;
+        align-self: start;
+        box-sizing: border-box;
+        line-height: 1;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        position: relative;
+      }
+      .feld.leer {
+        border: 1.5px dashed rgba(90, 46, 42, 0.38);
+        color: #6e4a40;
+        font: 600 14px/1 var(--t-ui);
+      }
+      .feld svg.abdruck {
+        position: absolute;
+        inset: -7%;
+        width: 114%;
+        height: 114%;
+        color: #6b2a22;
+        filter: url(#tinte);
+        mix-blend-mode: multiply;
+        opacity: 0.92;
+      }
+      .feld.praemie {
+        color: var(--hb-himbeere-tief);
+      }
+      .feld.praemie svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .feld.praemie.bereit {
+        background: var(--hb-himbeere-tief);
+        color: #fff;
+      }
+      .feld.neu svg.abdruck {
+        animation: stempeln 620ms var(--hb-ease-teig) both;
+      }
+      @keyframes stempeln {
+        0% {
+          transform: scale(1.9) rotate(-28deg);
+          opacity: 0;
+        }
+        55% {
+          transform: scale(0.9) rotate(var(--dreh, 0deg));
+          opacity: 1;
+        }
+        100% {
+          transform: scale(1) rotate(var(--dreh, 0deg));
+          opacity: 0.92;
+        }
+      }
+      .stempelkarte.wumms {
+        animation: wumms 620ms ease-out;
+      }
+      @keyframes wumms {
+        50% {
+          transform: translateY(2px) scale(0.995);
+        }
+      }
+      .karte-fuss {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .karte-fuss p {
+        font-size: var(--fs-s);
+        line-height: 1.35;
+        color: var(--hb-kruste);
+      }
+      .karte-fuss strong {
+        font-weight: 700;
+      }
+      .qr-knopf {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: var(--hb-ziel);
+        padding: 0 16px;
+        border-radius: 99px;
+        background: var(--hb-kruste);
+        color: var(--hb-mehl);
+        text-decoration: none;
+        font: 700 var(--fs-s) / 1 var(--t-ui);
+        flex: none;
+      }
+
+      /* ---------- Tagesangebot ---------- */
+      .angebot {
+        position: relative;
+        border-radius: var(--r-l);
+        overflow: hidden;
+        background: var(--hb-ofen);
+        color: var(--hb-mehl);
+        min-height: 300px;
+        display: grid;
+        align-content: end;
+        box-shadow: var(--sh-papier);
+      }
+      .angebot img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 70% 45%;
+      }
+      .angebot::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          180deg,
+          rgba(42, 24, 18, 0) 25%,
+          rgba(42, 24, 18, 0.92) 78%
+        );
+      }
+      .angebot-text {
+        position: relative;
+        z-index: 1;
+        padding: 20px;
+        display: grid;
+        gap: 6px;
+      }
+      .angebot-text .display {
+        font-size: 28px;
+        line-height: 1.1;
+      }
+      .preis {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        font-size: var(--fs-m);
+      }
+      .preis strong {
+        font: 400 26px/1 var(--t-display);
+        color: var(--hb-aprikose);
+      }
+      .preis s {
+        color: #d9c3a5;
+      }
+      .stoerer {
+        position: absolute;
+        z-index: 2;
+        top: 16px;
+        left: 16px;
+        transform: rotate(-4deg);
+        background: var(--hb-aprikose);
+        color: var(--hb-ofen);
+        font: 700 14px/1 var(--t-ui);
+        padding: 9px 12px 8px;
+        border-radius: 6px;
+      }
+      .angebot .knopf {
+        margin-top: 10px;
+        justify-self: start;
+      }
+
+      /* ---------- Gutschein-Ticket ---------- */
+      .ticket {
+        --kerbe: 10px;
+        --stub: 104px;
+        display: grid;
+        grid-template-columns: var(--stub) 1fr;
+        min-height: 128px;
+        border-radius: var(--r-m);
+        background: var(--hb-papier);
+        box-shadow: var(--sh-papier);
+        text-decoration: none;
+        color: var(--hb-text);
+        position: relative;
+        -webkit-mask: radial-gradient(
+              circle var(--kerbe) at var(--stub) 0,
+              #0000 98%,
+              #000
+            )
+            top / 100% 51% no-repeat,
+          radial-gradient(
+              circle var(--kerbe) at var(--stub) 100%,
+              #0000 98%,
+              #000
+            )
+            bottom / 100% 51% no-repeat;
+        mask: radial-gradient(
+              circle var(--kerbe) at var(--stub) 0,
+              #0000 98%,
+              #000
+            )
+            top / 100% 51% no-repeat,
+          radial-gradient(
+              circle var(--kerbe) at var(--stub) 100%,
+              #0000 98%,
+              #000
+            )
+            bottom / 100% 51% no-repeat;
+      }
+      .ticket-wrap {
+        filter: drop-shadow(0 10px 14px rgba(42, 24, 18, 0.16));
+      }
+      .ticket .stub {
+        background: var(--hb-himbeere-tief);
+        color: #fff;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        padding: 12px 8px;
+        border-right: 2px dashed rgba(255, 255, 255, 0.55);
+      }
+      .ticket .wert {
+        font: 400 32px/1 var(--t-display);
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+      .ticket .wert small {
+        display: block;
+        font: 600 13px/1.2 var(--t-ui);
+        margin-top: 6px;
+        letter-spacing: 0;
+      }
+      .ticket .rumpf {
+        padding: 16px 16px 14px 18px;
+        display: grid;
+        gap: 4px;
+        align-content: center;
+      }
+      .ticket .rumpf b {
+        font: 700 var(--fs-m) / 1.3 var(--t-ui);
+        color: var(--hb-text);
+      }
+      .ticket .rumpf .neben {
+        font-size: var(--fs-s);
+      }
+      .ticket .gueltig {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: var(--fs-s);
+        color: var(--hb-himbeere-tief);
+        font-weight: 600;
+        margin-top: 4px;
+      }
+      .ticket .gueltig .hb-icon {
+        width: 18px;
+        height: 18px;
+      }
+      .ticket.eingeloest .stub {
+        background: #b9aaa0;
+      }
+      .ticket.eingeloest .rumpf {
+        color: var(--hb-text-2);
+      }
+      .ticket.eingeloest .rumpf b {
+        color: var(--hb-text-2);
+      }
+      .eingeloest-stempel {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        transform: rotate(-8deg);
+        font-size: 13px !important;
+        border: 2.5px solid var(--hb-ok);
+        color: var(--hb-ok);
+        border-radius: 8px;
+        padding: 6px 10px;
+        font: 700 14px/1.1 var(--t-ui);
+        text-align: center;
+        background: rgba(255, 255, 255, 0.85);
+        filter: url(#tinte);
+      }
+
+      /* ---------- Öffnungszeiten ---------- */
+      .zeiten {
+        background: var(--hb-papier);
+        border-radius: var(--r-m);
+        box-shadow: var(--sh-papier);
+        padding: 8px 16px;
+      }
+      .zeiten table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--fs-s);
+      }
+      .zeiten td {
+        padding: 9px 0;
+        border-bottom: 1px solid var(--hb-linie);
+      }
+      .zeiten tr:last-child td {
+        border-bottom: 0;
+      }
+      .zeiten td:last-child {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .zeiten tr.heute td {
+        font-weight: 700;
+        color: var(--hb-kruste);
+      }
+      .zeiten tr.heute td:first-child::after {
+        content: 'heute';
+        margin-left: 8px;
+        font: 600 12px/1 var(--t-ui);
+        background: var(--hb-tuete);
+        padding: 3px 7px;
+        border-radius: 99px;
+        vertical-align: 1px;
+      }
+      .zeiten tr.ruhe td {
+        color: var(--hb-text-2);
+      }
+
+      .hinweis-karte {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        padding: 16px;
+        border-radius: var(--r-m);
+        background: var(--hb-tuete-hell);
+        color: var(--hb-kruste);
+        text-decoration: none;
+      }
+      .hinweis-karte .app-icon {
+        width: 52px;
+        height: 52px;
+        flex: none;
+        border-radius: 13px;
+      }
+      .hinweis-karte b {
+        display: block;
+        font-weight: 700;
+      }
+      .hinweis-karte span {
+        font-size: var(--fs-s);
+        color: var(--hb-text-2);
+      }
+      .hinweis-karte > .hb-icon {
+        margin-left: auto;
+      }
+
+      .app-icon {
+        background: var(--hb-ofen)
+          radial-gradient(
+            80% 80% at 70% 20%,
+            rgba(255, 170, 90, 0.35),
+            transparent 70%
+          );
+        display: grid;
+        place-items: center;
+      }
+      .app-icon img {
+        width: 78%;
+      }
+
+      /* ---------- Heller Seitenkopf ---------- */
+      .seitenkopf {
+        padding: 22px 20px 4px;
+        display: grid;
+        gap: 6px;
+      }
+      .seitenkopf .display {
+        font-size: var(--fs-2xl);
+        color: var(--hb-kruste);
+      }
+      .zurueck {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-height: var(--hb-ziel);
+        color: var(--hb-kruste);
+        text-decoration: none;
+        font-weight: 600;
+        margin-left: -8px;
+        padding-right: 8px;
+      }
+
+      /* Umschalter (segmentiert) */
+      .pruefcode {
+        font-size: var(--fs-s);
+        color: var(--hb-text-2);
+      }
+      .pruefcode b {
+        color: var(--hb-text);
+        letter-spacing: 0.08em;
+        font-variant-numeric: tabular-nums;
+      }
+      .tagesbrot {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 0 14px;
+        padding: 12px 14px;
+        border-radius: var(--r-m);
+        background: var(--hb-tuete-hell);
+        color: var(--hb-kruste);
+        font-size: var(--fs-s);
+      }
+      .tagesbrot .hb-icon {
+        flex: none;
+        font-size: 22px;
+      }
+      .umschalter {
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 1fr;
+        background: var(--hb-tuete-hell);
+        border-radius: 99px;
+        padding: 4px;
+        gap: 4px;
+      }
+      .umschalter button {
+        min-height: 44px;
+        border: 0;
+        border-radius: 99px;
+        background: transparent;
+        font: 600 var(--fs-s) / 1 var(--t-ui);
+        color: var(--hb-kruste);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+      }
+      .umschalter button[aria-pressed='true'] {
+        background: var(--hb-papier);
+        box-shadow: 0 1px 2px rgba(42, 24, 18, 0.15);
+        font-weight: 700;
+      }
+      .umschalter .hb-icon {
+        width: 20px;
+        height: 20px;
+      }
+
+      .qr-tafel {
+        background: var(--hb-papier);
+        border-radius: var(--r-l);
+        box-shadow: var(--sh-papier);
+        padding: 22px 20px;
+        display: grid;
+        justify-items: center;
+        gap: 10px;
+        text-align: center;
+      }
+      .qr-tafel svg.qr {
+        width: 180px;
+        height: 180px;
+        color: var(--hb-ofen);
+      }
+      .kartennr {
+        font: 700 20px/1 var(--t-ui);
+        letter-spacing: 0.08em;
+        color: var(--hb-text);
+      }
+      .offline-ok {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        font-size: var(--fs-s);
+        color: var(--hb-ok);
+        font-weight: 600;
+      }
+      .offline-ok .hb-icon {
+        width: 18px;
+        height: 18px;
+      }
+
+      .liste {
+        background: var(--hb-papier);
+        border-radius: var(--r-m);
+        box-shadow: var(--sh-papier);
+        padding: 4px 16px;
+      }
+      .liste li {
+        list-style: none;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--hb-linie);
+        font-size: var(--fs-s);
+      }
+      .liste li:last-child {
+        border-bottom: 0;
+      }
+      .liste ul {
+        margin: 0;
+        padding: 0;
+      }
+
+      .regel {
+        display: flex;
+        gap: 12px;
+        font-size: var(--fs-s);
+        color: var(--hb-text-2);
+      }
+      .regel .hb-icon {
+        color: var(--hb-kruste);
+        width: 22px;
+        height: 22px;
+        margin-top: 1px;
+      }
+
+      .proto-knopf {
+        border: 2px dashed var(--hb-tuete-tief);
+        background: transparent;
+        border-radius: 12px;
+        min-height: 44px;
+        padding: 0 14px;
+        font: 600 14px/1 var(--t-ui);
+        color: var(--hb-text-2);
+        cursor: pointer;
+      }
+
+      /* ---------- QR-Vollbild ---------- */
+      .theken-modus {
+        background: var(--hb-papier);
+        min-height: 100%;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        padding: 18px 20px 28px;
+        box-sizing: border-box;
+        text-align: center;
+      }
+      .theken-modus .oben {
+        display: flex;
+        justify-content: flex-end;
+      }
+      .schliessen {
+        width: var(--hb-ziel);
+        height: var(--hb-ziel);
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--hb-grund);
+        color: var(--hb-text);
+      }
+      .theken-modus .mitte {
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 14px;
+      }
+      .theken-modus .display {
+        font-size: var(--fs-2xl);
+        color: var(--hb-kruste);
+      }
+      .theken-modus svg.qr {
+        width: 264px;
+        height: 264px;
+        color: #000;
+        padding: 18px;
+        border-radius: 20px;
+        box-shadow: 0 0 0 2px var(--hb-linie);
+      }
+      .theken-modus .unten {
+        font-size: var(--fs-s);
+        color: var(--hb-text-2);
+        display: grid;
+        gap: 6px;
+        justify-items: center;
+      }
+
+      /* ---------- Gutschein-Vollbild ---------- */
+      .gutschein-voll {
+        min-height: 100%;
+        background: var(--hb-himbeere-tief);
+        color: #fff;
+        display: grid;
+        grid-template-rows: auto auto 1fr;
+      }
+      .gutschein-voll .kopf {
+        padding: 18px 20px 26px;
+      }
+      .gutschein-voll .schliessen {
+        background: rgba(255, 255, 255, 0.16);
+        color: #fff;
+        margin-left: auto;
+      }
+      .gutschein-voll .gross {
+        font: 400 76px/0.95 var(--hb-font-kunde);
+        letter-spacing: -0.03em;
+        margin-top: 10px;
+      }
+      .gutschein-voll .gross + p {
+        font: 600 var(--fs-l) / 1.3 var(--t-ui);
+        margin-top: 8px;
+      }
+      .gutschein-voll .papier {
+        background: var(--hb-papier);
+        color: var(--hb-text);
+        padding: 26px 20px 28px;
+        display: grid;
+        gap: 14px;
+        justify-items: center;
+        text-align: center;
+      }
+      .gutschein-voll .papier svg.qr {
+        width: 200px;
+        height: 200px;
+        color: #000;
+      }
+      .gutschein-voll .bedingungen {
+        background: var(--hb-papier);
+        padding: 0 20px 28px;
+        color: var(--hb-text-2);
+        font-size: var(--fs-s);
+      }
+      .gutschein-voll .bedingungen ul {
+        margin: 0;
+        padding: 16px 0 0 18px;
+        border-top: 1px dashed var(--hb-linie-stark);
+        display: grid;
+        gap: 6px;
+      }
+
+      /* ---------- Sortiment ---------- */
+      .chips {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding: 12px 20px;
+        background: rgba(255, 248, 238, 0.94);
+        backdrop-filter: blur(8px);
+        scrollbar-width: none;
+      }
+      .chips a {
+        flex: none;
+        min-height: 44px;
+        padding: 0 16px;
+        display: inline-flex;
+        align-items: center;
+        border-radius: 99px;
+        background: var(--hb-papier);
+        box-shadow: inset 0 0 0 1.5px var(--hb-linie);
+        color: var(--hb-text);
+        text-decoration: none;
+        font-weight: 600;
+        font-size: var(--fs-s);
+      }
+      .chips a[aria-current='true'] {
+        background: var(--hb-kruste);
+        color: var(--hb-mehl);
+        box-shadow: none;
+      }
+      .kategorie {
+        padding: 8px 20px 4px;
+      }
+      .kategorie h3 {
+        font: 400 var(--fs-xl) / 1.2 var(--t-display);
+        color: var(--hb-kruste);
+        margin: 14px 0 6px;
+      }
+      .produkt {
+        display: grid;
+        grid-template-columns: 72px minmax(0, 1fr);
+        gap: 14px;
+        align-items: start;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--hb-linie);
+      }
+      .produkt .bild {
+        width: 72px;
+        height: 72px;
+        border-radius: 20px;
+        background: var(--hb-tuete-hell);
+        display: grid;
+        place-items: center;
+      }
+      .produkt .bild img {
+        width: 54px;
+        height: 54px;
+        object-fit: contain;
+      }
+      .produkt b {
+        display: block;
+        font-weight: 700;
+        font-size: var(--fs-m);
+        line-height: 1.25;
+      }
+      .produkt .neben {
+        display: block;
+        font-size: 14px;
+        margin-top: 2px;
+      }
+      .produkt .zeile {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 6px;
+      }
+      .produkt .p {
+        display: block;
+        font-weight: 700;
+        color: var(--hb-kruste);
+        font-variant-numeric: tabular-nums;
+      }
+      .produkt .p s {
+        font-weight: 400;
+        color: var(--hb-text-2);
+        margin-left: 6px;
+      }
+      .produkt.aus {
+        opacity: 1;
+      }
+      .produkt.aus .bild {
+        filter: grayscale(1);
+        opacity: 0.6;
+      }
+      .produkt.aus .ausverkauft {
+        display: block;
+        margin-top: 4px;
+        font-size: 14px;
+        color: var(--hb-hinweis);
+        font-weight: 600;
+      }
+      .stepper {
+        display: inline-flex;
+        align-items: center;
+        background: var(--hb-papier);
+        border-radius: 99px;
+        box-shadow: inset 0 0 0 1.5px var(--hb-tuete-tief);
+      }
+      .stepper button {
+        width: var(--hb-ziel);
+        height: var(--hb-ziel);
+        border: 0;
+        background: transparent;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        color: var(--hb-kruste);
+        cursor: pointer;
+      }
+      .stepper output {
+        min-width: 22px;
+        text-align: center;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .stepper.null {
+        box-shadow: none;
+        background: var(--hb-kruste);
+      }
+      .stepper.null button {
+        color: var(--hb-mehl);
+      }
+      .stepper.null output,
+      .stepper.null .minus {
+        display: none;
+      }
+      .bandeau {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 12px 20px 0;
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: var(--hb-tuete-hell);
+        color: var(--hb-kruste);
+        font-size: var(--fs-s);
+      }
+      .bandeau .hb-icon {
+        width: 22px;
+        height: 22px;
+      }
+
+      .korb-leiste {
+        text-decoration: none;
+        position: sticky;
+        bottom: 12px;
+        margin: 16px 12px 0;
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 10px 10px 18px;
+        border-radius: 22px;
+        background: var(--hb-ofen);
+        color: var(--hb-mehl);
+        box-shadow: var(--sh-hoch);
+        transition: transform var(--hb-dauer) var(--hb-ease-teig),
+          opacity var(--hb-dauer);
+      }
+      .korb-leiste[hidden] {
+        display: flex;
+        transform: translateY(140%);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .korb-leiste .menge {
+        display: grid;
+        place-items: center;
+        min-width: 30px;
+        height: 30px;
+        border-radius: 99px;
+        background: var(--hb-aprikose);
+        color: var(--hb-ofen);
+        font-weight: 700;
+        font-size: 15px;
+      }
+      .korb-leiste .summe {
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .korb-leiste .knopf {
+        margin-left: auto;
+        min-height: 48px;
+      }
+
+      /* ---------- Warenkorb / Abholung ---------- */
+      .block {
+        background: var(--hb-papier);
+        border-radius: var(--r-m);
+        box-shadow: var(--sh-papier);
+        padding: 18px 16px;
+        display: grid;
+        gap: 12px;
+      }
+      .block h3 {
+        font: 400 var(--fs-l) / 1.2 var(--t-display);
+        color: var(--hb-kruste);
+        margin: 0;
+      }
+      .tage {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        margin: 0 -16px;
+        padding: 2px 16px 4px;
+        scrollbar-width: none;
+      }
+      .tag {
+        flex: none;
+        width: 64px;
+        min-height: 76px;
+        border-radius: 16px;
+        border: 0;
+        background: var(--hb-mehl);
+        box-shadow: inset 0 0 0 1.5px var(--hb-linie);
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 2px;
+        font: 600 14px/1.1 var(--t-ui);
+        color: var(--hb-text);
+        cursor: pointer;
+      }
+      .tag b {
+        font: 400 22px/1 var(--t-display);
+      }
+      .tag[aria-pressed='true'] {
+        background: var(--hb-kruste);
+        color: var(--hb-mehl);
+        box-shadow: none;
+      }
+      .tag:disabled {
+        color: #9b8b80;
+        background: repeating-linear-gradient(
+          -45deg,
+          var(--hb-mehl) 0 6px,
+          #f3e9da 6px 12px
+        );
+        cursor: not-allowed;
+      }
+      .tag:disabled small {
+        font-size: 11px;
+      }
+      .slots {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+      }
+      .slot {
+        min-height: var(--hb-ziel);
+        border-radius: 12px;
+        border: 0;
+        background: var(--hb-mehl);
+        box-shadow: inset 0 0 0 1.5px var(--hb-linie);
+        font: 600 15px/1 var(--t-ui);
+        color: var(--hb-text);
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+      }
+      .slot[aria-pressed='true'] {
+        background: var(--hb-kruste);
+        color: var(--hb-mehl);
+        box-shadow: none;
+      }
+      .feld-label {
+        display: grid;
+        gap: 6px;
+        font-weight: 600;
+        font-size: var(--fs-s);
+        color: var(--hb-text);
+      }
+      .feld-label input,
+      .feld-label textarea {
+        font: 400 var(--fs-m) / 1.3 var(--t-ui);
+        min-height: var(--hb-ziel-gross);
+        padding: 0 16px;
+        border-radius: 14px;
+        border: 1.5px solid var(--hb-linie-stark);
+        background: var(--hb-mehl);
+        color: var(--hb-text);
+        box-sizing: border-box;
+        width: 100%;
+      }
+      .feld-label input:focus {
+        outline: none;
+        border-color: var(--hb-kruste);
+        box-shadow: 0 0 0 3px rgba(90, 46, 42, 0.18);
+      }
+      .feld-label small {
+        font-weight: 400;
+        color: var(--hb-text-2);
+      }
+      .posten {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 10px;
+        align-items: baseline;
+        font-size: var(--fs-s);
+        padding: 6px 0;
+      }
+      .posten .x {
+        color: var(--hb-text-2);
+        font-variant-numeric: tabular-nums;
+        min-width: 26px;
+      }
+      .posten .b {
+        font-variant-numeric: tabular-nums;
+      }
+      .gesamt {
+        display: flex;
+        justify-content: space-between;
+        padding-top: 10px;
+        border-top: 1.5px dashed var(--hb-linie-stark);
+        font-weight: 700;
+        font-size: var(--fs-m);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ---------- Bestellstatus ---------- */
+      .zettel {
+        background: var(--hb-tuete);
+        color: var(--hb-kruste);
+        padding: 30px 20px 34px;
+        display: grid;
+        gap: 12px;
+      }
+      .zettel .display {
+        font-size: var(--fs-xl);
+      }
+      .zettel-wrap {
+        filter: drop-shadow(0 14px 18px rgba(42, 24, 18, 0.22));
+        margin: 0 4px;
+      }
+      .zettel .abholung {
+        display: grid;
+        gap: 2px;
+        padding: 12px 0;
+        border-top: 1.5px dashed rgba(90, 46, 42, 0.35);
+        border-bottom: 1.5px dashed rgba(90, 46, 42, 0.35);
+      }
+      .zettel .abholung b {
+        font: 400 22px/1.2 var(--t-display);
+      }
+      .zettel .posten {
+        font-size: var(--fs-s);
+      }
+      .zettel-nr {
+        font: 700 14px/1 var(--t-ui);
+        letter-spacing: 0.06em;
+      }
+
+      .verlauf {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+      }
+      .verlauf li {
+        display: grid;
+        grid-template-columns: 32px 1fr;
+        gap: 12px;
+        position: relative;
+        padding-bottom: 20px;
+      }
+      .verlauf li:last-child {
+        padding-bottom: 0;
+      }
+      .verlauf li::before {
+        content: '';
+        position: absolute;
+        left: 15px;
+        top: 32px;
+        bottom: 0;
+        width: 2px;
+        background: var(--hb-linie);
+      }
+      .verlauf li:last-child::before {
+        display: none;
+      }
+      .verlauf .punkt {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--hb-mehl);
+        box-shadow: inset 0 0 0 2px var(--hb-linie-stark);
+        color: var(--hb-text-2);
+      }
+      .verlauf .punkt .hb-icon {
+        width: 18px;
+        height: 18px;
+        stroke-width: 2.4;
+      }
+      .verlauf li.fertig .punkt {
+        background: var(--hb-ok);
+        box-shadow: none;
+        color: #fff;
+      }
+      .verlauf li.fertig::before {
+        background: var(--hb-ok);
+      }
+      .verlauf li.frage .punkt {
+        background: var(--hb-hinweis);
+        box-shadow: none;
+        color: #fff;
+      }
+      .verlauf b {
+        display: block;
+        font-weight: 700;
+      }
+      .verlauf .neben {
+        display: block;
+        font-size: 15px;
+        line-height: 1.4;
+        margin-top: 2px;
+      }
+      .rueckfrage {
+        background: var(--hb-hinweis-grund);
+        color: var(--hb-text);
+        border-radius: 14px;
+        padding: 14px;
+        margin-top: 10px;
+        display: grid;
+        gap: 10px;
+        font-size: var(--fs-s);
+      }
+      .rueckfrage q {
+        font-style: normal;
+        quotes: '„' '“';
+      }
+
+      /* ---------- Installieren ---------- */
+      .install-held {
+        background: var(--hb-ofen);
+        background-image: radial-gradient(
+          90% 70% at 100% 0%,
+          rgba(255, 170, 90, 0.22),
+          transparent 60%
+        );
+        color: var(--hb-mehl);
+        padding: 18px 20px 30px;
+        display: grid;
+        gap: 14px;
+      }
+      .install-held .schliessen {
+        background: rgba(255, 255, 255, 0.1);
+        color: var(--hb-mehl);
+        justify-self: end;
+      }
+      .install-held .app-icon {
+        width: 92px;
+        height: 92px;
+        border-radius: 22px;
+        box-shadow: 0 0 0 1px rgba(255, 206, 131, 0.25),
+          0 20px 30px -10px rgba(0, 0, 0, 0.6);
+      }
+      .install-held .display {
+        font-size: var(--fs-2xl);
+        line-height: 1.12;
+      }
+      .install-held p {
+        color: #e7cfae;
+      }
+      .schritte {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 10px;
+        counter-reset: s;
+      }
+      .android-schritte {
+        display: grid;
+        gap: 12px;
+      }
+      .android-schritte[hidden],
+      .schritte[hidden] {
+        display: none;
+      }
+      .schritte li {
+        counter-increment: s;
+        display: grid;
+        grid-template-columns: 40px 1fr auto;
+        align-items: center;
+        gap: 12px;
+        background: var(--hb-papier);
+        border-radius: 16px;
+        padding: 12px 14px;
+        box-shadow: var(--sh-papier);
+      }
+      .schritte li::before {
+        content: counter(s);
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--hb-tuete);
+        color: var(--hb-kruste);
+        font: 400 19px/1 var(--t-display);
+      }
+      .schritte .zeichen {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: var(--hb-grund);
+        display: grid;
+        place-items: center;
+        color: #1a6ee0;
+      }
+
+      /* ---------- Willkommen ---------- */
+      .willkommen {
+        min-height: 100%;
+        background: var(--hb-ofen);
+        background-image: radial-gradient(
+          100% 60% at 80% 0%,
+          rgba(255, 170, 90, 0.28),
+          transparent 60%
+        );
+        color: var(--hb-mehl);
+        display: grid;
+        grid-template-rows: 1fr auto;
+        padding: 0 0 28px;
+        overflow: hidden;
+      }
+      .willkommen .oben {
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        gap: 6px;
+        padding: 48px 28px 12px;
+        text-align: center;
+      }
+      .willkommen .wappen {
+        width: 150px;
+        opacity: 0.95;
+      }
+      .willkommen .logo {
+        width: 210px;
+        height: 66px;
+        margin-top: 6px;
+      }
+      .willkommen .display {
+        font-size: 32px;
+        line-height: 1.12;
+        margin-top: 18px;
+      }
+      .willkommen .oben p {
+        color: #e7cfae;
+        max-width: 30ch;
+        margin-top: 4px;
+      }
+      .willkommen .unten {
+        padding: 0 20px;
+        display: grid;
+        gap: 14px;
+      }
+      .willkommen .stempelkarte {
+        animation: hochschieben 900ms var(--hb-ease-teig) 200ms both;
+        border-radius: 22px 22px 0 0;
+      }
+      @keyframes hochschieben {
+        from {
+          transform: translateY(70%) rotate(4deg);
+          opacity: 0;
+        }
+        to {
+          transform: none;
+          opacity: 1;
+        }
+      }
+
+      /* ---------- Zustände ---------- */
+      .banner {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        padding: 14px 16px;
+        border-radius: 14px;
+        font-size: var(--fs-s);
+      }
+      .banner .hb-icon {
+        margin-top: 1px;
+      }
+      .banner b {
+        display: block;
+        font-weight: 700;
+        font-size: var(--fs-m);
+      }
+      .banner.offline {
+        background: var(--hb-ofen);
+        color: var(--hb-mehl);
+      }
+      .banner.offline .neben {
+        color: #e7cfae;
+      }
+      .banner.fehler {
+        background: var(--hb-fehler-grund);
+        color: var(--hb-text);
+      }
+      .banner.fehler .hb-icon {
+        color: var(--hb-fehler);
+      }
+      .banner.ok {
+        background: var(--hb-ok-grund);
+        color: var(--hb-text);
+      }
+      .banner.ok .hb-icon {
+        color: var(--hb-ok);
+      }
+      .leerzustand {
+        text-align: center;
+        padding: 28px 20px;
+        border-radius: var(--r-l);
+        border: 2px dashed var(--hb-tuete-tief);
+        display: grid;
+        justify-items: center;
+        gap: 8px;
+      }
+      .leerzustand .bild {
+        width: 92px;
+        height: 92px;
+        border-radius: 50%;
+        background: var(--hb-tuete-hell);
+        display: grid;
+        place-items: center;
+        color: var(--hb-kruste);
+      }
+      .leerzustand .bild .hb-icon {
+        width: 44px;
+        height: 44px;
+        stroke-width: 1.4;
+      }
+      .leerzustand b {
+        font: 400 var(--fs-l) / 1.2 var(--t-display);
+        color: var(--hb-kruste);
+      }
+      .leerzustand p {
+        color: var(--hb-text-2);
+        font-size: var(--fs-s);
+        max-width: 30ch;
+      }
+      .skelett {
+        display: grid;
+        grid-template-columns: 72px 1fr;
+        gap: 14px;
+        align-items: center;
+        padding: 12px 0;
+      }
+      .skelett i {
+        display: block;
+        border-radius: 10px;
+        background: linear-gradient(
+            90deg,
+            var(--hb-tuete-hell) 0 40%,
+            #fbf1e1 50%,
+            var(--hb-tuete-hell) 60% 100%
+          )
+          0 0 / 300% 100%;
+        animation: mehlstaub 1.6s linear infinite;
+      }
+      .skelett i.b {
+        width: 72px;
+        height: 72px;
+        border-radius: 20px;
+      }
+      .skelett i.z1 {
+        height: 16px;
+        width: 70%;
+      }
+      .skelett i.z2 {
+        height: 13px;
+        width: 45%;
+        margin-top: 8px;
+      }
+      @keyframes mehlstaub {
+        from {
+          background-position: 100% 0;
+        }
+        to {
+          background-position: -50% 0;
+        }
+      }
+      .zustand-titel {
+        font: 600 13px/1.2 var(--t-ui);
+        color: var(--hb-text-2);
+        margin: 0 0 8px;
+      }
+    </style>
+  </head>
+  <body class="buehne">
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      style="display: none"
+      aria-hidden="true"
+    >
+      <defs>
+        <!-- Stempelfarbe: ungleichmäßiger Farbauftrag + leicht ausgefranste Kante -->
+        <filter id="tinte" x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.9"
+            numOctaves="2"
+            seed="7"
+            result="n"
+          />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="n"
+            scale="1.1"
+            result="d"
+          />
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.16"
+            numOctaves="3"
+            seed="3"
+            result="f"
+          />
+          <feColorMatrix
+            in="f"
+            type="matrix"
+            values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -3.2 2.75"
+            result="fleck"
+          />
+          <feComposite in="d" in2="fleck" operator="in" />
+        </filter>
+      </defs>
+      <symbol id="i-start" viewBox="0 0 24 24">
+        <path
+          d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"
+        />
+      </symbol>
+      <symbol id="i-karte" viewBox="0 0 24 24">
+        <rect x="3" y="5" width="18" height="14" rx="2.5" />
+        <circle cx="8" cy="10.5" r="1.6" />
+        <circle cx="12" cy="10.5" r="1.6" />
+        <circle cx="16" cy="10.5" r="1.6" />
+        <path d="M7 15h10" />
+      </symbol>
+      <symbol id="i-gutschein" viewBox="0 0 24 24">
+        <path
+          d="M3.5 6.5h17v3.25a2.25 2.25 0 0 0 0 4.5v3.25h-17v-3.25a2.25 2.25 0 0 0 0-4.5z"
+        />
+        <path d="M9.5 7v1.5M9.5 11.25v1.5M9.5 15.5V17" />
+      </symbol>
+      <symbol id="i-tuete" viewBox="0 0 24 24">
+        <path d="M5.5 9 7 21h10l1.5-12" />
+        <path
+          d="M5.5 9l1.6-2.6L8.7 9l1.6-2.6L11.9 9l1.6-2.6L15.1 9l1.6-2.6L18.5 9"
+        />
+        <path d="M10 13.5a2 2 0 0 0 4 0" />
+      </symbol>
+      <symbol id="i-qr" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="6" height="6" rx="1" />
+        <rect x="14" y="4" width="6" height="6" rx="1" />
+        <rect x="4" y="14" width="6" height="6" rx="1" />
+        <path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM14 20h1M20 14v1" />
+      </symbol>
+      <symbol id="i-uhr" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 7.5V12l3 2" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M5 12.5l4.5 4.5L19 7.5" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="M6 6l12 12M18 6 6 18" />
+      </symbol>
+      <symbol id="i-rechts" viewBox="0 0 24 24">
+        <path d="M9 5l7 7-7 7" />
+      </symbol>
+      <symbol id="i-links" viewBox="0 0 24 24">
+        <path d="M15 5l-7 7 7 7" />
+      </symbol>
+      <symbol id="i-runter" viewBox="0 0 24 24">
+        <path d="M5 9l7 7 7-7" />
+      </symbol>
+      <symbol id="i-telefon" viewBox="0 0 24 24">
+        <path
+          d="M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5l1.5-2 4 1.5V19a1.5 1.5 0 0 1-1.6 1.5A16 16 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z"
+        />
+      </symbol>
+      <symbol id="i-teilen" viewBox="0 0 24 24">
+        <path
+          d="M12 3v12M8 7l4-4 4 4M7 10H5.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H17"
+        />
+      </symbol>
+      <symbol id="i-homescreen" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="16" height="16" rx="3.5" />
+        <path d="M12 8.5v7M8.5 12h7" />
+      </symbol>
+      <symbol id="i-offline" viewBox="0 0 24 24">
+        <path
+          d="M3 3l18 18M8.6 16.4a4.8 4.8 0 0 1 6.3-.5M5.2 12.9a9.8 9.8 0 0 1 4.3-2.4M18.9 12.9a9.8 9.8 0 0 0-2.6-1.8M2 9.3a14.8 14.8 0 0 1 4-2.6M22 9.3a14.8 14.8 0 0 0-10.6-4.1"
+        />
+        <path d="M12 19.5h.01" stroke-width="2.6" />
+      </symbol>
+      <symbol id="i-warnung" viewBox="0 0 24 24">
+        <path
+          d="M10.3 4.6 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.6a2 2 0 0 0-3.4 0z"
+        />
+        <path d="M12 9.5v4.5" />
+        <path d="M12 17h.01" stroke-width="2.4" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 11v5" />
+        <path d="M12 8h.01" stroke-width="2.4" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
+      </symbol>
+      <symbol id="i-dokument" viewBox="0 0 24 24">
+        <path
+          d="M6.5 3h7.5l4 4v13.5a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5V3.5a.5.5 0 0 1 .5-.5z"
+        />
+        <path d="M13.5 3v4.5H18M9.5 12h5M9.5 16h5" />
+      </symbol>
+      <symbol id="i-nochmal" viewBox="0 0 24 24">
+        <path d="M4.5 12A7.5 7.5 0 0 1 17.6 7M19.5 12A7.5 7.5 0 0 1 6.4 17" />
+        <path d="M18 3.5V7.5h-4M6 20.5v-4h4" />
+      </symbol>
+      <symbol id="i-lieferung" viewBox="0 0 24 24">
+        <path d="M2.5 6.5h11v9.5h-11zM13.5 10h4l3.5 3.5V16h-7.5" />
+        <circle cx="6.5" cy="17.5" r="1.8" />
+        <circle cx="17" cy="17.5" r="1.8" />
+      </symbol>
+      <symbol id="i-kalender" viewBox="0 0 24 24">
+        <rect x="4" y="5" width="16" height="15" rx="2" />
+        <path d="M4 10h16M8.5 3v4M15.5 3v4" />
+      </symbol>
+      <symbol id="i-schrank" viewBox="0 0 24 24">
+        <rect x="5" y="3" width="14" height="18" rx="1.5" />
+        <path d="M5 9h14M5 15h14M8.5 6.5h3M8.5 12.5h3M8.5 18.5h3" />
+      </symbol>
+      <symbol id="i-uebersicht" viewBox="0 0 24 24">
+        <rect x="4" y="4" width="7" height="7" rx="1" />
+        <rect x="13" y="4" width="7" height="4" rx="1" />
+        <rect x="13" y="10" width="7" height="10" rx="1" />
+        <rect x="4" y="13" width="7" height="7" rx="1" />
+      </symbol>
+      <symbol id="i-liste" viewBox="0 0 24 24">
+        <path d="M9 6.5h11M9 12h11M9 17.5h11" />
+        <path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.6" />
+      </symbol>
+      <symbol id="i-abmelden" viewBox="0 0 24 24">
+        <path
+          d="M14.5 4H18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3.5M10 8l-4 4 4 4M6 12h10"
+        />
+      </symbol>
+      <symbol id="i-kamera" viewBox="0 0 24 24">
+        <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+        <circle cx="12" cy="13" r="3.5" />
+      </symbol>
+      <symbol id="i-stempel" viewBox="0 0 24 24">
+        <path d="M9.5 4h5v3.2c0 1.8 2 2.6 2 4.8h-9c0-2.2 2-3 2-4.8z" />
+        <path d="M5 12h14v3.5H5zM6 19.5h12" />
+      </symbol>
+      <symbol id="i-suche" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="6.5" />
+        <path d="M16 16l4 4" />
+      </symbol>
+      <symbol id="i-nachricht" viewBox="0 0 24 24">
+        <path d="M4 5h16v11H9.5L5 20v-4H4z" />
+        <path d="M8 9.5h8M8 12.5h5" />
+      </symbol>
+      <symbol id="i-tastatur" viewBox="0 0 24 24">
+        <rect x="3" y="6" width="18" height="12" rx="2" />
+        <path
+          d="M7 10h.01M10.5 10h.01M14 10h.01M17 10h.01M8 14h8"
+          stroke-width="2"
+        />
+      </symbol>
+      <symbol id="i-kaffee" viewBox="0 0 24 24">
+        <path d="M5 9.5h11V14a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z" />
+        <path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16" />
+        <path d="M9 3.5c-1 1 1 2 0 3.5M12.5 3.5c-1 1 1 2 0 3.5" />
+      </symbol>
+      <symbol id="i-brot" viewBox="0 0 24 24">
+        <path
+          d="M3.5 14a8.5 6.5 0 0 1 17 0v3.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z"
+        />
+        <path d="M8.5 10l1.5 2M12 9.3l1.5 2M15.5 10l1.5 2" />
+      </symbol>
+      <symbol id="i-geschenk" viewBox="0 0 24 24">
+        <rect x="4" y="9" width="16" height="11" rx="1.5" />
+        <path
+          d="M3 9h18M12 9v11M12 9c-1-3-5-4.5-5.5-2S10 9 12 9zm0 0c1-3 5-4.5 5.5-2S14 9 12 9z"
+        />
+      </symbol>
+      <symbol id="i-person" viewBox="0 0 24 24">
+        <circle cx="12" cy="8.5" r="3.8" />
+        <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+      </symbol>
+      <symbol id="i-hand" viewBox="0 0 24 24">
+        <path d="M12 3v12M7.5 10.5 12 15l4.5-4.5" />
+        <path d="M4.5 15v3.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15" />
+      </symbol>
+      <symbol id="i-sonne" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"
+        />
+      </symbol>
+      <symbol id="i-tabelle" viewBox="0 0 24 24">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="1.5" />
+        <path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10" />
+      </symbol>
+      <symbol id="i-diagramm" viewBox="0 0 24 24">
+        <path d="M4 20h16" />
+        <rect x="6" y="11" width="3" height="9" />
+        <rect x="11" y="6" width="3" height="14" />
+        <rect x="16" y="13" width="3" height="7" />
+      </symbol>
+
+      <!-- Stempelabdrücke (Kunde + Theke). Mit filter="url(#tinte)" verwenden. -->
+      <symbol id="s-rand" viewBox="0 0 48 48">
+        <circle
+          cx="24"
+          cy="24"
+          r="21"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.6"
+        />
+        <circle
+          cx="24"
+          cy="24"
+          r="17.2"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1"
+          stroke-dasharray="1.5 2.2"
+        />
+      </symbol>
+      <symbol id="s-kaffee" viewBox="0 0 48 48">
+        <use href="#s-rand" />
+        <path
+          fill="currentColor"
+          d="M14.5 21h16v5.5a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7z"
+        />
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          d="M30.5 22.5h2a3 3 0 0 1 0 6h-2.6"
+        />
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          d="M19.5 13.5c-1.4 1.4 1.4 2.6 0 4.6M24.5 13.5c-1.4 1.4 1.4 2.6 0 4.6"
+        />
+      </symbol>
+      <symbol id="s-brot" viewBox="0 0 48 48">
+        <use href="#s-rand" />
+        <path
+          fill="currentColor"
+          d="M11.5 27a12.5 9.5 0 0 1 25 0v4a2 2 0 0 1-2 2h-21a2 2 0 0 1-2-2z"
+        />
+        <path fill="none" stroke="#fff" stroke-opacity=".0" d="M0 0" />
+        <path
+          fill="none"
+          stroke="var(--stempel-grund, #e9d3ae)"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          d="M18.5 21.5l2 3M23.5 20.5l2 3M28.5 21.5l2 3"
+        />
+      </symbol>
+      <symbol id="s-praemie" viewBox="0 0 48 48">
+        <circle
+          cx="24"
+          cy="24"
+          r="21"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-dasharray="3 3"
+        />
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M15 22h18v11H15zM14 22h20M24 22v11M24 22c-1.5-4-6.5-6-7.2-3.2S21.5 22 24 22zm0 0c1.5-4 6.5-6 7.2-3.2S26.5 22 24 22z"
+        />
+      </symbol>
+      <symbol id="logo-heusser" viewBox="0 0 127 40">
+        <path
+          d="M2.02115 9.79827C2.02115 10.7205 2.25213 11.5658 2.71411 12.3343C3.17609 13.0644 3.40707 13.6599 3.40707 14.121C3.40707 14.5437 3.29158 14.928 3.06059 15.2738C2.8681 15.6196 2.59862 15.7925 2.25213 15.7925C1.59767 15.7925 1.0587 15.2354 0.635217 14.121C0.211739 13.0067 0 11.8348 0 10.6052C0 8.7608 0.673715 7.10855 2.02115 5.64841C3.40707 4.18828 5.15873 3.45821 7.27612 3.45821C8.70055 3.45821 9.75925 4.14986 10.4522 5.53314C11.1837 6.878 11.5494 8.41498 11.5494 10.1441C11.5494 11.8732 11.4917 13.5062 11.3762 15.0432C11.2992 16.5418 11.2222 17.7137 11.1452 18.5591C11.0682 19.366 10.9142 20.6724 10.6832 22.4784C10.4522 24.2459 10.2982 25.4755 10.2212 26.1671C13.3011 26.1671 16.5349 24.611 19.9227 21.4986C20.3847 15.9654 21.0199 11.6426 21.8284 8.53026C22.6753 5.37944 23.5223 3.17003 24.3692 1.90202C25.2162 0.634005 26.1209 0 27.0834 0C28.0843 0 28.8928 0.441882 29.5087 1.32565C30.1632 2.20941 30.4904 3.26609 30.4904 4.49568C30.4904 9.02978 28.4693 13.9289 24.427 19.1931C24.196 22.2286 24.0805 25.0336 24.0805 27.6081C24.0805 30.1441 24.4462 32.6225 25.1777 35.0432C25.9477 37.4256 26.3326 38.7512 26.3326 39.0202C26.3326 39.3276 26.1209 39.5581 25.6974 39.7118C25.2739 39.9039 24.812 40 24.3115 40C22.9641 40 21.8669 39.6542 21.0199 38.9625C20.5964 38.6167 20.25 37.4448 19.9805 35.4467C19.711 33.4486 19.5762 31.585 19.5762 29.8559C19.5762 28.0884 19.634 26.1864 19.7495 24.1499C16.3232 27.0701 13.0701 28.5879 9.99023 28.7032C9.95174 29.2411 9.91324 30.1441 9.87474 31.4121C9.83624 32.6417 9.77849 33.5639 9.7015 34.1787C9.6245 34.755 9.47051 35.4275 9.23952 36.196C8.85454 37.6177 7.93059 38.3285 6.46767 38.3285C5.58221 38.3285 5.13948 37.5792 5.13948 36.0807C5.13948 34.5437 5.37047 31.8924 5.83245 28.1268C4.10004 27.3967 3.23383 26.1095 3.23383 24.2651C3.23383 22.9203 3.58032 21.7867 4.27328 20.8646C4.96624 19.9039 5.8132 19.4236 6.81415 19.4236C7.16063 15.8886 7.33387 13.1604 7.33387 11.2392C7.33387 7.78098 6.7949 6.05187 5.71696 6.05187C3.25308 6.05187 2.02115 7.30067 2.02115 9.79827ZM28.6425 5.4755C28.6425 4.89913 28.5463 4.3804 28.3538 3.91931C28.1998 3.41979 27.9881 3.17003 27.7186 3.17003C26.6406 3.17003 25.6589 7.3391 24.7735 15.6772C27.3528 11.7579 28.6425 8.35735 28.6425 5.4755ZM6.64091 21.268C6.10193 21.6523 5.83245 22.171 5.83245 22.8242C5.83245 23.4774 5.98644 24.0154 6.29443 24.438L6.64091 21.268Z"
+        />
+        <path
+          d="M36.9468 38.3285C34.7909 38.3285 33.0778 37.5216 31.8073 35.9078C30.5369 34.2555 29.9017 32.3919 29.9017 30.317C29.9017 26.1287 30.7871 22.9587 32.558 20.8069C34.3289 18.6551 36.6196 17.5793 39.4299 17.5793C40.7389 17.5793 41.8168 17.9443 42.6638 18.6744C43.5107 19.366 43.9342 20.3266 43.9342 21.5562C43.9342 23.8617 42.9525 25.8021 40.9891 27.3775C39.0642 28.9145 36.6966 29.7214 33.8862 29.7983C34.0402 31.2968 34.5407 32.6033 35.3876 33.7176C36.2731 34.7935 37.2933 35.3314 38.4482 35.3314C39.6032 35.3314 40.6426 35.0624 41.5666 34.5245C42.4905 33.9865 43.3375 33.2181 44.1074 32.219C45.7244 30.1057 47.1103 27.7041 48.2652 25.0144C48.5732 24.3228 48.8042 23.8232 48.9582 23.5159C49.1507 23.2085 49.3432 23.0548 49.5357 23.0548C49.7667 23.0548 49.8821 23.2085 49.8821 23.5159C49.8821 25.4371 48.708 28.3189 46.3596 32.1614C43.8187 36.2728 40.6811 38.3285 36.9468 38.3285ZM33.8862 28.415C36.1576 28.0307 37.813 27.3007 38.8525 26.2248C39.9304 25.1489 40.4694 23.7464 40.4694 22.0173C40.4694 20.2882 39.9112 19.4236 38.7947 19.4236C37.4473 19.4236 36.3116 20.365 35.3876 22.2478C34.4637 24.0922 33.9632 26.1479 33.8862 28.415Z"
+        />
+        <path
+          d="M46.8197 33.0259L47.1662 26.5706C47.1662 22.4592 47.3587 20.2113 47.7437 19.8271C48.1287 19.4428 48.8024 18.8857 49.7648 18.1556C50.7658 17.3871 51.478 17.0029 51.9015 17.0029C52.3635 17.0029 52.6522 17.0797 52.7677 17.2334C52.8832 17.3871 52.9409 17.6945 52.9409 18.1556C52.9409 19.8079 52.5752 21.4793 51.8437 23.17C51.2663 26.7051 50.9775 29.6061 50.9775 31.8732C50.9775 34.1402 51.3433 35.2738 52.0747 35.2738C52.9602 35.2738 53.9996 34.5053 55.1931 32.9683C56.3865 31.4313 57.5799 29.1451 58.7734 26.1095C59.1199 22.267 59.3894 20.1921 59.5818 19.8847C59.8128 19.5773 60.3518 19.0202 61.1987 18.2133C62.0457 17.4063 62.7387 17.0029 63.2776 17.0029C63.8551 17.0029 64.1439 17.7329 64.1439 19.1931C64.1439 19.5773 64.0284 20.3266 63.7974 21.4409C63.6049 22.5552 63.3739 23.3622 63.1044 23.8617C62.6809 24.9376 62.4692 28.2613 62.4692 33.8329C62.4692 34.8703 62.5847 35.389 62.8157 35.389C63.4701 35.3506 64.3748 34.5437 65.5298 32.9683C66.6847 31.3545 67.8204 29.2987 68.9369 26.8011C70.0918 24.3036 70.7848 23.0548 71.0158 23.0548C71.2852 23.0548 71.42 23.2085 71.42 23.5159C71.42 24.5917 70.8618 26.3016 69.7453 28.6455C66.704 35.1009 64.1439 38.3285 62.065 38.3285C60.5635 38.3285 59.4278 38.0211 58.6579 37.4063C58.3884 37.1374 58.2537 36.3112 58.2537 34.928C58.2537 33.5447 58.3114 32.0077 58.4269 30.317C57.195 32.9299 55.963 34.928 54.7311 36.3112C53.4991 37.6561 52.1132 38.3285 50.5733 38.3285C49.0719 38.3285 48.0709 37.9251 47.5705 37.1182C47.07 36.3112 46.8197 34.9472 46.8197 33.0259Z"
+        />
+        <path
+          d="M76.4575 20.4035L76.573 19.5389C76.573 18.8473 76.1688 18.5014 75.3603 18.5014C74.5903 18.5014 73.8396 19.0202 73.1082 20.0576C72.3767 21.0567 72.011 21.8828 72.011 22.536C72.011 23.1892 72.0495 23.708 72.1265 24.0922C72.2035 24.4765 72.2805 24.8031 72.3575 25.072C72.473 25.3026 72.6462 25.5908 72.8772 25.9366C73.1082 26.2824 73.2814 26.5322 73.3969 26.6859L74.0321 27.4928C74.3016 27.877 74.4941 28.1268 74.6096 28.2421C76.6115 26.5898 78.9984 24.7454 81.7702 22.7089C81.9242 22.5937 82.0975 22.536 82.2899 22.536C82.6749 22.536 82.8674 22.7474 82.8674 23.17C82.8674 23.5927 82.6942 23.9193 82.3477 24.1499C79.8838 25.7253 77.5547 27.4352 75.3603 29.2795C76.2073 30.5091 76.6307 31.854 76.6307 33.3141C76.6307 34.7743 76.0725 36.0231 74.9561 37.0605C73.8396 38.098 72.4152 38.6167 70.6828 38.6167C68.9504 38.6167 68.0842 37.7906 68.0842 36.1383C68.0842 34.9472 69.3546 33.122 71.8955 30.6628C71.703 30.4323 71.3565 30.0672 70.856 29.5677C70.3556 29.0298 69.9706 28.6071 69.7011 28.2997C69.4701 27.9923 69.1814 27.5889 68.8349 27.0893C68.2189 26.1287 67.9109 25.0913 67.9109 23.9769C67.9109 21.7099 68.6424 19.8847 70.1053 18.5014C71.5683 17.0797 73.1274 16.3689 74.7828 16.3689C75.8223 16.3689 76.6307 16.6571 77.2082 17.2334C77.7857 17.7714 78.0744 18.3285 78.0744 18.9049C78.0744 20.2113 77.7664 20.8646 77.1505 20.8646C76.6885 20.8646 76.4575 20.7109 76.4575 20.4035ZM72.7617 31.7579C71.2218 33.2949 70.4518 34.5437 70.4518 35.5043C70.4518 36.4265 70.933 36.8876 71.8955 36.8876C72.473 36.8876 72.9542 36.6571 73.3392 36.196C74.1861 35.0432 73.9936 33.5639 72.7617 31.7579Z"
+        />
+        <path
+          d="M88.4693 20.4035L88.5848 19.5389C88.5848 18.8473 88.1806 18.5014 87.3721 18.5014C86.6022 18.5014 85.8515 19.0202 85.12 20.0576C84.3885 21.0567 84.0228 21.8828 84.0228 22.536C84.0228 23.1892 84.0613 23.708 84.1383 24.0922C84.2153 24.4765 84.2923 24.8031 84.3693 25.072C84.4848 25.3026 84.658 25.5908 84.889 25.9366C85.12 26.2824 85.2932 26.5322 85.4087 26.6859L86.044 27.4928C86.3134 27.877 86.5059 28.1268 86.6214 28.2421C88.6233 26.5898 91.0102 24.7454 93.7821 22.7089C93.9361 22.5937 94.1093 22.536 94.3018 22.536C94.6868 22.536 94.8792 22.7474 94.8792 23.17C94.8792 23.5927 94.706 23.9193 94.3595 24.1499C91.8957 25.7253 89.5665 27.4352 87.3721 29.2795C88.2191 30.5091 88.6426 31.854 88.6426 33.3141C88.6426 34.7743 88.0844 36.0231 86.9679 37.0605C85.8515 38.098 84.427 38.6167 82.6946 38.6167C80.9622 38.6167 80.096 37.7906 80.096 36.1383C80.096 34.9472 81.3665 33.122 83.9073 30.6628C83.7148 30.4323 83.3683 30.0672 82.8679 29.5677C82.3674 29.0298 81.9824 28.6071 81.7129 28.2997C81.4819 27.9923 81.1932 27.5889 80.8467 27.0893C80.2308 26.1287 79.9228 25.0913 79.9228 23.9769C79.9228 21.7099 80.6542 19.8847 82.1172 18.5014C83.5801 17.0797 85.1393 16.3689 86.7947 16.3689C87.8341 16.3689 88.6426 16.6571 89.22 17.2334C89.7975 17.7714 90.0863 18.3285 90.0863 18.9049C90.0863 20.2113 89.7783 20.8646 89.1623 20.8646C88.7003 20.8646 88.4693 20.7109 88.4693 20.4035ZM84.7735 31.7579C83.2336 33.2949 82.4636 34.5437 82.4636 35.5043C82.4636 36.4265 82.9449 36.8876 83.9073 36.8876C84.4848 36.8876 84.966 36.6571 85.351 36.196C86.1979 35.0432 86.0055 33.5639 84.7735 31.7579Z"
+        />
+        <path
+          d="M98.9797 38.3285C96.8238 38.3285 95.1107 37.5216 93.8403 35.9078C92.5698 34.2555 91.9346 32.3919 91.9346 30.317C91.9346 26.1287 92.8201 22.9587 94.591 20.8069C96.3619 18.6551 98.6525 17.5793 101.463 17.5793C102.772 17.5793 103.85 17.9443 104.697 18.6744C105.544 19.366 105.967 20.3266 105.967 21.5562C105.967 23.8617 104.985 25.8021 103.022 27.3775C101.097 28.9145 98.7295 29.7214 95.9192 29.7983C96.0731 31.2968 96.5736 32.6033 97.4206 33.7176C98.306 34.7935 99.3262 35.3314 100.481 35.3314C101.636 35.3314 102.676 35.0624 103.6 34.5245C104.523 33.9865 105.37 33.2181 106.14 32.219C107.757 30.1057 109.143 27.7041 110.298 25.0144C110.606 24.3228 110.837 23.8232 110.991 23.5159C111.184 23.2085 111.376 23.0548 111.569 23.0548C111.8 23.0548 111.915 23.2085 111.915 23.5159C111.915 25.4371 110.741 28.3189 108.393 32.1614C105.852 36.2728 102.714 38.3285 98.9797 38.3285ZM95.9192 28.415C98.1905 28.0307 99.8459 27.3007 100.885 26.2248C101.963 25.1489 102.502 23.7464 102.502 22.0173C102.502 20.2882 101.944 19.4236 100.828 19.4236C99.4802 19.4236 98.3445 20.365 97.4206 22.2478C96.4966 24.0922 95.9961 26.1479 95.9192 28.415Z"
+        />
+        <path
+          d="M113.877 22.9971L117.053 22.6513C117.361 22.6513 117.63 22.8242 117.861 23.17C118.092 23.5159 118.208 23.8809 118.208 24.2651C118.208 24.6494 118.073 25.9558 117.803 28.1844C117.572 30.4131 117.457 32.1806 117.457 33.487C117.457 34.755 117.572 35.389 117.803 35.389C118.458 35.3506 119.363 34.5437 120.518 32.9683C121.673 31.3545 122.808 29.2987 123.925 26.8011C125.08 24.3036 125.773 23.0548 126.004 23.0548C126.273 23.0548 126.408 23.2085 126.408 23.5159C126.408 24.5917 125.85 26.3016 124.733 28.6455C121.692 35.1009 119.132 38.3285 117.053 38.3285C115.551 38.3285 114.416 38.0211 113.646 37.4063C113.376 37.1374 113.241 35.4659 113.241 32.3919C113.241 29.318 113.569 26.6859 114.223 24.4957C111.99 24.4957 110.431 23.7848 109.546 22.3631C109.084 21.633 108.853 20.8069 108.853 19.8847C108.853 18.9625 109.045 18.1556 109.43 17.464C109.815 16.7723 110.354 16.4265 111.047 16.4265C111.779 16.4265 112.433 16.8108 113.01 17.5793C113.626 18.3093 113.934 19.1354 113.934 20.0576C113.934 20.9798 113.665 21.902 113.126 22.8242C113.28 22.9395 113.53 22.9971 113.877 22.9971Z"
+        />
+      </symbol>
+      <symbol id="qr1" viewBox="0 0 29 29">
+        <path
+          shape-rendering="crispEdges"
+          fill="currentColor"
+          d="M0 0h7v1H0zM8 0h5v1H8zM15 0h3v1H15zM19 0h1v1H19zM22,0 h7v1H22zM0 1h1v1H0zM6 1h1v1H6zM9 1h6v1H9zM20 1h1v1H20zM22 1h1v1H22zM28,1 h1v1H28zM0 2h1v1H0zM2 2h3v1H2zM6 2h1v1H6zM8 2h1v1H8zM10 2h2v1H10zM13 2h1v1H13zM16 2h3v1H16zM22 2h1v1H22zM24 2h3v1H24zM28,2 h1v1H28zM0 3h1v1H0zM2 3h3v1H2zM6 3h1v1H6zM8 3h1v1H8zM11 3h2v1H11zM16 3h1v1H16zM18 3h1v1H18zM20 3h1v1H20zM22 3h1v1H22zM24 3h3v1H24zM28,3 h1v1H28zM0 4h1v1H0zM2 4h3v1H2zM6 4h1v1H6zM9 4h3v1H9zM13 4h1v1H13zM18 4h1v1H18zM20 4h1v1H20zM22 4h1v1H22zM24 4h3v1H24zM28,4 h1v1H28zM0 5h1v1H0zM6 5h1v1H6zM8 5h1v1H8zM10 5h1v1H10zM14 5h1v1H14zM19 5h2v1H19zM22 5h1v1H22zM28,5 h1v1H28zM0 6h7v1H0zM8 6h1v1H8zM10 6h1v1H10zM12 6h1v1H12zM14 6h1v1H14zM16 6h1v1H16zM18 6h1v1H18zM20 6h1v1H20zM22,6 h7v1H22zM8 7h4v1H8zM13 7h1v1H13zM17 7h1v1H17zM19 7h1v1H19zM1 8h1v1H1zM3 8h1v1H3zM5 8h4v1H5zM11 8h1v1H11zM14 8h2v1H14zM17 8h2v1H17zM20 8h4v1H20zM25 8h2v1H25zM28,8 h1v1H28zM1 9h1v1H1zM3 9h1v1H3zM5 9h1v1H5zM8 9h10v1H8zM20 9h3v1H20zM27 9h1v1H27zM1 10h1v1H1zM4 10h4v1H4zM9 10h2v1H9zM19 10h3v1H19zM26 10h2v1H26zM0 11h4v1H0zM5 11h1v1H5zM7 11h1v1H7zM9 11h1v1H9zM12 11h1v1H12zM14 11h1v1H14zM16 11h1v1H16zM19 11h1v1H19zM22 11h1v1H22zM26 11h2v1H26zM0 12h1v1H0zM3 12h2v1H3zM6 12h1v1H6zM10 12h1v1H10zM13 12h5v1H13zM21 12h3v1H21zM25 12h1v1H25zM2 13h2v1H2zM5 13h1v1H5zM7 13h2v1H7zM11 13h5v1H11zM19 13h1v1H19zM22 13h2v1H22zM26 13h1v1H26zM1 14h1v1H1zM3 14h5v1H3zM9 14h2v1H9zM12 14h2v1H12zM20 14h2v1H20zM25,14 h4v1H25zM0 15h2v1H0zM4 15h2v1H4zM8 15h2v1H8zM13 15h1v1H13zM16 15h1v1H16zM19 15h2v1H19zM22 15h4v1H22zM27,15 h2v1H27zM1 16h3v1H1zM5 16h4v1H5zM13 16h1v1H13zM16 16h1v1H16zM21 16h1v1H21zM23 16h1v1H23zM27,16 h2v1H27zM2 17h2v1H2zM5 17h1v1H5zM7 17h1v1H7zM9 17h2v1H9zM14 17h2v1H14zM22 17h2v1H22zM25 17h3v1H25zM0 18h1v1H0zM3 18h2v1H3zM6 18h1v1H6zM9 18h4v1H9zM22 18h1v1H22zM24 18h1v1H24zM27,18 h2v1H27zM2 19h2v1H2zM5 19h1v1H5zM7 19h1v1H7zM9 19h3v1H9zM14 19h7v1H14zM22 19h2v1H22zM27,19 h2v1H27zM0 20h1v1H0zM2 20h1v1H2zM5 20h2v1H5zM9 20h2v1H9zM13 20h2v1H13zM16 20h1v1H16zM19 20h6v1H19zM26 20h2v1H26zM8 21h1v1H8zM10 21h1v1H10zM13 21h1v1H13zM17 21h1v1H17zM19 21h2v1H19zM24 21h2v1H24zM27,21 h2v1H27zM0 22h7v1H0zM8 22h2v1H8zM12 22h1v1H12zM14 22h1v1H14zM16 22h1v1H16zM18 22h3v1H18zM22 22h1v1H22zM24 22h1v1H24zM26 22h2v1H26zM0 23h1v1H0zM6 23h1v1H6zM8 23h1v1H8zM10 23h1v1H10zM13 23h1v1H13zM16 23h1v1H16zM18 23h1v1H18zM20 23h1v1H20zM24 23h3v1H24zM0 24h1v1H0zM2 24h3v1H2zM6 24h1v1H6zM10 24h2v1H10zM14 24h3v1H14zM18 24h1v1H18zM20 24h6v1H20zM27 24h1v1H27zM0 25h1v1H0zM2 25h3v1H2zM6 25h1v1H6zM8 25h2v1H8zM11 25h3v1H11zM15 25h1v1H15zM18 25h1v1H18zM21 25h3v1H21zM25 25h2v1H25zM28,25 h1v1H28zM0 26h1v1H0zM2 26h3v1H2zM6 26h1v1H6zM10 26h4v1H10zM15 26h3v1H15zM19 26h1v1H19zM21 26h1v1H21zM24 26h2v1H24zM28,26 h1v1H28zM0 27h1v1H0zM6 27h1v1H6zM8 27h2v1H8zM14 27h1v1H14zM16 27h5v1H16zM23 27h2v1H23zM27 27h1v1H27zM0 28h7v1H0zM9 28h2v1H9zM13 28h1v1H13zM15 28h1v1H15zM17 28h1v1H17zM20 28h1v1H20zM27 28h1v1H27z"
+        />
+      </symbol>
+      <symbol id="qr2" viewBox="0 0 25 25">
+        <path
+          shape-rendering="crispEdges"
+          fill="currentColor"
+          d="M0 0h7v1H0zM8 0h1v1H8zM10 0h1v1H10zM12 0h2v1H12zM15 0h1v1H15zM18,0 h7v1H18zM0 1h1v1H0zM6 1h1v1H6zM12 1h1v1H12zM14 1h1v1H14zM16 1h1v1H16zM18 1h1v1H18zM24,1 h1v1H24zM0 2h1v1H0zM2 2h3v1H2zM6 2h1v1H6zM15 2h1v1H15zM18 2h1v1H18zM20 2h3v1H20zM24,2 h1v1H24zM0 3h1v1H0zM2 3h3v1H2zM6 3h1v1H6zM8 3h1v1H8zM11 3h3v1H11zM16 3h1v1H16zM18 3h1v1H18zM20 3h3v1H20zM24,3 h1v1H24zM0 4h1v1H0zM2 4h3v1H2zM6 4h1v1H6zM8 4h3v1H8zM12 4h1v1H12zM16 4h1v1H16zM18 4h1v1H18zM20 4h3v1H20zM24,4 h1v1H24zM0 5h1v1H0zM6 5h1v1H6zM8 5h1v1H8zM14 5h1v1H14zM18 5h1v1H18zM24,5 h1v1H24zM0 6h7v1H0zM8 6h1v1H8zM10 6h1v1H10zM12 6h1v1H12zM14 6h1v1H14zM16 6h1v1H16zM18,6 h7v1H18zM8 7h1v1H8zM10 7h1v1H10zM15 7h1v1H15zM0 8h1v1H0zM4 8h1v1H4zM6 8h6v1H6zM16 8h6v1H16zM24,8 h1v1H24zM0 9h3v1H0zM4 9h2v1H4zM8 9h1v1H8zM10 9h1v1H10zM13 9h3v1H13zM17 9h1v1H17zM19 9h2v1H19zM23 9h1v1H23zM0 10h1v1H0zM2 10h2v1H2zM5 10h3v1H5zM10 10h1v1H10zM14 10h2v1H14zM17 10h1v1H17zM20 10h1v1H20zM22 10h2v1H22zM0 11h2v1H0zM3 11h1v1H3zM7 11h3v1H7zM12 11h1v1H12zM15 11h2v1H15zM19 11h1v1H19zM21 11h2v1H21zM24,11 h1v1H24zM1 12h3v1H1zM5 12h3v1H5zM11 12h2v1H11zM16 12h1v1H16zM18 12h1v1H18zM20 12h3v1H20zM0 13h1v1H0zM2 13h1v1H2zM5 13h1v1H5zM7 13h1v1H7zM10 13h1v1H10zM13 13h2v1H13zM16 13h2v1H16zM20 13h1v1H20zM22 13h1v1H22zM24,13 h1v1H24zM2 14h1v1H2zM6 14h1v1H6zM8 14h3v1H8zM14 14h2v1H14zM17 14h1v1H17zM21 14h1v1H21zM2 15h4v1H2zM7 15h1v1H7zM9 15h1v1H9zM12 15h1v1H12zM14 15h1v1H14zM17 15h1v1H17zM19 15h1v1H19zM22 15h2v1H22zM0 16h2v1H0zM5 16h2v1H5zM9 16h1v1H9zM11 16h1v1H11zM16 16h5v1H16zM8 17h3v1H8zM12 17h1v1H12zM14 17h3v1H14zM20 17h2v1H20zM24,17 h1v1H24zM0 18h7v1H0zM8 18h1v1H8zM11 18h2v1H11zM14 18h1v1H14zM16 18h1v1H16zM18 18h1v1H18zM20 18h1v1H20zM0 19h1v1H0zM6 19h1v1H6zM10 19h2v1H10zM14 19h3v1H14zM20 19h3v1H20zM24,19 h1v1H24zM0 20h1v1H0zM2 20h3v1H2zM6 20h1v1H6zM8 20h1v1H8zM12 20h1v1H12zM16 20h5v1H16zM22,20 h3v1H22zM0 21h1v1H0zM2 21h3v1H2zM6 21h1v1H6zM9 21h1v1H9zM14 21h3v1H14zM18,21 h7v1H18zM0 22h1v1H0zM2 22h3v1H2zM6 22h1v1H6zM9 22h1v1H9zM13 22h3v1H13zM18 22h2v1H18zM22 22h2v1H22zM0 23h1v1H0zM6 23h1v1H6zM12 23h1v1H12zM14 23h6v1H14zM22 23h2v1H22zM0 24h7v1H0zM8 24h8v1H8zM19 24h2v1H19zM23,24 h2v1H23z"
+        />
+      </symbol>
+    </svg>
+
+    <nav class="proto-nav" aria-label="Screens des Prototyps">
+      <h1>Kunden-App</h1>
+      <p>
+        Klickbarer Prototyp, synthetische Daten. Ab 760 px Breite im Rahmen,
+        darunter vollflächig wie auf dem Handy.
+      </p>
+      <ol>
+        <li><a href="#willkommen">Erster Start</a></li>
+        <li><a href="#start">Start</a></li>
+        <li><a href="#karte">Stempelkarte mit QR</a></li>
+        <li><a href="#qr">Karte an der Theke zeigen</a></li>
+        <li><a href="#gutscheine">Gutscheine</a></li>
+        <li><a href="#gutschein">Gutschein einlösen</a></li>
+        <li><a href="#sortiment">Sortiment</a></li>
+        <li><a href="#warenkorb">Warenkorb und Abholzeit</a></li>
+        <li><a href="#status">Bestellstatus</a></li>
+        <li><a href="#installieren">Installationshinweis</a></li>
+        <li><a href="#zustaende">Leer, Laden, Offline, Fehler</a></li>
+      </ol>
+      <small>Bäckerei Heusser, Design-Phase TASK-105</small>
+    </nav>
+
+    <div class="geraet hb-kunde">
+      <div class="app" id="app">
+        <!-- ============ Erster Start ============ -->
+        <section
+          class="screen vollbild"
+          id="s-willkommen"
+          data-tabs="aus"
+          aria-label="Erster Start"
+        >
+          <div class="willkommen">
+            <div class="oben">
+              <img
+                class="wappen"
+                src="../../../apps/bakery-landing/public/assets/images/brand/wappen.svg"
+                alt=""
+              />
+              <svg class="logo" role="img" aria-label="Heusser">
+                <use href="#logo-heusser" fill="currentColor" />
+              </svg>
+              <h1 class="display">Ihre Stempelkarte ist fertig.</h1>
+              <p>
+                Keine Anmeldung, keine E-Mail. Die Karte liegt nur auf diesem
+                Handy.
+              </p>
+            </div>
+            <div class="unten">
+              <div class="stempelkarte hb-zacken-unten" aria-hidden="true">
+                <div class="karte-kopf">
+                  <p class="display">Tagesbrot-Karte</p>
+                  <span class="zaehler">0 von 10</span>
+                </div>
+                <ul class="felder" data-felder="0"></ul>
+              </div>
+              <a class="knopf aprikose breit" href="#start">Los geht’s</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ Start ============ -->
+        <section class="screen" id="s-start" aria-label="Start">
+          <header class="ofenkopf">
+            <div class="kopfzeile">
+              <svg class="logo" role="img" aria-label="Bäckerei Heusser">
+                <use href="#logo-heusser" fill="currentColor" />
+              </svg>
+              <span class="offen">Geöffnet bis 13:30</span>
+            </div>
+            <div class="gruss">
+              <h1 class="display">Guten Morgen!</h1>
+              <p>Dienstag, 15. Dezember</p>
+            </div>
+          </header>
+
+          <div class="stempelkarte-huelle">
+            <article class="stempelkarte hb-zacken-unten" aria-labelledby="k1">
+              <div class="karte-kopf">
+                <h2 class="display" id="k1">Tagesbrot-Karte</h2>
+                <span class="zaehler">7 von 10</span>
+              </div>
+              <ul
+                class="felder"
+                data-felder="7"
+                aria-label="7 von 10 Stempeln"
+              ></ul>
+              <div class="karte-fuss">
+                <p>Noch <strong>3 Stempel</strong> bis zum Gratis-Tagesbrot.</p>
+                <a class="qr-knopf" href="#qr"
+                  ><svg class="hb-icon"><use href="#i-qr" /></svg>Zeigen</a
+                >
+              </div>
+            </article>
+          </div>
+
+          <div class="inhalt">
+            <section aria-labelledby="h-frisch">
+              <h3 class="abschnitt" id="h-frisch">Heute frisch</h3>
+              <article class="angebot">
+                <img
+                  src="../../../apps/bakery-landing/public/assets/images/bakery/brot.webp"
+                  alt="Bauernbrot mit gemehlter Kruste auf dunklem Holz"
+                />
+                <span class="stoerer">Angebot der Woche</span>
+                <div class="angebot-text">
+                  <h4 class="display">Bauernbrot, 1000 g</h4>
+                  <p class="preis"><strong>4,20 €</strong> <s>4,80 €</s></p>
+                  <p style="color: #e7cfae; font-size: 15px">
+                    Bis Samstag, auch zum Vorbestellen.
+                  </p>
+                  <a class="knopf aprikose klein" href="#sortiment"
+                    >Vorbestellen</a
+                  >
+                </div>
+              </article>
+            </section>
+
+            <section aria-labelledby="h-gut">
+              <h3 class="abschnitt" id="h-gut">Für Sie</h3>
+              <div class="ticket-wrap">
+                <a class="ticket" href="#gutschein">
+                  <span class="stub"
+                    ><span class="wert"
+                      >−10 %<small>Gutschein</small></span
+                    ></span
+                  >
+                  <span class="rumpf"
+                    ><b>auf ein Brot nach Wahl</b
+                    ><span class="neben"
+                      >Einmal je Karte, an der Theke zeigen.</span
+                    ><span class="gueltig"
+                      ><svg class="hb-icon"><use href="#i-uhr" /></svg>bis
+                      Samstag, 19.12.</span
+                    ></span
+                  >
+                </a>
+              </div>
+            </section>
+
+            <section aria-labelledby="h-zeit">
+              <h3 class="abschnitt" id="h-zeit">Öffnungszeiten</h3>
+              <div class="zeiten">
+                <table>
+                  <tr class="ruhe">
+                    <td>Montag</td>
+                    <td>Ruhetag</td>
+                  </tr>
+                  <tr class="heute">
+                    <td>Dienstag</td>
+                    <td>05:30 – 13:30</td>
+                  </tr>
+                  <tr>
+                    <td>Mittwoch</td>
+                    <td>05:30 – 13:30</td>
+                  </tr>
+                  <tr>
+                    <td>Donnerstag</td>
+                    <td>05:30 – 13:30</td>
+                  </tr>
+                  <tr>
+                    <td>Freitag</td>
+                    <td>05:30 – 13:30</td>
+                  </tr>
+                  <tr>
+                    <td>Samstag</td>
+                    <td>05:30 – 12:30</td>
+                  </tr>
+                  <tr>
+                    <td>Sonntag</td>
+                    <td>08:00 – 11:00</td>
+                  </tr>
+                </table>
+              </div>
+            </section>
+
+            <a class="hinweis-karte" href="#installieren">
+              <span class="app-icon"
+                ><img
+                  src="../../../apps/bakery-landing/public/assets/images/brand/wappen.svg"
+                  alt=""
+              /></span>
+              <span
+                ><b>Auf den Startbildschirm legen</b
+                ><span>Dann ist Ihre Karte mit einem Tipp da.</span></span
+              >
+              <svg class="hb-icon"><use href="#i-rechts" /></svg>
+            </a>
+          </div>
+        </section>
+
+        <!-- ============ Stempelkarte ============ -->
+        <section class="screen" id="s-karte" aria-label="Stempelkarte">
+          <header class="seitenkopf">
+            <h1 class="display">Meine Karte</h1>
+          </header>
+          <div class="inhalt" style="padding-top: 12px">
+            <p class="tagesbrot">
+              <svg class="hb-icon"><use href="#i-brot" /></svg
+              ><span
+                >Heute ist Tagesbrot: <b>Roggenmischbrot, 750&nbsp;g</b></span
+              >
+            </p>
+
+            <div
+              style="filter: drop-shadow(0 16px 18px rgba(42, 24, 18, 0.25))"
+            >
+              <article
+                class="stempelkarte hb-zacken-unten"
+                id="grosse-karte"
+                aria-labelledby="k2"
+                style="border-radius: 24px 24px 0 0"
+              >
+                <div class="karte-kopf">
+                  <h2 class="display" id="k2">Tagesbrot-Karte</h2>
+                  <span class="zaehler" id="k2-zaehler">7 von 10</span>
+                </div>
+                <ul
+                  class="felder"
+                  id="k2-felder"
+                  data-felder="7"
+                  aria-label="Stempel"
+                ></ul>
+                <div class="karte-fuss">
+                  <p id="k2-text">
+                    Noch <strong>3 Stempel</strong> bis zum Gratis-Tagesbrot.
+                  </p>
+                </div>
+              </article>
+            </div>
+
+            <div class="qr-tafel">
+              <svg class="qr" role="img" aria-label="QR-Code Ihrer Karte">
+                <use href="#qr1" />
+              </svg>
+              <span class="kartennr">K7Q4-M2</span>
+              <span class="offline-ok"
+                ><svg class="hb-icon"><use href="#i-check" /></svg>Funktioniert
+                auch ohne Internet</span
+              >
+              <a class="knopf klein breit" href="#qr" style="margin-top: 6px"
+                ><svg class="hb-icon"><use href="#i-qr" /></svg>Groß zeigen</a
+              >
+            </div>
+
+            <button class="proto-knopf" type="button" id="demo-stempel">
+              Prototyp: Theke gibt einen Stempel
+            </button>
+
+            <section>
+              <h3 class="abschnitt">So funktioniert’s</h3>
+              <div style="display: grid; gap: 12px">
+                <p class="regel">
+                  <svg class="hb-icon"><use href="#i-stempel" /></svg>Für jedes
+                  Tagesbrot gibt es an der Theke einen Stempel, höchstens zwei
+                  am Tag.
+                </p>
+                <p class="regel">
+                  <svg class="hb-icon"><use href="#i-geschenk" /></svg>Beim
+                  zehnten Stempel ist das nächste Tagesbrot gratis. Die Karte
+                  fängt danach von vorn an.
+                </p>
+                <p class="regel">
+                  <svg class="hb-icon"><use href="#i-info" /></svg>Die Karte
+                  liegt nur auf diesem Handy. Wer die App löscht, löscht auch
+                  die Stempel.
+                </p>
+              </div>
+            </section>
+
+            <section>
+              <h3 class="abschnitt">Zuletzt</h3>
+              <div class="liste">
+                <ul>
+                  <li><span>Samstag, 12.12.</span><span>2 Stempel</span></li>
+                  <li><span>Donnerstag, 10.12.</span><span>1 Stempel</span></li>
+                  <li><span>Mittwoch, 9.12.</span><span>1 Stempel</span></li>
+                </ul>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ============ QR Vollbild ============ -->
+        <section
+          class="screen vollbild"
+          id="s-qr"
+          data-tabs="aus"
+          aria-label="Karte zeigen"
+        >
+          <div class="theken-modus">
+            <div class="oben">
+              <a class="schliessen" href="#karte" aria-label="Schließen"
+                ><svg class="hb-icon"><use href="#i-x" /></svg
+              ></a>
+            </div>
+            <div class="mitte">
+              <h1 class="display">An der Theke zeigen</h1>
+              <p class="neben" style="font-size: 17px">
+                Tagesbrot-Karte, 7 von 10 Stempeln
+              </p>
+              <svg class="qr" role="img" aria-label="QR-Code Ihrer Karte">
+                <use href="#qr1" />
+              </svg>
+              <span class="kartennr" style="font-size: 26px">K7Q4-M2</span>
+              <span class="pruefcode"
+                >Prüfcode <b>482 913</b> · wechselt jede Minute</span
+              >
+            </div>
+            <div class="unten">
+              <span class="offline-ok"
+                ><svg class="hb-icon"><use href="#i-check" /></svg>Funktioniert
+                auch ohne Internet</span
+              >
+              <span
+                >Scannt es nicht? Die Theke kann die Nummer auch
+                eintippen.</span
+              >
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ Gutscheine ============ -->
+        <section class="screen" id="s-gutscheine" aria-label="Gutscheine">
+          <header class="seitenkopf">
+            <h1 class="display">Gutscheine</h1>
+            <p class="neben" style="font-size: 17px">
+              Zeigen Sie den Gutschein an der Theke. Jeder gilt einmal.
+            </p>
+          </header>
+          <div class="inhalt" style="gap: 14px; padding-top: 18px">
+            <div class="ticket-wrap">
+              <a class="ticket" href="#gutschein">
+                <span class="stub"
+                  ><span class="wert">−10 %<small>Gutschein</small></span></span
+                >
+                <span class="rumpf"
+                  ><b>auf ein Brot nach Wahl</b
+                  ><span class="neben">Gilt für alle Brote ab 500 g.</span
+                  ><span class="gueltig"
+                    ><svg class="hb-icon"><use href="#i-uhr" /></svg>bis
+                    Samstag, 19.12.</span
+                  ></span
+                >
+              </a>
+            </div>
+            <div class="ticket-wrap">
+              <a class="ticket" href="#gutschein">
+                <span class="stub"
+                  ><span class="wert">½<small>Preis</small></span></span
+                >
+                <span class="rumpf"
+                  ><b>auf den zweiten Kaffee</b
+                  ><span class="neben"
+                    >Zwei Kaffee zum Mitnehmen, der zweite zum halben
+                    Preis.</span
+                  ><span class="gueltig"
+                    ><svg class="hb-icon"><use href="#i-uhr" /></svg>bis
+                    Sonntag, 20.12.</span
+                  ></span
+                >
+              </a>
+            </div>
+            <div class="ticket-wrap">
+              <a class="ticket" href="#gutschein">
+                <span class="stub"
+                  ><span class="wert" style="font-size: 26px"
+                    >Gratis<small>Brezel</small></span
+                  ></span
+                >
+                <span class="rumpf"
+                  ><b>eine Laugenbrezel dazu</b
+                  ><span class="neben">Ab 10 € Einkauf. Nur samstags.</span
+                  ><span class="gueltig"
+                    ><svg class="hb-icon"><use href="#i-uhr" /></svg>bis
+                    Samstag, 26.12.</span
+                  ></span
+                >
+              </a>
+            </div>
+
+            <h3 class="abschnitt" style="margin: 18px 0 0">Schon eingelöst</h3>
+            <div class="ticket-wrap" style="filter: none">
+              <div class="ticket eingeloest" style="box-shadow: none">
+                <span class="stub"
+                  ><span class="wert">−20 %<small>Gutschein</small></span></span
+                >
+                <span class="rumpf"
+                  ><b>auf einen Kuchen</b
+                  ><span class="neben">Adventsaktion</span></span
+                >
+                <span class="eingeloest-stempel">Eingelöst<br />12.12.</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ Gutschein einlösen ============ -->
+        <section
+          class="screen vollbild"
+          id="s-gutschein"
+          data-tabs="aus"
+          aria-label="Gutschein einlösen"
+        >
+          <div class="gutschein-voll">
+            <div class="kopf">
+              <div style="display: flex">
+                <a class="schliessen" href="#gutscheine" aria-label="Schließen"
+                  ><svg class="hb-icon"><use href="#i-x" /></svg
+                ></a>
+              </div>
+              <p class="gross">−10 %</p>
+              <p>auf ein Brot nach Wahl</p>
+            </div>
+            <div
+              class="papier hb-zacken-oben"
+              style="--z: 10px; padding-top: 36px"
+            >
+              <svg class="qr" role="img" aria-label="QR-Code des Gutscheins">
+                <use href="#qr2" />
+              </svg>
+              <span class="kartennr">G-ADV10</span>
+              <p class="neben">
+                An der Theke zeigen. Die Theke bucht den Rabatt in der Kasse.
+              </p>
+            </div>
+            <div class="bedingungen">
+              <ul>
+                <li>Gilt für ein Brot ab 500 g.</li>
+                <li>
+                  Einmal je Karte, nicht mit anderen Gutscheinen kombinierbar.
+                </li>
+                <li>Gültig bis Samstag, 19. Dezember.</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ Sortiment ============ -->
+        <section class="screen" id="s-sortiment" aria-label="Vorbestellen">
+          <header class="seitenkopf">
+            <h1 class="display">Vorbestellen</h1>
+            <p class="neben" style="font-size: 17px">
+              Heute bestellen, ab morgen abholen.
+            </p>
+          </header>
+          <nav class="chips" aria-label="Kategorien">
+            <a href="#sortiment" aria-current="true">Brot</a
+            ><a href="#sortiment">Brötchen</a><a href="#sortiment">Süßes</a
+            ><a href="#sortiment">Kuchen</a><a href="#sortiment">Weihnachten</a>
+          </nav>
+          <div id="sortiment-liste"></div>
+          <a class="korb-leiste" id="korb-leiste" href="#warenkorb" hidden>
+            <span class="menge" id="korb-menge">0</span>
+            <span
+              ><span class="summe" id="korb-summe">0,00 €</span><br /><span
+                style="font-size: 14px; color: #e7cfae"
+                >Bezahlt wird bei Abholung</span
+              ></span
+            >
+            <span class="knopf aprikose klein">Weiter</span>
+          </a>
+          <div style="height: 24px"></div>
+        </section>
+
+        <!-- ============ Warenkorb & Abholzeit ============ -->
+        <section class="screen" id="s-warenkorb" aria-label="Warenkorb">
+          <header class="seitenkopf">
+            <a class="zurueck" href="#sortiment"
+              ><svg class="hb-icon"><use href="#i-links" /></svg>Sortiment</a
+            >
+            <h1 class="display">Abholung</h1>
+          </header>
+          <div class="inhalt" style="gap: 14px; padding-top: 14px">
+            <div class="block">
+              <h3>Wann holen Sie ab?</h3>
+              <div class="tage" role="group" aria-label="Tag">
+                <button class="tag" type="button" aria-pressed="true">
+                  <span>Mi</span><b>16</b>
+                </button>
+                <button class="tag" type="button" aria-pressed="false">
+                  <span>Do</span><b>17</b>
+                </button>
+                <button class="tag" type="button" aria-pressed="false">
+                  <span>Fr</span><b>18</b>
+                </button>
+                <button class="tag" type="button" aria-pressed="false">
+                  <span>Sa</span><b>19</b>
+                </button>
+                <button class="tag" type="button" aria-pressed="false">
+                  <span>So</span><b>20</b>
+                </button>
+                <button class="tag" type="button" disabled>
+                  <span>Mo</span><b>21</b><small>Ruhetag</small>
+                </button>
+                <button class="tag" type="button" aria-pressed="false">
+                  <span>Di</span><b>22</b>
+                </button>
+              </div>
+              <div class="slots" role="group" aria-label="Uhrzeit">
+                <button class="slot" type="button">06:00</button
+                ><button class="slot" type="button">06:30</button
+                ><button class="slot" type="button">07:00</button
+                ><button class="slot" type="button" aria-pressed="true">
+                  07:30
+                </button>
+                <button class="slot" type="button">08:00</button
+                ><button class="slot" type="button">08:30</button
+                ><button class="slot" type="button">09:00</button
+                ><button class="slot" type="button">10:00</button>
+                <button class="slot" type="button">11:00</button
+                ><button class="slot" type="button">12:00</button
+                ><button class="slot" type="button">12:30</button
+                ><button class="slot" type="button">13:00</button>
+              </div>
+            </div>
+
+            <div class="block">
+              <h3>Ihre Bestellung</h3>
+              <div id="korb-posten"></div>
+              <div class="gesamt">
+                <span>Summe</span><span id="korb-gesamt">0,00 €</span>
+              </div>
+              <p class="neben">
+                Bezahlt wird bei Abholung, bar oder mit Karte.
+              </p>
+            </div>
+
+            <div class="block">
+              <h3>Für wen?</h3>
+              <label class="feld-label"
+                >Name<input type="text" value="M. Beispiel" autocomplete="name"
+              /></label>
+              <label class="feld-label"
+                >Telefon <small>für Rückfragen</small
+                ><input type="tel" value="0151 00000000" autocomplete="tel"
+              /></label>
+              <p class="neben">
+                Nur für diese Bestellung. Die App speichert nichts davon.
+              </p>
+            </div>
+
+            <a class="knopf breit" href="#status">Bestellung senden</a>
+          </div>
+        </section>
+
+        <!-- ============ Bestellstatus ============ -->
+        <section class="screen" id="s-status" aria-label="Bestellstatus">
+          <header class="seitenkopf">
+            <h1 class="display">Bestellung gesendet</h1>
+          </header>
+          <div class="inhalt" style="gap: 20px; padding-top: 14px">
+            <div
+              class="umschalter"
+              role="group"
+              aria-label="Prototyp: Status zeigen"
+              id="status-umschalter"
+              style="
+                background: transparent;
+                box-shadow: inset 0 0 0 2px var(--hb-tuete-tief);
+              "
+            >
+              <button
+                type="button"
+                aria-pressed="true"
+                data-status="eingegangen"
+              >
+                Eingegangen
+              </button>
+              <button
+                type="button"
+                aria-pressed="false"
+                data-status="bestaetigt"
+              >
+                Bestätigt
+              </button>
+              <button type="button" aria-pressed="false" data-status="frage">
+                Rückfrage
+              </button>
+            </div>
+
+            <ol class="verlauf" id="verlauf"></ol>
+
+            <div class="zettel-wrap">
+              <div class="zettel hb-zacken-beide">
+                <div
+                  style="
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: baseline;
+                  "
+                >
+                  <p class="display">Bestellzettel</p>
+                  <span class="zettel-nr">A-2318</span>
+                </div>
+                <div class="abholung">
+                  <span style="font-size: 14px">Abholung</span
+                  ><b>Mittwoch, 16. Dezember, 7:30 Uhr</b
+                  ><span style="font-size: 14px"
+                    >Eckstraße 3, an der Theke</span
+                  >
+                </div>
+                <div>
+                  <div class="posten">
+                    <span class="x">1 ×</span><span>Bauernbrot, 1000 g</span
+                    ><span class="b">4,20 €</span>
+                  </div>
+                  <div class="posten">
+                    <span class="x">6 ×</span><span>Brötchen</span
+                    ><span class="b">2,70 €</span>
+                  </div>
+                  <div class="posten">
+                    <span class="x">1 ×</span><span>Hefezopf</span
+                    ><span class="b">4,50 €</span>
+                  </div>
+                </div>
+                <div
+                  class="gesamt"
+                  style="border-color: rgba(90, 46, 42, 0.35)"
+                >
+                  <span>Summe</span><span>11,40 €</span>
+                </div>
+              </div>
+            </div>
+            <p class="neben" style="text-align: center">
+              Fragen zur Bestellung?
+              <a
+                href="#status"
+                style="color: var(--hb-kruste); font-weight: 700"
+                >06841 0000</a
+              >
+            </p>
+          </div>
+        </section>
+
+        <!-- ============ Installieren ============ -->
+        <section
+          class="screen vollbild"
+          id="s-installieren"
+          data-tabs="aus"
+          aria-label="App installieren"
+        >
+          <div class="install-held">
+            <a class="schliessen" href="#start" aria-label="Schließen"
+              ><svg class="hb-icon"><use href="#i-x" /></svg
+            ></a>
+            <span class="app-icon"
+              ><img
+                src="../../../apps/bakery-landing/public/assets/images/brand/wappen.svg"
+                alt=""
+            /></span>
+            <h1 class="display">Heusser auf den Startbildschirm</h1>
+            <p>
+              Dann öffnet sich Ihre Karte mit einem Tipp, auch im Laden ohne
+              Netz.
+            </p>
+          </div>
+          <div class="inhalt" style="gap: 16px">
+            <div class="umschalter" role="group" aria-label="Gerät">
+              <button type="button" aria-pressed="true" data-geraet="ios">
+                iPhone
+              </button>
+              <button type="button" aria-pressed="false" data-geraet="android">
+                Android
+              </button>
+            </div>
+            <ol class="schritte" id="schritte-ios">
+              <li>
+                <span>Unten in Safari auf <b>Teilen</b> tippen</span
+                ><span class="zeichen"
+                  ><svg class="hb-icon"><use href="#i-teilen" /></svg
+                ></span>
+              </li>
+              <li>
+                <span><b>Zum Home-Bildschirm</b> wählen</span
+                ><span class="zeichen" style="color: var(--hb-text)"
+                  ><svg class="hb-icon"><use href="#i-homescreen" /></svg
+                ></span>
+              </li>
+              <li>
+                <span>Oben rechts auf <b>Hinzufügen</b> tippen</span
+                ><span
+                  class="zeichen"
+                  style="
+                    color: #1a6ee0;
+                    font-weight: 700;
+                    font-size: 14px;
+                    width: auto;
+                    padding: 0 10px;
+                  "
+                  >Hinzufügen</span
+                >
+              </li>
+            </ol>
+            <div id="schritte-android" class="android-schritte" hidden>
+              <a class="knopf breit" href="#start"
+                ><svg class="hb-icon"><use href="#i-download" /></svg>App
+                installieren</a
+              >
+              <p class="neben">
+                Chrome fragt einmal nach. Die App braucht keinen Play Store und
+                keine Anmeldung.
+              </p>
+            </div>
+            <a class="knopf leise breit" href="#start">Später</a>
+          </div>
+        </section>
+
+        <!-- ============ Zustände ============ -->
+        <section class="screen" id="s-zustaende" aria-label="Zustände">
+          <header class="seitenkopf">
+            <h1 class="display">Zustände</h1>
+            <p class="neben">Leer, laden, offline, Fehler</p>
+          </header>
+          <div class="inhalt" style="gap: 22px">
+            <div>
+              <p class="zustand-titel">Offline (oben auf jeder Seite)</p>
+              <div class="banner offline">
+                <svg class="hb-icon"><use href="#i-offline" /></svg>
+                <div>
+                  <b>Kein Internet</b
+                  ><span class="neben"
+                    >Ihre Karte und der QR-Code gehen trotzdem. Bestellen geht
+                    wieder, sobald Sie online sind.</span
+                  >
+                </div>
+              </div>
+            </div>
+            <div>
+              <p class="zustand-titel">Sortiment lädt</p>
+              <div class="skelett">
+                <i class="b"></i>
+                <div><i class="z1"></i><i class="z2"></i></div>
+              </div>
+              <div class="skelett">
+                <i class="b"></i>
+                <div>
+                  <i class="z1" style="width: 55%"></i
+                  ><i class="z2" style="width: 35%"></i>
+                </div>
+              </div>
+            </div>
+            <div>
+              <p class="zustand-titel">Keine Gutscheine</p>
+              <div class="leerzustand">
+                <span class="bild"
+                  ><svg class="hb-icon"><use href="#i-gutschein" /></svg></span
+                ><b>Gerade keine Gutscheine</b>
+                <p>
+                  Neue Aktionen erscheinen hier von selbst. Ihre Stempelkarte
+                  zählt weiter.
+                </p>
+                <a class="knopf leise klein" href="#karte">Zur Stempelkarte</a>
+              </div>
+            </div>
+            <div>
+              <p class="zustand-titel">Ausverkauft</p>
+              <div class="produkt aus" style="border: 0">
+                <span class="bild"
+                  ><img
+                    src="../../../apps/bakery-landing/public/assets/images/products/hefezopf.svg"
+                    alt="" /></span
+                ><span
+                  ><b>Hefezopf</b
+                  ><span class="ausverkauft"
+                    >Für Mittwoch ausverkauft. Donnerstag geht.</span
+                  ></span
+                ><span></span>
+              </div>
+            </div>
+            <div>
+              <p class="zustand-titel">Senden fehlgeschlagen</p>
+              <div class="banner fehler">
+                <svg class="hb-icon"><use href="#i-warnung" /></svg>
+                <div>
+                  <b>Bestellung nicht gesendet</b
+                  ><span
+                    >Die Verbindung zur Bäckerei ist abgebrochen. Ihr Warenkorb
+                    ist noch da.</span
+                  >
+                  <div style="margin-top: 10px">
+                    <a class="knopf klein" href="#warenkorb">Nochmal senden</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div>
+              <p class="zustand-titel">Gespeichert</p>
+              <div class="banner ok">
+                <svg class="hb-icon"><use href="#i-check" /></svg>
+                <div>
+                  <b>Stempel erhalten</b
+                  ><span>Noch 2 bis zum Gratis-Tagesbrot.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ Tabs ============ -->
+        <nav class="tabs" aria-label="Hauptnavigation">
+          <a href="#start" data-tab="start"
+            ><span class="pille"
+              ><svg class="hb-icon"><use href="#i-start" /></svg></span
+            >Start</a
+          >
+          <a href="#karte" data-tab="karte"
+            ><span class="pille"
+              ><svg class="hb-icon"><use href="#i-karte" /></svg></span
+            >Karte</a
+          >
+          <a href="#gutscheine" data-tab="gutscheine"
+            ><span class="pille"
+              ><svg class="hb-icon"><use href="#i-gutschein" /></svg></span
+            >Gutscheine</a
+          >
+          <a href="#sortiment" data-tab="sortiment"
+            ><span class="pille"
+              ><svg class="hb-icon"><use href="#i-tuete" /></svg></span
+            >Bestellen</a
+          >
+        </nav>
+      </div>
+    </div>
+
+    <script>
+      const IMG = '../../../apps/bakery-landing/public/assets/images/products/'
+      const DREH = [-12, 8, -4, 14, -9, 5, -15, 10, -6]
+      const tabFuer = {
+        start: 'start',
+        karte: 'karte',
+        qr: 'karte',
+        gutscheine: 'gutscheine',
+        gutschein: 'gutscheine',
+        sortiment: 'sortiment',
+        warenkorb: 'sortiment',
+        status: 'sortiment',
+        zustaende: 'start',
+        installieren: 'start',
+        willkommen: 'start',
+      }
+
+      /* Stempelfelder */
+      function felder(ul, n, glyph = 's-brot', neu = -1) {
+        ul.innerHTML = ''
+        for (let i = 0; i < 10; i++) {
+          const li = document.createElement('li')
+          if (i === 9) {
+            li.className = 'feld praemie' + (n >= 10 ? ' bereit' : '')
+            li.innerHTML =
+              '<svg aria-hidden="true"><use href="#s-praemie"/></svg>'
+            li.setAttribute('aria-label', n >= 10 ? 'Prämie bereit' : 'Prämie')
+          } else if (i < n) {
+            li.className = 'feld' + (i === neu ? ' neu' : '')
+            li.style.setProperty('--dreh', DREH[i] + 'deg')
+            li.innerHTML = `<svg class="abdruck" viewBox="0 0 48 48" style="transform:rotate(${DREH[i]}deg)" aria-hidden="true"><use href="#${glyph}"/></svg>`
+            li.setAttribute('aria-label', 'Stempel ' + (i + 1))
+          } else {
+            li.className = 'feld leer'
+            li.textContent = i + 1
+          }
+          ul.appendChild(li)
+        }
+      }
+      document
+        .querySelectorAll('.felder[data-felder]')
+        .forEach((ul) => felder(ul, +ul.dataset.felder))
+
+      /* Eine Karte zum Start: Tagesbrot (Inhaber 12/2026). Das Modell kann mehrere. */
+      const k = {
+        n: 7,
+        glyph: 's-brot',
+        praemie: 'Gratis-Tagesbrot',
+      }
+      function zeigeKarte(neu = -1) {
+        document.getElementById('k2-zaehler').textContent =
+          Math.min(k.n, 10) + ' von 10'
+        felder(document.getElementById('k2-felder'), k.n, k.glyph, neu)
+        const rest = 10 - k.n
+        document.getElementById('k2-text').innerHTML =
+          rest > 1
+            ? `Noch <strong>${rest} Stempel</strong> bis zum ${k.praemie}.`
+            : rest === 1
+            ? `Noch <strong>1 Stempel</strong> bis zum ${k.praemie}.`
+            : `<strong>Ihr ${k.praemie} ist bereit.</strong> An der Theke zeigen.`
+      }
+      document.getElementById('demo-stempel').addEventListener('click', () => {
+        if (k.n >= 10) k.n = 0
+        k.n++
+        document
+          .getElementById('s-karte')
+          .scrollTo({ top: 0, behavior: 'smooth' })
+        setTimeout(() => {
+          zeigeKarte(k.n - 1)
+          const karte = document.getElementById('grosse-karte')
+          karte.classList.remove('wumms')
+          void karte.offsetWidth
+          karte.classList.add('wumms')
+        }, 380)
+      })
+
+      /* Sortiment */
+      const produkte = [
+        {
+          kat: 'Brot',
+          name: 'Bauernbrot, 1000 g',
+          info: 'Roggen und Weizen, kräftige Kruste',
+          preis: 4.8,
+          angebot: 4.2,
+          bild: 'brot-rund.svg',
+        },
+        {
+          kat: 'Brot',
+          name: 'Dinkel-Vollkornbrot, 750 g',
+          info: 'Mit Sonnenblumenkernen',
+          preis: 4.9,
+          bild: 'vollkorn-kastenbrot.svg',
+        },
+        {
+          kat: 'Brot',
+          name: 'Roggenmischbrot, 750 g',
+          info: 'Mit Sauerteig, lange frisch',
+          preis: 4.2,
+          bild: 'mischbrot.svg',
+        },
+        {
+          kat: 'Brot',
+          name: 'Kastenweißbrot, 500 g',
+          info: 'Für Toast und Butterbrot',
+          preis: 2.9,
+          bild: 'kasten-weissbrot.svg',
+        },
+        {
+          kat: 'Brötchen',
+          name: 'Brötchen',
+          info: 'Der Klassiker',
+          preis: 0.45,
+          bild: 'broetchen.svg',
+        },
+        {
+          kat: 'Brötchen',
+          name: 'Doppelweck',
+          info: 'Saarländisch, zum Teilen',
+          preis: 0.6,
+          bild: 'doppelweck.svg',
+        },
+        {
+          kat: 'Brötchen',
+          name: 'Laugenbrezel',
+          info: 'Mit grobem Salz',
+          preis: 0.85,
+          bild: 'brezel.svg',
+        },
+        {
+          kat: 'Süßes',
+          name: 'Croissant',
+          info: 'Mit Butter',
+          preis: 1.4,
+          bild: 'croissant.svg',
+        },
+        {
+          kat: 'Süßes',
+          name: 'Hefezopf',
+          info: 'Mit Hagelzucker',
+          preis: 4.5,
+          bild: 'hefezopf.svg',
+        },
+      ]
+      const korb = { 0: 1, 4: 6, 8: 1 }
+      const euro = (v) => v.toFixed(2).replace('.', ',') + ' €'
+      function renderSortiment() {
+        const box = document.getElementById('sortiment-liste')
+        let html =
+          '<p class="bandeau"><svg class="hb-icon"><use href="#i-info"/></svg>Bestellungen bis 18 Uhr gelten ab dem nächsten Öffnungstag.</p>'
+        let kat = ''
+        produkte.forEach((p, i) => {
+          if (p.kat !== kat) {
+            if (kat) html += '</div>'
+            kat = p.kat
+            html += `<div class="kategorie"><h3>${kat}</h3>`
+          }
+          const n = korb[i] || 0
+          html += `<div class="produkt"><span class="bild"><img src="${
+            IMG + p.bild
+          }" alt=""></span><span><b>${p.name}</b><span class="neben">${
+            p.info
+          }</span><span class="zeile"><span class="p">${
+            p.angebot
+              ? euro(p.angebot) + '<s>' + euro(p.preis) + '</s>'
+              : euro(p.preis)
+          }</span>
+      <span class="stepper ${
+        n ? '' : 'null'
+      }" data-i="${i}"><button class="minus" type="button" aria-label="Eins weniger: ${
+            p.name
+          }"><svg class="hb-icon"><use href="#i-minus"/></svg></button><output aria-live="polite">${n}</output><button class="plus" type="button" aria-label="Eins mehr: ${
+            p.name
+          }"><svg class="hb-icon"><use href="#i-plus"/></svg></button></span></span></span></div>`
+        })
+        box.innerHTML = html + '</div>'
+        aktualisiereKorb()
+      }
+      function preisVon(p) {
+        return p.angebot || p.preis
+      }
+      function aktualisiereKorb() {
+        let menge = 0,
+          summe = 0,
+          posten = ''
+        for (const [i, n] of Object.entries(korb)) {
+          if (!n) continue
+          const p = produkte[i]
+          menge += n
+          summe += n * preisVon(p)
+          posten += `<div class="posten"><span class="x">${n} ×</span><span>${
+            p.name
+          }</span><span class="b">${euro(n * preisVon(p))}</span></div>`
+        }
+        document.getElementById('korb-menge').textContent = menge
+        document.getElementById('korb-summe').textContent = euro(summe)
+        document.getElementById('korb-leiste').hidden = menge === 0
+        document.getElementById('korb-posten').innerHTML =
+          posten || '<p class="neben">Noch nichts im Warenkorb.</p>'
+        document.getElementById('korb-gesamt').textContent = euro(summe)
+      }
+      document
+        .getElementById('sortiment-liste')
+        .addEventListener('click', (e) => {
+          const b = e.target.closest('button')
+          if (!b) return
+          const st = b.closest('.stepper')
+          const i = st.dataset.i
+          korb[i] = Math.max(
+            0,
+            (korb[i] || 0) + (b.classList.contains('plus') ? 1 : -1)
+          )
+          st.classList.toggle('null', !korb[i])
+          st.querySelector('output').textContent = korb[i]
+          aktualisiereKorb()
+        })
+      renderSortiment()
+
+      /* Auswahl-Gruppen (Tag, Uhrzeit) */
+      document.querySelectorAll('.tage, .slots').forEach((g) =>
+        g.addEventListener('click', (e) => {
+          const b = e.target.closest('button')
+          if (!b || b.disabled) return
+          g.querySelectorAll('button').forEach((x) =>
+            x.setAttribute('aria-pressed', x === b)
+          )
+        })
+      )
+
+      /* Bestellstatus */
+      const status = {
+        eingegangen: `<li class="fertig"><span class="punkt"><svg class="hb-icon"><use href="#i-check"/></svg></span><div><b>Eingegangen</b><span class="neben">Dienstag, 21:14 Uhr. Die Bäckerei sieht Ihre Bestellung jetzt.</span></div></li>
+    <li><span class="punkt"><svg class="hb-icon"><use href="#i-uhr"/></svg></span><div><b>Bestätigt</b><span class="neben">Sie sehen hier, sobald die Bäckerei bestätigt hat.</span></div></li>`,
+        bestaetigt: `<li class="fertig"><span class="punkt"><svg class="hb-icon"><use href="#i-check"/></svg></span><div><b>Eingegangen</b><span class="neben">Dienstag, 21:14 Uhr</span></div></li>
+    <li class="fertig"><span class="punkt"><svg class="hb-icon"><use href="#i-check"/></svg></span><div><b>Bestätigt</b><span class="neben">Mittwoch, 5:42 Uhr. Ihre Bestellung liegt um 7:30 Uhr bereit.</span></div></li>`,
+        frage: `<li class="fertig"><span class="punkt"><svg class="hb-icon"><use href="#i-check"/></svg></span><div><b>Eingegangen</b><span class="neben">Dienstag, 21:14 Uhr</span></div></li>
+    <li class="frage"><span class="punkt"><svg class="hb-icon"><use href="#i-nachricht"/></svg></span><div><b>Rückfrage der Bäckerei</b><div class="rueckfrage"><q>Hefezopf gibt es am Mittwoch erst ab 9 Uhr. Passt Ihnen 9:00 Uhr?</q><a class="knopf klein" href="tel:0000"><svg class="hb-icon"><use href="#i-telefon"/></svg>Bäckerei anrufen</a></div></div></li>`,
+      }
+      function zeigeStatus(s) {
+        document.getElementById('verlauf').innerHTML = status[s]
+        document
+          .querySelectorAll('[data-status]')
+          .forEach((x) =>
+            x.setAttribute('aria-pressed', x.dataset.status === s)
+          )
+      }
+      document
+        .querySelectorAll('[data-status]')
+        .forEach((b) =>
+          b.addEventListener('click', () => zeigeStatus(b.dataset.status))
+        )
+      zeigeStatus('eingegangen')
+
+      /* Installieren: Gerät */
+      document.querySelectorAll('[data-geraet]').forEach((b) =>
+        b.addEventListener('click', () => {
+          document
+            .querySelectorAll('[data-geraet]')
+            .forEach((x) => x.setAttribute('aria-pressed', x === b))
+          const ios = b.dataset.geraet === 'ios'
+          document.getElementById('schritte-ios').hidden = !ios
+          document.getElementById('schritte-android').hidden = ios
+        })
+      )
+
+      /* Router */
+      function route() {
+        const id = (location.hash || '#start').slice(1)
+        const screen =
+          document.getElementById('s-' + id) ||
+          document.getElementById('s-start')
+        document
+          .querySelectorAll('.screen')
+          .forEach((s) => s.classList.toggle('aktiv', s === screen))
+        screen.scrollTop = 0
+        document.getElementById('app').dataset.tabs =
+          screen.dataset.tabs || 'an'
+        const tab = tabFuer[id] || 'start'
+        document
+          .querySelectorAll('.tabs a')
+          .forEach((a) =>
+            a.dataset.tab === tab
+              ? a.setAttribute('aria-current', 'page')
+              : a.removeAttribute('aria-current')
+          )
+        document
+          .querySelectorAll('.proto-nav a')
+          .forEach((a) =>
+            a.setAttribute('aria-current', a.getAttribute('href') === '#' + id)
+          )
+      }
+      addEventListener('hashchange', route)
+      route()
+    </script>
+  </body>
+</html>
