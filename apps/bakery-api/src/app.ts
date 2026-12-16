@@ -215,9 +215,7 @@ export function createApp(options: CreateAppOptions = {}): Application {
   const notExtern =
     (handler: RequestHandler): RequestHandler =>
     (req, res, next) =>
-      req.path === '/api/extern' || req.path.startsWith('/api/extern/')
-        ? next()
-        : handler(req, res, next)
+      /^\/api\/extern(\/|$)/i.test(req.path) ? next() : handler(req, res, next)
 
   app.use(helmet())
   app.use(

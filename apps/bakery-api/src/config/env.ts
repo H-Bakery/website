@@ -13,6 +13,11 @@ export interface ServerConfig {
   isProduction: boolean
   port: number
   /**
+   * Port of the second, extern-only listener (`EXTERN_PORT`, default 5001,
+   * always 127.0.0.1): the tunnel's Caddy block points here, never at `port`.
+   */
+  externPort: number
+  /**
    * Interface to listen on (`HOST`, e.g. `127.0.0.1` on the box behind Caddy).
    * Undefined = Node's default, all interfaces.
    */
@@ -55,6 +60,7 @@ export class ConfigError extends Error {
 /** Default relative to the working directory - only allowed outside production. */
 export const DEFAULT_DB_PATH = './data/bakery.db'
 export const DEFAULT_PORT = 5000
+export const DEFAULT_EXTERN_PORT = 5001
 export const DEFAULT_BUSY_TIMEOUT_MS = 5000
 export const DEFAULT_CORS_ORIGINS = [
   'http://localhost:4201', // bakery-management
@@ -116,6 +122,23 @@ export function parsePort(raw: string | undefined): number {
   const port = Number(raw)
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new ConfigError(`PORT must be an integer 1-65535, got "${raw}".`)
+  }
+  return port
+}
+
+export function parseExternPort(
+  raw: string | undefined,
+  mainPort: number
+): number {
+  if (raw === undefined || raw === '') return DEFAULT_EXTERN_PORT
+  const port = Number(raw)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new ConfigError(
+      `EXTERN_PORT must be an integer 1-65535, got "${raw}".`
+    )
+  }
+  if (port === mainPort) {
+    throw new ConfigError('EXTERN_PORT must differ from PORT.')
   }
   return port
 }
@@ -407,6 +430,7 @@ export function loadConfig(
     nodeEnv,
     isProduction,
     port: parsePort(env['PORT']),
+    externPort: parseExternPort(env['EXTERN_PORT'], parsePort(env['PORT'])),
     host: env['HOST']?.trim() || undefined,
     dbPath: resolveDbPath(env['DB_PATH'], isProduction, cwd),
     dbBusyTimeoutMs: parsePositiveInt(

@@ -279,12 +279,16 @@ check "LAN-HTTP ohne HSTS, ohne TLS, auf :80" sh -c "! grep -v '^[[:space:]]*#' 
 check "extern-Block in beiden Caddyfiles gleich" sh -c "test -n \"\$(sed -n '/^# >>> extern/,/^# <<< extern/p' '$CADDY_DIR/Caddyfile')\" && test \"\$(sed -n '/^# >>> extern/,/^# <<< extern/p' '$CADDY_DIR/Caddyfile')\" = \"\$(sed -n '/^# >>> extern/,/^# <<< extern/p' '$CADDY_DIR/Caddyfile.lan-http')\""
 for cf in Caddyfile Caddyfile.lan-http; do
   EXTERN_BLOCK="$(sed -n '/^# >>> extern/,/^# <<< extern/p' "$CADDY_DIR/$cf" | grep -v '^[[:space:]]*#')"
-  check "$cf: Tunnel-Ausgang nur auf 127.0.0.1:8081" sh -c "printf '%s' '$EXTERN_BLOCK' | grep -Fq 'http://127.0.0.1:8081 {' && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'bind 127.0.0.1'"
-  check "$cf: Tunnel-Ausgang lässt nur /api/extern durch, Rest 404" sh -c "printf '%s' '$EXTERN_BLOCK' | grep -Fq '@extern path /api/extern /api/extern/*' && test \"\$(printf '%s' '$EXTERN_BLOCK' | grep -c 'reverse_proxy')\" = 1 && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'respond \"Nicht gefunden.\" 404'"
+  check "$cf: Tunnel-Ausgang auf Port 8081 ohne Host, nur Loopback" sh -c "printf '%s' '$EXTERN_BLOCK' | grep -Fq 'http://:8081 {' && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'bind 127.0.0.1'"
+  check "$cf: Tunnel-Ausgang: Positivliste auf der rohen URI, Ziel nur der extern-Listener :5001" sh -c "printf '%s' '$EXTERN_BLOCK' | grep -Fq '@extern expression' && printf '%s' '$EXTERN_BLOCK' | grep -Fq '{http.request.uri}.matches(' && ! printf '%s' '$EXTERN_BLOCK' | grep -Eq '@extern path' && test \"\$(printf '%s' '$EXTERN_BLOCK' | grep -c 'reverse_proxy')\" = 1 && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'reverse_proxy 127.0.0.1:5001' && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'respond \"Nicht gefunden.\" 404'"
   check "$cf: Tunnel-Ausgang ohne Zugriffsprotokoll" sh -c "! printf '%s' '$EXTERN_BLOCK' | grep -Eq '^[[:space:]]*log'"
 done
 # X-Forwarded-* nur von einem Proxy auf der Box (tailscale serve -> 127.0.0.1:80), sonst
 # überschreibt Caddy X-Forwarded-Proto mit http und die Spracheingabe antwortet 403.
+# `abort` sortiert Caddy NACH `handle`: nur `handle @x { abort }` greift wirklich (siehe Caddyfile).
+for cf in Caddyfile Caddyfile.lan-http; do
+  check "$cf: abort nur innerhalb von handle @matcher" sh -c "! grep -v '^[[:space:]]*#' '$CADDY_DIR/$cf' | grep -Eq '^[[:space:]]*abort[[:space:]]+@' && grep -v '^[[:space:]]*#' '$CADDY_DIR/$cf' | grep -Fq 'handle @outside {' && grep -v '^[[:space:]]*#' '$CADDY_DIR/$cf' | grep -Fq 'handle @tunnel_cf_ip {'"
+done
 for cf in Caddyfile Caddyfile.lan-http; do
   check "$cf: trusted_proxies nur loopback, im globalen Block" sh -c "sed -n '1,/^}/p' '$CADDY_DIR/$cf' | grep -v '^[[:space:]]*#' | grep -Eq '^[[:space:]]+trusted_proxies static 127\.0\.0\.1/32 ::1\$' && test \"\$(grep -v '^[[:space:]]*#' '$CADDY_DIR/$cf' | grep -c 'trusted_proxies')\" = 1"
 done
@@ -292,6 +296,69 @@ if command -v caddy >/dev/null 2>&1; then
   expect 0 "caddy adapt Caddyfile.lan-http" caddy adapt --adapter caddyfile --config "$CADDY_DIR/Caddyfile.lan-http"
   check "caddy adapt Caddyfile.lan-http: Tunnel-Ausgang lauscht nur auf 127.0.0.1:8081" sh -c "caddy adapt --adapter caddyfile --config '$CADDY_DIR/Caddyfile.lan-http' 2>/dev/null | grep -Fq '127.0.0.1:8081'"
   check "caddy adapt Caddyfile.lan-http: trusted_proxies 127.0.0.1/32 + ::1" sh -c "caddy adapt --adapter caddyfile --config '$CADDY_DIR/Caddyfile.lan-http' 2>/dev/null | grep -o '\"trusted_proxies\":{[^}]*}' | grep -Fq '\"ranges\":[\"127.0.0.1/32\",\"::1\"]'"
+fi
+
+# ---------------------------------------------------------------------------
+echo "Caddy echt: Tunnel-Ausgang und Umgehungspfade (TASK-104)"
+
+# Mit echtem `caddy run`: die Caddyfile.lan-http, nur Ports verschoben und drei
+# Attrappen als Ziel (5000 Verwaltung-API, 5001 extern-Listener, 4201 Verwaltung).
+# `curl --path-as-is`, damit curl die Pfade nicht vorher bereinigt - genau so
+# schickt ein Angreifer sie. In der CI fehlt Caddy ggf.: dann wird übersprungen.
+if ! command -v caddy >/dev/null 2>&1; then
+  echo "  skip  caddy nicht installiert - echter Caddy-Test übersprungen (brew install caddy / apt install caddy)"
+else
+  CP_SITE=$((BASE + 10)); CP_EXT=$((BASE + 11)); CP_5000=$((BASE + 12)); CP_5001=$((BASE + 13)); CP_4201=$((BASE + 14))
+  CADDY_CF="$TEST_TMP/Caddyfile.echt"
+  {
+    CP_SITE=$CP_SITE CP_EXT=$CP_EXT CP_5000=$CP_5000 CP_5001=$CP_5001 CP_4201=$CP_4201 perl -pe '
+      s{^:80 \{}{http://:$ENV{CP_SITE} \{\n\tbind 127.0.0.1};
+      s{:8081 \{}{:$ENV{CP_EXT} \{};
+      s{127\.0\.0\.1:5000}{127.0.0.1:$ENV{CP_5000}}g;
+      s{127\.0\.0\.1:5001}{127.0.0.1:$ENV{CP_5001}}g;
+      s{127\.0\.0\.1:4201}{127.0.0.1:$ENV{CP_4201}}g;
+      s{^\tauto_https off}{\tauto_https off\n\tadmin off};
+    ' "$CADDY_DIR/Caddyfile.lan-http"
+    for pair in "$CP_5000:API5000" "$CP_5001:EXT5001" "$CP_4201:VERW4201"; do
+      printf 'http://:%s {\n\tbind 127.0.0.1\n\trespond "%s {http.request.uri}" 200\n}\n' "${pair%%:*}" "${pair##*:}"
+    done
+  } >"$CADDY_CF"
+  caddy run --config "$CADDY_CF" --adapter caddyfile >"$TEST_TMP/caddy-echt.log" 2>&1 &
+  CADDY_PID=$!
+  STUB_PIDS="$STUB_PIDS $CADDY_PID"
+  up=0
+  for _ in $(seq 1 50); do
+    if curl -s -o /dev/null "http://127.0.0.1:$CP_EXT/x" 2>/dev/null; then up=1; break; fi
+    sleep 0.2
+  done
+  if [ "$up" != 1 ]; then
+    nok "Caddy startet mit der Test-Konfiguration" "$TEST_TMP/caddy-echt.log"
+  else
+    ext_body() { curl -s --path-as-is -H "${2:-X-Test: 1}" "http://127.0.0.1:$CP_EXT$1"; }
+    ext_code() { curl -s -o /dev/null -w '%{http_code}' --path-as-is -H "${2:-X-Test: 1}" "http://127.0.0.1:$CP_EXT$1"; }
+    check "Tunnel: /api/extern/auth/refresh -> extern-Listener" sh -c "test \"\$(curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern/auth/refresh)\" = 'EXT5001 /api/extern/auth/refresh'"
+    check "Tunnel: Pfad mit Query erlaubt" sh -c "curl -s --path-as-is 'http://127.0.0.1:$CP_EXT/api/extern/partner/x?a=%2f..&b=1' | grep -Fq 'EXT5001 /api/extern/partner/x?a=%2f..&b=1'"
+    check "Tunnel: /api/extern und /api/extern/ erlaubt" sh -c "curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern | grep -q EXT5001 && curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern/ | grep -q EXT5001"
+    check "Tunnel: fremder Host-Header (api.<domain> vom Tunnel) wird bedient" sh -c "curl -s --path-as-is -H 'Host: api.example.test' http://127.0.0.1:$CP_EXT/api/extern/oeffentlich/sortiment | grep -q EXT5001"
+    for p in "/api/users/..%2fextern%2fx" "/health/../api/extern/x" "/api/auth/login;/../../extern/x" "//api/extern/x" "/api/extern%2fx" \
+             "/api/extern/../users" "/api/extern/%2e%2e/users" "/API/extern/x" "/api/extern/.x" "/api/extern//x" "/api/auth/me" "/health" "/" "/api/extern/x%00" "/api/extern/a%2fb" "/api/externe"; do
+      body="$(ext_body "$p")"; code="$(ext_code "$p")"
+      if [ "$code" = 404 ] && [ "$body" = "Nicht gefunden." ]; then ok "Tunnel: $p -> 404 Nicht gefunden."; else nok "Tunnel: $p -> 404 Nicht gefunden. (war $code '$body')"; fi
+    done
+    # Hauptsite: Kopfzeilen aus dem Internet und rohe Pfade
+    site() { curl -s -o /dev/null -w '%{http_code}' --path-as-is "$@"; }
+    check "Hauptsite: normale Anfrage -> Verwaltung" sh -c "curl -s http://127.0.0.1:$CP_SITE/ | grep -q VERW4201"
+    for h in "Cf-Connecting-Ip: 203.0.113.9" "Cf-Ray: 8a1b2c3d4e5f-FRA" "Tailscale-Funnel-Request: ?1"; do
+      rc=0; code="$(site -H "$h" "http://127.0.0.1:$CP_SITE/")" || rc=$?
+      if [ "$code" = 000 ]; then ok "Hauptsite: $h -> getrennt ohne Antwort"; else nok "Hauptsite: $h -> getrennt ohne Antwort (war $code)"; fi
+    done
+    for p in /api/eingang/whatsapp /api/eingang/whatsapp/x "/api/users/..%2feingang/whatsapp" "/api/eingang%2fwhatsapp" "/health/../api/eingang/whatsapp" "//api/eingang/whatsapp" "/api/EINGANG/whatsapp"; do
+      code="$(site "http://127.0.0.1:$CP_SITE$p")"
+      if [ "$code" = 404 ]; then ok "Hauptsite: $p -> 404"; else nok "Hauptsite: $p -> 404 (war $code)"; fi
+    done
+    check "Hauptsite: normale API-Anfrage -> :5000" sh -c "curl -s http://127.0.0.1:$CP_SITE/api/products?x=1 | grep -Fq 'API5000 /api/products?x=1'"
+  fi
+  kill "$CADDY_PID" 2>/dev/null || true
 fi
 
 # ---------------------------------------------------------------------------

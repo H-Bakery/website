@@ -74,7 +74,10 @@ export function createExternClient(options: ExternClientOptions) {
   function store() {
     if (options.storage !== undefined) return options.storage
     try {
-      return typeof window === 'undefined' ? null : window.localStorage
+      // sessionStorage, nicht localStorage: /app und /partner teilen eine Origin,
+      // und localStorage bliebe über Tabs und Neustarts für jedes Skript dieser
+      // Origin lesbar. Hier lebt nur das Refresh-Token, nur bis der Tab zugeht.
+      return typeof window === 'undefined' ? null : window.sessionStorage
     } catch {
       return null
     }
@@ -85,12 +88,10 @@ export function createExternClient(options: ExternClientOptions) {
       const raw = store()?.getItem(storageKey)
       if (!raw) return null
       const parsed = JSON.parse(raw) as Partial<StoredSession>
-      if (
-        typeof parsed.token === 'string' &&
-        typeof parsed.refreshToken === 'string' &&
-        typeof parsed.expiresAt === 'number'
-      ) {
-        return parsed as StoredSession
+      if (typeof parsed.refreshToken === 'string' && parsed.refreshToken) {
+        // Das Zugriffs-Token wird nie gespeichert: abgelaufen = beim ersten
+        // Aufruf kommt über das Refresh-Token ein neues.
+        return { token: '', refreshToken: parsed.refreshToken, expiresAt: 0 }
       }
     } catch {
       // kaputter Eintrag = keine Sitzung
@@ -110,8 +111,12 @@ export function createExternClient(options: ExternClientOptions) {
   function save(next: StoredSession | null) {
     memory = next
     try {
-      if (next) store()?.setItem(storageKey, JSON.stringify(next))
-      else store()?.removeItem(storageKey)
+      if (next) {
+        store()?.setItem(
+          storageKey,
+          JSON.stringify({ refreshToken: next.refreshToken })
+        )
+      } else store()?.removeItem(storageKey)
     } catch {
       // Kein Speicher: die Sitzung gilt nur bis zum Neuladen.
     }
@@ -169,7 +174,7 @@ export function createExternClient(options: ExternClientOptions) {
     return data as T
   }
 
-  async function refreshNow(): Promise<StoredSession | null> {
+  async function refreshNow(retry = true): Promise<StoredSession | null> {
     const current = session()
     if (!current) return null
     const res = await raw(
@@ -187,7 +192,11 @@ export function createExternClient(options: ExternClientOptions) {
       await new Promise((resolve) => setTimeout(resolve, 150))
       memory = undefined
       const other = session()
-      if (other && other.refreshToken !== current.refreshToken) return other
+      // Das Zugriffs-Token wird nicht gespeichert: mit dem neuen Refresh-Token
+      // des anderen Fensters einmal selbst erneuern.
+      if (retry && other && other.refreshToken !== current.refreshToken) {
+        return refreshNow(false)
+      }
       return current
     }
     if (res.status === 401) {
