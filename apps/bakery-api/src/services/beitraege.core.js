@@ -84,10 +84,23 @@ const LIMITS = Object.freeze({
   medienProBeitrag: 10,
   /** Ein Auftrag, der länger als das in `geplant` hängt, gilt als verloren. */
   leaseMs: 10 * 60 * 1000,
-  /** Zeitplan: höchstens so weit zurück / voraus. */
-  planZurueckTage: 1,
+  /** Zeitplan: höchstens so weit voraus. In die Vergangenheit nur bis `veraltetMs`. */
   planVorausTage: 60,
   ausverkaufProdukte: 20,
+  /** Ist die geplante Zeit länger her, wird nicht mehr veröffentlicht („abgelaufen“). */
+  veraltetMs: 2 * 60 * 60 * 1000,
+  /** Automatische Freigabe: nur diese Arten, höchstens so viele je Tag, frühestens so lange nach Anlage. */
+  autoArten: Object.freeze(['morgengruss', 'verkaufsstart']),
+  autoTageslimit: 5,
+  autoWartenMs: 5 * 60 * 1000,
+  /** Ein Kanal-Adapter, der länger braucht, gilt als fehlgeschlagen. */
+  adapterTimeoutMs: 2 * 60 * 1000,
+  /** Offene Anlässe verfallen nach so vielen Tagen. */
+  anlassTage: 7,
+  /** Medien ohne Beitrag und ohne offenen Anlass werden nach so vielen Tagen gelöscht. */
+  medienAufraeumenTage: 14,
+  /** Upload je Nutzer und Tag (Bytes). */
+  medienTagesBytes: 500 * 1024 * 1024,
 })
 
 const MEDIEN_TYPEN = Object.freeze({
@@ -199,6 +212,15 @@ function normalizeSettings(raw) {
       if (!ARTEN.includes(key) || typeof value !== 'boolean') {
         return bad(`Die Freigabe-Einstellung für „${key}“ ist ungültig.`)
       }
+      if (value === false && !LIMITS.autoArten.includes(key)) {
+        return bad(
+          `Für ${
+            ART_LABELS[key]
+          } ist die Freigabe immer nötig (ohne Freigabe nur ${LIMITS.autoArten
+            .map((a) => ART_LABELS[a])
+            .join(' und ')}).`
+        )
+      }
       out.freigabeNoetig[key] = value
     }
   }
@@ -278,10 +300,39 @@ function berlinInstant(date, time) {
   return new Date(guess - 60 * 60 * 1000)
 }
 
-/** Feste Zeit der Art an `date`, oder `null`. */
-function defaultPlanTime(settings, art, date) {
+/**
+ * Feste Zeit der Art an `date`, oder `null`. Liegt sie schon hinter `now`,
+ * wird nie eine vergangene Zeit gesetzt: dann `now` + 5 Minuten.
+ */
+function defaultPlanTime(settings, art, date, now) {
   const time = settings.zeiten ? settings.zeiten[art] : null
-  return time ? berlinInstant(date, time) : null
+  if (!time) return null
+  const t = berlinInstant(date, time)
+  if (now && t.getTime() < now.getTime()) {
+    return new Date(now.getTime() + LIMITS.autoWartenMs)
+  }
+  return t
+}
+
+/** Ist die geplante Zeit mehr als `veraltetMs` vorbei? */
+function isStale(beitrag, now) {
+  if (!beitrag.geplantFuer) return false
+  return (
+    new Date(beitrag.geplantFuer).getTime() < now.getTime() - LIMITS.veraltetMs
+  )
+}
+
+/**
+ * Darf der Beitrag der Art ohne Menschen freigegeben werden? Nur
+ * Morgengruß/Verkaufsstart, nur wenn der Inhaber „Freigabe nötig: nein“
+ * gewählt hat und nie mit Freitext eines Anlasses (`anlassFreitext`).
+ */
+function autoFreigabeErlaubt(settings, art, anlassFreitext) {
+  return (
+    LIMITS.autoArten.includes(art) &&
+    settings.freigabeNoetig[art] === false &&
+    !anlassFreitext
+  )
 }
 
 function checkPlanTime(value, now) {
@@ -290,11 +341,11 @@ function checkPlanTime(value, now) {
   if (!t || Number.isNaN(t.getTime())) {
     return bad('Der Zeitpunkt ist ungültig.')
   }
-  const min = now.getTime() - LIMITS.planZurueckTage * 86400000
+  const min = now.getTime() - LIMITS.veraltetMs
   const max = now.getTime() + LIMITS.planVorausTage * 86400000
   if (t.getTime() < min || t.getTime() > max) {
     return bad(
-      `Der Zeitpunkt muss zwischen gestern und ${LIMITS.planVorausTage} Tagen voraus liegen.`
+      `Der Zeitpunkt darf höchstens 2 Stunden zurückliegen und höchstens ${LIMITS.planVorausTage} Tage voraus liegen.`
     )
   }
   return { ok: true, value: t }
@@ -412,9 +463,17 @@ function normalizeAusverkauf(body, known) {
   let notiz = null
   if (body.notiz !== undefined && body.notiz !== null) {
     if (typeof body.notiz !== 'string') return bad('Die Notiz ist ungültig.')
-    notiz = cleanText(body.notiz).slice(0, LIMITS.notizZeichen) || null
+    notiz = oneLine(body.notiz).slice(0, LIMITS.notizZeichen) || null
   }
   return { ok: true, value: { produkte, ab, rabattProzent, notiz } }
+}
+
+/** Fremdtext: Zeilenumbrüche und Mehrfach-Leerzeichen werden zu einem Leerzeichen. */
+function oneLine(value) {
+  return cleanText(value)
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/ {2,}/g, ' ')
+    .trim()
 }
 
 function normalizeNotiz(value) {
@@ -422,7 +481,7 @@ function normalizeNotiz(value) {
     return { ok: true, value: null }
   }
   if (typeof value !== 'string') return bad('Die Notiz ist ungültig.')
-  const notiz = cleanText(value)
+  const notiz = oneLine(value)
   if (notiz.length > LIMITS.notizZeichen) {
     return bad(`Die Notiz ist höchstens ${LIMITS.notizZeichen} Zeichen lang.`)
   }
@@ -503,6 +562,45 @@ function mp4DurationSeconds(buffer) {
   return scan(0, buffer.length, 0)
 }
 
+/**
+ * Dauer eines MP4/MOV aus einer Datei, ohne sie ganz zu lesen: die obersten
+ * Boxen werden über ihre Längen abgelaufen, nur `moov` wird gelesen (höchstens
+ * 32 MB). `fs` wird übergeben, damit der Kern ohne Importe auskommt.
+ */
+function mp4DurationFromFile(fs, file) {
+  const fd = fs.openSync(file, 'r')
+  try {
+    const total = fs.fstatSync(fd).size
+    const head = Buffer.alloc(16)
+    let pos = 0
+    while (pos + 8 <= total) {
+      const n = fs.readSync(fd, head, 0, 16, pos)
+      if (n < 8) return null
+      let size = head.readUInt32BE(0)
+      const type = head.subarray(4, 8).toString('latin1')
+      let header = 8
+      if (size === 1) {
+        if (n < 16) return null
+        size = Number(head.readBigUInt64BE(8))
+        header = 16
+      } else if (size === 0) {
+        size = total - pos
+      }
+      if (size < header || pos + size > total) return null
+      if (type === 'moov') {
+        if (size > 32 * 1024 * 1024) return null
+        const box = Buffer.alloc(size)
+        fs.readSync(fd, box, 0, size, pos)
+        return mp4DurationSeconds(box)
+      }
+      pos += size
+    }
+    return null
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
 const MEDIEN_DATEI = /^[a-f0-9-]{36}\.(jpg|png|webp|mp4|mov)$/
 
 module.exports = {
@@ -539,5 +637,8 @@ module.exports = {
   detectImage,
   isMp4,
   mp4DurationSeconds,
+  mp4DurationFromFile,
+  isStale,
+  autoFreigabeErlaubt,
   isRealDay,
 }

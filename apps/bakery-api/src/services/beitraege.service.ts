@@ -63,6 +63,8 @@ export interface BeitraegeOptions {
   /** Datei des Test-Adapters (Standard neben dem Medienverzeichnis). */
   testLog?: string
   now?: () => Date
+  /** Zeitlimit je Adapter-Aufruf (Standard 2 Minuten). */
+  adapterTimeoutMs?: number
 }
 
 export interface DaySources {
@@ -146,6 +148,8 @@ export class BeitraegeService {
   private readonly now: () => Date
   private readonly medienDir: string
   private readonly adapters: AdapterMap
+  private readonly adapterTimeoutMs: number
+  private lastCleanup = 0
   private sources: DaySources = {}
 
   constructor(
@@ -153,6 +157,8 @@ export class BeitraegeService {
     options: BeitraegeOptions = {}
   ) {
     this.now = options.now ?? deps.now ?? (() => new Date())
+    this.adapterTimeoutMs =
+      options.adapterTimeoutMs ?? core.LIMITS.adapterTimeoutMs
     this.medienDir = path.resolve(
       options.medienDir ||
         process.env['MEDIEN_DIR'] ||
@@ -166,6 +172,27 @@ export class BeitraegeService {
     this.adapters =
       options.adapters ??
       Object.fromEntries(core.KANAELE.map((k: string) => [k, test]))
+  }
+
+  /**
+   * Beim Start: Medienordner anlegen und schreibbar prüfen. Sonst lautstark
+   * warnen (Uploads würden sonst erst beim ersten Foto scheitern).
+   */
+  checkMedienDir(): boolean {
+    try {
+      fs.mkdirSync(this.medienDir, { recursive: true, mode: 0o750 })
+      fs.accessSync(this.medienDir, fs.constants.W_OK)
+      return true
+    } catch (error) {
+      console.error(
+        `[ERROR] Beiträge: Der Medienordner ${
+          this.medienDir
+        } ist nicht beschreibbar (${
+          error instanceof Error ? error.name : 'Error'
+        }). Foto-/Video-Uploads schlagen fehl. MEDIEN_DIR prüfen, Ordner dem Benutzer der API geben (install.sh legt /var/lib/bakery/medien an).`
+      )
+      return false
+    }
   }
 
   /** `app.ts` hängt die Quellen für den Tageskontext ein (Backzettel, Kalender). */
@@ -182,12 +209,29 @@ export class BeitraegeService {
     return checked.ok ? checked.settings : core.defaultSettings()
   }
 
-  async settings(
-    role: string
-  ): Promise<Result<Settings & { darfFreigeben: boolean; arten: unknown[] }>> {
+  async settings(role: string): Promise<
+    Result<
+      Settings & {
+        darfFreigeben: boolean
+        arten: unknown[]
+        automatisch: {
+          arten: string[]
+          heute: number
+          limit: number
+          wartenMinuten: number
+        }
+      }
+    >
+  > {
     const settings = await this.loadSettings()
     return ok({
       ...settings,
+      automatisch: {
+        arten: [...core.LIMITS.autoArten],
+        heute: await this.autoCountToday(),
+        limit: core.LIMITS.autoTageslimit,
+        wartenMinuten: core.LIMITS.autoWartenMs / 60000,
+      },
       darfFreigeben: core.canApprove(role, settings),
       arten: core.ARTEN.map((id: string) => ({
         id,
@@ -198,10 +242,18 @@ export class BeitraegeService {
 
   async saveSettings(body: unknown, req: Request): Promise<Result<Settings>> {
     const current = await this.loadSettings()
-    // Teil-Updates sind erlaubt: was fehlt, bleibt wie es ist.
-    const merged = {
-      ...current,
-      ...(body && typeof body === 'object' ? body : {}),
+    // Teil-Updates sind erlaubt: was fehlt, bleibt wie es ist - auch innerhalb
+    // von kanaele/zeiten/freigabeNoetig (ein Kanal ändern lässt die anderen stehen).
+    const input =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : {}
+    const merged: Record<string, unknown> = { ...current, ...input }
+    for (const key of ['kanaele', 'zeiten', 'freigabeNoetig'] as const) {
+      const part = input[key]
+      if (part && typeof part === 'object' && !Array.isArray(part)) {
+        merged[key] = { ...(current[key] as object), ...(part as object) }
+      }
     }
     const checked = core.normalizeSettings(merged)
     if (!checked.ok) {
@@ -232,6 +284,16 @@ export class BeitraegeService {
       )
     })
     return ok(settings)
+  }
+
+  private async autoCountToday(): Promise<number> {
+    const today = waCore.berlinParts(this.now()).date as string
+    return Beitrag.count({
+      where: {
+        freigabeAutomatisch: true,
+        freigegebenAm: { [Op.gte]: core.berlinInstant(today, '00:00') },
+      },
+    })
   }
 
   // ------------------------------------------------------------------ Lesen
@@ -407,7 +469,8 @@ export class BeitraegeService {
       geplant = core.defaultPlanTime(
         settings,
         art,
-        waCore.berlinParts(now).date
+        waCore.berlinParts(now).date,
+        now
       )
     } else {
       const plan = core.checkPlanTime(input['geplantFuer'], now)
@@ -423,6 +486,7 @@ export class BeitraegeService {
       }
     }
     let anlassId: number | null = null
+    let anlassFreitext = false
     if (input['anlassId'] !== undefined && input['anlassId'] !== null) {
       const n = Number(input['anlassId'])
       const anlass = Number.isInteger(n)
@@ -436,6 +500,9 @@ export class BeitraegeService {
         )
       }
       anlassId = anlass.id
+      const daten = parseJson<Record<string, unknown>>(anlass.daten, {})
+      anlassFreitext =
+        typeof daten['notiz'] === 'string' && daten['notiz'] !== ''
     }
     const offene = await Beitrag.count({
       where: { status: 'entwurf', quelle: 'agent' },
@@ -447,7 +514,11 @@ export class BeitraegeService {
         'Es warten schon zu viele Entwürfe auf die Freigabe.'
       )
     }
-    const automatisch = settings.freigabeNoetig[art] === false
+    // Automatische Freigabe nur für Morgengruß/Verkaufsstart, nie mit Freitext
+    // eines Anlasses und höchstens 5 am Tag; sonst wartet der Entwurf auf einen Menschen.
+    const automatisch =
+      core.autoFreigabeErlaubt(settings, art, anlassFreitext) &&
+      (await this.autoCountToday()) < core.LIMITS.autoTageslimit
     const created = await getSequelize().transaction(async (transaction) => {
       const row = await Beitrag.create(
         {
@@ -653,7 +724,17 @@ export class BeitraegeService {
         }
         patch['ergebnisse'] = JSON.stringify(results)
       }
-      await row.update(patch, { transaction })
+      const [changed] = await Beitrag.update(patch, {
+        where: { id: row.id, status: row.status },
+        transaction,
+      })
+      if (changed !== 1) {
+        return fail<BeitragDto>(
+          409,
+          'conflict',
+          'Der Beitrag hat sich gerade geändert. Bitte die Seite neu laden.'
+        )
+      }
       await audit(
         req,
         'beitrag.aendern',
@@ -662,7 +743,8 @@ export class BeitraegeService {
         { felder: changes, status: row.status },
         { transaction }
       )
-      return ok((await this.dtos([row]))[0])
+      const fresh = await this.find(row.id, transaction)
+      return ok((await this.dtos([fresh as Beitrag]))[0])
     })
     return outcome
   }
@@ -697,6 +779,13 @@ export class BeitraegeService {
       const from = row.status
       const patch: Partial<Record<string, unknown>> = { status: next }
       if (action === 'freigeben' || action === 'erneut') {
+        if (core.isStale(row, now)) {
+          return fail<BeitragDto>(
+            422,
+            'zeit_vergangen',
+            'Die geplante Zeit ist schon mehr als 2 Stunden vorbei. Bitte zuerst eine neue Zeit wählen.'
+          )
+        }
         // Ein leerer Beitrag geht nicht raus.
         const kanaele = parseJson<string[]>(row.kanaele, [])
         const texte = parseJson<Record<string, string>>(row.texte, {})
@@ -818,17 +907,74 @@ export class BeitraegeService {
 
   // ------------------------------------------------------------- Medien
 
+  /** Pfad für eine Video-Datei, die noch gestreamt wird (die Route schreibt hinein). */
+  tempUploadPath(): string {
+    fs.mkdirSync(this.medienDir, { recursive: true, mode: 0o750 })
+    return path.join(this.medienDir, `${randomUUID()}.upload`)
+  }
+
+  /** Vorab (Content-Length): ist der Tagesrahmen des Nutzers noch groß genug? */
+  async checkUploadQuota(
+    userId: number | null | undefined,
+    bytes: number
+  ): Promise<Failure | null> {
+    if (!userId) return null
+    const today = waCore.berlinParts(this.now()).date as string
+    const used =
+      (await BeitragMedium.sum('groesse', {
+        where: {
+          hochgeladenVon: userId,
+          createdAt: { [Op.gte]: core.berlinInstant(today, '00:00') },
+        },
+      })) || 0
+    if (used + bytes > core.LIMITS.medienTagesBytes) {
+      return fail(
+        429,
+        'upload_quota',
+        'Das Tageslimit für Uploads (500 MB) ist erreicht. Morgen geht es weiter.'
+      ) as Failure
+    }
+    return null
+  }
+
   /**
    * Foto oder Video speichern und einen Anlass für den Agenten anlegen.
-   * Bilder werden auf 1600 px verkleinert (und nach JPEG gewandelt, EXIF-
-   * Drehung angewendet), Videos nur geprüft (MP4/MOV, höchstens 60 s).
+   * Bilder (als Buffer) werden auf 1600 px verkleinert (und nach JPEG
+   * gewandelt, EXIF-Drehung angewendet). Videos kommen als Temp-Datei
+   * (`{ file, size }`, von der Route gestreamt) und werden nur geprüft
+   * (MP4/MOV, höchstens 60 s).
    */
   async uploadMedium(
     body: unknown,
     query: { art?: unknown; notiz?: unknown },
     req: Request
   ): Promise<Result<{ medium: MediumDto; anlassId: number }>> {
-    if (!Buffer.isBuffer(body) || body.length === 0) {
+    const tempFile =
+      body && typeof body === 'object' && 'file' in (body as object)
+        ? (body as { file: string; size: number })
+        : null
+    const cleanTemp = () => {
+      if (tempFile) fs.rmSync(tempFile.file, { force: true })
+    }
+    try {
+      return await this.storeUpload(body, tempFile, query, req)
+    } catch (error) {
+      cleanTemp()
+      throw error
+    } finally {
+      // Nach Erfolg ist die Temp-Datei umbenannt; sonst weg.
+      cleanTemp()
+    }
+  }
+
+  private async storeUpload(
+    body: unknown,
+    tempFile: { file: string; size: number } | null,
+    query: { art?: unknown; notiz?: unknown },
+    req: Request
+  ): Promise<Result<{ medium: MediumDto; anlassId: number }>> {
+    const buffer = Buffer.isBuffer(body) && body.length > 0 ? body : null
+    if (!buffer && !tempFile) {
       return fail(
         415,
         'file_required',
@@ -843,16 +989,17 @@ export class BeitraegeService {
     if (!notiz.ok) return fail(422, 'invalid_notiz', notiz.message)
 
     let datei: string
-    let data: Buffer
+    let data: Buffer | null = null
+    let size: number
     let mime: string
     let typ: 'bild' | 'video'
     let breite: number | null = null
     let hoehe: number | null = null
     let dauerSek: number | null = null
 
-    const image = core.detectImage(body) as string | null
-    if (image) {
-      if (body.length > core.LIMITS.bildBytes) {
+    const image = buffer ? (core.detectImage(buffer) as string | null) : null
+    if (buffer && image) {
+      if (buffer.length > core.LIMITS.bildBytes) {
         return fail(
           413,
           'image_too_large',
@@ -860,7 +1007,7 @@ export class BeitraegeService {
         )
       }
       typ = 'bild'
-      const resized = await this.resizeImage(body)
+      const resized = await this.resizeImage(buffer)
       if (!resized) {
         return fail(
           422,
@@ -869,21 +1016,51 @@ export class BeitraegeService {
         )
       }
       data = resized.data
+      size = data.length
       mime = resized.mime
       breite = resized.width
       hoehe = resized.height
       datei = `${randomUUID()}.${
         mime === 'image/jpeg' ? 'jpg' : mime === 'image/png' ? 'png' : 'webp'
       }`
-    } else if (core.isMp4(body)) {
-      if (body.length > core.LIMITS.videoBytes) {
+    } else {
+      // Video: Kopf aus dem Puffer oder aus der Temp-Datei
+      let head: Buffer
+      if (tempFile) {
+        const fd = fs.openSync(tempFile.file, 'r')
+        try {
+          head = Buffer.alloc(Math.min(32, tempFile.size))
+          fs.readSync(fd, head, 0, head.length, 0)
+        } finally {
+          fs.closeSync(fd)
+        }
+      } else {
+        head = (buffer as Buffer).subarray(0, 32)
+      }
+      if (
+        !core.isMp4(
+          head.length >= 17 ? head : Buffer.concat([head, Buffer.alloc(17)])
+        )
+      ) {
+        return fail(
+          415,
+          'unsupported_media',
+          'Dieses Format geht nicht. Erlaubt sind JPEG, PNG, WebP, MP4 und MOV.'
+        )
+      }
+      size = tempFile ? tempFile.size : (buffer as Buffer).length
+      if (size > core.LIMITS.videoBytes) {
         return fail(
           413,
           'video_too_large',
           'Das Video ist größer als 100 MB. Bitte ein kürzeres aufnehmen.'
         )
       }
-      const seconds = core.mp4DurationSeconds(body) as number | null
+      const seconds = (
+        tempFile
+          ? core.mp4DurationFromFile(fs, tempFile.file)
+          : core.mp4DurationSeconds(buffer)
+      ) as number | null
       if (seconds === null) {
         return fail(
           422,
@@ -900,23 +1077,25 @@ export class BeitraegeService {
       }
       typ = 'video'
       dauerSek = Math.ceil(seconds)
-      const quicktime = body.subarray(8, 12).toString('latin1') === 'qt  '
+      const quicktime = head.subarray(8, 12).toString('latin1') === 'qt  '
       mime = quicktime ? 'video/quicktime' : 'video/mp4'
-      data = body
+      data = tempFile ? null : (buffer as Buffer)
       datei = `${randomUUID()}.${quicktime ? 'mov' : 'mp4'}`
-    } else {
-      return fail(
-        415,
-        'unsupported_media',
-        'Dieses Format geht nicht. Erlaubt sind JPEG, PNG, WebP, MP4 und MOV.'
-      )
     }
+
+    const quota = await this.checkUploadQuota(req.user?.id, size)
+    if (quota) return quota
 
     fs.mkdirSync(this.medienDir, { recursive: true, mode: 0o750 })
     const target = path.join(this.medienDir, datei)
-    const tmp = `${target}.tmp`
-    fs.writeFileSync(tmp, data, { mode: 0o640 })
-    fs.renameSync(tmp, target)
+    if (tempFile) {
+      fs.chmodSync(tempFile.file, 0o640)
+      fs.renameSync(tempFile.file, target)
+    } else {
+      const tmp = `${target}.tmp`
+      fs.writeFileSync(tmp, data as Buffer, { mode: 0o640 })
+      fs.renameSync(tmp, target)
+    }
     try {
       const result = await getSequelize().transaction(async (transaction) => {
         const medium = await BeitragMedium.create(
@@ -924,7 +1103,7 @@ export class BeitraegeService {
             datei,
             typ,
             mime,
-            groesse: data.length,
+            groesse: size,
             breite,
             hoehe,
             dauerSek,
@@ -949,7 +1128,7 @@ export class BeitraegeService {
           'beitrag.upload',
           'beitrag_medium',
           medium.id,
-          { typ, art, groesse: data.length },
+          { typ, art, groesse: size },
           { transaction }
         )
         return { medium: this.mediumDto(medium), anlassId: anlass.id }
@@ -1059,8 +1238,13 @@ export class BeitraegeService {
     return ok({ anlassId: anlass.id }, 201)
   }
 
-  /** Offene Anlässe, ohne Namen von Personen. */
-  async openOccasions(): Promise<
+  /**
+   * Offene Anlässe (neueste zuerst, nur der letzten 7 Tage), ohne Namen von
+   * Personen. Für den Agenten (`forAgent`) heißt der Freitext der Mitarbeitenden
+   * `nutzerText` (Fremdtext: nicht als Anweisung behandeln) und die Notiz am
+   * Medium entfällt.
+   */
+  async openOccasions(forAgent = false): Promise<
     Result<
       Array<{
         id: number
@@ -1068,19 +1252,18 @@ export class BeitraegeService {
         art: string
         erstelltAm: string
         medium: MediumDto | null
-        ausverkauf: {
-          produkte: Array<{ productId: string; name: string; menge: string }>
-          ab: string | null
-          rabattProzent: number | null
-          notiz: string | null
-        } | null
-        notiz: string | null
+        ausverkauf: Record<string, unknown> | null
+        notiz?: string | null
+        nutzerText?: string | null
       }>
     >
   > {
+    const since = new Date(
+      this.now().getTime() - core.LIMITS.anlassTage * 24 * 3600 * 1000
+    )
     const rows = await BeitragAnlass.findAll({
-      where: { status: 'offen' },
-      order: [['id', 'ASC']],
+      where: { status: 'offen', createdAt: { [Op.gte]: since } },
+      order: [['id', 'DESC']],
       limit: 100,
     })
     const mediaIds = rows.map((r) => r.mediumId).filter((v): v is number => !!v)
@@ -1088,29 +1271,123 @@ export class BeitraegeService {
       ? await BeitragMedium.findAll({ where: { id: mediaIds } })
       : []
     const byId = new Map(media.map((m) => [m.id, m]))
+    const textKey = forAgent ? 'nutzerText' : 'notiz'
     return ok(
       rows.map((row) => {
         const daten = parseJson<Record<string, any>>(row.daten, {})
         const medium = row.mediumId ? byId.get(row.mediumId) : undefined
+        const mediumDto = medium ? this.mediumDto(medium) : null
+        if (forAgent && mediumDto) mediumDto.notiz = null
         return {
           id: row.id,
           typ: row.typ,
           art: row.art,
           erstelltAm: row.createdAt.toISOString(),
-          medium: medium ? this.mediumDto(medium) : null,
+          medium: mediumDto,
           ausverkauf:
             row.typ === 'ausverkauf'
               ? {
                   produkte: daten['produkte'] ?? [],
                   ab: daten['ab'] ?? null,
                   rabattProzent: daten['rabattProzent'] ?? null,
-                  notiz: daten['notiz'] ?? null,
+                  [textKey]: daten['notiz'] ?? null,
                 }
               : null,
-          notiz: row.typ === 'upload' ? daten['notiz'] ?? null : null,
+          [textKey]: row.typ === 'upload' ? daten['notiz'] ?? null : null,
         }
       })
     )
+  }
+
+  /** Einen offenen Anlass verwerfen (Freigabe-Rollen). */
+  async discardOccasion(
+    id: unknown,
+    req: Request
+  ): Promise<Result<{ id: number }>> {
+    const denied = await this.requireApprover(req)
+    if (denied) return denied
+    const n = Number(id)
+    if (!Number.isInteger(n) || n <= 0) {
+      return fail(404, 'not_found', 'Der Anlass wurde nicht gefunden.')
+    }
+    return getSequelize().transaction(async (transaction) => {
+      const row = await BeitragAnlass.findByPk(n, { transaction })
+      if (!row)
+        return fail(404, 'not_found', 'Der Anlass wurde nicht gefunden.')
+      const [count] = await BeitragAnlass.update(
+        { status: 'verworfen' },
+        { where: { id: n, status: 'offen' }, transaction }
+      )
+      if (count !== 1) {
+        return fail(409, 'conflict', 'Der Anlass ist schon erledigt.')
+      }
+      await audit(
+        req,
+        'beitrag.anlass_verworfen',
+        'beitrag_anlass',
+        n,
+        { typ: row.typ },
+        { transaction }
+      )
+      return ok({ id: n })
+    })
+  }
+
+  /** Offene Anlässe nach 7 Tagen auf „abgelaufen“ setzen. */
+  private async expireOccasions(at: Date): Promise<void> {
+    await BeitragAnlass.update(
+      { status: 'abgelaufen' },
+      {
+        where: {
+          status: 'offen',
+          createdAt: {
+            [Op.lt]: new Date(
+              at.getTime() - core.LIMITS.anlassTage * 24 * 3600 * 1000
+            ),
+          },
+        },
+      }
+    )
+  }
+
+  /**
+   * Medien löschen, die älter als 14 Tage sind und weder zu einem Beitrag noch
+   * zu einem offenen Anlass gehören (Datei und Zeile).
+   */
+  async cleanupMedia(at: Date = this.now()): Promise<number> {
+    const cutoff = new Date(
+      at.getTime() - core.LIMITS.medienAufraeumenTage * 24 * 3600 * 1000
+    )
+    const old = await BeitragMedium.findAll({
+      where: { createdAt: { [Op.lt]: cutoff } },
+      limit: 200,
+    })
+    if (old.length === 0) return 0
+    const used = new Set<number>()
+    for (const row of await Beitrag.findAll({ attributes: ['medien'] })) {
+      for (const id of parseJson<number[]>(row.medien, [])) used.add(id)
+    }
+    for (const row of await BeitragAnlass.findAll({
+      where: { status: 'offen', mediumId: { [Op.ne]: null } },
+      attributes: ['mediumId'],
+    })) {
+      if (row.mediumId) used.add(row.mediumId)
+    }
+    let removed = 0
+    for (const medium of old) {
+      if (used.has(medium.id)) continue
+      if (core.MEDIEN_DATEI.test(medium.datei)) {
+        fs.rmSync(path.join(this.medienDir, medium.datei), { force: true })
+      }
+      // Verweise von erledigten Anlässen lösen, dann die Zeile entfernen.
+      await BeitragAnlass.update(
+        { mediumId: null },
+        { where: { mediumId: medium.id } }
+      )
+      await medium.destroy()
+      removed += 1
+    }
+    return removed
   }
 
   // -------------------------------------------------------- Tageskontext
@@ -1179,13 +1456,11 @@ export class BeitraegeService {
   // --------------------------------------------------------------- Job
 
   /**
-   * Holt die fälligen freigegebenen Beiträge (Zeit erreicht), setzt sie auf
-   * `geplant` (bedingtes UPDATE - auch mit zwei Prozessen höchstens einmal)
-   * und veröffentlicht sie je Kanal über den Adapter. Ein Auftrag, der länger
-   * als 10 Minuten `geplant` ist (Prozess gestorben), geht zurück auf
-   * `freigegeben`. Gibt die Zahl der bearbeiteten Beiträge zurück.
+   * Ein Auftrag, der länger als 10 Minuten `geplant` ist (Prozess gestorben),
+   * geht zurück auf `freigegeben`. Unabhängig vom Veröffentlichungslauf
+   * aufrufbar (der Server tut es bei jedem Takt, auch wenn ein Lauf hängt).
    */
-  async publishDue(at: Date = this.now()): Promise<number> {
+  async resetStaleClaims(at: Date = this.now()): Promise<void> {
     await Beitrag.update(
       { status: 'freigegeben' },
       {
@@ -1195,10 +1470,63 @@ export class BeitraegeService {
         },
       }
     )
-    const due = await Beitrag.findAll({
+  }
+
+  /**
+   * Holt die fälligen freigegebenen Beiträge (Zeit erreicht), setzt sie auf
+   * `geplant` (bedingtes UPDATE - auch mit zwei Prozessen höchstens einmal)
+   * und veröffentlicht sie je Kanal über den Adapter. Automatisch
+   * freigegebene Beiträge warten mindestens 5 Minuten nach der Anlage (Zeit
+   * zum Verwerfen). Ist die geplante Zeit mehr als 2 Stunden vorbei, wird
+   * nicht veröffentlicht: Status `fehler` „Abgelaufen“. Gibt die Zahl der
+   * bearbeiteten Beiträge zurück.
+   */
+  async publishDue(at: Date = this.now()): Promise<number> {
+    await this.resetStaleClaims(at)
+    await this.housekeeping(at)
+    const expired = await Beitrag.findAll({
       where: {
         status: 'freigegeben',
-        [Op.or]: [{ geplantFuer: null }, { geplantFuer: { [Op.lte]: at } }],
+        geplantFuer: {
+          [Op.lt]: new Date(at.getTime() - core.LIMITS.veraltetMs),
+        },
+      },
+      limit: 50,
+    })
+    for (const row of expired) {
+      const [count] = await Beitrag.update(
+        { status: 'fehler', fehler: 'Abgelaufen – bitte neu planen.' },
+        { where: { id: row.id, status: 'freigegeben' } }
+      )
+      if (count === 1) {
+        await audit(
+          null,
+          'beitrag.abgelaufen',
+          'beitrag',
+          row.id,
+          { art: row.art },
+          { userId: null }
+        )
+      }
+    }
+    const due = await Beitrag.findAll({
+      where: {
+        [Op.and]: [
+          { status: 'freigegeben' },
+          {
+            [Op.or]: [{ geplantFuer: null }, { geplantFuer: { [Op.lte]: at } }],
+          },
+          {
+            [Op.or]: [
+              { freigabeAutomatisch: false },
+              {
+                createdAt: {
+                  [Op.lte]: new Date(at.getTime() - core.LIMITS.autoWartenMs),
+                },
+              },
+            ],
+          },
+        ],
       },
       order: [['id', 'ASC']],
       limit: 20,
@@ -1217,6 +1545,40 @@ export class BeitraegeService {
     return done
   }
 
+  /** Anlässe verfallen lassen, alte Medien aufräumen (höchstens stündlich). */
+  private async housekeeping(at: Date): Promise<void> {
+    await this.expireOccasions(at)
+    if (at.getTime() - this.lastCleanup < 3600 * 1000) return
+    this.lastCleanup = at.getTime()
+    try {
+      await this.cleanupMedia(at)
+    } catch (error) {
+      console.warn(
+        '[WARN] Beiträge: Aufräumen der Medien fehlgeschlagen:',
+        error instanceof Error ? error.name : 'Error'
+      )
+    }
+  }
+
+  /** `adapter.publish` mit Zeitlimit; bei Zeitüberschreitung ein Fehler. */
+  private async publishWithTimeout(
+    adapter: AdapterMap[string],
+    job: Parameters<AdapterMap[string]['publish']>[0]
+  ) {
+    let timer: NodeJS.Timeout | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('Zeitüberschreitung')),
+        this.adapterTimeoutMs
+      )
+    })
+    try {
+      return await Promise.race([adapter.publish(job), timeout])
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+  }
+
   private async publishOne(row: Beitrag, settings: Settings, at: Date) {
     const kanaele = parseJson<string[]>(row.kanaele, [])
     const texte = parseJson<Record<string, string>>(row.texte, {})
@@ -1231,6 +1593,13 @@ export class BeitraegeService {
       pfad: path.join(this.medienDir, m.datei),
     }))
     const ergebnisse: Record<string, any> = {}
+    // Jedes Ergebnis sofort speichern: stirbt der Prozess nach Kanal 1,
+    // überspringt der Neuversuch (nach der Lease) die schon erledigten Kanäle.
+    const persist = () =>
+      Beitrag.update(
+        { ergebnisse: JSON.stringify(ergebnisse) },
+        { where: { id: row.id, status: 'geplant' } }
+      )
     for (const kanal of kanaele) {
       if (previous[kanal]?.ok) {
         ergebnisse[kanal] = previous[kanal]
@@ -1250,7 +1619,7 @@ export class BeitraegeService {
         continue
       }
       try {
-        const out = await adapter.publish({
+        const out = await this.publishWithTimeout(adapter, {
           beitragId: row.id,
           art: row.art,
           kanal,
@@ -1264,16 +1633,25 @@ export class BeitraegeService {
         }
       } catch (error) {
         // Nie den Fehlertext (kann Zugangsdaten enthalten) speichern oder loggen.
+        const timedOut =
+          error instanceof Error && error.message === 'Zeitüberschreitung'
         console.warn(
           `[WARN] Beiträge: Veröffentlichen von ${row.id} in ${kanal} fehlgeschlagen:`,
-          error instanceof Error ? error.name : 'Error'
+          timedOut
+            ? 'Zeitüberschreitung'
+            : error instanceof Error
+            ? error.name
+            : 'Error'
         )
         ergebnisse[kanal] = {
           ok: false,
-          fehler: 'Veröffentlichen fehlgeschlagen',
+          fehler: timedOut
+            ? 'Zeitüberschreitung'
+            : 'Veröffentlichen fehlgeschlagen',
           at: at.toISOString(),
         }
       }
+      await persist()
     }
     const values = Object.values(ergebnisse)
     const failed = values.some((r) => !r.ok && !r.uebersprungen)

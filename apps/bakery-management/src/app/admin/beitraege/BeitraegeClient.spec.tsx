@@ -141,7 +141,10 @@ it('für WhatsApp-Status teilen, danach als geteilt markieren', async () => {
   ;(listBeitraege as jest.Mock).mockResolvedValue([
     beitrag({ status: 'freigegeben', freigegebenVon: 'Test verkauf' }),
   ])
-  ;(shareForStatus as jest.Mock).mockResolvedValue('geteilt')
+  ;(shareForStatus as jest.Mock).mockResolvedValue({
+    outcome: 'geteilt',
+    textKopiert: true,
+  })
   ;(markBeitragShared as jest.Mock).mockResolvedValue(
     beitrag({
       status: 'veroeffentlicht',
@@ -165,6 +168,34 @@ it('für WhatsApp-Status teilen, danach als geteilt markieren', async () => {
   await waitFor(() =>
     expect(markBeitragShared).toHaveBeenCalledWith(7, 'whatsapp')
   )
+})
+
+it('Teilen: war die Ablage nicht möglich, sagt die Karte es ehrlich', async () => {
+  ;(listBeitraege as jest.Mock).mockResolvedValue([
+    beitrag({ status: 'freigegeben', freigegebenVon: 'Test verkauf' }),
+  ])
+  ;(shareForStatus as jest.Mock).mockResolvedValue({
+    outcome: 'geteilt',
+    textKopiert: false,
+  })
+  renderAs('verkauf')
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Für WhatsApp-Status teilen' })
+  )
+  expect(
+    await screen.findByText(/Der Text konnte nicht kopiert werden/)
+  ).toBeVisible()
+})
+
+it('ein Entwurf mit vergangener Zeit zeigt einen Hinweis', async () => {
+  ;(listBeitraege as jest.Mock).mockResolvedValue([
+    beitrag({
+      status: 'entwurf',
+      geplantFuer: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
+    }),
+  ])
+  renderAs('verkauf')
+  expect(await screen.findByText(/mehr als 2 Stunden zurück/)).toBeVisible()
 })
 
 it('ein Entwurf wird nicht zum Teilen angeboten', async () => {

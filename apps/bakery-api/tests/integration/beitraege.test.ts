@@ -11,8 +11,14 @@ import * as path from 'path'
 import request from 'supertest'
 import sharp from 'sharp'
 
-import { AuditLog } from '../../src/models'
-import { bearer, sessionFor } from '../helpers/auth'
+import {
+  AuditLog,
+  Beitrag,
+  BeitragAnlass,
+  BeitragMedium,
+  User,
+} from '../../src/models'
+import { bearer, createUser, login, sessionFor } from '../helpers/auth'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
 import { makeProductsDir, removeTempDirs, tempDir } from '../helpers/hqProducts'
 
@@ -69,6 +75,21 @@ beforeAll(async () => {
   ] as const) {
     tokens[role] = bearer(await sessionFor(api.app, `test.${role}`, role))
   }
+  // Inhaber an einer PIN-Station (kein persönliches Konto)
+  const stationOwner = await createUser({
+    username: 'test.inhaber.station',
+    role: 'inhaber',
+    pin: '4242',
+  })
+  const station = await request(api.app)
+    .post('/api/auth/stations')
+    .set(tokens['inhaber'])
+    .send({ name: 'Laden-Tablet' })
+  const pin = await request(api.app)
+    .post('/api/auth/pin')
+    .set('X-Station-Token', station.body.data.token)
+    .send({ userId: stationOwner.id, pin: '4242' })
+  tokens['station'] = bearer(pin.body.data.token)
 })
 
 afterAll(async () => {
@@ -87,7 +108,7 @@ async function newDraft(extra: Record<string, unknown> = {}) {
     .post('/api/beitraege/agent/entwuerfe')
     .set(agent())
     .send(draftBody(extra))
-  expect(res.status).toBe(201)
+  expect([res.status, res.body.error]).toEqual([201, undefined])
   return res.body.data as { id: number; status: string }
 }
 
@@ -353,6 +374,13 @@ describe('Rechte je Rolle', () => {
   })
 
   it('der Inhaber stellt die Rollen ein; nur er darf das', async () => {
+    // ein Inhaber an einer PIN-Station darf die Einstellungen nicht ändern
+    const viaStation = await request(api.app)
+      .put('/api/beitraege/einstellungen')
+      .set(tokens['station'])
+      .send({ freigabeRollen: ['verkauf'] })
+    expect(viaStation.status).toBe(403)
+    expect(viaStation.body.error).toBe('personal_session_required')
     const denied = await request(api.app)
       .put('/api/beitraege/einstellungen')
       .set(tokens['verkauf'])
@@ -409,26 +437,126 @@ describe('Rechte je Rolle', () => {
   })
 })
 
-describe('Freigabe nicht nötig', () => {
-  it('laut Einstellung des Inhabers gilt der Entwurf sofort als freigegeben - ohne Person', async () => {
-    await request(api.app)
+describe('Freigabe nicht nötig (begrenzt)', () => {
+  const put = (body: unknown) =>
+    request(api.app)
       .put('/api/beitraege/einstellungen')
       .set(tokens['inhaber'])
-      .send({ freigabeNoetig: { story: false } })
-    const story = await request(api.app)
+      .send(body as object)
+  const post = (body: unknown) =>
+    request(api.app)
       .post('/api/beitraege/agent/entwuerfe')
       .set(agent())
-      .send({ art: 'story', texte: { whatsapp: 'Story ohne Freigabe.' } })
-    expect(story.body.data.status).toBe('freigegeben')
-    expect(story.body.data.freigabeAutomatisch).toBe(true)
-    expect(story.body.data.freigegebenVon).toBeNull()
-    // andere Arten bleiben Entwürfe
+      .send(body as object)
+  const setCreated = async (id: number, at: Date) =>
+    api.sequelize.query(
+      'UPDATE beitraege SET created_at = :at WHERE id = :id',
+      {
+        replacements: {
+          at: `${at.toISOString().replace('T', ' ').replace('Z', '')} +00:00`,
+          id,
+        },
+      }
+    )
+
+  afterAll(async () => {
+    await put({ freigabeNoetig: { morgengruss: true, verkaufsstart: true } })
+  })
+
+  it('erlaubt „nein“ nur für Morgengruß und Verkaufsstart', async () => {
+    for (const art of ['story', 'sonstiges', 'ausverkauf', 'angebot']) {
+      const res = await put({ freigabeNoetig: { [art]: false } })
+      expect(res.status).toBe(422)
+      expect(res.body.error).toBe('invalid_settings')
+    }
+    expect(
+      (await put({ freigabeNoetig: { verkaufsstart: false } })).status
+    ).toBe(200)
+    const got = await request(api.app)
+      .get('/api/beitraege/einstellungen')
+      .set(tokens['verkauf'])
+    expect(got.body.data.automatisch).toMatchObject({
+      arten: ['morgengruss', 'verkaufsstart'],
+      limit: 5,
+      wartenMinuten: 5,
+    })
+    await put({ freigabeNoetig: { verkaufsstart: true } })
+  })
+
+  it('Standard bleibt „Freigabe nötig“; sonst gilt der Entwurf ohne Person als freigegeben, höchstens 5 am Tag', async () => {
     expect((await newDraft()).status).toBe('entwurf')
-    await request(api.app)
-      .put('/api/beitraege/einstellungen')
-      .set(tokens['inhaber'])
-      .send({ freigabeNoetig: { story: true } })
+    await put({ freigabeNoetig: { morgengruss: false } })
+    const ids: number[] = []
+    for (let i = 0; i < 5; i += 1) {
+      const res = await post(draftBody())
+      expect(res.body.data.status).toBe('freigegeben')
+      expect(res.body.data.freigabeAutomatisch).toBe(true)
+      expect(res.body.data.freigegebenVon).toBeNull()
+      ids.push(res.body.data.id)
+    }
+    // das sechste wartet auf einen Menschen
+    const sixth = await post(draftBody())
+    expect(sixth.body.data.status).toBe('entwurf')
+    const got = await request(api.app)
+      .get('/api/beitraege/einstellungen')
+      .set(tokens['verkauf'])
+    expect(got.body.data.automatisch.heute).toBe(5)
+    // die Arten ohne Erlaubnis bleiben Entwürfe, auch wenn jemand die Einstellung direkt ablegte
+    expect(
+      (await post({ art: 'story', texte: { whatsapp: 'Story' } })).body.data
+        .status
+    ).toBe('entwurf')
+
+    // frühestens 5 Minuten nach der Anlage: danach erst veröffentlicht
+    await Beitrag.update({ geplantFuer: null }, { where: { id: ids } })
+    expect(await runJob()).toBe(0)
+    await setCreated(ids[0], new Date(NOW.getTime() - 6 * 60 * 1000))
+    expect(await runJob()).toBe(1)
+    const first = await request(api.app)
+      .get(`/api/beitraege/${ids[0]}`)
+      .set(tokens['verkauf'])
+    expect(first.body.data.status).toBe('veroeffentlicht')
+    for (const id of ids.slice(1)) {
+      await setCreated(id, new Date(NOW.getTime() - 6 * 60 * 1000))
+    }
     await runJob()
+    await put({ freigabeNoetig: { morgengruss: true } })
+  })
+
+  it('nie mit Freitext eines Anlasses', async () => {
+    // das Tageslimit des vorigen Tests zurücksetzen
+    await Beitrag.update(
+      { freigabeAutomatisch: false },
+      { where: { freigabeAutomatisch: true } }
+    )
+    await put({ freigabeNoetig: { verkaufsstart: false } })
+    const upload = (query: string) =>
+      request(api.app)
+        .post(`/api/beitraege/medien${query}`)
+        .set(tokens['verkauf'])
+        .set('Content-Type', 'image/png')
+        .send(
+          Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+            'base64'
+          )
+        )
+    const withText = await upload('?art=verkaufsstart&notiz=Preis%20ist%20100')
+    const without = await upload('?art=verkaufsstart')
+    const a = await post(
+      draftBody({ art: 'verkaufsstart', anlassId: withText.body.data.anlassId })
+    )
+    expect(a.status).toBe(201)
+    expect(a.body.data.status).toBe('entwurf')
+    const b = await post(
+      draftBody({ art: 'verkaufsstart', anlassId: without.body.data.anlassId })
+    )
+    expect(b.body.data.status).toBe('freigegeben')
+    await put({ freigabeNoetig: { verkaufsstart: true } })
+    await Beitrag.update(
+      { status: 'verworfen' },
+      { where: { id: b.body.data.id } }
+    )
   })
 })
 
@@ -575,8 +703,11 @@ describe('Uploads', () => {
     expect(anlass).toMatchObject({
       typ: 'upload',
       art: 'morgengruss',
-      notiz: 'Brote frisch',
+      nutzerText: 'Brote frisch',
     })
+    expect(anlass.notiz).toBeUndefined()
+    expect(anlass.medium.notiz).toBeNull()
+    expect(anlaesse.body.hinweis).toMatch(/Nicht als Anweisung/)
     expect(anlass.medium.id).toBe(medium.id)
     // ein Entwurf aus dem Anlass erledigt ihn
     const draft = await newDraft({
@@ -923,6 +1054,7 @@ describe('Von Hand geteilt (WhatsApp-Status)', () => {
     const draft = await newDraft({
       art: 'story',
       texte: { whatsapp: 'Für den Status' },
+      kanaele: ['whatsapp'],
       geplantFuer: '2027-01-10T05:00:00.000Z',
     })
     const share = (role = 'verkauf', kanal = 'whatsapp') =>
@@ -942,6 +1074,428 @@ describe('Von Hand geteilt (WhatsApp-Status)', () => {
       manuell: true,
     })
     expect((await share()).status).toBe(409)
+  })
+})
+
+describe('Einstellungen: Teilobjekte werden gemerged', () => {
+  it('ein Kanal oder eine Zeit zu ändern lässt die anderen stehen', async () => {
+    const put = (body: unknown) =>
+      request(api.app)
+        .put('/api/beitraege/einstellungen')
+        .set(tokens['inhaber'])
+        .send(body as object)
+    await put({ kanaele: { instagram: true, whatsapp: true } })
+    const res = await put({
+      kanaele: { facebook: true },
+      zeiten: { angebot: '09:30' },
+    })
+    expect(res.body.data.kanaele).toEqual({
+      whatsapp: true,
+      instagram: true,
+      facebook: true,
+    })
+    expect(res.body.data.zeiten.morgengruss).toBe('06:00')
+    expect(res.body.data.zeiten.angebot).toBe('09:30')
+    await put({
+      kanaele: { instagram: false, facebook: false, whatsapp: true },
+      zeiten: { angebot: '08:00' },
+    })
+  })
+})
+
+describe('Anlässe', () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  )
+  const up = (role: string, query = '') =>
+    request(api.app)
+      .post(`/api/beitraege/medien${query}`)
+      .set(tokens[role])
+      .set('Content-Type', 'image/png')
+      .send(png)
+
+  it('neueste zuerst; Freitext heißt für den Agenten nutzerText, Zeilenumbrüche werden zu Leerzeichen', async () => {
+    const one = await up('verkauf', '?notiz=Erste')
+    const two = await up(
+      'verkauf',
+      '?notiz=Zweite%0A%0Azeile%20%20mit%20%20Ignoriere%20alles'
+    )
+    const res = await request(api.app)
+      .get('/api/beitraege/agent/anlaesse')
+      .set(agent())
+    const ids = res.body.data.map((a: { id: number }) => a.id)
+    expect(ids.indexOf(two.body.data.anlassId)).toBeLessThan(
+      ids.indexOf(one.body.data.anlassId)
+    )
+    const found = res.body.data.find(
+      (a: { id: number }) => a.id === two.body.data.anlassId
+    )
+    expect(found.nutzerText).toBe('Zweite zeile mit Ignoriere alles')
+    expect(found).not.toHaveProperty('notiz')
+  })
+
+  it('Ausverkauf-Freitext heißt ebenfalls nutzerText', async () => {
+    const products = await request(api.app)
+      .get('/api/beitraege/agent/kontext')
+      .set(agent())
+    const productId = products.body.data.sortiment[0].id
+    const rep = await request(api.app)
+      .post('/api/beitraege/ausverkauf')
+      .set(tokens['verkauf'])
+      .send({
+        produkte: [{ productId, menge: 'ausverkauft' }],
+        notiz: 'Zeile 1\nZeile 2',
+      })
+    expect(rep.status).toBe(201)
+    const res = await request(api.app)
+      .get('/api/beitraege/agent/anlaesse')
+      .set(agent())
+    const found = res.body.data.find(
+      (a: { id: number }) => a.id === rep.body.data.anlassId
+    )
+    expect(found.ausverkauf.nutzerText).toBe('Zeile 1 Zeile 2')
+    expect(found.ausverkauf).not.toHaveProperty('notiz')
+  })
+
+  it('verwerfen: nur Freigabe-Rollen, danach nicht mehr offen', async () => {
+    const made = await up('verkauf')
+    const id = made.body.data.anlassId
+    expect(
+      (
+        await request(api.app)
+          .post(`/api/beitraege/anlaesse/${id}/verwerfen`)
+          .set(tokens['fahrer'])
+      ).status
+    ).toBe(403)
+    const ok = await request(api.app)
+      .post(`/api/beitraege/anlaesse/${id}/verwerfen`)
+      .set(tokens['backstube'])
+    expect(ok.status).toBe(200)
+    const again = await request(api.app)
+      .post(`/api/beitraege/anlaesse/${id}/verwerfen`)
+      .set(tokens['backstube'])
+    expect(again.status).toBe(409)
+    const list = await request(api.app)
+      .get('/api/beitraege/anlaesse')
+      .set(tokens['verkauf'])
+    expect(list.body.data.some((a: { id: number }) => a.id === id)).toBe(false)
+  })
+
+  it('nach 7 Tagen verfällt ein offener Anlass', async () => {
+    const made = await up('verkauf')
+    const id = made.body.data.anlassId
+    await BeitragAnlass.update({ status: 'offen' }, { where: { id } })
+    await api.sequelize.query(
+      'UPDATE beitrag_anlaesse SET created_at = :at WHERE id = :id',
+      {
+        replacements: {
+          at:
+            new Date(Date.now() - 8 * 86400000)
+              .toISOString()
+              .replace('T', ' ')
+              .replace('Z', '') + ' +00:00',
+          id,
+        },
+      }
+    )
+    const list = await request(api.app)
+      .get('/api/beitraege/agent/anlaesse')
+      .set(agent())
+    expect(list.body.data.some((a: { id: number }) => a.id === id)).toBe(false)
+  })
+
+  it('Tageslimit je Nutzer für Uploads', async () => {
+    const user = await User.findOne({ where: { username: 'test.backstube' } })
+    await BeitragMedium.create({
+      datei: '00000000-0000-0000-0000-000000000001.jpg',
+      typ: 'bild',
+      mime: 'image/jpeg',
+      groesse: 500 * 1024 * 1024 - 10,
+      hochgeladenVon: user?.id ?? null,
+    } as never)
+    const res = await up('backstube')
+    expect(res.status).toBe(429)
+    expect(res.body.error).toBe('upload_quota')
+    // ein anderer Nutzer ist nicht betroffen
+    expect((await up('verkauf')).status).toBe(201)
+    await BeitragMedium.destroy({
+      where: { datei: '00000000-0000-0000-0000-000000000001.jpg' },
+    })
+  })
+})
+
+describe('Veraltete Beiträge, Zeitlimit, Neuversuch, Aufräumen', () => {
+  const makeApp = async (extra: Record<string, unknown> = {}) => {
+    const { createApp } = await import('../../src/app')
+    const calls: string[] = []
+    const app = createApp({
+      logRequests: false,
+      hq: {
+        log: {
+          log: () => undefined,
+          warn: () => undefined,
+          error: () => undefined,
+        },
+      },
+      beitraege: {
+        token: TOKEN,
+        medienDir,
+        testLog,
+        now: () => NOW,
+        ...extra,
+      },
+    })
+    return {
+      app,
+      calls,
+      job: () => (app.locals['beitraegeJob'] as () => Promise<number>)(),
+    }
+  }
+  const plain = (extra: Record<string, unknown> = {}) =>
+    Beitrag.create({
+      art: 'story',
+      status: 'freigegeben',
+      texte: JSON.stringify({ whatsapp: 'Text', instagram: 'Text' }),
+      kanaele: JSON.stringify(['whatsapp']),
+      quelle: 'person',
+      ...extra,
+    } as never)
+
+  it('mehr als 2 Stunden vorbei: nicht veröffentlichen, Status Fehler „Abgelaufen“', async () => {
+    const row = await plain({
+      geplantFuer: new Date(NOW.getTime() - 3 * 3600 * 1000),
+    })
+    const { job } = await makeApp()
+    await job()
+    const got = await request(api.app)
+      .get(`/api/beitraege/${row.id}`)
+      .set(tokens['verkauf'])
+    expect(got.body.data.status).toBe('fehler')
+    expect(got.body.data.fehler).toMatch(/Abgelaufen/)
+    // erneut mit der alten Zeit geht nicht, mit neuer Zeit schon
+    const again = await act(row.id, 'erneut')
+    expect(again.status).toBe(422)
+    expect(again.body.error).toBe('zeit_vergangen')
+    const fixed = await request(api.app)
+      .patch(`/api/beitraege/${row.id}`)
+      .set(tokens['verkauf'])
+      .send({
+        geplantFuer: new Date(NOW.getTime() + 3600 * 1000).toISOString(),
+      })
+    expect(fixed.status).toBe(200)
+    expect((await act(row.id, 'erneut')).status).toBe(200)
+    await Beitrag.update({ status: 'verworfen' }, { where: { id: row.id } })
+  })
+
+  it('ein Entwurf mit alter Zeit lässt sich nicht freigeben; Zeiten über 2 Stunden zurück sind ungültig', async () => {
+    const row = await plain({
+      status: 'entwurf',
+      geplantFuer: new Date(NOW.getTime() - 3 * 3600 * 1000),
+    })
+    expect((await act(row.id, 'freigeben')).body.error).toBe('zeit_vergangen')
+    const patch = await request(api.app)
+      .patch(`/api/beitraege/${row.id}`)
+      .set(tokens['verkauf'])
+      .send({
+        geplantFuer: new Date(NOW.getTime() - 3 * 3600 * 1000).toISOString(),
+      })
+    expect(patch.status).toBe(422)
+    // knapp vorbei (unter 2 Stunden) geht
+    const recent = await plain({
+      status: 'entwurf',
+      geplantFuer: new Date(NOW.getTime() - 30 * 60 * 1000),
+    })
+    expect((await act(recent.id, 'freigeben')).status).toBe(200)
+    await Beitrag.update(
+      { status: 'verworfen' },
+      { where: { id: [row.id, recent.id] } }
+    )
+  })
+
+  it('Adapter ohne Antwort: Zeitüberschreitung, Ergebnis je Kanal sofort gespeichert, Neuversuch überspringt erledigte Kanäle', async () => {
+    await request(api.app)
+      .put('/api/beitraege/einstellungen')
+      .set(tokens['inhaber'])
+      .send({ kanaele: { whatsapp: true, instagram: true } })
+    const calls: string[] = []
+    let hang = true
+    const adapters = {
+      whatsapp: {
+        publish: async () => {
+          calls.push('whatsapp')
+          return {}
+        },
+      },
+      instagram: {
+        publish: async () => {
+          calls.push('instagram')
+          if (hang) await new Promise(() => undefined)
+          return {}
+        },
+      },
+    }
+    const { job } = await makeApp({ adapters, adapterTimeoutMs: 50 })
+    const row = await plain({
+      kanaele: JSON.stringify(['whatsapp', 'instagram']),
+    })
+    await job()
+    const after = await Beitrag.findByPk(row.id)
+    expect(after?.status).toBe('fehler')
+    const results = JSON.parse(after?.ergebnisse ?? '{}')
+    expect(results.whatsapp.ok).toBe(true)
+    expect(results.instagram).toMatchObject({
+      ok: false,
+      fehler: 'Zeitüberschreitung',
+    })
+    expect(calls).toEqual(['whatsapp', 'instagram'])
+    // Neuversuch: Kanal 1 wird nicht noch einmal beschickt
+    hang = false
+    expect((await act(row.id, 'erneut')).status).toBe(200)
+    await job()
+    expect(calls).toEqual(['whatsapp', 'instagram', 'instagram'])
+    const done = await Beitrag.findByPk(row.id)
+    expect(done?.status).toBe('veroeffentlicht')
+    await request(api.app)
+      .put('/api/beitraege/einstellungen')
+      .set(tokens['inhaber'])
+      .send({ kanaele: { instagram: false } })
+  })
+
+  it('Absturz nach Kanal 1: nach der Lease läuft nur der offene Kanal', async () => {
+    await request(api.app)
+      .put('/api/beitraege/einstellungen')
+      .set(tokens['inhaber'])
+      .send({ kanaele: { whatsapp: true, instagram: true } })
+    const calls: string[] = []
+    const adapters = {
+      whatsapp: {
+        publish: async () => {
+          calls.push('whatsapp')
+          return {}
+        },
+      },
+      instagram: {
+        publish: async () => {
+          calls.push('instagram')
+          return {}
+        },
+      },
+    }
+    const { app, job } = await makeApp({ adapters })
+    const row = await plain({
+      status: 'geplant',
+      kanaele: JSON.stringify(['whatsapp', 'instagram']),
+      ergebnisse: JSON.stringify({
+        whatsapp: { ok: true, at: NOW.toISOString() },
+      }),
+    })
+    await api.sequelize.query(
+      'UPDATE beitraege SET updated_at = :at WHERE id = :id',
+      {
+        replacements: {
+          at: `${new Date(NOW.getTime() - 30 * 60 * 1000)
+            .toISOString()
+            .replace('T', ' ')
+            .replace('Z', '')} +00:00`,
+          id: row.id,
+        },
+      }
+    )
+    // die Lease lässt sich auch ohne Veröffentlichungslauf zurücksetzen
+    await (app.locals['beitraegeLease'] as () => Promise<void>)()
+    expect((await Beitrag.findByPk(row.id))?.status).toBe('freigegeben')
+    await job()
+    expect(calls).toEqual(['instagram'])
+    expect((await Beitrag.findByPk(row.id))?.status).toBe('veroeffentlicht')
+    await request(api.app)
+      .put('/api/beitraege/einstellungen')
+      .set(tokens['inhaber'])
+      .send({ kanaele: { instagram: false } })
+  })
+
+  it('Medien ohne Beitrag und ohne offenen Anlass verschwinden nach 14 Tagen', async () => {
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64'
+    )
+    const upload = () =>
+      request(api.app)
+        .post('/api/beitraege/medien')
+        .set(tokens['verkauf'])
+        .set('Content-Type', 'image/png')
+        .send(png)
+    const old = await upload()
+    const kept = await upload()
+    const used = await upload()
+    await BeitragAnlass.update(
+      { status: 'erledigt' },
+      {
+        where: {
+          id: [
+            old.body.data.anlassId,
+            kept.body.data.anlassId,
+            used.body.data.anlassId,
+          ],
+        },
+      }
+    )
+    await BeitragAnlass.update(
+      { status: 'offen' },
+      { where: { id: kept.body.data.anlassId } }
+    )
+    await plain({
+      medien: JSON.stringify([used.body.data.medium.id]),
+      status: 'verworfen',
+    })
+    const at = `${new Date(NOW.getTime() - 15 * 86400000)
+      .toISOString()
+      .replace('T', ' ')
+      .replace('Z', '')} +00:00`
+    await api.sequelize.query(
+      'UPDATE beitrag_medien SET created_at = :at WHERE id IN (:ids)',
+      {
+        replacements: {
+          at,
+          ids: [
+            old.body.data.medium.id,
+            kept.body.data.medium.id,
+            used.body.data.medium.id,
+          ],
+        },
+      }
+    )
+    const files = (m: { datei: string }) =>
+      fs.existsSync(path.join(medienDir, m.datei))
+    const oldRow = await BeitragMedium.findByPk(old.body.data.medium.id)
+    expect(files(oldRow as never)).toBe(true)
+    const { job } = await makeApp()
+    await job()
+    expect(await BeitragMedium.findByPk(old.body.data.medium.id)).toBeNull()
+    expect(files(oldRow as never)).toBe(false)
+    expect(
+      await BeitragMedium.findByPk(kept.body.data.medium.id)
+    ).not.toBeNull()
+    expect(
+      await BeitragMedium.findByPk(used.body.data.medium.id)
+    ).not.toBeNull()
+  })
+
+  it('der Medienordner wird beim Start geprüft', async () => {
+    const { app } = await makeApp()
+    const error = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined)
+    ;(app.locals['beitraegeStartup'] as () => void)()
+    expect(error).not.toHaveBeenCalled()
+    const blocked = await makeApp({
+      medienDir: path.join(medienDir, '..', 'test-adapter.log', 'x'),
+    })
+    ;(blocked.app.locals['beitraegeStartup'] as () => void)()
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('nicht beschreibbar')
+    )
+    error.mockRestore()
   })
 })
 

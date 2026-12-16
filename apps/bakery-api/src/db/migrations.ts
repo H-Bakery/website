@@ -209,7 +209,7 @@ export const MIGRATIONS: MigrationEntry[] = [
   {
     // TASK-101: beitraege, beitrag_medien, beitrag_anlaesse - Marketing-
     // Beiträge mit Freigabe durch Menschen, additive
-    name: '20271001000000-beitraege.js',
-    module: require('../../migrations/20271001000000-beitraege.js'),
+    name: '20271001000100-beitraege.js',
+    module: require('../../migrations/20271001000100-beitraege.js'),
   },
 ]

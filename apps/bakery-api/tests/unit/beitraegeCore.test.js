@@ -269,3 +269,70 @@ describe('Medien', () => {
     expect(core.MEDIEN_DATEI.test('../../etc/passwd')).toBe(false)
   })
 })
+
+describe('Begrenzungen (Review TASK-101)', () => {
+  const settings = core.defaultSettings()
+
+  it('defaultPlanTime setzt nie eine vergangene Zeit', () => {
+    const before = new Date('2026-12-15T04:00:00Z') // 05:00 Berlin
+    expect(
+      core.defaultPlanTime(settings, 'morgengruss', '2026-12-15', before)
+    ).toEqual(new Date('2026-12-15T05:00:00Z'))
+    const late = new Date('2026-12-15T09:00:00Z')
+    expect(
+      core.defaultPlanTime(settings, 'morgengruss', '2026-12-15', late)
+    ).toEqual(new Date(late.getTime() + 5 * 60 * 1000))
+    expect(
+      core.defaultPlanTime(settings, 'story', '2026-12-15', late)
+    ).toBeNull()
+  })
+
+  it('isStale: mehr als 2 Stunden vorbei', () => {
+    const now = new Date('2026-12-15T12:00:00Z')
+    expect(core.isStale({ geplantFuer: null }, now)).toBe(false)
+    expect(core.isStale({ geplantFuer: '2026-12-15T10:30:00Z' }, now)).toBe(
+      false
+    )
+    expect(core.isStale({ geplantFuer: '2026-12-15T09:59:00Z' }, now)).toBe(
+      true
+    )
+  })
+
+  it('Einstellungen: „keine Freigabe“ nur für Morgengruß und Verkaufsstart', () => {
+    expect(
+      core.normalizeSettings({ freigabeNoetig: { morgengruss: false } }).ok
+    ).toBe(true)
+    for (const art of ['angebot', 'ausverkauf', 'story', 'sonstiges']) {
+      expect(
+        core.normalizeSettings({ freigabeNoetig: { [art]: false } }).ok
+      ).toBe(false)
+    }
+  })
+
+  it('autoFreigabeErlaubt: nie mit Anlass-Freitext, nie für andere Arten', () => {
+    const s = core.normalizeSettings({
+      freigabeNoetig: { morgengruss: false },
+    }).settings
+    expect(core.autoFreigabeErlaubt(s, 'morgengruss', false)).toBe(true)
+    expect(core.autoFreigabeErlaubt(s, 'morgengruss', true)).toBe(false)
+    expect(core.autoFreigabeErlaubt(s, 'verkaufsstart', false)).toBe(false)
+    expect(core.autoFreigabeErlaubt(s, 'story', false)).toBe(false)
+  })
+
+  it('Notiz: Zeilenumbrüche werden zu Leerzeichen', () => {
+    expect(core.normalizeNotiz('a\r\n\r\nb\n  c').value).toBe('a b c')
+  })
+
+  it('mp4DurationFromFile liest nur moov aus einer Datei', () => {
+    const fs = require('fs')
+    const os = require('os')
+    const path = require('path')
+    const file = path.join(os.tmpdir(), `mp4-${process.pid}.mp4`)
+    fs.writeFileSync(file, Buffer.concat([mp4(12), Buffer.alloc(0)]))
+    try {
+      expect(core.mp4DurationFromFile(fs, file)).toBeCloseTo(12, 1)
+    } finally {
+      fs.rmSync(file, { force: true })
+    }
+  })
+})

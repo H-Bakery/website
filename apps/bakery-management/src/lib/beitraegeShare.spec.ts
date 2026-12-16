@@ -14,7 +14,7 @@ describe('shareForStatus', () => {
         download: jest.fn(),
       }
     )
-    expect(outcome).toBe('geteilt')
+    expect(outcome.outcome).toBe('geteilt')
     expect(writeText).toHaveBeenCalledWith('Guten Morgen!')
     expect(share).toHaveBeenCalledWith({ text: 'Guten Morgen!', files: [f] })
   })
@@ -33,7 +33,7 @@ describe('shareForStatus', () => {
         download,
       }
     )
-    expect(outcome).toBe('abgebrochen')
+    expect(outcome.outcome).toBe('abgebrochen')
     expect(download).not.toHaveBeenCalled()
   })
 
@@ -54,7 +54,7 @@ describe('shareForStatus', () => {
         { text: 'T', file: f },
         { navigator: nav, download }
       )
-      expect(outcome).toBe('heruntergeladen')
+      expect(outcome.outcome).toBe('heruntergeladen')
       expect(download).toHaveBeenCalledWith(f)
     }
     expect(writeText).toHaveBeenCalledWith('T')
@@ -72,24 +72,34 @@ describe('shareForStatus', () => {
         download,
       }
     )
-    expect(outcome).toBe('heruntergeladen')
+    expect(outcome.outcome).toBe('heruntergeladen')
   })
 
   it('nur Text: teilt den Text, sonst kopiert', async () => {
     const share = jest.fn().mockResolvedValue(undefined)
     expect(
-      await shareForStatus({ text: 'Nur Text' }, { navigator: { share } })
+      (await shareForStatus({ text: 'Nur Text' }, { navigator: { share } }))
+        .outcome
     ).toBe('geteilt')
-    expect(
-      await shareForStatus(
-        { text: 'Nur Text' },
-        {
-          navigator: {
-            clipboard: { writeText: jest.fn().mockResolvedValue(undefined) },
-          },
-        }
-      )
-    ).toBe('kopiert')
+    const copied = await shareForStatus(
+      { text: 'Nur Text' },
+      {
+        navigator: {
+          clipboard: { writeText: jest.fn().mockResolvedValue(undefined) },
+        },
+      }
+    )
+    expect(copied).toEqual({ outcome: 'kopiert', textKopiert: true })
+    // Ablage verweigert und nichts zu teilen: ehrlich „nicht möglich“
+    const none = await shareForStatus(
+      { text: 'Nur Text' },
+      {
+        navigator: {
+          clipboard: { writeText: jest.fn().mockRejectedValue(new Error('x')) },
+        },
+      }
+    )
+    expect(none).toEqual({ outcome: 'nicht_moeglich', textKopiert: false })
   })
 
   it('copyText meldet, ob die Ablage ging', async () => {

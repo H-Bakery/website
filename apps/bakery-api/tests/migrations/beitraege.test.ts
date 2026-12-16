@@ -7,7 +7,7 @@ import { QueryTypes, Sequelize } from 'sequelize'
 import { openDatabase } from '../../src/db/database'
 import { runMigrations } from '../../src/db/migrate'
 
-const migration = require('../../migrations/20271001000000-beitraege.js')
+const migration = require('../../migrations/20271001000100-beitraege.js')
 const quiet = { log: () => undefined }
 
 async function tables(sequelize: Sequelize): Promise<string[]> {

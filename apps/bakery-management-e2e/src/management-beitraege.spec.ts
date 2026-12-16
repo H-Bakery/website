@@ -138,10 +138,10 @@ test('Foto hochladen, Ausverkauf melden: beides liegt für den Agenten bereit', 
       headers: { Authorization: `Bearer ${E2E_AGENT_TOKEN}` },
     })
     const { data } = (await response.json()) as {
-      data: { typ: string; notiz: string | null }[]
+      data: { typ: string; nutzerText: string | null }[]
     }
     expect(
-      data.some((a) => a.typ === 'upload' && a.notiz === 'Frische Brote')
+      data.some((a) => a.typ === 'upload' && a.nutzerText === 'Frische Brote')
     ).toBe(true)
     expect(data.some((a) => a.typ === 'ausverkauf')).toBe(true)
   } finally {

@@ -15,6 +15,14 @@ export type ShareOutcome =
   | 'heruntergeladen'
   /** Nur Text, kopiert. */
   | 'kopiert'
+  /** Weder Teilen noch Download noch Kopieren ging. */
+  | 'nicht_moeglich'
+
+export interface ShareResult {
+  outcome: ShareOutcome
+  /** Wurde der Text in die Zwischenablage kopiert? */
+  textKopiert: boolean
+}
 
 export interface ShareEnvironment {
   navigator?: {
@@ -58,7 +66,7 @@ export async function shareForStatus(
     navigator: typeof navigator === 'undefined' ? undefined : navigator,
     download: browserDownload,
   }
-): Promise<ShareOutcome> {
+): Promise<ShareResult> {
   const nav = env.navigator
   // Die Ablage startet sofort und ohne Warten: `share()` braucht die
   // „Nutzergeste“ des Klicks und darf nicht hinter einem `await` stehen.
@@ -71,20 +79,19 @@ export async function shareForStatus(
   if (canShare && nav?.share) {
     try {
       await nav.share(data)
-      await copied
-      return 'geteilt'
+      return { outcome: 'geteilt', textKopiert: await copied }
     } catch (error) {
-      await copied
+      const textKopiert = await copied
       if (error instanceof Error && error.name === 'AbortError') {
-        return 'abgebrochen'
+        return { outcome: 'abgebrochen', textKopiert }
       }
       // sonst: unten wie ohne Share-API weiter
     }
   }
-  await copied
+  const textKopiert = await copied
   if (input.file) {
     ;(env.download ?? browserDownload)(input.file)
-    return 'heruntergeladen'
+    return { outcome: 'heruntergeladen', textKopiert }
   }
-  return 'kopiert'
+  return { outcome: textKopiert ? 'kopiert' : 'nicht_moeglich', textKopiert }
 }

@@ -44,13 +44,28 @@ const STATUS_COLOR: Record<
   verworfen: 'default',
 }
 
-const SHARE_TEXT: Record<ShareOutcome, string> = {
-  geteilt:
-    'Geteilt. Wenn der Status steht, unten „Als geteilt markieren“ drücken.',
-  abgebrochen: 'Teilen abgebrochen. Der Text ist trotzdem kopiert.',
-  heruntergeladen:
-    'Die Datei wurde heruntergeladen und der Text kopiert. In WhatsApp unter „Status“ beides einfügen.',
-  kopiert: 'Der Text ist kopiert. In WhatsApp unter „Status“ einfügen.',
+const NOT_COPIED =
+  'Der Text konnte nicht kopiert werden - bitte aus der Vorschau von Hand kopieren.'
+
+function shareMessage(outcome: ShareOutcome, textKopiert: boolean): string {
+  switch (outcome) {
+    case 'geteilt':
+      return `Geteilt. Wenn der Status steht, unten „Als geteilt markieren“ drücken.${
+        textKopiert ? '' : ` ${NOT_COPIED}`
+      }`
+    case 'abgebrochen':
+      return textKopiert
+        ? 'Teilen abgebrochen. Der Text ist trotzdem kopiert.'
+        : `Teilen abgebrochen. ${NOT_COPIED}`
+    case 'heruntergeladen':
+      return textKopiert
+        ? 'Die Datei wurde heruntergeladen und der Text kopiert. In WhatsApp unter „Status“ beides einfügen.'
+        : `Die Datei wurde heruntergeladen. ${NOT_COPIED}`
+    case 'kopiert':
+      return 'Der Text ist kopiert. In WhatsApp unter „Status“ einfügen.'
+    default:
+      return 'Teilen und Kopieren sind auf diesem Gerät nicht möglich. Bitte den Text aus der Vorschau von Hand kopieren.'
+  }
 }
 
 export function formatPlan(iso: string | null): string {
@@ -213,11 +228,11 @@ export function BeitragCard({
   const share = async () => {
     setInfo(null)
     // Die Datei liegt schon bereit (useMedium): share() muss im Klick laufen.
-    const outcome = await shareForStatus({
+    const { outcome, textKopiert } = await shareForStatus({
       text: beitrag.texte.whatsapp ?? '',
       file: media.file,
     })
-    setInfo(SHARE_TEXT[outcome])
+    setInfo(shareMessage(outcome, textKopiert))
   }
 
   return (
@@ -253,6 +268,20 @@ export function BeitragCard({
             ? ' · ohne Freigabe (Einstellung)'
             : ''}
         </Typography>
+        {['entwurf', 'fehler'].includes(beitrag.status) &&
+          beitrag.geplantFuer &&
+          new Date(beitrag.geplantFuer).getTime() < Date.now() && (
+            <Alert
+              severity="warning"
+              data-testid={`beitrag-vergangen-${beitrag.id}`}
+            >
+              Die geplante Zeit ist schon vorbei.{' '}
+              {Date.now() - new Date(beitrag.geplantFuer).getTime() >
+              2 * 3600 * 1000
+                ? 'Sie liegt mehr als 2 Stunden zurück: bitte zuerst eine neue Zeit wählen („Text oder Zeit ändern“).'
+                : 'Nach der Freigabe wird der Beitrag sofort veröffentlicht.'}
+            </Alert>
+          )}
         {media.failed && (
           <Alert severity="warning">Das Bild oder Video lädt nicht.</Alert>
         )}

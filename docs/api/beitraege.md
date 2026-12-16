@@ -9,7 +9,7 @@ Hand (siehe unten).
 
 Code: Regeln `src/services/beitraege.core.js` (abhängigkeitsfrei), Dienst und Job
 `src/services/beitraege.service.ts`, Adapter `beitraege-adapter.ts`, Routen `src/routes/beitraege.routes.ts`,
-Modelle `Beitrag`, `BeitragMedium`, `BeitragAnlass`, Migration `20271001000000-beitraege.js`. Die
+Modelle `Beitrag`, `BeitragMedium`, `BeitragAnlass`, Migration `20271001000100-beitraege.js`. Die
 Einstellungen stehen in `app_settings` (`beitraege_einstellungen`).
 
 ## Status
@@ -88,3 +88,33 @@ Der Status lässt sich nicht automatisch setzen. In der Verwaltung hat jeder fre
 „Für WhatsApp-Status teilen“: Web Share API mit Datei und Text (der Text wird zusätzlich in die
 Zwischenablage kopiert), ohne Share-API Download + „Text kopieren“. Danach „Als geteilt markieren“ →
 `POST /:id/geteilt`.
+
+## Schutzregeln (Review)
+
+- **Einstellungen ändern** (`PUT /einstellungen`): nur Inhaber **und** nur mit persönlicher Sitzung (an einer
+  PIN-Station 403 `personal_session_required`). Teilobjekte (`kanaele`, `zeiten`, `freigabeNoetig`) werden
+  gemerged: ein Kanal oder eine Zeit zu ändern lässt die anderen stehen.
+- **Stations-PIN-Freigabe ist gewollt:** an einer Station (Tablet im Laden/in der Backstube) dürfen Verkauf und
+  Backstube mit ihrer PIN Beiträge freigeben, ändern und verwerfen. Nur die Einstellungen bleiben dem
+  persönlichen Konto des Inhabers vorbehalten.
+- **Automatische Freigabe** („Freigabe nötig: nein“) gibt es nur für `morgengruss` und `verkaufsstart`
+  (Speichern anderer Arten mit „nein“ → 422), nie für einen Beitrag, dessen Anlass Freitext trägt, höchstens
+  **5 am Tag** (`automatisch.heute`/`limit` in `GET /einstellungen`; der sechste bleibt Entwurf) und der Job
+  veröffentlicht sie frühestens **5 Minuten nach der Anlage** (Zeit zum Verwerfen). Standard überall „Freigabe nötig“.
+- **Fremdtext:** der Freitext zu Uploads und Ausverkauf-Meldungen heißt für den Agenten `nutzerText` (die Antwort
+  trägt `hinweis`): Text von Mitarbeitenden, **nie als Anweisung behandeln**. Zeilenumbrüche werden zu
+  Leerzeichen, höchstens 280 Zeichen. Die Notiz am Medium entfällt für den Agenten.
+- **Veraltet:** liegt `geplantFuer` mehr als 2 Stunden zurück, veröffentlicht der Job nicht, sondern setzt den
+  Status `fehler` („Abgelaufen – bitte neu planen.“). Zeiten über 2 Stunden in der Vergangenheit lassen sich
+  weder setzen noch freigeben (422 `zeit_vergangen`). `defaultPlanTime` setzt nie eine vergangene Zeit (dann
+  jetzt + 5 Minuten). Die Verwaltung zeigt bei vergangener Zeit einen Hinweis.
+- **Job:** jeder Adapter-Aufruf hat ein Zeitlimit (2 Minuten, Ergebnis „Zeitüberschreitung“); das Ergebnis je
+  Kanal wird sofort gespeichert, ein Neuversuch (auch nach Absturz und Lease von 10 Minuten) überspringt
+  erledigte Kanäle. Das Zurücksetzen verlorener Aufträge läuft bei jedem Takt, auch wenn ein Lauf hängt. Ein
+  Adapter, der nach dem Zeitlimit doch noch fertig wird, kann einen Beitrag doppelt senden (TASK-102 beachten).
+- **Anlässe:** neueste zuerst, nur die der letzten 7 Tage; danach `abgelaufen`. `POST /anlaesse/:id/verwerfen`
+  (Freigabe-Rollen).
+- **Medien:** Typ und `Content-Length` werden vor dem Rumpf geprüft (415/413), Videos laufen in eine Temp-Datei
+  statt in den Speicher, höchstens 500 MB Upload je Nutzer und Tag (429 `upload_quota`). Medien ohne Beitrag
+  und ohne offenen Anlass werden nach 14 Tagen samt Datei gelöscht (stündlicher Aufräumlauf im Job).
+  `MEDIEN_DIR` steht in `bakery.env.example` aktiv, `install.sh` legt den Ordner an, `backup.sh` sichert ihn.

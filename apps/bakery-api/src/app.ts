@@ -536,6 +536,10 @@ export function createApp(options: CreateAppOptions = {}): Application {
   })
   // `server.ts` ruft das regelmäßig auf: fällige freigegebene Beiträge → Adapter.
   app.locals['beitraegeJob'] = () => beitraege.service.publishDue()
+  app.locals['beitraegeLease'] = () => beitraege.service.resetStaleClaims()
+  app.locals['beitraegeStartup'] = () => {
+    beitraege.service.checkMedienDir()
+  }
   // Tests: wait for the background catch-ups a GET started.
   app.locals['backzettelIdle'] = () => backzettel.service.idle()
   // TASK-042 Dienstplan: employees, shifts, absences, vacation balance;

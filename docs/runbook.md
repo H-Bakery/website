@@ -379,7 +379,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST http://<Adresse der Box>/api/ei
 (`MARKETING_AGENT_TOKEN` in `/etc/bakery/bakery.env`, mindestens 32 Zeichen, sonst 503) über Loopback; beide
 Caddyfiles antworten dort von außen mit 404 und lassen für `POST /api/beitraege/medien` 101 MB zu - die
 Caddyfile also wie oben neu installieren (`install.sh`, `reload caddy`). Uploads liegen in `MEDIEN_DIR`
-(`/var/lib/bakery/medien`). Bis TASK-102 schreibt der Veröffentlichungslauf nur in `BEITRAEGE_TEST_LOG`.
+(`/var/lib/bakery/medien`, von `install.sh` angelegt, Besitzer `bakery`; die API warnt beim Start laut, wenn der Ordner nicht beschreibbar ist; `backup.sh` sichert ihn off-site mit). Bis TASK-102 schreibt der Veröffentlichungslauf nur in `BEITRAEGE_TEST_LOG`.
 Details: [api/beitraege.md](api/beitraege.md).
 
 **WhatsApp-Antworten (TASK-094, Standard aus).** Mit `WHATSAPP_ANTWORTEN=an` in `/etc/bakery/bakery.env`

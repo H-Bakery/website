@@ -206,12 +206,19 @@ export async function startServer(
   const beitraegeJob = app.locals['beitraegeJob'] as
     | (() => Promise<number>)
     | undefined
+  const beitraegeLease = app.locals['beitraegeLease'] as
+    | (() => Promise<void>)
+    | undefined
+  ;(app.locals['beitraegeStartup'] as (() => void) | undefined)?.()
   let publishing = false
   const beitraegeTimer = beitraegeJob
     ? setInterval(() => {
+        // Verlorene Aufträge zurücksetzen - auch wenn ein Lauf gerade hängt.
+        void beitraegeLease?.().catch(() => undefined)
         if (publishing) return
         publishing = true
-        beitraegeJob()
+        Promise.resolve()
+          .then(() => beitraegeJob())
           .catch((error) =>
             console.warn(
               '[WARN] Beiträge: Veröffentlichungslauf fehlgeschlagen:',

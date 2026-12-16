@@ -20,6 +20,7 @@ import {
 } from '../../../components/layout'
 import {
   ART_LABELS,
+  discardAnlass,
   getBeitraegeSettings,
   listAnlaesse,
   listBeitraege,
@@ -45,7 +46,13 @@ const EMPTY_TEXT: Record<'heute' | 'geplant' | 'erledigt', string> = {
   erledigt: 'Noch nichts veröffentlicht oder verworfen.',
 }
 
-function AnlassRow({ anlass }: { anlass: Anlass }) {
+function AnlassRow({
+  anlass,
+  onDiscard,
+}: {
+  anlass: Anlass
+  onDiscard?: (anlass: Anlass) => void
+}) {
   return (
     <Paper variant="outlined" sx={{ p: 2 }} data-testid={`anlass-${anlass.id}`}>
       <Typography variant="subtitle2">
@@ -75,8 +82,21 @@ function AnlassRow({ anlass }: { anlass: Anlass }) {
         </Typography>
       )}
       <Typography variant="caption" color="text.secondary">
-        Wartet auf den Entwurf des Marketing-Assistenten.
+        Wartet auf den Entwurf des Marketing-Assistenten (verfällt nach 7
+        Tagen).
       </Typography>
+      {onDiscard && (
+        <Box>
+          <Button
+            color="error"
+            size="small"
+            onClick={() => onDiscard(anlass)}
+            sx={{ minHeight: 44 }}
+          >
+            Verwerfen
+          </Button>
+        </Box>
+      )}
     </Paper>
   )
 }
@@ -219,7 +239,29 @@ export default function BeitraegeClient() {
           {anlaesse.length === 0 ? (
             <EmptyState title="Keine offenen Anlässe." />
           ) : (
-            anlaesse.map((a) => <AnlassRow key={a.id} anlass={a} />)
+            anlaesse.map((a) => (
+              <AnlassRow
+                key={a.id}
+                anlass={a}
+                onDiscard={
+                  settings?.darfFreigeben
+                    ? async (anlass) => {
+                        try {
+                          await discardAnlass(anlass.id)
+                          void load()
+                        } catch (err) {
+                          setError(
+                            preorderErrorMessage(
+                              err,
+                              'Das Verwerfen hat nicht geklappt.'
+                            )
+                          )
+                        }
+                      }
+                    : undefined
+                }
+              />
+            ))
           )}
         </Stack>
       )}

@@ -33,6 +33,11 @@ export function BeitraegeSettingsPanel({
   onSaved: (s: BeitraegeSettings) => void
 }) {
   const [draft, setDraft] = useState<BeitraegeSettings>(settings)
+  const autoArten = settings.automatisch?.arten ?? [
+    'morgengruss',
+    'verkaufsstart',
+  ]
+  const limit = settings.automatisch?.limit ?? 5
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
@@ -157,6 +162,7 @@ export function BeitraegeSettingsPanel({
               control={
                 <Switch
                   checked={draft.freigabeNoetig[art]}
+                  disabled={!autoArten.includes(art)}
                   onChange={(e) =>
                     setDraft((d) => ({
                       ...d,
@@ -176,8 +182,12 @@ export function BeitraegeSettingsPanel({
           </Stack>
         ))}
         <Typography variant="body2" color="text.secondary">
-          Ohne „Freigabe nötig“ gilt ein Entwurf dieser Art sofort als
-          freigegeben.
+          Ohne „Freigabe nötig“ gilt ein Entwurf als freigegeben - nur für
+          Morgengruß und Verkaufsstart, höchstens {limit} am Tag (heute{' '}
+          {settings.automatisch?.heute ?? 0}), nie mit Freitext aus einem Anlass
+          und frühestens {settings.automatisch?.wartenMinuten ?? 5} Minuten nach
+          dem Entwurf, damit noch Zeit zum Verwerfen bleibt. Alle anderen Arten
+          brauchen immer eine Freigabe.
         </Typography>
       </Stack>
 

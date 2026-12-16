@@ -106,6 +106,13 @@ export interface BeitraegeSettings {
   freigabeNoetig: Record<BeitragArt, boolean>
   aktionen: Aktion[]
   darfFreigeben: boolean
+  /** Automatische Freigabe: erlaubte Arten, heute genutzt, Tageslimit. */
+  automatisch?: {
+    arten: BeitragArt[]
+    heute: number
+    limit: number
+    wartenMinuten: number
+  }
 }
 
 export interface Anlass {
@@ -153,7 +160,7 @@ export async function getBeitraegeSettings(): Promise<BeitraegeSettings> {
 }
 
 export async function saveBeitraegeSettings(
-  settings: Partial<Omit<BeitraegeSettings, 'darfFreigeben'>>
+  settings: Partial<Omit<BeitraegeSettings, 'darfFreigeben' | 'automatisch'>>
 ): Promise<BeitraegeSettings> {
   const res = await apiClient.put<BeitraegeSettings>(
     `${BASE}/einstellungen`,
@@ -171,6 +178,11 @@ export async function updateBeitrag(
 ): Promise<Beitrag> {
   const res = await apiClient.patch<Beitrag>(`${BASE}/${id}`, patch)
   return res?.data as Beitrag
+}
+
+/** Einen offenen Anlass verwerfen. */
+export async function discardAnlass(id: number): Promise<void> {
+  await apiClient.post(`${BASE}/anlaesse/${id}/verwerfen`, {})
 }
 
 export async function actOnBeitrag(

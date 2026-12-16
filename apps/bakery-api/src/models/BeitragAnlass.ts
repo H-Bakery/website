@@ -22,7 +22,9 @@ export class BeitragAnlass extends Model<
   declare mediumId: CreationOptional<number | null>
   /** JSON: bei `ausverkauf` Produkte, Uhrzeit, Rabatt, Notiz. */
   declare daten: CreationOptional<string>
-  declare status: CreationOptional<'offen' | 'erledigt'>
+  declare status: CreationOptional<
+    'offen' | 'erledigt' | 'verworfen' | 'abgelaufen'
+  >
   declare beitragId: CreationOptional<number | null>
   declare erstelltVon: CreationOptional<number | null>
   declare createdAt: CreationOptional<Date>
