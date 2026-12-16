@@ -212,4 +212,9 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20271001000100-beitraege.js',
     module: require('../../migrations/20271001000100-beitraege.js'),
   },
+  {
+    // TASK-101: beitrag_medien.herkunft (person | agent), additive
+    name: '20271001000200-beitrag-medien-herkunft.js',
+    module: require('../../migrations/20271001000200-beitrag-medien-herkunft.js'),
+  },
 ]

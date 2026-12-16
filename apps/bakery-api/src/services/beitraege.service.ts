@@ -27,6 +27,7 @@ import { Op, Transaction } from 'sequelize'
 import { audit } from '../auth/audit'
 import {
   AppSetting,
+  AuditLog,
   Beitrag,
   BeitragAnlass,
   BeitragMedium,
@@ -99,6 +100,8 @@ function parseJson<T>(value: string | null | undefined, fallback: T): T {
 }
 
 const MAX_OFFENE_ENTWUERFE = 50
+/** Höchstens so viele Anlässe darf der Agent pro Berliner Tag verwerfen. */
+const AGENT_VERWERFEN_PRO_TAG = 10
 
 export interface MediumDto {
   id: number
@@ -107,6 +110,7 @@ export interface MediumDto {
   breite: number | null
   hoehe: number | null
   dauerSek: number | null
+  groesse: number
   art: string | null
   notiz: string | null
   url: string
@@ -352,6 +356,7 @@ export class BeitraegeService {
       breite: m.breite,
       hoehe: m.hoehe,
       dauerSek: m.dauerSek,
+      groesse: m.groesse,
       art: m.art,
       notiz: m.notiz,
       url: `/api/beitraege/medien/${m.id}`,
@@ -486,7 +491,6 @@ export class BeitraegeService {
       }
     }
     let anlassId: number | null = null
-    let anlassFreitext = false
     if (input['anlassId'] !== undefined && input['anlassId'] !== null) {
       const n = Number(input['anlassId'])
       const anlass = Number.isInteger(n)
@@ -500,9 +504,6 @@ export class BeitraegeService {
         )
       }
       anlassId = anlass.id
-      const daten = parseJson<Record<string, unknown>>(anlass.daten, {})
-      anlassFreitext =
-        typeof daten['notiz'] === 'string' && daten['notiz'] !== ''
     }
     const offene = await Beitrag.count({
       where: { status: 'entwurf', quelle: 'agent' },
@@ -514,11 +515,13 @@ export class BeitraegeService {
         'Es warten schon zu viele Entwürfe auf die Freigabe.'
       )
     }
-    // Automatische Freigabe nur für Morgengruß/Verkaufsstart, nie mit Freitext
-    // eines Anlasses und höchstens 5 am Tag; sonst wartet der Entwurf auf einen Menschen.
+    // Automatische Freigabe nur für Morgengruß/Verkaufsstart, nie mit Anlass
+    // oder Medien und höchstens 5 am Tag; sonst wartet der Entwurf auf einen Menschen.
     const automatisch =
-      core.autoFreigabeErlaubt(settings, art, anlassFreitext) &&
-      (await this.autoCountToday()) < core.LIMITS.autoTageslimit
+      core.autoFreigabeErlaubt(settings, art, {
+        anlassId,
+        medien: medienIds.value,
+      }) && (await this.autoCountToday()) < core.LIMITS.autoTageslimit
     const created = await getSequelize().transaction(async (transaction) => {
       const row = await Beitrag.create(
         {
@@ -565,6 +568,7 @@ export class BeitraegeService {
         kanaele: string[]
         texte: Record<string, string>
         geplantFuer: string | null
+        createdAt: string
       }>
     >
   > {
@@ -586,6 +590,7 @@ export class BeitraegeService {
         kanaele: parseJson<string[]>(row.kanaele, []),
         texte: parseJson<Record<string, string>>(row.texte, {}),
         geplantFuer: row.geplantFuer ? row.geplantFuer.toISOString() : null,
+        createdAt: row.createdAt.toISOString(),
       }))
     )
   }
@@ -695,6 +700,20 @@ export class BeitraegeService {
             422,
             'unknown_medium',
             'Ein Medium gibt es nicht.'
+          )
+        }
+        if (
+          row.quelle !== 'agent' &&
+          checked.value.length > 0 &&
+          (await BeitragMedium.count({
+            where: { id: checked.value, herkunft: 'agent' },
+            transaction,
+          })) > 0
+        ) {
+          return fail<BeitragDto>(
+            422,
+            'agent_medium',
+            'Medien des Marketing-Assistenten gehören nur in seine Entwürfe.'
           )
         }
         if (JSON.stringify(checked.value) !== row.medien) {
@@ -913,11 +932,78 @@ export class BeitraegeService {
     return path.join(this.medienDir, `${randomUUID()}.upload`)
   }
 
+  /** Laufende Uploads (reservierte Bytes) je Kontingent: `agent` oder `u<id>`. */
+  private readonly inflight = new Map<string, number>()
+  /** Serialisiert Nachprüfung + Insert, damit parallele Uploads das Kontingent nicht umgehen. */
+  private uploadLock: Promise<unknown> = Promise.resolve()
+
+  private async withUploadLock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.uploadLock.then(fn, fn)
+    this.uploadLock = run.catch(() => undefined)
+    return run
+  }
+
+  /**
+   * Reserviert `bytes` im Kontingent, bevor etwas geschrieben wird (synchron
+   * eingetragen, dann gegen Datenbank + andere laufende Uploads geprüft).
+   * Gibt die Freigabe-Funktion zurück oder die Ablehnung.
+   */
+  async reserveUpload(
+    userId: number | null | undefined,
+    bytes: number,
+    herkunft: 'person' | 'agent' = 'person'
+  ): Promise<Failure | (() => void)> {
+    const key = herkunft === 'agent' ? 'agent' : `u${userId ?? 0}`
+    this.inflight.set(key, (this.inflight.get(key) ?? 0) + bytes)
+    let released = false
+    const release = () => {
+      if (released) return
+      released = true
+      const left = (this.inflight.get(key) ?? 0) - bytes
+      if (left > 0) this.inflight.set(key, left)
+      else this.inflight.delete(key)
+    }
+    try {
+      const denied = await this.checkUploadQuota(
+        userId,
+        this.inflight.get(key) ?? bytes,
+        herkunft
+      )
+      if (denied) {
+        release()
+        return denied
+      }
+    } catch (error) {
+      release()
+      throw error
+    }
+    return release
+  }
+
   /** Vorab (Content-Length): ist der Tagesrahmen des Nutzers noch groß genug? */
   async checkUploadQuota(
     userId: number | null | undefined,
-    bytes: number
+    bytes: number,
+    herkunft: 'person' | 'agent' = 'person'
   ): Promise<Failure | null> {
+    if (herkunft === 'agent') {
+      const day = waCore.berlinParts(this.now()).date as string
+      const usedByAgent =
+        (await BeitragMedium.sum('groesse', {
+          where: {
+            herkunft: 'agent',
+            createdAt: { [Op.gte]: core.berlinInstant(day, '00:00') },
+          },
+        })) || 0
+      if (usedByAgent + bytes > core.LIMITS.agentMedienTagesBytes) {
+        return fail(
+          429,
+          'upload_quota',
+          'Das Tageslimit für Medien des Agenten (300 MB) ist erreicht.'
+        ) as Failure
+      }
+      return null
+    }
     if (!userId) return null
     const today = waCore.berlinParts(this.now()).date as string
     const used =
@@ -946,9 +1032,10 @@ export class BeitraegeService {
    */
   async uploadMedium(
     body: unknown,
-    query: { art?: unknown; notiz?: unknown },
-    req: Request
-  ): Promise<Result<{ medium: MediumDto; anlassId: number }>> {
+    query: { art?: unknown; notiz?: unknown; contentType?: unknown },
+    req: Request | null,
+    herkunft: 'person' | 'agent' = 'person'
+  ): Promise<Result<{ medium: MediumDto; anlassId: number | null }>> {
     const tempFile =
       body && typeof body === 'object' && 'file' in (body as object)
         ? (body as { file: string; size: number })
@@ -957,7 +1044,7 @@ export class BeitraegeService {
       if (tempFile) fs.rmSync(tempFile.file, { force: true })
     }
     try {
-      return await this.storeUpload(body, tempFile, query, req)
+      return await this.storeUpload(body, tempFile, query, req, herkunft)
     } catch (error) {
       cleanTemp()
       throw error
@@ -970,9 +1057,10 @@ export class BeitraegeService {
   private async storeUpload(
     body: unknown,
     tempFile: { file: string; size: number } | null,
-    query: { art?: unknown; notiz?: unknown },
-    req: Request
-  ): Promise<Result<{ medium: MediumDto; anlassId: number }>> {
+    query: { art?: unknown; notiz?: unknown; contentType?: unknown },
+    req: Request | null,
+    herkunft: 'person' | 'agent'
+  ): Promise<Result<{ medium: MediumDto; anlassId: number | null }>> {
     const buffer = Buffer.isBuffer(body) && body.length > 0 ? body : null
     if (!buffer && !tempFile) {
       return fail(
@@ -981,9 +1069,18 @@ export class BeitraegeService {
         'Bitte ein Foto (JPEG, PNG, WebP) oder Video (MP4, MOV) hochladen.'
       )
     }
-    const art = query.art === undefined ? 'story' : query.art
-    if (typeof art !== 'string' || !core.ARTEN.includes(art)) {
-      return fail(422, 'invalid_art', 'Die Art des Beitrags ist unbekannt.')
+    // Person: Art des Beitrags (morgengruss, story, …). Agent: `video` | `foto`
+    // (wird gegen den erkannten Typ geprüft, Standard: der erkannte Typ).
+    let art: unknown = query.art
+    if (herkunft === 'agent') {
+      if (art !== undefined && art !== 'video' && art !== 'foto') {
+        return fail(422, 'invalid_art', 'Die Art ist „video“ oder „foto“.')
+      }
+    } else {
+      art = art === undefined ? 'story' : art
+      if (typeof art !== 'string' || !core.ARTEN.includes(art)) {
+        return fail(422, 'invalid_art', 'Die Art des Beitrags ist unbekannt.')
+      }
     }
     const notiz = core.normalizeNotiz(query.notiz)
     if (!notiz.ok) return fail(422, 'invalid_notiz', notiz.message)
@@ -998,6 +1095,23 @@ export class BeitraegeService {
     let dauerSek: number | null = null
 
     const image = buffer ? (core.detectImage(buffer) as string | null) : null
+    const declaredType = String(query.contentType ?? '')
+      .split(';')[0]
+      .trim()
+      .toLowerCase()
+    if (
+      buffer &&
+      image &&
+      declaredType &&
+      core.MEDIEN_TYPEN[declaredType] === 'bild' &&
+      declaredType !== image
+    ) {
+      return fail(
+        415,
+        'unsupported_media',
+        'Der Dateityp passt nicht zum Inhalt der Datei.'
+      )
+    }
     if (buffer && image) {
       if (buffer.length > core.LIMITS.bildBytes) {
         return fail(
@@ -1083,7 +1197,57 @@ export class BeitraegeService {
       datei = `${randomUUID()}.${quicktime ? 'mov' : 'mp4'}`
     }
 
-    const quota = await this.checkUploadQuota(req.user?.id, size)
+    const detected = typ === 'video' ? 'video' : 'foto'
+    if (herkunft === 'agent' && art !== undefined && art !== detected) {
+      return fail(
+        422,
+        'invalid_art',
+        `Die Datei ist ein ${
+          typ === 'video' ? 'Video' : 'Foto'
+        }, die Art ist aber „${art}“.`
+      )
+    }
+    const mediumArt = (herkunft === 'agent' ? detected : art) as string
+
+    return this.withUploadLock(() =>
+      this.persistUpload({
+        datei,
+        data,
+        tempFile,
+        size,
+        typ,
+        mime,
+        breite,
+        hoehe,
+        dauerSek,
+        mediumArt,
+        notiz: notiz.value,
+        req,
+        herkunft,
+      })
+    )
+  }
+
+  /** Unter dem Upload-Mutex: Kontingent nachprüfen, Datei ablegen, Zeile anlegen. */
+  private async persistUpload(p: {
+    datei: string
+    data: Buffer | null
+    tempFile: { file: string; size: number } | null
+    size: number
+    typ: 'bild' | 'video'
+    mime: string
+    breite: number | null
+    hoehe: number | null
+    dauerSek: number | null
+    mediumArt: string
+    notiz: string | null
+    req: Request | null
+    herkunft: 'person' | 'agent'
+  }): Promise<Result<{ medium: MediumDto; anlassId: number | null }>> {
+    const { datei, data, tempFile, size, typ, mime, breite, hoehe } = p
+    const { dauerSek, mediumArt, req, herkunft } = p
+    const notiz = { value: p.notiz }
+    const quota = await this.checkUploadQuota(req?.user?.id, size, herkunft)
     if (quota) return quota
 
     fs.mkdirSync(this.medienDir, { recursive: true, mode: 0o750 })
@@ -1107,31 +1271,36 @@ export class BeitraegeService {
             breite,
             hoehe,
             dauerSek,
-            art,
+            art: mediumArt,
             notiz: notiz.value,
-            hochgeladenVon: req.user?.id ?? null,
+            hochgeladenVon: req?.user?.id ?? null,
+            herkunft,
           },
           { transaction }
         )
-        const anlass = await BeitragAnlass.create(
-          {
-            typ: 'upload',
-            art,
-            mediumId: medium.id,
-            daten: JSON.stringify({ notiz: notiz.value }),
-            erstelltVon: req.user?.id ?? null,
-          },
-          { transaction }
-        )
+        // Ein Medium des Agenten ist kein Anlass: der Agent hängt es selbst an.
+        const anlass =
+          herkunft === 'agent'
+            ? null
+            : await BeitragAnlass.create(
+                {
+                  typ: 'upload',
+                  art: mediumArt,
+                  mediumId: medium.id,
+                  daten: JSON.stringify({ notiz: notiz.value }),
+                  erstelltVon: req?.user?.id ?? null,
+                },
+                { transaction }
+              )
         await audit(
           req,
           'beitrag.upload',
           'beitrag_medium',
           medium.id,
-          { typ, art, groesse: size },
-          { transaction }
+          { typ, art: mediumArt, groesse: size, herkunft },
+          herkunft === 'agent' ? { transaction, userId: null } : { transaction }
         )
-        return { medium: this.mediumDto(medium), anlassId: anlass.id }
+        return { medium: this.mediumDto(medium), anlassId: anlass?.id ?? null }
       })
       return ok(result, 201)
     } catch (error) {
@@ -1299,6 +1468,72 @@ export class BeitraegeService {
     )
   }
 
+  /**
+   * Der Agent verwirft einen offenen Anlass (z. B. ein Foto, das er nicht
+   * verwenden kann). Nur offene; Grund optional (nur im Audit, gekürzt).
+   */
+  async discardOccasionByAgent(
+    id: unknown,
+    body: unknown
+  ): Promise<Result<{ id: number }>> {
+    const n = Number(id)
+    if (!Number.isInteger(n) || n <= 0) {
+      return fail(404, 'not_found', 'Der Anlass wurde nicht gefunden.')
+    }
+    const raw =
+      body && typeof body === 'object'
+        ? (body as Record<string, unknown>)['grund']
+        : undefined
+    if (raw !== undefined && raw !== null && typeof raw !== 'string') {
+      return fail(422, 'invalid_grund', 'Der Grund ist ungültig.')
+    }
+    const grund = raw ? core.cleanText(raw).slice(0, 200) : null
+    return getSequelize().transaction(async (transaction) => {
+      const row = await BeitragAnlass.findByPk(n, { transaction })
+      if (!row)
+        return fail(404, 'not_found', 'Der Anlass wurde nicht gefunden.')
+      if (row.mediumId) {
+        return fail(
+          409,
+          'anlass_mit_medium',
+          'Anlässe mit Foto oder Video kann nur ein Mensch verwerfen.'
+        )
+      }
+      const day = waCore.berlinParts(this.now()).date as string
+      const heute = await AuditLog.count({
+        where: {
+          action: 'beitrag.anlass_verworfen',
+          createdAt: { [Op.gte]: core.berlinInstant(day, '00:00') },
+          userId: null,
+        },
+        transaction,
+      })
+      if (heute >= AGENT_VERWERFEN_PRO_TAG) {
+        return fail(
+          429,
+          'verwerfen_limit',
+          'Der Agent darf höchstens 10 Anlässe am Tag verwerfen.'
+        )
+      }
+      const [count] = await BeitragAnlass.update(
+        { status: 'verworfen' },
+        { where: { id: n, status: 'offen' }, transaction }
+      )
+      if (count !== 1) {
+        return fail(409, 'conflict', 'Der Anlass ist nicht mehr offen.')
+      }
+      await audit(
+        null,
+        'beitrag.anlass_verworfen',
+        'beitrag_anlass',
+        n,
+        { typ: row.typ, durch: 'agent', grund },
+        { transaction, userId: null }
+      )
+      return ok({ id: n })
+    })
+  }
+
   /** Einen offenen Anlass verwerfen (Freigabe-Rollen). */
   async discardOccasion(
     id: unknown,
@@ -1350,6 +1585,25 @@ export class BeitraegeService {
     )
   }
 
+  /** Liegengebliebene `.upload`/`.tmp`-Dateien (Absturz mitten im Upload), älter als 1 h. */
+  private cleanupStaleTemp(at: Date): void {
+    try {
+      const limit = at.getTime() - 3600 * 1000
+      for (const name of fs.readdirSync(this.medienDir)) {
+        if (
+          !/^[0-9a-f-]{36}\.[a-z0-9]+\.(upload|tmp)$|^[0-9a-f-]{36}\.upload$/.test(
+            name
+          )
+        )
+          continue
+        const file = path.join(this.medienDir, name)
+        if (fs.statSync(file).mtimeMs < limit) fs.rmSync(file, { force: true })
+      }
+    } catch {
+      // Verzeichnis fehlt noch: nichts zu tun.
+    }
+  }
+
   /**
    * Medien löschen, die älter als 14 Tage sind und weder zu einem Beitrag noch
    * zu einem offenen Anlass gehören (Datei und Zeile).
@@ -1358,6 +1612,7 @@ export class BeitraegeService {
     const cutoff = new Date(
       at.getTime() - core.LIMITS.medienAufraeumenTage * 24 * 3600 * 1000
     )
+    this.cleanupStaleTemp(at)
     const old = await BeitragMedium.findAll({
       where: { createdAt: { [Op.lt]: cutoff } },
       limit: 200,
@@ -1436,6 +1691,11 @@ export class BeitraegeService {
         auchGenannt: p.aliases,
       })),
       backzettel,
+      zeiten: Object.fromEntries(
+        Object.entries(settings.zeiten as Record<string, string | null>).filter(
+          ([, time]) => time !== null
+        )
+      ),
       aktionen: core.aktionenAm(settings, date),
       offeneAnlaesse: anlaesse.ok ? anlaesse.data.length : 0,
       kanaele: core.KANAELE.filter((k: string) => settings.kanaele[k]),
