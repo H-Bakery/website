@@ -301,7 +301,7 @@ describe('Instagram', () => {
       'POST 1789/media_publish': { id: '99' },
       'GET 99': {},
     })
-    const merke = jest.fn(async () => undefined)
+    const merke = jest.fn(async (_z: unknown) => undefined)
     await mkIg(f, config).publish(input([bild(1), bild(2)], { merke }))
     const car = new URLSearchParams(
       f.calls.filter((c) => c.method === 'POST')[2].body as string
