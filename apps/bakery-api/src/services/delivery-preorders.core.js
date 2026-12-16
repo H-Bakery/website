@@ -55,6 +55,13 @@ const WEEKDAY_LABELS = {
 const MAX_ITEMS = 50
 const MAX_QTY_PER_ITEM = 99
 const MAX_TEXT_LENGTH = 500
+/**
+ * Geschäftskunden (Partnerportal, TASK-106): Vereine bestellen mehr als 99 je
+ * Artikel, und vor der Anmerkung steht „Partnerportal P-0001 · “. Eine Regel
+ * für Portal, Übernehmen und Verwaltung: `options.business`.
+ */
+const MAX_QTY_PER_ITEM_BUSINESS = 999
+const BUSINESS_NOTE_EXTRA = 60
 
 /**
  * Hoechstlaengen der Sammelstellen-Stammdaten (`PUT /pickup-points/:id`,
@@ -1198,6 +1205,10 @@ function normalizeOrderInput(body, existing, options) {
   const base = existing || {}
   const opts = options || {}
   const requireVariant = opts.requireVariant !== false
+  const maxQty = opts.business ? MAX_QTY_PER_ITEM_BUSINESS : MAX_QTY_PER_ITEM
+  const maxNote = opts.business
+    ? MAX_TEXT_LENGTH + BUSINESS_NOTE_EXTRA
+    : MAX_TEXT_LENGTH
   if (base.anonymizedAt) return anonymizedError()
 
   const pick = (key) => (source[key] === undefined ? base[key] : source[key])
@@ -1351,7 +1362,7 @@ function normalizeOrderInput(body, existing, options) {
   }
   const note =
     source.note === undefined ? base.note || null : trimmed(source.note) || null
-  if (note && note.length > MAX_TEXT_LENGTH) {
+  if (note && note.length > maxNote) {
     return fail('note_too_long', 'Bitte fassen Sie die Anmerkung kürzer.')
   }
   if (note && source.note !== undefined && NOTE_CONTROL_CHARS.test(note)) {
@@ -1425,7 +1436,7 @@ function normalizeOrderInput(body, existing, options) {
           'invalid_quantity',
           `Die Menge von „${
             trimmed(raw.name) || requested
-          }“ muss eine ganze Zahl zwischen 0 und ${MAX_QTY_PER_ITEM} sein.`
+          }“ muss eine ganze Zahl zwischen 0 und ${maxQty} sein.`
         )
       }
       if (qty === 0) continue // ausdrueckliche 0 = Zeile gestrichen
@@ -1496,10 +1507,10 @@ function normalizeOrderInput(body, existing, options) {
       const key = itemKey(entry.productId, entry.variant)
       const previous = merged.get(key)
       const quantity = (previous ? previous.quantity : 0) + qty
-      if (quantity > MAX_QTY_PER_ITEM) {
+      if (quantity > maxQty) {
         return fail(
           'invalid_quantity',
-          `Bitte wählen Sie je Artikel eine Menge zwischen 1 und ${MAX_QTY_PER_ITEM}.`
+          `Bitte wählen Sie je Artikel eine Menge zwischen 1 und ${maxQty}.`
         )
       }
       merged.set(key, { ...entry, quantity })
@@ -2158,6 +2169,7 @@ module.exports = {
   WEEKDAY_LABELS,
   MAX_ITEMS,
   MAX_QTY_PER_ITEM,
+  MAX_QTY_PER_ITEM_BUSINESS,
   PICKUP_POINT_LIMITS,
   roundCents,
   lineTotal,

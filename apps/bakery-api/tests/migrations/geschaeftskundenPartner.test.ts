@@ -62,9 +62,19 @@ describe('Migration geschaeftskunden-partner (TASK-106)', () => {
       await sequelize.query(
         `INSERT INTO preorder_items (preorder_id, product_id, product_name, quantity, unit_price, created_at, updated_at) VALUES (${pre.id},'musterweck','Musterweck',2,0.45,'${now}','${now}')`
       )
+      await sequelize.query(
+        `UPDATE preorders SET business_customer_id = 1 WHERE id = ${pre.id}`
+      )
       const before = await snapshot()
 
       await migration.down(qi, Sequelize)
+      // Die Werte sind weg: ein später neu angelegter Kunde mit id 1 (der
+      // AUTOINCREMENT-Zähler fällt mit der Tabelle) sähe sonst alte Daten.
+      const orphans = await sequelize.query(
+        `SELECT 1 FROM preorders WHERE business_customer_id IS NOT NULL`,
+        { type: QueryTypes.SELECT }
+      )
+      expect(orphans).toHaveLength(0)
       expect(await present(sequelize)).toEqual([])
       // Die nullable Spalten bleiben (removeColumn baut auf SQLite die Tabelle neu auf) ...
       expect(await columns(sequelize, 'invoices')).toContain(

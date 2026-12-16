@@ -410,25 +410,41 @@ export class PartnerPortalService {
     req: Request
   ) {
     const zugang = await this.findZugang(zugangId)
-    if (
-      status === 'aktiv' &&
-      !zugang.passwordHash &&
-      !(await this.hasPassword(zugang.id))
-    ) {
-      throw new PortalError(
-        409,
-        'not_redeemed',
-        'Die Einladung wurde noch nicht eingelöst.'
-      )
-    }
     await getSequelize().transaction(async (transaction) => {
-      // Gesperrt: eine noch nicht eingelöste Einladung ist damit tot.
-      await zugang.update(
-        status === 'gesperrt'
-          ? { status, inviteHash: null, inviteExpiresAt: null }
-          : { status },
-        { transaction }
-      )
+      if (status === 'aktiv') {
+        // Passwortprüfung und Statuswechsel in EINER Transaktion, der Wechsel
+        // nur von „gesperrt“: ein paralleles Sperren/Einladen kann nicht
+        // überschrieben werden.
+        const full = await ExternPartnerZugang.scope('withSecrets').findByPk(
+          zugang.id,
+          { transaction }
+        )
+        if (!full?.passwordHash) {
+          throw new PortalError(
+            409,
+            'not_redeemed',
+            'Die Einladung wurde noch nicht eingelöst.'
+          )
+        }
+        const [changed] = await ExternPartnerZugang.update(
+          { status: 'aktiv' },
+          { where: { id: zugang.id, status: 'gesperrt' }, transaction }
+        )
+        if (changed === 0) {
+          if (full.status === 'aktiv') return
+          throw new PortalError(
+            409,
+            'not_blocked',
+            'Dieser Zugang ist nicht gesperrt.'
+          )
+        }
+      } else {
+        // Gesperrt: eine noch nicht eingelöste Einladung ist damit tot.
+        await zugang.update(
+          { status, inviteHash: null, inviteExpiresAt: null },
+          { transaction }
+        )
+      }
       if (status === 'gesperrt') {
         await this.auth.revokeAccountSessions(
           'partner',
@@ -446,6 +462,7 @@ export class PartnerPortalService {
         { transaction }
       )
     })
+    await zugang.reload()
     return this.zugangDto(zugang)
   }
 
@@ -464,11 +481,6 @@ export class PartnerPortalService {
       })
     })
     return { id: zugang.id }
-  }
-
-  private async hasPassword(id: number): Promise<boolean> {
-    const full = await ExternPartnerZugang.scope('withSecrets').findByPk(id)
-    return Boolean(full?.passwordHash)
   }
 
   private async findZugang(id: unknown): Promise<ExternPartnerZugang> {
@@ -874,7 +886,7 @@ export class PartnerPortalService {
   private invoiceDto(row: Invoice) {
     // Festgeschriebene Summen der Rechnung (`invoice.core.js`) - nicht neu gerechnet.
     const sums = ((row.totals ?? {}) as Record<string, any>)['totals'] ?? {}
-    // Der zu zahlende Betrag (`dueCents`), nicht die Bruttosumme: Anzahlungen o. Ä. sind schon abgezogen.
+    // `dueCents` ist der Bruttobetrag der Rechnung; Anzahlungen sind darin NICHT abgezogen.
     const amountCents = Number(sums['dueCents'] ?? sums['grandTotalCents'] ?? 0)
     let state: 'bezahlt' | 'offen' | 'ueberfaellig' | 'storniert' = 'offen'
     if (row.status === 'storniert') state = 'storniert'

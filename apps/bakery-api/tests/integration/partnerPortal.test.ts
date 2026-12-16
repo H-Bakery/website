@@ -15,6 +15,7 @@ import {
   Invoice,
   PartnerBestellung,
   Preorder,
+  PreorderItem,
 } from '../../src/models'
 import { bearer, createUser, login } from '../helpers/auth'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
@@ -1084,6 +1085,61 @@ describe('Review-Nachbesserungen (TASK-106)', () => {
     expect(
       await Preorder.count({ where: { businessCustomerId: p.kundeId } })
     ).toBe(1)
+  })
+
+  it('Bestellung an der Grenze (999 Stück, 500 Zeichen Anmerkung) lässt sich übernehmen', async () => {
+    const p = await makePartner('SV Beispielstadt', 'grenze@example.test')
+    const note = 'x'.repeat(500)
+    const created = await portal(p.token)
+      .post('/bestellungen')
+      .send({
+        pickupDate: futureDate(17),
+        note,
+        items: [{ productId: 'musterweck', quantity: 999 }],
+      })
+    expect(created.status).toBe(201)
+    const id = Number(created.body.data.ref.slice(1))
+    const adopted = await owner()
+      .post(`/api/geschaeftskunden/eingang/${id}/uebernehmen`)
+      .send({})
+    expect(adopted.status).toBe(200)
+    const preorder = await Preorder.findByPk(adopted.body.data.preorderId)
+    expect(preorder?.businessCustomerId).toBe(p.kundeId)
+    expect(preorder?.note).toContain(note)
+    expect(preorder?.note).toMatch(/^Partnerportal P-/)
+    const items = await PreorderItem.findAll({
+      where: { preorderId: preorder!.id },
+    })
+    expect(items.map((i) => i.quantity)).toEqual([999])
+  })
+
+  it('für andere Kundschaft bleibt die Grenze bei 99 je Artikel', async () => {
+    const res = await owner()
+      .post('/api/preorders')
+      .send({
+        channel: 'telefon',
+        customerName: 'Laufkundschaft Beispiel',
+        pickupDate: futureDate(17),
+        items: [{ productId: 'musterweck', quantity: 150 }],
+      })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toBe('invalid_quantity')
+  })
+
+  it('entsperren: nur aus „gesperrt“ und nur mit gesetztem Passwort', async () => {
+    const p = await makePartner('Testmarkt Sperre', 'sperre@example.test')
+    // aktiv + aktiv: nichts zu tun, kein Fehler
+    const same = await owner().post(
+      `/api/geschaeftskunden/zugaenge/${p.zugangId}/entsperren`
+    )
+    expect(same.status).toBe(200)
+    expect(same.body.data.status).toBe('aktiv')
+    await owner().post(`/api/geschaeftskunden/zugaenge/${p.zugangId}/sperren`)
+    const again = await owner().post(
+      `/api/geschaeftskunden/zugaenge/${p.zugangId}/entsperren`
+    )
+    expect(again.status).toBe(200)
+    expect(again.body.data.status).toBe('aktiv')
   })
 
   it('Eingang nur für den Inhaber (wie die Seite)', async () => {

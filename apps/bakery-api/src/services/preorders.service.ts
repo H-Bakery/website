@@ -1040,9 +1040,11 @@ export class PreordersService {
     points: Map<string, PickupPointDto>,
     requireVariant: boolean,
     lockCancelled = false,
-    strictPickup = false
+    strictPickup = false,
+    business = false
   ) {
     return {
+      business,
       lookupProduct: this.lookupProduct,
       findPickupPoint: (id: string) => points.get(id) ?? null,
       variantsForProduct: this.variants,
@@ -1193,7 +1195,8 @@ export class PreordersService {
               points,
               options.requireVariant !== false,
               false,
-              false
+              false,
+              options.businessCustomerId !== undefined
             )
           )
           if (replay.error) {
@@ -1236,7 +1239,8 @@ export class PreordersService {
           points,
           options.requireVariant !== false,
           false,
-          options.strictPickup === true
+          options.strictPickup === true,
+          options.businessCustomerId !== undefined
         )
       )
       if (result.error) {
@@ -1331,7 +1335,8 @@ export class PreordersService {
           points,
           options.requireVariant !== false,
           options.lockCancelled === true,
-          options.strictPickup === true
+          options.strictPickup === true,
+          current.businessCustomerId != null
         )
       )
       if (result.error) {

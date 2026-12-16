@@ -212,9 +212,20 @@ module.exports = {
    * Die nullable Spalten `business_customer_id` bleiben bewusst stehen:
    * `removeColumn` baut die Tabelle auf SQLite neu auf und löscht dabei per
    * CASCADE `invoice_lines`/`preorder_items`, verliert Indizes und den
-   * AUTOINCREMENT-Zähler. Eine leere Spalte stört nichts.
+   * AUTOINCREMENT-Zähler. Eine Spalte stört nicht - ABER ihre Werte: mit
+   * `geschaeftskunden` fällt auch der AUTOINCREMENT-Zähler, ein später neu
+   * angelegter Kunde mit id 1 sähe sonst alte Vorbestellungen und Rechnungen.
+   * Deshalb zuerst ein einfaches UPDATE auf NULL (kein Tabellenumbau).
    */
   async down(queryInterface) {
+    for (const table of ['invoices', 'preorders']) {
+      const columns = await queryInterface.describeTable(table)
+      if (columns['business_customer_id']) {
+        await queryInterface.sequelize.query(
+          `UPDATE ${table} SET business_customer_id = NULL WHERE business_customer_id IS NOT NULL`
+        )
+      }
+    }
     for (const table of ['invoices', 'preorders']) {
       const indexes = await queryInterface.showIndex(table)
       const name = `${table}_business_customer_index`
