@@ -72,6 +72,7 @@ const EINGANG = '20270901000000-eingang.js'
 const WHATSAPP_ANTWORTEN = '20270910000000-whatsapp-antworten.js'
 const WHATSAPP_KI = '20270920000000-whatsapp-ki.js'
 const KASSENPFLEGE = '20270925000000-kassenpflege.js'
+const BEITRAEGE = '20271001000100-beitraege.js'
 const OVERTIME = '20270801000000-overtime-choices.js'
 const RECONCILIATION = '20270803000000-lohn-abgleich.js'
 const PAYROLL = '20270720000000-payroll-statements.js'
@@ -162,6 +163,7 @@ describe('pilot baseline on a fresh database', () => {
       WHATSAPP_ANTWORTEN,
       WHATSAPP_KI,
       KASSENPFLEGE,
+      BEITRAEGE,
     ])
   })
 
@@ -206,6 +208,9 @@ describe('pilot baseline on a fresh database', () => {
         'eingang_outbox',
         'eingang_ki_counters',
         'app_settings',
+        'beitraege',
+        'beitrag_anlaesse',
+        'beitrag_medien',
         'SequelizeMeta',
       ].sort()
     )
@@ -802,6 +807,10 @@ describe('pilot baseline down()', () => {
       Sequelize
     )
     await MIGRATIONS.find((m) => m.name === ZEITERFASSUNG)?.module.down?.(
+      sequelize.getQueryInterface(),
+      Sequelize
+    )
+    await MIGRATIONS.find((m) => m.name === BEITRAEGE)?.module.down?.(
       sequelize.getQueryInterface(),
       Sequelize
     )

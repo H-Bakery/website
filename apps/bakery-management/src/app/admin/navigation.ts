@@ -101,6 +101,15 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     },
   },
   {
+    group: 'backen',
+    // TASK-101: Entwürfe des Marketing-Assistenten freigeben, Fotos/Videos
+    // hochladen, Ausverkauf melden (Inhaber, Verkauf, Backstube).
+    label: 'Beiträge',
+    href: '/admin/beitraege',
+    icon: 'beitraege',
+    description: 'Freigeben und hochladen',
+  },
+  {
     group: 'laden',
     label: 'Vorbestellungen',
     href: '/admin/preorders',

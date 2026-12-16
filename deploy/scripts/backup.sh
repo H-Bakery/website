@@ -22,6 +22,7 @@
 #   BACKUP_SQLITE_METHOD auto | cli | node (Vorgabe auto)
 #   APP_DIR              Release mit node_modules/sqlite3 (Vorgabe /opt/bakery/current)
 #   RECEIPTS_DIR        Belegoriginale (Vorgabe /var/lib/bakery/belege)
+#   MEDIEN_DIR           Fotos/Videos der Beiträge (Vorgabe /var/lib/bakery/medien), off-site mitgesichert
 #   BACKUP_EXTRA_PATHS   weitere Pfade fürs Off-site-Backup, Leerzeichen-getrennt
 #   BACKUP_HOST          restic --host (Vorgabe bakery-box)
 #   RESTIC_REPOSITORY, RESTIC_PASSWORD_FILE, ggf. AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY
@@ -224,8 +225,14 @@ for f in "$BAKERY_ETC"/*; do
     log "nicht lesbar, nicht off-site gesichert: $f"
   fi
 done
+# TASK-101: hochgeladene Fotos/Videos der Beiträge (MEDIEN_DIR, Vorgabe /var/lib/bakery/medien)
+medien_dir="${MEDIEN_DIR:-$BAKERY_VAR/medien}"
+if [ -d "$medien_dir" ] && [ ! -L "$medien_dir" ]; then
+  paths+=("$medien_dir")
+fi
 for p in ${BACKUP_EXTRA_PATHS:-}; do
   [ "$p" != "$receipts_dir" ] || continue
+  [ "$p" != "$medien_dir" ] || continue
   if [ -e "$p" ]; then paths+=("$p"); else warn "BACKUP_EXTRA_PATHS: $p existiert nicht - übersprungen"; fi
 done
 
