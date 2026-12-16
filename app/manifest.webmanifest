@@ -1,0 +1,19 @@
+{
+  "name": "Bäckerei Heusser",
+  "short_name": "Heusser",
+  "description": "Bäckerei Heusser",
+  "lang": "de",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "theme_color": "#5a2e2a",
+  "background_color": "#fff3e6",
+  "icons": [
+    {
+      "src": "/app/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

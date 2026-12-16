@@ -1,0 +1,19 @@
+{
+  "name": "Bäckerei Heusser Partner",
+  "short_name": "Partner",
+  "description": "Bäckerei Heusser Partner",
+  "lang": "de",
+  "start_url": "/partner/",
+  "scope": "/partner/",
+  "display": "standalone",
+  "theme_color": "#5a2e2a",
+  "background_color": "#fff3e6",
+  "icons": [
+    {
+      "src": "/partner/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
