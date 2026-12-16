@@ -333,8 +333,8 @@ export function createApp(options: CreateAppOptions = {}): Application {
   // einen Link.
   app.use(
     '/api/extern/medien',
-    beitraege.service.meta.extern.router((id) =>
-      beitraege.service.externMedienDatei(id)
+    beitraege.service.meta.extern.router((link) =>
+      beitraege.service.externMedienDatei(link)
     )
   )
 

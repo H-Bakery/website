@@ -19,7 +19,7 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { randomUUID } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 
 import type { Request } from 'express'
 import { Op, Transaction } from 'sequelize'
@@ -35,6 +35,8 @@ import {
 } from '../models'
 import { AdapterMap, createTestAdapter } from './beitraege-adapter'
 import { KanalStatus, MetaKanaele } from './beitraege-kanaele'
+import { type BildProfil, bildAbleiten } from './beitraege-bild'
+import type { MedienDatei, MedienLink } from './extern-medien'
 import { ChannelError } from './meta/graph'
 import type { Failure, Result } from './preorders.service'
 
@@ -87,6 +89,31 @@ function fail<T>(
   extra?: Record<string, unknown>
 ): Result<T> {
   return { ok: false, status, error, message, extra } as Failure
+}
+
+/** C3: eine Instagram-Story hat genau ein Medium. */
+function storyMedienFehler(
+  art: string,
+  kanaele: string[],
+  medien: unknown[]
+): string | null {
+  if (art === 'story' && kanaele.includes('instagram') && medien.length > 1) {
+    return 'Eine Instagram-Story hat genau ein Foto oder Video - bitte nur eins auswählen.'
+  }
+  return null
+}
+
+/** Gespeicherter Adapter-Zustand, der zum aktuellen Inhalt (Hash) gehört? */
+function keepState(
+  result: Record<string, any> | undefined,
+  hash: string
+): boolean {
+  return !!(
+    result &&
+    !result.ok &&
+    result.zustand &&
+    result.zustand.hash === hash
+  )
 }
 
 function ok<T>(data: T, status = 200): Result<T> {
@@ -211,16 +238,51 @@ export class BeitraegeService {
     this.sources = sources
   }
 
-  /** Für den Router der öffentlichen Medien-Links: die Datei zu einer Medien-ID. */
-  async externMedienDatei(
-    id: number
-  ): Promise<{ path: string; mime: string; size: number } | null> {
-    const result = await this.mediumFile(id)
-    return result.ok ? result.data : null
+  /**
+   * Für den Router der öffentlichen Medien-Links (C1): die Datei, aber nur,
+   * wenn das Medium zu genau diesem Beitrag gehört und der Beitrag gerade
+   * veröffentlicht wird oder wurde (geplant, veröffentlicht, fehler).
+   */
+  async externMedienDatei(link: MedienLink): Promise<MedienDatei | null> {
+    const beitrag = await Beitrag.findByPk(link.beitragId)
+    if (
+      !beitrag ||
+      !['geplant', 'veroeffentlicht', 'fehler'].includes(beitrag.status)
+    ) {
+      return null
+    }
+    if (!parseJson<number[]>(beitrag.medien, []).includes(link.medienId)) {
+      return null
+    }
+    const result = await this.mediumFile(link.medienId)
+    if (!result.ok) return null
+    if (link.variante === 'original') return result.data
+    const profil: BildProfil =
+      link.variante === 'story' ? 'instagram-story' : 'instagram-feed'
+    const medium = await BeitragMedium.findByPk(link.medienId)
+    if (!medium || medium.typ !== 'bild') return null
+    return this.abgeleitet(medium.datei, profil)
+  }
+
+  /** Abgeleitetes Bild für einen Kanal (gemerkt unter `abgeleitet/`). */
+  private abgeleitet(datei: string, profil: BildProfil) {
+    return bildAbleiten(
+      path.join(this.medienDir, datei),
+      path.join(this.medienDir, 'abgeleitet'),
+      profil
+    )
   }
 
   /** Zustand der Kanäle für die Einstellungen (nur Inhaber). */
-  async kanalStatus(fresh = false): Promise<KanalStatus[]> {
+  async kanalStatus(fresh = false): Promise<Result<KanalStatus[]>> {
+    // C5: eine frische Prüfung höchstens einmal je Minute.
+    if (fresh && !this.meta.allowFresh()) {
+      return fail(
+        429,
+        'zu_oft',
+        'Die Prüfung läuft höchstens einmal je Minute - bitte kurz warten.'
+      )
+    }
     const settings = await this.loadSettings()
     const [instagram, facebook] = await Promise.all([
       this.meta.status('instagram', fresh),
@@ -236,10 +298,9 @@ export class BeitraegeService {
       instagram,
       facebook,
     ]
-    return list.map((k) => ({
-      ...k,
-      eingeschaltet: !!settings.kanaele[k.kanal],
-    }))
+    return ok(
+      list.map((k) => ({ ...k, eingeschaltet: !!settings.kanaele[k.kanal] }))
+    )
   }
 
   /** Veröffentlichungen eines Kanals in den letzten 24 Stunden (nicht von Hand). */
@@ -247,7 +308,7 @@ export class BeitraegeService {
     const rows = await Beitrag.findAll({
       where: {
         updatedAt: { [Op.gte]: new Date(at.getTime() - 24 * 3600 * 1000) },
-        status: { [Op.in]: ['veroeffentlicht', 'fehler'] },
+        status: { [Op.in]: ['geplant', 'veroeffentlicht', 'fehler'] },
       },
     })
     let n = 0
@@ -568,6 +629,8 @@ export class BeitraegeService {
       anlassFreitext =
         typeof daten['notiz'] === 'string' && daten['notiz'] !== ''
     }
+    const storyFehler = storyMedienFehler(art, kanaele, medienIds.value)
+    if (storyFehler) return fail(422, 'invalid_medien', storyFehler)
     const offene = await Beitrag.count({
       where: { status: 'entwurf', quelle: 'agent' },
     })
@@ -767,6 +830,16 @@ export class BeitraegeService {
         }
         patch['medien'] = JSON.stringify(checked.value)
       }
+      const storyFehler = storyMedienFehler(
+        row.art,
+        kanaele,
+        JSON.parse(
+          (patch['medien'] as string | undefined) ?? row.medien ?? '[]'
+        )
+      )
+      if (storyFehler) {
+        return fail<BeitragDto>(422, 'invalid_medien', storyFehler)
+      }
       if (input['geplantFuer'] !== undefined) {
         const checked = core.checkPlanTime(input['geplantFuer'], now)
         if (!checked.ok)
@@ -780,11 +853,22 @@ export class BeitraegeService {
         patch['freigegebenAm'] = null
         patch['freigabeAutomatisch'] = false
         patch['fehler'] = null
-        // Was schon in einem Kanal steht, bleibt - außer der Text dort änderte sich.
+      }
+      if (contentChanged) {
+        // A1: Was schon veröffentlicht ist, bleibt - außer Text oder Medien dort
+        // änderten sich. Fehler, „ausstehend“ und der gemerkte Adapter-Zustand
+        // (Container-IDs) gehören zum alten Inhalt und werden gelöscht.
         const old = parseJson<Record<string, string>>(row.texte, {})
-        const results = parseJson<Record<string, unknown>>(row.ergebnisse, {})
+        const mediaChanged = changes.includes('medien')
+        const results = parseJson<Record<string, any>>(row.ergebnisse, {})
         for (const kanal of Object.keys(results)) {
-          if (old[kanal] !== texte[kanal]) delete results[kanal]
+          if (
+            !results[kanal]?.ok ||
+            mediaChanged ||
+            old[kanal] !== texte[kanal]
+          ) {
+            delete results[kanal]
+          }
         }
         patch['ergebnisse'] = JSON.stringify(results)
       }
@@ -859,6 +943,14 @@ export class BeitraegeService {
             'incomplete',
             'Der Beitrag hat keinen Text für jeden Kanal.'
           )
+        }
+        const storyFehler = storyMedienFehler(
+          row.art,
+          kanaele,
+          parseJson<number[]>(row.medien, [])
+        )
+        if (storyFehler) {
+          return fail<BeitragDto>(422, 'invalid_medien', storyFehler)
         }
         patch['freigegebenVon'] = req.user?.id ?? null
         patch['freigegebenAm'] = now
@@ -1442,6 +1534,14 @@ export class BeitraegeService {
       if (used.has(medium.id)) continue
       if (core.MEDIEN_DATEI.test(medium.datei)) {
         fs.rmSync(path.join(this.medienDir, medium.datei), { force: true })
+        const dir = path.join(this.medienDir, 'abgeleitet')
+        if (fs.existsSync(dir)) {
+          for (const f of fs.readdirSync(dir)) {
+            if (f.startsWith(`${medium.datei}.`)) {
+              fs.rmSync(path.join(dir, f), { force: true })
+            }
+          }
+        }
       }
       // Verweise von erledigten Anlässen lösen, dann die Zeile entfernen.
       await BeitragAnlass.update(
@@ -1624,20 +1724,30 @@ export class BeitraegeService {
     }
   }
 
-  /** `adapter.publish` mit Zeitlimit; bei Zeitüberschreitung ein Fehler. */
+  /**
+   * `adapter.publish` mit Zeitlimit; bei Zeitüberschreitung ein Fehler. Der
+   * Adapter bekommt ein `AbortSignal`, das beim Zeitlimit ausgelöst wird (er
+   * hört auf, laufende Anfragen werden abgebrochen). Ein Adapter kann ein
+   * eigenes, längeres Limit verlangen (Video-Upload).
+   */
   private async publishWithTimeout(
     adapter: AdapterMap[string],
     job: Parameters<AdapterMap[string]['publish']>[0]
   ) {
+    const controller = new AbortController()
+    const limit = adapter.timeoutMs?.(job) ?? this.adapterTimeoutMs
     let timer: NodeJS.Timeout | undefined
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error('Zeitüberschreitung')),
-        this.adapterTimeoutMs
-      )
+      timer = setTimeout(() => {
+        controller.abort()
+        reject(new Error('Zeitüberschreitung'))
+      }, limit)
     })
     try {
-      return await Promise.race([adapter.publish(job), timeout])
+      return await Promise.race([
+        adapter.publish({ ...job, signal: controller.signal }),
+        timeout,
+      ])
     } finally {
       if (timer) clearTimeout(timer)
     }
@@ -1657,6 +1767,16 @@ export class BeitraegeService {
       pfad: path.join(this.medienDir, m.datei),
     }))
     const ergebnisse: Record<string, any> = {}
+    const hashOf = (kanal: string) =>
+      createHash('sha256')
+        .update(
+          JSON.stringify({
+            art: row.art,
+            medien: medien.map((m) => m.id),
+            text: texte[kanal] ?? '',
+          })
+        )
+        .digest('hex')
     // Jedes Ergebnis sofort speichern: stirbt der Prozess nach Kanal 1,
     // überspringt der Neuversuch (nach der Lease) die schon erledigten Kanäle.
     const persist = () =>
@@ -1689,18 +1809,43 @@ export class BeitraegeService {
         ergebnisse[kanal] = {
           ok: false,
           fehler: `Tagesgrenze erreicht (höchstens ${this.meta.tageslimit} Beiträge je 24 Stunden) - später erneut versuchen.`,
+          ...(keepState(previous[kanal], hashOf(kanal))
+            ? { zustand: previous[kanal].zustand }
+            : {}),
           at: at.toISOString(),
         }
         continue
       }
       try {
+        const hash = hashOf(kanal)
         const out = await this.publishWithTimeout(adapter, {
           beitragId: row.id,
           art: row.art,
           kanal,
           text: texte[kanal] ?? '',
           medien,
-          fortsetzen: previous[kanal]?.zustand,
+          inhaltsHash: hash,
+          // Nur Zustand, der zu genau diesem Inhalt gehört (A1).
+          fortsetzen: keepState(previous[kanal], hash)
+            ? previous[kanal].zustand
+            : undefined,
+          // A2: Container-ID sofort ins Kanalergebnis, vor dem Warten auf Meta.
+          merke: async (z) => {
+            ergebnisse[kanal] = {
+              ok: false,
+              ausstehend: true,
+              zustand: { ...z, hash },
+              at: at.toISOString(),
+            }
+            await persist()
+          },
+          bildFuer: (m, profil) => {
+            const medium = medienRows.find((r) => r.id === m.id)
+            if (!medium) {
+              throw new ChannelError('Das Medium fehlt.', 'medium')
+            }
+            return this.abgeleitet(medium.datei, profil)
+          },
         })
         ergebnisse[kanal] = {
           ok: true,
@@ -1722,6 +1867,17 @@ export class BeitraegeService {
             : 'Error'
         )
         // Nur ein bewusst formulierter Text eines ChannelError darf gespeichert werden.
+        const hash = hashOf(kanal)
+        // Zustand: der neueste (Fehler, vorher gemerkt) oder der alte zum selben Inhalt.
+        let zustand: Record<string, unknown> | undefined
+        if (error instanceof ChannelError && error.zustand) {
+          zustand = { ...error.zustand, hash }
+          if (Object.keys(error.zustand).length === 0) zustand = undefined
+        } else if (ergebnisse[kanal]?.zustand) {
+          zustand = ergebnisse[kanal].zustand
+        } else if (keepState(previous[kanal], hash)) {
+          zustand = previous[kanal].zustand
+        }
         ergebnisse[kanal] = {
           ok: false,
           fehler: timedOut
@@ -1732,11 +1888,7 @@ export class BeitraegeService {
           ...(error instanceof ChannelError && error.kind === 'token'
             ? { tokenErneuern: true }
             : {}),
-          ...(error instanceof ChannelError && error.zustand
-            ? { zustand: error.zustand }
-            : previous[kanal]?.zustand
-            ? { zustand: previous[kanal].zustand }
-            : {}),
+          ...(zustand ? { zustand } : {}),
           at: at.toISOString(),
         }
       }

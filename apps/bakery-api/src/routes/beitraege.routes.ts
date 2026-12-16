@@ -342,9 +342,11 @@ export function createBeitraegeRouters(
   api.get(
     '/kanaele-status',
     requireRole('inhaber'),
+    requirePersonalSession,
     asyncHandler(async (req, res) => {
-      const fresh = req.query['neu'] === '1'
-      res.json({ success: true, data: await service.kanalStatus(fresh) })
+      const result = await service.kanalStatus(req.query['neu'] === '1')
+      if (fail(res, result) || !result.ok) return
+      res.json({ success: true, data: result.data })
     })
   )
   api.put(

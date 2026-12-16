@@ -4,6 +4,9 @@
  * beantwortet „verbunden / Token läuft ab am … / nicht eingerichtet“ für die
  * Einstellungen und das Hilfskommando `meta-check`.
  */
+import * as fs from 'fs'
+import * as path from 'path'
+
 import {
   createFacebookAdapter,
   createInstagramAdapter,
@@ -14,6 +17,8 @@ import { ExternMedien } from './extern-medien'
 import {
   ChannelError,
   GraphClient,
+  SCOPES_FACEBOOK,
+  SCOPES_INSTAGRAM,
   TOKEN_WARN_TAGE,
   inspectToken,
   loadMetaConfig,
@@ -57,11 +62,21 @@ function datumDe(d: Date): string {
   }).format(d)
 }
 
+function lesbarFuerAndere(file: string | null): boolean {
+  if (!file) return false
+  try {
+    return (fs.statSync(file).mode & 0o007) !== 0
+  } catch {
+    return false
+  }
+}
+
 export class MetaKanaele {
   readonly client: GraphClient
   readonly extern: ExternMedien
   private readonly now: () => Date
   private readonly cache = new Map<string, { at: number; value: KanalStatus }>()
+  private lastFresh = 0
 
   constructor(private readonly options: MetaKanaeleOptions = {}) {
     this.now = options.now ?? (() => new Date())
@@ -70,6 +85,20 @@ export class MetaKanaele {
       options.fetch
     )
     this.extern = options.extern ?? new ExternMedien({ now: this.now })
+    // C9: Zugangsdateien dürfen für andere nicht lesbar sein (root:bakery 640).
+    for (const file of [
+      this.client.cfg.tokenFile,
+      this.client.cfg.appSecretFile,
+      process.env['EXTERN_MEDIEN_SECRET_FILE']?.trim() || null,
+    ]) {
+      if (lesbarFuerAndere(file)) {
+        console.warn(
+          `[WARN] [beitraege] ${path.basename(
+            file as string
+          )} ist für andere Benutzer lesbar - Rechte auf 640 (root:bakery) setzen.`
+        )
+      }
+    }
   }
 
   get tageslimit(): number {
@@ -80,11 +109,14 @@ export class MetaKanaele {
   adapters(): AdapterMap {
     return {
       instagram: createInstagramAdapter(this.client, this.extern, this.options),
-      facebook: createFacebookAdapter(this.client),
+      facebook: createFacebookAdapter(this.client, this.extern, this.options),
     }
   }
 
-  /** Prüft Token und Konto-ID live (Ergebnis 5 Minuten gemerkt). */
+  /**
+   * Prüft Token und Konto-ID live (Ergebnis 5 Minuten gemerkt). `fresh`
+   * umgeht den Merker; die Drosselung (1x je Minute) prüft der Dienst vorher über `allowFresh()`.
+   */
   async status(
     kanal: 'instagram' | 'facebook',
     fresh = false
@@ -95,6 +127,14 @@ export class MetaKanaele {
     const value = await this.check(kanal)
     this.cache.set(kanal, { at: t, value })
     return value
+  }
+
+  /** `true`, wenn eine frische Prüfung jetzt erlaubt ist (1x je Minute); merkt sich den Zeitpunkt. */
+  allowFresh(): boolean {
+    const t = this.now().getTime()
+    if (t - this.lastFresh < 60000) return false
+    this.lastFresh = t
+    return true
   }
 
   private async check(kanal: 'instagram' | 'facebook'): Promise<KanalStatus> {
@@ -121,36 +161,76 @@ export class MetaKanaele {
           ablauf: null,
         }
       }
+      const base = {
+        kanal,
+        ablauf: info.ablauf ? info.ablauf.toISOString() : null,
+      }
+      if (info.ablaufBekannt) {
+        const need = kanal === 'instagram' ? SCOPES_INSTAGRAM : SCOPES_FACEBOOK
+        const missing = need.filter((s) => !info.scopes.includes(s))
+        if (missing.length > 0) {
+          return {
+            ...base,
+            zustand: 'fehler',
+            text: `Dem Token fehlen Rechte: ${missing.join(
+              ', '
+            )} - Token mit allen Rechten neu erzeugen.`,
+          }
+        }
+        if (
+          kanal === 'facebook' &&
+          info.profileId &&
+          info.profileId !== this.client.cfg.fbPageId
+        ) {
+          return {
+            ...base,
+            zustand: 'fehler',
+            text: 'Das Token gehört zu einer anderen Seite als FB_PAGE_ID - Seiten-Token prüfen.',
+          }
+        }
+      }
       await this.client.call('GET', id, {
         fields: kanal === 'instagram' ? 'username' : 'name',
       })
-      if (!info.ablauf) {
+      if (!info.ablaufBekannt) {
         return {
-          kanal,
+          ...base,
           zustand: 'verbunden',
-          text: 'Verbunden (Token läuft nicht ab).',
-          ablauf: null,
+          text: 'Verbunden (Ablauf unbekannt - META_APP_ID und META_APP_SECRET_FILE einrichten, um das Ablaufdatum zu sehen).',
         }
       }
-      const tage = (info.ablauf.getTime() - this.now().getTime()) / 86400000
+      const nowMs = this.now().getTime()
+      const zugriff = info.datenzugriffBis
+        ? ` Datenzugriff bis ${datumDe(info.datenzugriffBis)}.`
+        : ''
+      const zugriffTage = info.datenzugriffBis
+        ? (info.datenzugriffBis.getTime() - nowMs) / 86400000
+        : Infinity
+      if (!info.ablauf) {
+        return {
+          ...base,
+          zustand: zugriffTage < TOKEN_WARN_TAGE ? 'laeuft_ab' : 'verbunden',
+          text: `Verbunden (Meta meldet keinen Ablauf).${zugriff}`,
+        }
+      }
+      const tage = (info.ablauf.getTime() - nowMs) / 86400000
       const zustand: KanalZustand =
         tage <= 0
           ? 'abgelaufen'
-          : tage < TOKEN_WARN_TAGE
+          : tage < TOKEN_WARN_TAGE || zugriffTage < TOKEN_WARN_TAGE
           ? 'laeuft_ab'
           : 'verbunden'
       return {
-        kanal,
+        ...base,
         zustand,
         text:
           zustand === 'abgelaufen'
             ? `Token abgelaufen seit ${datumDe(info.ablauf)} - Token erneuern.`
             : `${
-                zustand === 'laeuft_ab'
+                tage < TOKEN_WARN_TAGE
                   ? 'Token läuft bald ab'
                   : 'Verbunden, Token läuft ab'
-              } am ${datumDe(info.ablauf)}.`,
-        ablauf: info.ablauf.toISOString(),
+              } am ${datumDe(info.ablauf)}.${zugriff}`,
       }
     } catch (error) {
       if (error instanceof ChannelError) {

@@ -389,26 +389,44 @@ Ohne die folgenden Schritte meldet jeder Beitrag in diesen Kanälen „nicht ein
    Der Entwicklermodus genügt, solange nur eigene Konten bedient werden (kein App-Review). Produkte
    „Facebook Login for Business“ bzw. die Instagram-API hinzufügen; Rechte `instagram_basic`,
    `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`
-   (Video zusätzlich `publish_video`).
+   (Video zusätzlich `publish_video`). **App-ID und App-Geheimnis notieren** - sie sind Pflicht (Schritt 4).
 2. _Instagram-Business-Konto mit einer Facebook-Seite verbinden_: Instagram-App → Einstellungen →
    Kontotyp auf „Professionell/Business“ → mit der Facebook-Seite verknüpfen (gibt es keine Seite,
    eine nur dafür anlegen). Wer die Seite verwaltet, erzeugt das Token.
-3. _Langlebigen Seiten-Token erzeugen_: im Graph-API-Explorer ein Nutzer-Token mit den Rechten oben
-   erzeugen, per `GET /oauth/access_token?grant_type=fb_exchange_token&client_id=<App-ID>&client_secret=<Secret>&fb_exchange_token=<kurzes Token>`
-   gegen ein ca. 60 Tage gültiges tauschen und damit `GET /<Nutzer-ID>/accounts` aufrufen; das
-   `access_token` der Seite läuft nicht zeitlich ab. Dort auch `IG_USER_ID` (`GET /<Seiten-ID>?fields=instagram_business_account`)
-   und `FB_PAGE_ID` ablesen. Nie in Chat, Repo oder Log einfügen.
-4. _Auf der Box ablegen_: Token mit `sudo install -m 640 -o root -g bakery /dev/stdin /etc/bakery/meta-token`
-   (Eingabe per Stdin/Pipe, nicht als Argument). In `/etc/bakery/bakery.env`: `META_TOKEN_FILE=/etc/bakery/meta-token`,
-   `IG_USER_ID=…`, `FB_PAGE_ID=…`; für Instagram außerdem `EXTERN_BASIS_URL=https://…` (der öffentliche
-   Tunnel von TASK-104, der `/api/extern/medien/*` durchlässt). `sudo systemctl restart bakery-api`.
-5. _Prüfen_: `sudo -u bakery node /opt/bakery/dist/apps/bakery-api/bundle/cli.js meta-check` (mit der
-   Umgebung der API) oder Beiträge → Einstellungen als Inhaber. Dann den Kanal einschalten und einen
-   Testbeitrag freigeben (Inhaber-Probe).
+3. _Token erzeugen._ **Die Meta-Doku widerspricht sich bei der Token-Art**, deshalb zwei Wege; die
+   Probe (Schritt 5) zeigt, welcher funktioniert:
+   - _Weg A (Standard): langlebiges Seiten-Token._ Im Graph-API-Explorer
+     (<https://developers.facebook.com/tools/explorer>) ein Nutzer-Token mit den Rechten oben erzeugen und
+     dort (nicht im Terminal, nicht als URL im Browserverlauf) gegen ein ca. 60 Tage gültiges Token
+     tauschen (`fb_exchange_token`); will man es doch am Terminal tun, dann nur als POST mit
+     `curl --data-urlencode` und Werten aus Dateien bzw. `read -s`, nie als URL mit `client_secret=`.
+     Mit dem langlebigen Nutzer-Token `GET /<Nutzer-ID>/accounts` aufrufen: das `access_token` der
+     Seite läuft nicht zeitlich ab (kann aber ungültig werden: Passwortwechsel, App entfernt,
+     Rollenänderung). Dort auch `IG_USER_ID` (`GET /<Seiten-ID>?fields=instagram_business_account`)
+     und `FB_PAGE_ID` ablesen.
+   - _Weg B (Ersatz): System-User-Token_ im Meta Business Manager (Business-Einstellungen → Systemnutzer
+     → Token erzeugen, Seite und Instagram-Konto als Ressource zuweisen, gleiche Rechte). Wählen, wenn
+     `meta-check` das Seiten-Token als ungültig, ohne Rechte oder mit falscher Seite meldet.
+     Nie in Chat, Repo oder Log einfügen.
+4. _Auf der Box ablegen_ (Eingabe per Stdin, nicht als Argument): Token
+   `sudo install -m 640 -o root -g bakery /dev/stdin /etc/bakery/meta-token`, App-Geheimnis genauso nach
+   `/etc/bakery/meta-app-secret`. In `/etc/bakery/bakery.env`: `META_TOKEN_FILE=/etc/bakery/meta-token`,
+   `IG_USER_ID=…`, `FB_PAGE_ID=…`, `META_APP_ID=…`, `META_APP_SECRET_FILE=/etc/bakery/meta-app-secret`.
+   **App-ID und -Geheimnis sind Pflicht:** nur damit kann die API per `debug_token` Ablauf, Rechte und die
+   Seite prüfen; ohne sie bleibt „verbunden (Ablauf unbekannt)“. Für Instagram außerdem
+   `EXTERN_BASIS_URL=https://…` (öffentlicher Tunnel von TASK-104, der `GET /api/extern/medien/*`
+   durchlässt) und `EXTERN_MEDIEN_SECRET_FILE=/etc/bakery/extern-medien-secret` (`install.sh` erzeugt die
+   Datei, root:bakery 640; ohne Geheimnis gibt es keine Links, die API warnt beim Start). Alle Dateien
+   dürfen für andere nicht lesbar sein (sonst warnt die API beim Start). `sudo systemctl restart bakery-api`.
+5. _Prüfen_ (Inhaber-Probe): `sudo -u bakery node /opt/bakery/dist/apps/bakery-api/bundle/cli.js meta-check`
+   (mit der Umgebung der API) oder Beiträge → Einstellungen. Erwartet: Token gültig, alle Rechte,
+   Seite = `FB_PAGE_ID`, Ablaufdatum bzw. „Meta meldet keinen Ablauf“, öffentlicher Zugang gesetzt. Dann den
+   Kanal einschalten und je Kanal einen **Testbeitrag** (Foto, danach Video) freigeben. Hier bestätigen sich
+   auch die in der Doku unsicheren Punkte (Token-Art, `debug_token`-Felder, Videoformate); bis dahin ist
+   TASK-102 nicht abgenommen.
 6. _Token erneuern_ (Hinweis „Token erneuern“ am Beitrag oder rot in den Einstellungen): wie Schritt 3,
    neue Datei an dieselbe Stelle (`META_TOKEN_FILE` wird bei jedem Aufruf neu gelesen, kein Neustart),
-   `meta-check`, am Beitrag „erneut“. Läuft das Seiten-Token nicht ab, passiert das nur nach
-   Passwortwechsel, Entfernen der App oder Rollenänderung.
+   `meta-check`, am Beitrag „erneut“. „Neu prüfen“ in den Einstellungen geht höchstens einmal je Minute.
 7. _Kanal abschalten_: Beiträge → Einstellungen → Schalter aus (sofort wirksam; offene Beiträge dieses
    Kanals werden übersprungen). Zugang endgültig kappen: Datei `/etc/bakery/meta-token` löschen und die
    App in den Facebook-Einstellungen entfernen.

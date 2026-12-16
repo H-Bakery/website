@@ -27,6 +27,7 @@ let NOW = new Date('2026-12-15T10:00:00.000Z')
 let api: TestApp
 let calls: string[] = []
 let tokenExpired = false
+let limits: { tageslimit: number }
 const tokens: Record<string, Record<string, string>> = {}
 const agent = () => ({ Authorization: `Bearer ${TOKEN}` })
 
@@ -46,8 +47,19 @@ const fetchFake: FetchLike = async (url, init) => {
       data: {
         is_valid: true,
         expires_at: Math.floor(NOW.getTime() / 1000) + 40 * 86400,
+        scopes: [
+          'instagram_basic',
+          'instagram_content_publish',
+          'pages_read_engagement',
+          'pages_manage_posts',
+          'pages_show_list',
+        ],
+        profile_id: '5555',
       },
     })
+  }
+  if (p === '5555_1') {
+    return ok({ permalink_url: 'https://www.facebook.com/5555/posts/1' })
   }
   if (p === '1789/media') return ok({ id: 'c1' })
   if (p === 'c1') return ok({ status_code: 'FINISHED' })
@@ -61,12 +73,16 @@ beforeAll(async () => {
   const productsDir = makeProductsDir()
   const dir = tempDir('beitraege-kanaele-')
   const tokenFile = path.join(dir, 'meta-token')
-  fs.writeFileSync(tokenFile, META_TOKEN)
+  fs.writeFileSync(tokenFile, META_TOKEN, { mode: 0o640 })
+  const secretFile = path.join(dir, 'app-secret')
+  fs.writeFileSync(secretFile, 'app-geheimnis-nur-fuer-tests', { mode: 0o640 })
   const meta = new MetaKanaele({
     config: loadMetaConfig({
       META_TOKEN_FILE: tokenFile,
       IG_USER_ID: '1789',
       FB_PAGE_ID: '5555',
+      META_APP_ID: '42',
+      META_APP_SECRET_FILE: secretFile,
       BEITRAEGE_TAGESLIMIT: '2',
     }),
     fetch: fetchFake,
@@ -74,6 +90,7 @@ beforeAll(async () => {
     pollMs: 0,
     sleep: async () => undefined,
   })
+  limits = meta.client.cfg
   // Link-Baustein mit https-Basis, damit Instagram einen Link bekommt
   const withBase = new MetaKanaele({
     config: meta.client.cfg,
@@ -116,9 +133,12 @@ afterAll(async () => {
 
 const runJob = () => (api.app.locals['beitraegeJob'] as () => Promise<number>)()
 
-async function upload(): Promise<{ id: number; url: string }> {
+async function upload(
+  width = 800,
+  height = 600
+): Promise<{ id: number; url: string }> {
   const img = await sharp({
-    create: { width: 40, height: 30, channels: 3, background: '#b58' },
+    create: { width, height, channels: 3, background: '#b58' },
   })
     .jpeg()
     .toBuffer()
@@ -183,6 +203,23 @@ describe('Kanal-Zustand', () => {
     expect(by.instagram.text).toContain('24.01.2027')
     expect(JSON.stringify(res.body)).not.toContain(META_TOKEN)
   })
+
+  it('C5: „neu prüfen“ höchstens einmal je Minute (429), ohne ?neu bleibt der Merker', async () => {
+    const again = await request(api.app)
+      .get('/api/beitraege/kanaele-status?neu=1')
+      .set(tokens['inhaber'])
+    expect(again.status).toBe(429)
+    expect(again.body.error).toBe('zu_oft')
+    const cached = await request(api.app)
+      .get('/api/beitraege/kanaele-status')
+      .set(tokens['inhaber'])
+    expect(cached.status).toBe(200)
+    NOW = new Date(NOW.getTime() + 61000)
+    const later = await request(api.app)
+      .get('/api/beitraege/kanaele-status?neu=1')
+      .set(tokens['inhaber'])
+    expect(later.status).toBe(200)
+  })
 })
 
 describe('Veröffentlichen', () => {
@@ -196,7 +233,9 @@ describe('Veröffentlichen', () => {
       link: 'https://www.instagram.com/p/test/',
     })
     const fb = await publish(['facebook'])
-    expect(fb.ergebnisse.facebook.link).toBe('https://www.facebook.com/5555_1')
+    expect(fb.ergebnisse.facebook.link).toBe(
+      'https://www.facebook.com/5555/posts/1'
+    )
     expect(calls).toContain('POST 1789/media_publish')
     expect(calls).toContain('POST 5555/feed')
   })
@@ -209,6 +248,7 @@ describe('Veröffentlichen', () => {
     expect(third.status).toBe('fehler')
     expect(third.ergebnisse.instagram.fehler).toMatch(/Tagesgrenze/)
     // nach 24 Stunden wieder frei
+    const before = NOW
     NOW = new Date(NOW.getTime() + 25 * 3600 * 1000)
     const retry = await request(api.app)
       .post(`/api/beitraege/${third.id}/erneut`)
@@ -219,10 +259,13 @@ describe('Veröffentlichen', () => {
       .get(`/api/beitraege/${third.id}`)
       .set(tokens['verkauf'])
     expect(again.body.data.status).toBe('veroeffentlicht')
+    NOW = before // Sitzungen gelten nur bis zur echten Uhr
+    limits.tageslimit = 50 // die Tests danach sind keine Grenz-Tests
   })
 
   it('Token abgelaufen (190): Fehler mit Hinweis „Token erneuern“, nie das Token', async () => {
     tokenExpired = true
+    NOW = new Date(NOW.getTime() + 61000)
     try {
       const res = await publish(['facebook'])
       expect(res.status).toBe('fehler')
@@ -242,33 +285,87 @@ describe('Veröffentlichen', () => {
   })
 })
 
-describe('Öffentlicher Medien-Link', () => {
-  it('liefert genau diese Datei ohne Sitzung; falscher/abgelaufener Token → 404', async () => {
-    const m = await upload()
-    const e = new ExternMedien({
+describe('Öffentlicher Medien-Link und Bilder für Instagram', () => {
+  const e = () =>
+    new ExternMedien({
       secret: 'k'.repeat(40),
       basisUrl: 'https://beispiel.test',
       now: () => NOW,
     })
-    const token = e.oeffentlicheMedienUrl(m.id)!.split('/').pop()!
-    const ok = await request(api.app).get(`/api/extern/medien/${token}`)
+  const get = (token: string) =>
+    request(api.app).get(`/api/extern/medien/${token}`)
+  const tokenFor = (
+    medienId: number,
+    beitragId: number,
+    variante: 'original' | 'feed' | 'story'
+  ) => e().token({ medienId, beitragId, variante })
+  async function draft(medien: number[], art = 'sonstiges') {
+    const d = await request(api.app)
+      .post('/api/beitraege/agent/entwuerfe')
+      .set(agent())
+      .send({
+        art,
+        texte: { instagram: 'Text' },
+        kanaele: ['instagram'],
+        medien,
+      })
+    expect(d.status).toBe(201)
+    return d.body.data.id as number
+  }
+
+  it('C1: nur für das Medium dieses Beitrags, solange der Beitrag veröffentlicht wird oder wurde', async () => {
+    const m = await upload()
+    const other = await upload()
+    const id = await draft([m.id])
+    // Entwurf: noch nicht öffentlich
+    expect((await get(tokenFor(m.id, id, 'original'))).status).toBe(404)
+    await request(api.app)
+      .post(`/api/beitraege/${id}/freigeben`)
+      .set(tokens['verkauf'])
+    await runJob()
+    const ok = await get(tokenFor(m.id, id, 'original'))
     expect(ok.status).toBe(200)
     expect(ok.headers['content-type']).toMatch(/image\/jpeg/)
     expect(ok.headers['x-content-type-options']).toBe('nosniff')
-    const other = e.token(m.id + 999)
-    expect(
-      (await request(api.app).get(`/api/extern/medien/${other}`)).status
-    ).toBe(404)
-    expect(
-      (await request(api.app).get('/api/extern/medien/murks')).status
-    ).toBe(404)
+    // fremdes Medium, fremder Beitrag, kaputter und abgelaufener Token
+    expect((await get(tokenFor(other.id, id, 'original'))).status).toBe(404)
+    expect((await get(tokenFor(m.id, id + 999, 'original'))).status).toBe(404)
+    expect((await get('murks')).status).toBe(404)
     const late = new ExternMedien({
       secret: 'k'.repeat(40),
       basisUrl: 'https://beispiel.test',
       now: () => new Date(NOW.getTime() - 2 * 3600 * 1000),
-    }).token(m.id)
-    expect(
-      (await request(api.app).get(`/api/extern/medien/${late}`)).status
-    ).toBe(404)
+    }).token({ medienId: m.id, beitragId: id, variante: 'original' })
+    expect((await get(late)).status).toBe(404)
+  })
+
+  it('B1/B2: Feed-Bild: sRGB-JPEG, höchstens 1440 px, Seitenverhältnis 4:5 bis 1,91:1 (aufgefüllt, nicht beschnitten); Story 9:16', async () => {
+    const wide = await upload(2400, 400) // 6:1
+    const tall = await upload(600, 1800) // 1:3
+    const id = await draft([wide.id, tall.id])
+    await request(api.app)
+      .post(`/api/beitraege/${id}/freigeben`)
+      .set(tokens['verkauf'])
+    await runJob()
+    const feedWide = await get(tokenFor(wide.id, id, 'feed'))
+    expect(feedWide.status).toBe(200)
+    const m1 = await sharp(feedWide.body).metadata()
+    expect(m1.format).toBe('jpeg')
+    expect(m1.width).toBeLessThanOrEqual(1440)
+    expect((m1.width as number) / (m1.height as number)).toBeLessThanOrEqual(
+      1.915
+    )
+    expect(m1.space).toBe('srgb')
+    const feedTall = await get(tokenFor(tall.id, id, 'feed'))
+    const m2 = await sharp(feedTall.body).metadata()
+    expect((m2.width as number) / (m2.height as number)).toBeGreaterThanOrEqual(
+      0.795
+    )
+    const story = await get(tokenFor(tall.id, id, 'story'))
+    const m3 = await sharp(story.body).metadata()
+    expect([m3.width, m3.height]).toEqual([1080, 1920])
+    // Das Original bleibt unverändert
+    const original = await get(tokenFor(wide.id, id, 'original'))
+    expect((await sharp(original.body).metadata()).width).toBe(1600)
   })
 })

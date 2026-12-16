@@ -4,12 +4,15 @@
  *
  * Instagram (Content Publishing): Container anlegen → Status abfragen bis
  * `FINISHED` → `media_publish`. Meta holt die Medien selbst von einer
- * öffentlichen URL (`ExternMedien.oeffentlicheMedienUrl`); ohne öffentlichen
- * Zugang wird nichts gepostet. Facebook: Text über `/feed`, Foto/Video als
- * Datei-Upload (keine öffentliche URL nötig).
+ * öffentlichen URL (`ExternMedien.oeffentlicheMedienUrl`, je Beitrag
+ * signiert); ohne öffentlichen Zugang wird nichts gepostet. Bilder werden vorher
+ * zugeschnitten/umgewandelt (`beitraege-bild.ts`). Facebook: Text über
+ * `/feed`, Foto als Datei-Upload, Video bevorzugt per `file_url` (signierter
+ * Link), sonst Upload an `graph-video`.
  *
- * Fehler sind `ChannelError` mit deutschem Text; Tokenablauf (Code 190) wird
- * erkannt und mit dem Hinweis „Token erneuern“ gemeldet.
+ * Zeit: ein Versuch arbeitet höchstens `ADAPTER_BUDGET_MS`; was bis dahin
+ * angelegt ist (Container-ID), steht über `merke` sofort im Kanalergebnis.
+ * Fehler sind `ChannelError` mit deutschem Text (Token-Ablauf → „Token erneuern“).
  */
 import * as fs from 'fs'
 import * as path from 'path'
@@ -19,8 +22,15 @@ import type {
   PublishInput,
   PublishOutput,
 } from './beitraege-adapter'
-import type { ExternMedien } from './extern-medien'
-import { ADAPTER_BUDGET_MS, ChannelError, GraphClient } from './meta/graph'
+import type { ExternMedien, MedienVariante } from './extern-medien'
+import {
+  ADAPTER_BUDGET_MS,
+  ChannelError,
+  GRAPH_VIDEO_HOST,
+  GraphClient,
+  PUBLISH_RESERVE_MS,
+  UPLOAD_TIMEOUT_MS,
+} from './meta/graph'
 
 export interface MetaAdapterOptions {
   /** Pause zwischen zwei Statusabfragen (Tests: 0). */
@@ -32,38 +42,43 @@ export interface MetaAdapterOptions {
   clock?: () => number
 }
 
+/** Platz, den eine einzelne Anfrage im Budget braucht (Zeitlimit + Reserve). */
+const REQUEST_ROOM = PUBLISH_RESERVE_MS
+
 const defaultSleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-function mediaTypeOf(m: PublishInput['medien'][number]): 'bild' | 'video' {
+type Medium = PublishInput['medien'][number]
+
+function mediaTypeOf(m: Medium): 'bild' | 'video' {
   return m.typ === 'video' ? 'video' : 'bild'
 }
 
-/** Was von einem Instagram-Versuch zu merken ist (im Kanalergebnis gespeichert). */
+/** Nur Ziffern-IDs aus dem gespeicherten Zustand übernehmen. */
+const idText = (v: unknown) =>
+  typeof v === 'string' && /^\d{1,40}$/.test(v) ? v : undefined
+
+/** Zustand nur, wenn er zum selben Inhalt gehört (A1). */
+function ownState(input: PublishInput): Record<string, unknown> {
+  const z = input.fortsetzen
+  if (!z || !input.inhaltsHash || z['hash'] !== input.inhaltsHash) return {}
+  return z
+}
+
 interface InstagramZustand {
   kinder?: string[]
   containerId?: string
 }
 
-function readZustand(raw: unknown): InstagramZustand {
-  const z = (raw ?? {}) as Record<string, unknown>
-  const text = (v: unknown) =>
-    typeof v === 'string' && /^\d{1,40}$/.test(v) ? v : undefined
+function readInstagram(raw: Record<string, unknown>): InstagramZustand {
   return {
-    containerId: text(z['containerId']),
-    kinder: Array.isArray(z['kinder'])
-      ? z['kinder'].map(text).filter((v): v is string => !!v)
+    containerId: idText(raw['containerId']),
+    kinder: Array.isArray(raw['kinder'])
+      ? raw['kinder'].map(idText).filter((v): v is string => !!v)
       : undefined,
   }
 }
 
-/**
- * Ein Versuch arbeitet höchstens `budgetMs` (Standard 90 s) und höchstens eine
- * Anfrage (25 s) darüber - zusammen unter dem 2-Minuten-Limit des Jobs. Ist
- * ein Video dann noch nicht verarbeitet, bleibt die Container-ID im
- * Kanalergebnis (`zustand`); „erneut“ macht dort weiter, ohne neu anzulegen
- * oder doppelt zu veröffentlichen (auch nach einem Neustart).
- */
 export function createInstagramAdapter(
   client: GraphClient,
   extern: Pick<ExternMedien, 'oeffentlicheMedienUrl'>,
@@ -90,26 +105,55 @@ export function createInstagramAdapter(
           'medium'
         )
       }
-      const urlOf = (id: number): string => {
-        const url = extern.oeffentlicheMedienUrl(id)
+      const story = input.art === 'story'
+      if (story && input.medien.length > 1) {
+        throw new ChannelError(
+          'Eine Instagram-Story hat genau ein Foto oder Video - bitte nur eins auswählen.',
+          'medium'
+        )
+      }
+      const signal = input.signal
+      const call = <T>(
+        method: 'GET' | 'POST',
+        p: string,
+        params: Record<string, string | number | undefined> = {}
+      ) => client.call<T>(method, p, params, { signal })
+      const variante = (m: Medium): MedienVariante =>
+        mediaTypeOf(m) === 'video' ? 'original' : story ? 'story' : 'feed'
+      const urlOf = (m: Medium): string => {
+        const url = extern.oeffentlicheMedienUrl(m.id, {
+          beitragId: input.beitragId,
+          variante: variante(m),
+        })
         if (!url) {
           throw new ChannelError(
-            'Öffentlicher Zugang fehlt (EXTERN_BASIS_URL ist nicht gesetzt) - Instagram kann die Medien nicht abrufen.',
+            'Öffentlicher Zugang fehlt (EXTERN_BASIS_URL oder EXTERN_MEDIEN_SECRET ist nicht gesetzt) - Instagram kann die Medien nicht abrufen.',
             'konfiguration'
           )
         }
         return url
       }
       const deadline = clock() + budgetMs
-      const zustand = readZustand(input.fortsetzen)
+      const zustand = readInstagram(ownState(input))
+      const snapshot = () => ({
+        ...(zustand.containerId ? { containerId: zustand.containerId } : {}),
+        ...(zustand.kinder?.length ? { kinder: [...zustand.kinder] } : {}),
+      })
+      const hold = (msg: string, kind: ChannelError['kind'] = 'medium') =>
+        new ChannelError(msg, kind, snapshot())
+      const stopped = () => {
+        if (signal?.aborted) {
+          throw hold('Abgebrochen (Zeitlimit des Auftrags).', 'netz')
+        }
+      }
+      const room = (need: number) => deadline - clock() >= need
 
       async function waitFinished(containerId: string): Promise<string> {
         for (;;) {
-          const out = await client.call<{ status_code?: string }>(
-            'GET',
-            containerId,
-            { fields: 'status_code' }
-          )
+          stopped()
+          const out = await call<{ status_code?: string }>('GET', containerId, {
+            fields: 'status_code',
+          })
           const code = out.status_code
           if (code === 'FINISHED' || code === 'PUBLISHED') return code
           if (code === 'ERROR' || code === 'EXPIRED') {
@@ -120,9 +164,8 @@ export function createInstagramAdapter(
             )
           }
           if (clock() + pollMs >= deadline) {
-            throw new ChannelError(
-              'Instagram verarbeitet das Medium noch - in einigen Minuten „erneut“ drücken.',
-              'medium'
+            throw hold(
+              'Instagram verarbeitet das Medium noch - in einigen Minuten „erneut“ drücken.'
             )
           }
           await sleep(pollMs)
@@ -130,12 +173,21 @@ export function createInstagramAdapter(
       }
 
       async function run(): Promise<PublishOutput> {
-        const story = input.art === 'story'
         const first = input.medien[0]
         const caption = input.text
 
         if (!zustand.containerId) {
-          if (input.medien.length > 1 && !story) {
+          // Bilder vorher umwandeln und prüfen (klare Meldung vor jeder Anfrage).
+          for (const m of input.medien) {
+            if (mediaTypeOf(m) === 'bild' && input.bildFuer) {
+              await input.bildFuer(
+                m,
+                story ? 'instagram-story' : 'instagram-feed'
+              )
+            }
+          }
+          const need = REQUEST_ROOM
+          if (input.medien.length > 1) {
             if (!input.medien.every((m) => mediaTypeOf(m) === 'bild')) {
               throw new ChannelError(
                 'Instagram: mehrere Medien nur als Bilder (Karussell) möglich.',
@@ -144,65 +196,81 @@ export function createInstagramAdapter(
             }
             if (
               !zustand.kinder ||
-              zustand.kinder.length !== input.medien.length
+              zustand.kinder.length > input.medien.length
             ) {
               zustand.kinder = []
-              for (const m of input.medien) {
-                const child = await client.call<{ id: string }>(
-                  'POST',
-                  `${igId}/media`,
-                  { image_url: urlOf(m.id), is_carousel_item: 'true' }
+            }
+            for (
+              let i = zustand.kinder.length;
+              i < input.medien.length;
+              i += 1
+            ) {
+              stopped()
+              if (!room(need)) {
+                throw hold(
+                  'Das Karussell ist noch nicht fertig angelegt - in einigen Minuten „erneut“ drücken.'
                 )
-                zustand.kinder.push(child.id)
               }
+              const child = await call<{ id: string }>(
+                'POST',
+                `${igId}/media`,
+                {
+                  image_url: urlOf(input.medien[i]),
+                  is_carousel_item: 'true',
+                }
+              )
+              zustand.kinder.push(child.id)
+              await input.merke?.(snapshot())
             }
             for (const id of zustand.kinder) await waitFinished(id)
-            const c = await client.call<{ id: string }>(
-              'POST',
-              `${igId}/media`,
-              {
-                media_type: 'CAROUSEL',
-                children: zustand.kinder.join(','),
-                caption,
-              }
-            )
-            zustand.containerId = c.id
-          } else if (mediaTypeOf(first) === 'video') {
-            const c = await client.call<{ id: string }>(
-              'POST',
-              `${igId}/media`,
-              story
-                ? { media_type: 'STORIES', video_url: urlOf(first.id) }
-                : { media_type: 'REELS', video_url: urlOf(first.id), caption }
-            )
+            stopped()
+            const c = await call<{ id: string }>('POST', `${igId}/media`, {
+              media_type: 'CAROUSEL',
+              children: zustand.kinder.join(','),
+              caption,
+            })
             zustand.containerId = c.id
           } else {
-            const c = await client.call<{ id: string }>(
+            stopped()
+            const video = mediaTypeOf(first) === 'video'
+            const params: Record<string, string> = video
+              ? story
+                ? { media_type: 'STORIES', video_url: urlOf(first) }
+                : { media_type: 'REELS', video_url: urlOf(first), caption }
+              : story
+              ? { media_type: 'STORIES', image_url: urlOf(first) }
+              : { image_url: urlOf(first), caption }
+            const c = await call<{ id: string }>(
               'POST',
               `${igId}/media`,
-              story
-                ? { media_type: 'STORIES', image_url: urlOf(first.id) }
-                : { image_url: urlOf(first.id), caption }
+              params
             )
             zustand.containerId = c.id
           }
+          // Sofort sichern, bevor gewartet wird (Absturz/Zeitlimit).
+          await input.merke?.(snapshot())
         }
         const containerId = zustand.containerId
         if ((await waitFinished(containerId)) === 'PUBLISHED') {
           // Schon veröffentlicht (frühere Antwort ging verloren): nicht noch einmal.
           return {}
         }
-        const published = await client.call<{ id: string }>(
+        // Veröffentlichen nur, wenn die Anfrage noch ins Budget passt.
+        stopped()
+        if (!room(PUBLISH_RESERVE_MS)) {
+          throw hold(
+            'Das Zeitbudget ist aufgebraucht, bevor veröffentlicht werden konnte - „erneut“ drücken.'
+          )
+        }
+        const published = await call<{ id: string }>(
           'POST',
           `${igId}/media_publish`,
           { creation_id: containerId }
         )
         try {
-          const info = await client.call<{ permalink?: string }>(
-            'GET',
-            published.id,
-            { fields: 'permalink' }
-          )
+          const info = await call<{ permalink?: string }>('GET', published.id, {
+            fields: 'permalink',
+          })
           return info.permalink ? { link: info.permalink } : {}
         } catch {
           return {} // veröffentlicht ist veröffentlicht
@@ -218,12 +286,7 @@ export function createInstagramAdapter(
           !error.zustand &&
           (zustand.containerId || zustand.kinder?.length)
         ) {
-          throw new ChannelError(error.userMessage, error.kind, {
-            ...(zustand.containerId
-              ? { containerId: zustand.containerId }
-              : {}),
-            ...(zustand.kinder?.length ? { kinder: zustand.kinder } : {}),
-          })
+          throw new ChannelError(error.userMessage, error.kind, snapshot())
         }
         throw error
       }
@@ -242,9 +305,28 @@ function fileForm(file: string, mime: string, field: string): FormData {
   return form
 }
 
-export function createFacebookAdapter(client: GraphClient): ChannelAdapter {
+/** `/pfad` oder volle URL → volle Facebook-URL. */
+function fbLink(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || raw === '') return undefined
+  return raw.startsWith('/') ? `https://www.facebook.com${raw}` : raw
+}
+
+export function createFacebookAdapter(
+  client: GraphClient,
+  extern: Pick<ExternMedien, 'oeffentlicheMedienUrl'> = {
+    oeffentlicheMedienUrl: () => null,
+  },
+  options: Pick<MetaAdapterOptions, 'clock'> = {}
+): ChannelAdapter {
+  const clock = options.clock ?? Date.now
   return {
     name: 'facebook',
+    timeoutMs(input) {
+      // Ein Video-Upload darf länger dauern (unter der Lease von 10 Minuten).
+      return input.medien.some((m) => mediaTypeOf(m) === 'video')
+        ? UPLOAD_TIMEOUT_MS + 30000
+        : undefined
+    },
     async publish(input: PublishInput): Promise<PublishOutput> {
       const pageId = client.cfg.fbPageId
       if (!client.readToken() || !pageId) {
@@ -253,24 +335,83 @@ export function createFacebookAdapter(client: GraphClient): ChannelAdapter {
           'konfiguration'
         )
       }
-      const fileOf = (m: PublishInput['medien'][number]) => {
+      const signal = input.signal
+      const { medien, text } = input
+      const call = <T>(
+        method: 'GET' | 'POST',
+        p: string,
+        params: Record<string, string | number | undefined> = {},
+        opts: { form?: FormData; host?: string; timeoutMs?: number } = {}
+      ) => client.call<T>(method, p, params, { ...opts, signal })
+
+      const own = ownState(input)
+      const startedAt = clock()
+
+      // Nach einem unklaren Netzfehler zuerst nachsehen, ob der Beitrag doch erschien.
+      if (own['unsicher'] === true && typeof own['seit'] === 'number') {
+        const found = await findPublished(own['seit'] as number)
+        if (found) return found.link ? { link: found.link } : {}
+      }
+
+      async function findPublished(
+        seit: number
+      ): Promise<{ link?: string } | null> {
+        const out = await call<{
+          data?: { message?: string; permalink_url?: string }[]
+        }>('GET', `${pageId}/published_posts`, {
+          since: Math.floor((seit - 60000) / 1000),
+          fields: 'id,message,created_time,permalink_url',
+          limit: 25,
+        })
+        const hit = (out.data ?? []).find(
+          (p) => (p.message ?? '').trim() === text.trim()
+        )
+        return hit ? { link: fbLink(hit.permalink_url) } : null
+      }
+
+      /** Der endgültige Schreibaufruf: bei unklarem Netzfehler `unsicher` merken. */
+      async function senden<T>(fn: () => Promise<T>): Promise<T> {
+        try {
+          return await fn()
+        } catch (error) {
+          if (error instanceof ChannelError && error.kind === 'netz') {
+            throw new ChannelError(
+              `${error.userMessage} Ob der Beitrag trotzdem erschien, wird beim nächsten Versuch geprüft.`,
+              'netz',
+              { unsicher: true, seit: startedAt }
+            )
+          }
+          throw error
+        }
+      }
+
+      async function linkOf(id: string): Promise<string | undefined> {
+        try {
+          const info = await call<{ permalink_url?: string }>('GET', id, {
+            fields: 'permalink_url',
+          })
+          return fbLink(info.permalink_url)
+        } catch {
+          return undefined
+        }
+      }
+
+      const imagePath = async (
+        m: Medium
+      ): Promise<{ path: string; mime: string }> => {
         if (!fs.existsSync(m.pfad)) {
           throw new ChannelError('Die Mediendatei fehlt.', 'medium')
         }
-        return m.pfad
+        if (input.bildFuer) return input.bildFuer(m, 'facebook')
+        return { path: m.pfad, mime: m.mime }
       }
-      const permalink = (id: string) => `https://www.facebook.com/${id}`
-      const { medien, text } = input
 
       if (medien.length === 0) {
-        const out = await client.call<{ id: string }>(
-          'POST',
-          `${pageId}/feed`,
-          {
-            message: text,
-          }
+        const out = await senden(() =>
+          call<{ id: string }>('POST', `${pageId}/feed`, { message: text })
         )
-        return { link: permalink(out.id) }
+        const link = await linkOf(out.id)
+        return link ? { link } : {}
       }
       const videos = medien.filter((m) => mediaTypeOf(m) === 'video')
       if (videos.length > 0) {
@@ -280,39 +421,69 @@ export function createFacebookAdapter(client: GraphClient): ChannelAdapter {
             'medium'
           )
         }
-        const out = await client.call<{ id: string }>(
-          'POST',
-          `${pageId}/videos`,
-          { description: text },
-          { form: fileForm(fileOf(medien[0]), medien[0].mime, 'source') }
+        const m = medien[0]
+        if (!fs.existsSync(m.pfad)) {
+          throw new ChannelError('Die Mediendatei fehlt.', 'medium')
+        }
+        const url = extern.oeffentlicheMedienUrl(m.id, {
+          beitragId: input.beitragId,
+          variante: 'original',
+        })
+        const out = await senden(() =>
+          url
+            ? call<{ id: string }>(
+                'POST',
+                `${pageId}/videos`,
+                { file_url: url, description: text },
+                { host: GRAPH_VIDEO_HOST }
+              )
+            : call<{ id: string }>(
+                'POST',
+                `${pageId}/videos`,
+                { description: text },
+                {
+                  host: GRAPH_VIDEO_HOST,
+                  form: fileForm(m.pfad, m.mime, 'source'),
+                  timeoutMs: UPLOAD_TIMEOUT_MS,
+                }
+              )
         )
-        return { link: permalink(out.id) }
+        const link = await linkOf(out.id)
+        return link ? { link } : {}
       }
       if (medien.length === 1) {
-        const out = await client.call<{ id: string; post_id?: string }>(
-          'POST',
-          `${pageId}/photos`,
-          { caption: text },
-          { form: fileForm(fileOf(medien[0]), medien[0].mime, 'source') }
+        const f = await imagePath(medien[0])
+        const out = await senden(() =>
+          call<{ id: string; post_id?: string }>(
+            'POST',
+            `${pageId}/photos`,
+            { caption: text },
+            { form: fileForm(f.path, f.mime, 'source') }
+          )
         )
-        return { link: permalink(out.post_id ?? out.id) }
+        const link = await linkOf(out.post_id ?? out.id)
+        return link ? { link } : {}
       }
       // Mehrere Bilder: unveröffentlicht hochladen, dann ein Beitrag mit allen.
       const attached: Record<string, string> = {}
       for (const [i, m] of medien.entries()) {
-        const up = await client.call<{ id: string }>(
+        const f = await imagePath(m)
+        const up = await call<{ id: string }>(
           'POST',
           `${pageId}/photos`,
           { published: 'false' },
-          { form: fileForm(fileOf(m), m.mime, 'source') }
+          { form: fileForm(f.path, f.mime, 'source') }
         )
         attached[`attached_media[${i}]`] = JSON.stringify({ media_fbid: up.id })
       }
-      const out = await client.call<{ id: string }>('POST', `${pageId}/feed`, {
-        message: text,
-        ...attached,
-      })
-      return { link: permalink(out.id) }
+      const out = await senden(() =>
+        call<{ id: string }>('POST', `${pageId}/feed`, {
+          message: text,
+          ...attached,
+        })
+      )
+      const link = await linkOf(out.id)
+      return link ? { link } : {}
     },
   }
 }

@@ -19,6 +19,8 @@ import {
   User,
 } from '../../src/models'
 import { createTestAdapter } from '../../src/services/beitraege-adapter'
+import { MetaKanaele } from '../../src/services/beitraege-kanaele'
+import { ChannelError, loadMetaConfig } from '../../src/services/meta/graph'
 import { bearer, createUser, login, sessionFor } from '../helpers/auth'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
 import { makeProductsDir, removeTempDirs, tempDir } from '../helpers/hqProducts'
@@ -1402,6 +1404,230 @@ describe('Veraltete Beiträge, Zeitlimit, Neuversuch, Aufräumen', () => {
       .put('/api/beitraege/einstellungen')
       .set(tokens['inhaber'])
       .send({ kanaele: { instagram: false } })
+  })
+
+  describe('Adapter-Zustand (TASK-102: Container-ID, Inhalt, Tagesgrenze)', () => {
+    const instagramOn = () =>
+      request(api.app)
+        .put('/api/beitraege/einstellungen')
+        .set(tokens['inhaber'])
+        .send({ kanaele: { whatsapp: true, instagram: true } })
+    const instagramOff = () =>
+      request(api.app)
+        .put('/api/beitraege/einstellungen')
+        .set(tokens['inhaber'])
+        .send({ kanaele: { instagram: false } })
+    const igRow = (extra: Record<string, unknown> = {}) =>
+      plain({
+        art: 'sonstiges',
+        kanaele: JSON.stringify(['instagram']),
+        texte: JSON.stringify({ instagram: 'Text eins' }),
+        medien: '[]',
+        ...extra,
+      })
+    const reload = async (id: number) => (await Beitrag.findByPk(id)) as Beitrag
+    const results = (row: Beitrag) =>
+      JSON.parse(row.ergebnisse ?? '{}') as Record<string, any>
+    const retry = (id: number) =>
+      request(api.app)
+        .post(`/api/beitraege/${id}/erneut`)
+        .set(tokens['verkauf'])
+
+    it('A2: die Container-ID steht sofort im Kanalergebnis; nach dem Zeitlimit hört der Adapter auf; „erneut“ macht dort weiter', async () => {
+      await instagramOn()
+      let aborted = false
+      const seen: unknown[] = []
+      const adapters = {
+        whatsapp: { publish: async () => ({}) },
+        instagram: {
+          publish: async (input: any) => {
+            seen.push(input.fortsetzen)
+            if (seen.length === 1) {
+              await input.merke({ containerId: '777' })
+              // der Adapter läuft weiter, bis der Job das Signal auslöst
+              await new Promise<void>((resolve) =>
+                input.signal.addEventListener('abort', () => {
+                  aborted = true
+                  resolve()
+                })
+              )
+              return {}
+            }
+            return { link: 'https://instagram.example/p/x' }
+          },
+        },
+      }
+      const { job } = await makeApp({ adapters, adapterTimeoutMs: 50 })
+      const row = await igRow()
+      await job()
+      const failed = await reload(row.id)
+      expect(aborted).toBe(true)
+      expect(failed.status).toBe('fehler')
+      expect(results(failed)['instagram']).toMatchObject({
+        ok: false,
+        fehler: 'Zeitüberschreitung',
+        zustand: { containerId: '777' },
+      })
+      expect((await retry(row.id)).status).toBe(200)
+      await job()
+      expect(seen[1]).toMatchObject({ containerId: '777' })
+      const done = await reload(row.id)
+      expect(done.status).toBe('veroeffentlicht')
+      await instagramOff()
+    })
+
+    it('A2: ein Absturz nach der Container-Anlage verliert die ID nicht', async () => {
+      await instagramOn()
+      const seen: unknown[] = []
+      const adapters = {
+        whatsapp: { publish: async () => ({}) },
+        instagram: {
+          publish: async (input: any) => {
+            seen.push(input.fortsetzen)
+            if (seen.length === 1) {
+              await input.merke({ containerId: '888' })
+              throw new Error('Prozess stirbt') // kein ChannelError
+            }
+            return {}
+          },
+        },
+      }
+      const { job } = await makeApp({ adapters })
+      const row = await igRow()
+      await job()
+      expect(results(await reload(row.id))['instagram'].zustand).toMatchObject({
+        containerId: '888',
+      })
+      expect((await retry(row.id)).status).toBe(200)
+      await job()
+      expect(seen[1]).toMatchObject({ containerId: '888' })
+      await instagramOff()
+    })
+
+    it('A1: Text oder Medien ändern löscht Fehler und Container; anderer Inhalt (Hash) verwirft den Zustand', async () => {
+      await instagramOn()
+      const seen: unknown[] = []
+      const adapters = {
+        whatsapp: { publish: async () => ({}) },
+        instagram: {
+          publish: async (input: any) => {
+            seen.push(input.fortsetzen)
+            await input.merke({ containerId: String(100 + seen.length) })
+            throw new ChannelError('noch nicht fertig', 'medium', {
+              containerId: String(100 + seen.length),
+            })
+          },
+        },
+      }
+      const { job } = await makeApp({ adapters })
+      const row = await igRow()
+      await job()
+      expect(results(await reload(row.id))['instagram'].zustand).toMatchObject({
+        containerId: '101',
+      })
+      // gleicher Inhalt: „erneut“ setzt fort
+      await retry(row.id)
+      await job()
+      expect(seen[1]).toMatchObject({ containerId: '101' })
+      // anderer Inhalt direkt in der DB (an der Prüfung vorbei): der Hash passt nicht mehr
+      await Beitrag.update(
+        {
+          texte: JSON.stringify({ instagram: 'Ganz anderer Text' }),
+          status: 'freigegeben',
+        },
+        { where: { id: row.id } }
+      )
+      await job()
+      expect(seen[2]).toBeUndefined()
+      // Text ändern über die API löscht Fehler und Zustand
+      const patched = await request(api.app)
+        .patch(`/api/beitraege/${row.id}`)
+        .set(tokens['verkauf'])
+        .send({ texte: { instagram: 'Wieder neuer Text' } })
+      expect(patched.status).toBe(200)
+      const after = await reload(row.id)
+      expect(after.status).toBe('entwurf')
+      expect(results(after)['instagram']).toBeUndefined()
+      await instagramOff()
+    })
+
+    it('A3: die Tagesgrenze behält den Zustand des letzten Versuchs', async () => {
+      await instagramOn()
+      const adapters = {
+        whatsapp: { publish: async () => ({}) },
+        instagram: {
+          publish: async (input: any) => {
+            await input.merke({ containerId: '999' })
+            throw new ChannelError('noch nicht fertig', 'medium', {
+              containerId: '999',
+            })
+          },
+        },
+      }
+      const meta = new MetaKanaele({
+        config: loadMetaConfig({ BEITRAEGE_TAGESLIMIT: '50' }),
+        now: () => NOW,
+      })
+      const { job } = await makeApp({ adapters, meta })
+      const row = await igRow()
+      await job()
+      expect(results(await reload(row.id))['instagram'].zustand).toMatchObject({
+        containerId: '999',
+      })
+      // Grenze auf 1 senken; heute war schon ein Beitrag auf Instagram
+      ;(meta.client.cfg as { tageslimit: number }).tageslimit = 1
+      await plain({
+        status: 'veroeffentlicht',
+        kanaele: JSON.stringify(['instagram']),
+        ergebnisse: JSON.stringify({
+          instagram: { ok: true, at: NOW.toISOString() },
+        }),
+      })
+      await retry(row.id)
+      await job()
+      const limited = results(await reload(row.id))['instagram']
+      expect(limited.fehler).toMatch(/Tagesgrenze/)
+      expect(limited.zustand).toMatchObject({ containerId: '999' })
+      await instagramOff()
+    })
+
+    it('C3: eine Story für Instagram mit mehr als einem Medium wird abgelehnt (anlegen, freigeben)', async () => {
+      await instagramOn()
+      const ids: number[] = []
+      for (let i = 0; i < 2; i += 1) {
+        const m = await BeitragMedium.create({
+          datei: `00000000-0000-0000-0000-00000000010${i}.jpg`,
+          typ: 'bild',
+          mime: 'image/jpeg',
+          groesse: 10,
+        } as never)
+        ids.push(m.id)
+      }
+      const res = await request(api.app)
+        .post('/api/beitraege/agent/entwuerfe')
+        .set({ Authorization: `Bearer ${TOKEN}` })
+        .send({
+          art: 'story',
+          kanaele: ['instagram'],
+          texte: { instagram: 'Story' },
+          medien: ids,
+        })
+      expect(res.status).toBe(422)
+      expect(res.body.message).toMatch(/genau ein Foto oder Video/)
+      // schon vorhandener Beitrag mit zwei Medien: Freigabe verweigert
+      const row = await plain({
+        status: 'entwurf',
+        art: 'story',
+        kanaele: JSON.stringify(['instagram']),
+        texte: JSON.stringify({ instagram: 'Story' }),
+        medien: JSON.stringify(ids),
+      })
+      const approve = await request(api.app)
+        .post(`/api/beitraege/${row.id}/freigeben`)
+        .set(tokens['verkauf'])
+      expect(approve.status).toBe(422)
+      await instagramOff()
+    })
   })
 
   it('Absturz nach Kanal 1: nach der Lease läuft nur der offene Kanal', async () => {

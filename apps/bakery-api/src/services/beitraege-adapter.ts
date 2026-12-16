@@ -15,12 +15,27 @@ export interface PublishInput {
   text: string
   /** Pfade der Mediendateien (nur lesen). */
   medien: { id: number; typ: string; mime: string; pfad: string }[]
+  /** Prüfsumme über Art, Medien-IDs und Text dieses Kanals; bindet `fortsetzen` an den Inhalt. */
+  inhaltsHash?: string
   /**
    * Zustand aus dem gespeicherten Kanalergebnis des letzten Versuchs (z. B. die
    * Container-ID bei Instagram), damit ein Neuversuch - auch nach einem
-   * Neustart - dort weitermacht, statt neu anzulegen.
+   * Neustart - dort weitermacht, statt neu anzulegen. Der Adapter verwendet ihn
+   * nur, wenn `fortsetzen.hash === inhaltsHash`.
    */
   fortsetzen?: Record<string, unknown>
+  /**
+   * Speichert den Zustand SOFORT im Kanalergebnis (vor dem Warten auf Meta) -
+   * so geht eine angelegte Container-ID auch bei Absturz oder Zeitlimit nicht verloren.
+   */
+  merke?: (zustand: Record<string, unknown>) => Promise<void>
+  /** Wird beim Zeitlimit des Jobs ausgelöst; der Adapter hört dann auf (auch laufende Anfragen). */
+  signal?: AbortSignal
+  /** Abgeleitetes Bild für den Kanal (sRGB-JPEG, Maße, Größe); wirft `ChannelError`, wenn es nicht geht. */
+  bildFuer?: (
+    medium: { id: number; pfad: string },
+    profil: 'instagram-feed' | 'instagram-story' | 'facebook'
+  ) => Promise<{ path: string; mime: string; size: number }>
 }
 
 export interface PublishOutput {
@@ -29,6 +44,8 @@ export interface PublishOutput {
 
 export interface ChannelAdapter {
   name: string
+  /** Eigenes Zeitlimit des Jobs für diesen Auftrag (Standard: das des Dienstes). */
+  timeoutMs?(input: PublishInput): number | undefined
   publish(input: PublishInput): Promise<PublishOutput>
 }
 
