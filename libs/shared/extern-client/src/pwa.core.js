@@ -38,8 +38,11 @@ function manifest(o) {
 function serviceWorkerSource(o) {
   const base = (o.basePath || '').replace(/\/+$/, '')
   return `// Erzeugt von tools/extern/write-pwa.mjs - nicht von Hand ändern.
-const CACHE = 'bakery-extern-${o.version}'
 const BASE = ${JSON.stringify(base)}
+// /app und /partner teilen eine Origin (und damit den Cache-Speicher): jede App
+// räumt nur Caches mit ihrem eigenen Präfix auf, nie die der anderen oder fremde.
+const PREFIX = 'bakery-extern' + BASE.replace(/[^A-Za-z0-9]+/g, '-') + '-'
+const CACHE = PREFIX + ${JSON.stringify(o.version)}
 const SHELL = [BASE + '/', BASE + '/offline.html', BASE + '/icon.svg', BASE + '/manifest.webmanifest']
 
 self.addEventListener('install', (event) => {
@@ -49,7 +52,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   )
 })

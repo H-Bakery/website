@@ -107,7 +107,15 @@ Kunden- und Partnerfunktionen selbst (TASK-105, TASK-106). Das Einrichten des Tu
   statische Exporte mit Platzhalterseite, die die API erreicht.
 - **Pages:** `deploy-to-github-pages.yml` baut beide Apps und hängt sie unter `/app/` und `/partner/`
   ein (API-Adresse aus der Repository-Variable `EXTERN_API_URL`); CI baut sie mit.
-- **Caddy:** Block `extern` (nur `127.0.0.1:8081`, nur `/api/extern/*`) in beiden Caddyfiles, geprüft
-  in `deploy/tests/run-tests.sh` (`caddy adapt` läuft dort, wo `caddy` installiert ist).
+- **Caddy:** Block `extern` (`http://:8081`, nur 127.0.0.1) in beiden Caddyfiles mit Positivliste auf der
+  **rohen** URI (`path` sieht nur den bereinigten Pfad - `/health/../api/extern/x` & Co. kamen vorbei, Review) und Ziel
+  `127.0.0.1:5001` (eigener extern-Listener, kennt nur `/api/extern`). Geprüft in `deploy/tests/run-tests.sh` mit echtem
+  `caddy run` + `curl --path-as-is` (übersprungen, wenn `caddy` fehlt).
+- **Sicherheits-Review (Opus) behoben:** Caddy-Umgehung, Host-Header, `notExtern` ohne Groß-/Kleinschreibung, Cf-/Funnel-
+  Kopfzeilen auf der Haupt-Site getrennt (`handle @x { abort }`), `@eingang_ingest` auf rohem Target, Refresh-Token nur in
+  `sessionStorage` (Zugriffs-Token im Speicher), gemeinsame Anmelde-Bremse + `extern_login_failed`, `purgeExpired` stündlich,
+  Service-Worker räumt nur eigene Caches, 404 ohne Pfad, Refresh-Rennen per bedingtem UPDATE.
+- **Datenschutz (offen, Inhaber):** Cloudflare als Auftragsverarbeiter - DPA abschließen, Datenschutzerklärung ergänzen
+  (Textvorschlag Runbook §7.1).
 - **Runbook §7.1:** Umzug der DNS-Verwaltung von STRATO zu Cloudflare, Cloudflare Tunnel, Funnel als
   Alternative, Notaus.

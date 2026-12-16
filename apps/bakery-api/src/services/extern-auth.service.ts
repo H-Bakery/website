@@ -334,6 +334,21 @@ export function createExternAuth(options: ExternAuthOptions = {}) {
       if (!(await accountActive(session.kind, session.accountId))) {
         return { ok: false as const, reuse: false }
       }
+      // Zwei gleichzeitige Erneuerungen desselben Tokens: nur eine gewinnt.
+      // Bedingtes UPDATE (`revokedAt IS NULL`) statt Lesen-dann-Schreiben - die
+      // Verliererin bekommt `superseded` (Schonfrist), keine zweite Kette.
+      const [claimed] = await ExternRefreshToken.update(
+        { revokedAt: new Date(nowMs) },
+        { where: { id: row.id, revokedAt: null }, transaction }
+      )
+      if (claimed === 0) {
+        return {
+          ok: false as const,
+          reuse: false,
+          superseded: true,
+          ...who,
+        }
+      }
       // gleitend: 14 Tage ab der letzten Erneuerung
       session.expiresAt = new Date(nowMs + EXTERN_REFRESH_TTL_SECONDS * 1000)
       await session.save({ transaction })
