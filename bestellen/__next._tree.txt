@@ -5,4 +5,4 @@
 :HL["/fonts/cinzel-latin.woff2","font",{"crossOrigin":"anonymous","type":"font/woff2"}]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"bestellen","h":64,"c":"$Q2"}]]
-0:{"b":"yHkz0pVltLRLmqMb-ORz-","t":{"t":{"s":"","h":16,"c":"$Q1"}}}
+0:{"b":"-V7nYYrH24LWV1MQ3lmKH","t":{"t":{"s":"","h":16,"c":"$Q1"}}}
