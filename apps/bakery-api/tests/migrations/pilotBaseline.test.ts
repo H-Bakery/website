@@ -761,14 +761,14 @@ describe('Beiträge: herkunft-Migration down()', () => {
     )
     expect(rows[0].medium_id).toBe(1)
     expect(await columns(sequelize, 'beitrag_medien')).toContain('herkunft')
-    const indexes = await sequelize
+    const indexes = (await sequelize
       .getQueryInterface()
-      .showIndex('beitrag_medien')
+      .showIndex('beitrag_medien')) as unknown as {
+      name: string
+      unique: boolean
+    }[]
     expect(
-      indexes.some(
-        (i: { name: string; unique: boolean }) =>
-          i.name === 'beitrag_medien_datei_unique' && i.unique
-      )
+      indexes.some((i) => i.name === 'beitrag_medien_datei_unique' && i.unique)
     ).toBe(true)
     await sequelize.close()
   })
