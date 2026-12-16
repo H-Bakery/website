@@ -69,6 +69,10 @@ export interface KanalErgebnis {
   manuell?: boolean
   /** Hinweis, z. B. „Möglicherweise schon veröffentlicht …“. */
   warnung?: string
+  /** Ausgang unklar: Beitrag ist vielleicht schon erschienen. */
+  unsicher?: boolean
+  /** Wird nicht gesendet, bis ein Mensch bestätigt hat. */
+  blockiert?: boolean
   /** Gemerkter Adapter-Zustand (`unsicher`: Ausgang unklar). */
   zustand?: { unsicher?: boolean }
 }
@@ -229,6 +233,18 @@ export async function markBeitragShared(
   kanal: BeitragKanal
 ): Promise<Beitrag> {
   const res = await apiClient.post<Beitrag>(`${BASE}/${id}/geteilt`, { kanal })
+  return res?.data as Beitrag
+}
+
+/** „Geprüft - nicht veröffentlicht“: löscht den unklaren Ausgang eines Kanals. */
+export async function confirmKanalGeprueft(
+  id: number,
+  kanal: BeitragKanal
+): Promise<Beitrag> {
+  const res = await apiClient.post<Beitrag>(
+    `${BASE}/${id}/kanaele/${kanal}/geprueft`,
+    {}
+  )
   return res?.data as Beitrag
 }
 

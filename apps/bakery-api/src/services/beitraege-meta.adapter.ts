@@ -262,11 +262,30 @@ export function createInstagramAdapter(
             'Das Zeitbudget ist aufgebraucht, bevor veröffentlicht werden konnte - „erneut“ drücken.'
           )
         }
-        const published = await call<{ id: string }>(
-          'POST',
-          `${igId}/media_publish`,
-          { creation_id: containerId }
-        )
+        // Vor dem endgültigen Aufruf sofort als „unsicher“ merken: kommt keine
+        // Antwort, kann der Beitrag trotzdem draußen sein (beim nächsten Versuch
+        // fragt der Adapter zuerst den Status des Containers ab, PUBLISHED = fertig).
+        await input.merke?.({ ...snapshot(), unsicher: true })
+        let published: { id: string }
+        try {
+          published = await call<{ id: string }>(
+            'POST',
+            `${igId}/media_publish`,
+            { creation_id: containerId }
+          )
+        } catch (error) {
+          if (
+            error instanceof ChannelError &&
+            (error.kind === 'netz' || error.unklar)
+          ) {
+            throw new ChannelError(
+              `${error.userMessage} Ob der Beitrag trotzdem erschien, wird beim nächsten Versuch geprüft.`,
+              'netz',
+              { ...snapshot(), unsicher: true }
+            )
+          }
+          throw error
+        }
         try {
           const info = await call<{ permalink?: string }>('GET', published.id, {
             fields: 'permalink',
@@ -363,10 +382,18 @@ export function createFacebookAdapter(
           fields: 'id,message,created_time,permalink_url',
           limit: 25,
         })
-        const hit = (out.data ?? []).find(
+        const hits = (out.data ?? []).filter(
           (p) => (p.message ?? '').trim() === text.trim()
         )
-        return hit ? { link: fbLink(hit.permalink_url) } : null
+        if (hits.length > 1) {
+          // Mehrdeutig: weder als erledigt übernehmen noch noch einmal posten.
+          throw new ChannelError(
+            'Auf der Seite stehen mehrere gleiche Beiträge - bitte nachsehen, ob dieser schon veröffentlicht ist, und danach „geprüft – nicht veröffentlicht“ bestätigen.',
+            'meta',
+            { unsicher: true, seit }
+          )
+        }
+        return hits[0] ? { link: fbLink(hits[0].permalink_url) } : null
       }
 
       const hasVideo = medien.some((m) => mediaTypeOf(m) === 'video')

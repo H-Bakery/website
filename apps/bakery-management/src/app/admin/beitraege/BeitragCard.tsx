@@ -17,6 +17,7 @@ import {
 } from '@mui/material'
 import {
   actOnBeitrag,
+  confirmKanalGeprueft,
   KANAL_LABELS,
   markBeitragShared,
   STATUS_LABELS,
@@ -303,12 +304,33 @@ export function BeitragCard({
                       ? 'übersprungen (Kanal aus)'
                       : 'fehlgeschlagen'}
                   </Typography>
-                  {!r.ok && (r.warnung || r.zustand?.unsicher) && (
-                    <Alert severity="warning" sx={{ mt: 0.5 }}>
-                      {r.warnung ??
-                        'Möglicherweise schon veröffentlicht – bitte auf Instagram/Facebook prüfen.'}
-                    </Alert>
-                  )}
+                  {!r.ok &&
+                    (r.unsicher || r.warnung || r.zustand?.unsicher) && (
+                      <Alert
+                        severity="warning"
+                        sx={{ mt: 0.5 }}
+                        action={
+                          canApprove ? (
+                            <Button
+                              color="inherit"
+                              size="small"
+                              disabled={busy}
+                              onClick={() =>
+                                run(
+                                  () => confirmKanalGeprueft(beitrag.id, kanal),
+                                  'Die Bestätigung hat nicht geklappt.'
+                                )
+                              }
+                            >
+                              Geprüft – nicht veröffentlicht
+                            </Button>
+                          ) : undefined
+                        }
+                      >
+                        {r.warnung ??
+                          'Möglicherweise schon veröffentlicht – bitte auf Instagram/Facebook prüfen.'}
+                      </Alert>
+                    )}
                 </li>
               )
             })}

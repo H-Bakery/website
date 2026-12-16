@@ -2032,7 +2032,7 @@ describe('Veraltete Beiträge, Zeitlimit, Neuversuch, Aufräumen', () => {
           {}
         ),
       }
-      const { job } = await makeApp({ adapters, adapterTimeoutMs: 100 })
+      const { job } = await makeApp({ adapters, adapterTimeoutMs: 500 })
       const row = await plain({
         art: 'sonstiges',
         kanaele: JSON.stringify(['facebook']),
@@ -2063,6 +2063,270 @@ describe('Veraltete Beiträge, Zeitlimit, Neuversuch, Aufräumen', () => {
         .put('/api/beitraege/einstellungen')
         .set(tokens['inhaber'])
         .send({ kanaele: { facebook: false } })
+    })
+
+    /** Facebook-Attrappe: der POST kommt an (steht in `posted`), die Antwort hängt, solange `hang`. */
+    const fbHarness = () => {
+      const dir = tempDir('fb-')
+      const tokenFile = path.join(dir, 'meta-token')
+      fs.writeFileSync(tokenFile, 'EAAG-nur-fuer-tests', { mode: 0o640 })
+      const config = loadMetaConfig({
+        META_TOKEN_FILE: tokenFile,
+        FB_PAGE_ID: '5555',
+      })
+      const h = {
+        posted: [] as string[],
+        log: [] as string[],
+        hang: true,
+        adapter: undefined as unknown,
+      }
+      const fetchFake = async (url: string, init?: any) => {
+        const p = new URL(url).pathname.replace(/^\/v[\d.]+\//, '')
+        h.log.push(`${init?.method ?? 'GET'} ${p}`)
+        if (p === '5555/feed' && init?.method === 'POST') {
+          h.posted.push(new URLSearchParams(init.body).get('message')!)
+          if (h.hang) {
+            return new Promise((_, reject) =>
+              init.signal.addEventListener('abort', () =>
+                reject(new Error('abgebrochen'))
+              )
+            )
+          }
+          return { status: 200, json: async () => ({ id: '5555_1' }) }
+        }
+        if (p === '5555/published_posts') {
+          return {
+            status: 200,
+            json: async () => ({
+              data: h.posted.map((message, i) => ({
+                id: `5555_${i + 1}`,
+                message,
+                permalink_url: `https://www.facebook.com/5555/posts/${i + 1}`,
+              })),
+            }),
+          }
+        }
+        return { status: 200, json: async () => ({}) }
+      }
+      h.adapter = createFacebookAdapter(
+        new GraphClient(config, fetchFake as any),
+        undefined,
+        {}
+      )
+      return h
+    }
+    const fbOn = () =>
+      request(api.app)
+        .put('/api/beitraege/einstellungen')
+        .set(tokens['inhaber'])
+        .send({ kanaele: { whatsapp: true, facebook: true } })
+    const fbOff = () =>
+      request(api.app)
+        .put('/api/beitraege/einstellungen')
+        .set(tokens['inhaber'])
+        .send({ kanaele: { facebook: false } })
+    const patchPost = (id: number, body: object) =>
+      request(api.app)
+        .patch(`/api/beitraege/${id}`)
+        .set(tokens['inhaber'])
+        .send(body)
+    const approvePost = (id: number) =>
+      request(api.app)
+        .post(`/api/beitraege/${id}/freigeben`)
+        .set(tokens['inhaber'])
+
+    it('HIGH: nur den WhatsApp-Text ändern lässt den unsicheren Facebook-Zustand stehen - danach wird zuerst geprüft, nicht doppelt gepostet', async () => {
+      await fbOn()
+      const h = fbHarness()
+      const waTexts: string[] = []
+      const adapters = {
+        whatsapp: {
+          publish: async (input: any) => {
+            waTexts.push(input.text)
+            return {}
+          },
+        },
+        facebook: h.adapter as any,
+      }
+      const { job } = await makeApp({ adapters, adapterTimeoutMs: 500 })
+      const row = await plain({
+        art: 'sonstiges',
+        kanaele: JSON.stringify(['whatsapp', 'facebook']),
+        texte: JSON.stringify({ whatsapp: 'WA eins', facebook: 'FB Brot' }),
+        medien: '[]',
+      })
+      await job()
+      const failed = await reload(row.id)
+      expect(failed.status).toBe('fehler')
+      expect(results(failed)['facebook']).toMatchObject({
+        unsicher: true,
+        zustand: { unsicher: true },
+      })
+      // nur WhatsApp ändern, neu freigeben
+      expect(
+        (await patchPost(row.id, { texte: { whatsapp: 'WA zwei' } })).status
+      ).toBe(200)
+      const mid = results(await reload(row.id))['facebook']
+      expect(mid.unsicher).toBe(true)
+      expect(mid.zustand).toMatchObject({ unsicher: true })
+      expect((await approvePost(row.id)).status).toBe(200)
+      h.hang = false
+      await job()
+      const done = await reload(row.id)
+      expect(done.status).toBe('veroeffentlicht')
+      expect(h.posted).toEqual(['FB Brot']) // genau ein POST
+      expect(
+        h.log.filter((l) => l === 'GET 5555/published_posts')
+      ).toHaveLength(1)
+      expect(waTexts).toEqual(
+        ['WA eins', 'WA zwei'].slice(0, 1).concat(['WA zwei'])
+      )
+      await fbOff()
+    })
+
+    it('HIGH: Facebook abwählen und wieder wählen behält den unsicheren Zustand; geänderter Text blockiert bis zur Bestätigung', async () => {
+      await fbOn()
+      const h = fbHarness()
+      const adapters = {
+        whatsapp: { publish: async () => ({}) },
+        facebook: h.adapter as any,
+      }
+      const { job } = await makeApp({ adapters, adapterTimeoutMs: 500 })
+      const row = await plain({
+        art: 'sonstiges',
+        kanaele: JSON.stringify(['whatsapp', 'facebook']),
+        texte: JSON.stringify({ whatsapp: 'WA', facebook: 'FB Brot' }),
+        medien: '[]',
+      })
+      await job()
+      expect(results(await reload(row.id))['facebook'].unsicher).toBe(true)
+      // abwählen: das Ergebnis bleibt als Warnung stehen
+      expect((await patchPost(row.id, { kanaele: ['whatsapp'] })).status).toBe(
+        200
+      )
+      expect(results(await reload(row.id))['facebook']).toMatchObject({
+        unsicher: true,
+        warnung: expect.stringMatching(/Möglicherweise schon veröffentlicht/),
+      })
+      // gleicher Text wieder dabei: Prüfung statt Neu-Posten
+      expect(
+        (
+          await patchPost(row.id, {
+            kanaele: ['whatsapp', 'facebook'],
+            texte: { whatsapp: 'WA', facebook: 'FB Brot' },
+          })
+        ).status
+      ).toBe(200)
+      await approvePost(row.id)
+      h.hang = false
+      await job()
+      expect((await reload(row.id)).status).toBe('veroeffentlicht')
+      expect(h.posted).toEqual(['FB Brot'])
+
+      // zweiter Beitrag: anderer Text → blockiert, kein POST, bis ein Mensch bestätigt
+      h.hang = true
+      const second = await plain({
+        art: 'sonstiges',
+        kanaele: JSON.stringify(['whatsapp', 'facebook']),
+        texte: JSON.stringify({ whatsapp: 'WA2', facebook: 'FB Kuchen' }),
+        medien: '[]',
+      })
+      await job()
+      expect(h.posted).toEqual(['FB Brot', 'FB Kuchen'])
+      expect(results(await reload(second.id))['facebook'].unsicher).toBe(true)
+      await patchPost(second.id, { texte: { facebook: 'FB Torte' } })
+      await approvePost(second.id)
+      h.hang = false
+      const before = h.posted.length
+      await job()
+      const blocked = await reload(second.id)
+      expect(blocked.status).toBe('fehler')
+      expect(h.posted.length).toBe(before) // nichts gesendet
+      expect(results(blocked)['facebook']).toMatchObject({
+        blockiert: true,
+        unsicher: true,
+      })
+      // weitere Änderungen löschen die Warnung nicht
+      await patchPost(second.id, { texte: { whatsapp: 'WA3' } })
+      expect(results(await reload(second.id))['facebook'].unsicher).toBe(true)
+      // ein Mensch bestätigt: nicht veröffentlicht
+      const confirm = await request(api.app)
+        .post(`/api/beitraege/${second.id}/kanaele/facebook/geprueft`)
+        .set(tokens['inhaber'])
+      expect(confirm.status).toBe(200)
+      expect(results(await reload(second.id))['facebook']).toBeUndefined()
+      await approvePost(second.id)
+      await job()
+      expect(h.posted.slice(before)).toEqual(['FB Torte'])
+      expect((await reload(second.id)).status).toBe('veroeffentlicht')
+      await fbOff()
+    })
+
+    it('IG: eine Container-ID nach unklarem media_publish überlebt Änderungen an anderen Kanälen und wird fortgesetzt', async () => {
+      await instagramOn()
+      const seen: unknown[] = []
+      const adapters = {
+        whatsapp: { publish: async () => ({}) },
+        instagram: {
+          publish: async (input: any) => {
+            seen.push(input.fortsetzen)
+            if (seen.length === 1) {
+              await input.merke({ containerId: '77', unsicher: true })
+              throw new ChannelError('unklar', 'netz', {
+                containerId: '77',
+                unsicher: true,
+              })
+            }
+            return {}
+          },
+        },
+      }
+      const { job } = await makeApp({ adapters })
+      const row = await plain({
+        art: 'sonstiges',
+        kanaele: JSON.stringify(['whatsapp', 'instagram']),
+        texte: JSON.stringify({ whatsapp: 'WA', instagram: 'IG' }),
+        medien: '[]',
+      })
+      await job()
+      expect(results(await reload(row.id))['instagram']).toMatchObject({
+        unsicher: true,
+        zustand: { containerId: '77', unsicher: true },
+      })
+      await patchPost(row.id, { texte: { whatsapp: 'WA neu' } })
+      expect(results(await reload(row.id))['instagram'].zustand).toMatchObject({
+        containerId: '77',
+      })
+      await approvePost(row.id)
+      await job()
+      expect(seen[1]).toMatchObject({ containerId: '77', unsicher: true })
+      expect((await reload(row.id)).status).toBe('veroeffentlicht')
+      await instagramOff()
+    })
+
+    it('LOW: schlägt das Zwischenspeichern fehl (Beitrag verändert), wird nicht gesendet', async () => {
+      await instagramOn()
+      let sent = false
+      const adapters = {
+        whatsapp: { publish: async () => ({}) },
+        instagram: {
+          publish: async (input: any) => {
+            // Beitrag währenddessen verändern → merke muss scheitern
+            await Beitrag.update(
+              { texte: JSON.stringify({ instagram: 'Anders' }) },
+              { where: { id: input.beitragId } }
+            )
+            await input.merke({ containerId: '5' })
+            sent = true
+            return {}
+          },
+        },
+      }
+      const { job } = await makeApp({ adapters })
+      await igRow()
+      await job()
+      expect(sent).toBe(false)
+      await instagramOff()
     })
 
     it('Rolle: Beiträge für Instagram/Facebook gibt nur der Inhaber frei (einstellbar); WhatsApp bleibt wie es war', async () => {

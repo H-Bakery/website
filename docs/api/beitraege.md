@@ -62,18 +62,19 @@ Anlass.
 
 ## Verwaltung `/api/beitraege`
 
-| Endpoint                                                      | Wer                                           | Antwort                                                                                            |
-| ------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `GET /?ansicht=heute\|geplant\|erledigt`                      | verkauf, backstube                            | Beiträge (heute: Entwürfe, Fehler und heute Fällige)                                               |
-| `GET /:id`                                                    | verkauf, backstube                            | ein Beitrag mit Medien (`url`)                                                                     |
-| `PATCH /:id`                                                  | Freigabe-Rollen                               | `{ texte?, kanaele?, medien?, titel?, geplantFuer? }`                                              |
-| `POST /:id/freigeben` `/zurueckziehen` `/verwerfen` `/erneut` | Freigabe-Rollen                               | neuer Stand; 409 `invalid_transition`, 422 `incomplete`                                            |
-| `POST /:id/geteilt`                                           | Freigabe-Rollen                               | `{ kanal }` - „von Hand geteilt“; Ergebnis `manuell`; sind alle Kanäle erledigt: `veroeffentlicht` |
-| `GET /einstellungen`, `PUT /einstellungen`                    | lesen: verkauf, backstube; schreiben: inhaber | Kanäle an/aus, Zeiten je Art, Freigabe-Rollen, Freigabe nötig je Art, Aktionen; `darfFreigeben`    |
-| `POST /medien?art=&notiz=`                                    | verkauf, backstube                            | Rohdaten (`Content-Type` image/jpeg, png, webp, video/mp4, quicktime) → `{ medium, anlassId }`     |
-| `GET /medien/:id`                                             | verkauf, backstube                            | die Datei (`nosniff`)                                                                              |
-| `POST /ausverkauf`                                            | verkauf                                       | `{ produkte: [{ productId, menge: wenig\|ausverkauft }], ab?, rabattProzent?, notiz? }` → Anlass   |
-| `GET /anlaesse`                                               | verkauf, backstube                            | offene Anlässe                                                                                     |
+| Endpoint                                                      | Wer                                                          | Antwort                                                                                                          |
+| ------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `GET /?ansicht=heute\|geplant\|erledigt`                      | verkauf, backstube                                           | Beiträge (heute: Entwürfe, Fehler und heute Fällige)                                                             |
+| `GET /:id`                                                    | verkauf, backstube                                           | ein Beitrag mit Medien (`url`)                                                                                   |
+| `PATCH /:id`                                                  | Freigabe-Rollen                                              | `{ texte?, kanaele?, medien?, titel?, geplantFuer? }`                                                            |
+| `POST /:id/freigeben` `/zurueckziehen` `/verwerfen` `/erneut` | Freigabe-Rollen                                              | neuer Stand; 409 `invalid_transition`, 422 `incomplete`                                                          |
+| `POST /:id/kanaele/:kanal/geprueft`                           | Freigabe-Rollen (bei Instagram/Facebook die strengere Liste) | „Geprüft – nicht veröffentlicht“: löscht den unklaren Ausgang (`unsicher`) eines Kanals; 409 `nichts_zu_pruefen` |
+| `POST /:id/geteilt`                                           | Freigabe-Rollen                                              | `{ kanal }` - „von Hand geteilt“; Ergebnis `manuell`; sind alle Kanäle erledigt: `veroeffentlicht`               |
+| `GET /einstellungen`, `PUT /einstellungen`                    | lesen: verkauf, backstube; schreiben: inhaber                | Kanäle an/aus, Zeiten je Art, Freigabe-Rollen, Freigabe nötig je Art, Aktionen; `darfFreigeben`                  |
+| `POST /medien?art=&notiz=`                                    | verkauf, backstube                                           | Rohdaten (`Content-Type` image/jpeg, png, webp, video/mp4, quicktime) → `{ medium, anlassId }`                   |
+| `GET /medien/:id`                                             | verkauf, backstube                                           | die Datei (`nosniff`)                                                                                            |
+| `POST /ausverkauf`                                            | verkauf                                                      | `{ produkte: [{ productId, menge: wenig\|ausverkauft }], ab?, rabattProzent?, notiz? }` → Anlass                 |
+| `GET /anlaesse`                                               | verkauf, backstube                                           | offene Anlässe                                                                                                   |
 
 ## Medien
 

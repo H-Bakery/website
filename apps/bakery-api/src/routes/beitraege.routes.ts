@@ -34,6 +34,7 @@
  *   PATCH /:id                              Text/Zeit/Kanäle ändern - Freigabe-Rollen
  *   POST /:id/geteilt { kanal }             „von Hand geteilt“ (z. B. WhatsApp-Status) - Freigabe-Rollen
  *   POST /:id/freigeben | /zurueckziehen | /verwerfen | /erneut   - Freigabe-Rollen
+ *   POST /:id/kanaele/:kanal/geprueft   - „geprüft - nicht veröffentlicht“ (unsicherer Ausgang), Freigabe-Rollen
  * Fehler immer über `sendError` (`error` + deutsche `message`).
  */
 import * as fs from 'fs'
@@ -482,6 +483,19 @@ export function createBeitraegeRouters(
       const result = await service.markShared(
         req.params['id'],
         req.body?.kanal,
+        req
+      )
+      if (fail(res, result) || !result.ok) return
+      res.json({ success: true, data: result.data })
+    })
+  )
+  api.post(
+    '/:id/kanaele/:kanal/geprueft',
+    requireRole(...READ_ROLES),
+    asyncHandler(async (req, res) => {
+      const result = await service.kanalGeprueft(
+        req.params['id'],
+        req.params['kanal'],
         req
       )
       if (fail(res, result) || !result.ok) return

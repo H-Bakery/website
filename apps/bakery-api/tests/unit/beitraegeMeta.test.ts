@@ -241,7 +241,12 @@ describe('Instagram', () => {
     )
     // A2: gemerkt direkt nach der Container-Anlage (1 Anfrage), vor der ersten Statusabfrage
     expect(merke).toHaveBeenCalledWith({ containerId: '101' })
-    expect(order).toEqual(['merke@1'])
+    // danach noch einmal direkt vor media_publish (unklarer Ausgang möglich)
+    expect(order[0]).toBe('merke@1')
+    expect(merke).toHaveBeenLastCalledWith({
+      containerId: '101',
+      unsicher: true,
+    })
     const form = new URLSearchParams(f.calls[0].body as string)
     expect(form.get('caption')).toBe('Frisch: Brot des Tages')
     const token = form.get('image_url')!.split('/').pop()!
@@ -312,6 +317,7 @@ describe('Instagram', () => {
       { kinder: ['11'] },
       { kinder: ['11', '12'] },
       { kinder: ['11', '12'], containerId: '13' },
+      { kinder: ['11', '12'], containerId: '13', unsicher: true },
     ])
   })
 
@@ -395,13 +401,34 @@ describe('Instagram', () => {
       .publish(input([bild(1)]))
       .catch((e) => e)
     expect(err).toBeInstanceOf(ChannelError)
-    expect(err.zustand).toEqual({ containerId: '111' })
+    // Antwort unklar (Code 2): Container gemerkt und als „unsicher“ markiert
+    expect(err.zustand).toEqual({ containerId: '111', unsicher: true })
     // neuer Adapter (= neuer Prozess); der Dienst gibt den Zustand samt Hash zurück
     const out = await mkIg(f, config).publish(
       input([bild(1)], { fortsetzen: { ...err.zustand, hash: HASH } })
     )
     expect(out.link).toBe('https://www.instagram.com/p/x/')
     expect(f.calls.filter((c) => c.url.endsWith('1789/media'))).toHaveLength(1)
+  })
+
+  it('IG: nach unklarem media_publish prüft der nächste Versuch zuerst den Container (PUBLISHED = nicht noch einmal)', async () => {
+    const { config } = setup()
+    const f = fake({
+      'POST 1789/media': { id: '111' },
+      'GET 111': [{ status_code: 'FINISHED' }, { status_code: 'PUBLISHED' }],
+      'POST 1789/media_publish': { error: { code: 2 } },
+    })
+    const err = await mkIg(f, config)
+      .publish(input([bild(1)]))
+      .catch((e) => e)
+    expect(err.zustand).toEqual({ containerId: '111', unsicher: true })
+    f.calls.length = 0
+    const out = await mkIg(f, config).publish(
+      input([bild(1)], { fortsetzen: { ...err.zustand, hash: HASH } })
+    )
+    expect(out).toEqual({})
+    expect(f.calls.some((c) => c.url.includes('media_publish'))).toBe(false)
+    expect(f.calls.some((c) => c.method === 'POST')).toBe(false)
   })
 
   it('A1: Zustand eines anderen Inhalts (Hash) wird verworfen - neuer Container', async () => {
@@ -708,6 +735,29 @@ describe('Facebook', () => {
     expect(err.userMessage).toMatch(/Zeitbudget/)
     expect(f.calls.some((c) => c.method === 'POST')).toBe(false)
     expect(err.zustand).toMatchObject({ unsicher: true })
+  })
+
+  it('LOW: mehrere gleiche Beiträge in published_posts → weder übernehmen noch posten, Fehler mit Zustand', async () => {
+    const { config } = setup()
+    const f = fake({
+      'GET 5555/published_posts': {
+        data: [
+          { id: '5555_5', message: 'Frisch: Brot des Tages' },
+          { id: '5555_6', message: 'Frisch: Brot des Tages' },
+        ],
+      },
+      'POST 5555/feed': { id: 'x' },
+    })
+    const err = await mkFb(f, config)
+      .publish(
+        input([], {
+          fortsetzen: { unsicher: true, seit: 1_000_000, hash: HASH },
+        })
+      )
+      .catch((e) => e)
+    expect(err.userMessage).toMatch(/mehrere gleiche Beiträge/)
+    expect(err.zustand).toMatchObject({ unsicher: true })
+    expect(f.calls.some((c) => c.method === 'POST')).toBe(false)
   })
 
   it('mehrere Bilder: unveröffentlicht hochladen, ein Beitrag mit attached_media', async () => {

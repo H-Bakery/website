@@ -117,6 +117,27 @@ function keepState(
   )
 }
 
+const UNSICHER_WARNUNG =
+  'Möglicherweise schon veröffentlicht – bitte auf Instagram/Facebook prüfen.'
+
+/** Markierung „Ausgang unklar“ für ein Kanalergebnis aus dem Adapter-Zustand. */
+function unsicherMarke(
+  zustand: Record<string, unknown> | undefined
+): Record<string, unknown> {
+  return zustand?.['unsicher'] === true
+    ? { unsicher: true, warnung: UNSICHER_WARNUNG }
+    : {}
+}
+
+/** Übernimmt Warnung und Markierung eines früheren, nicht erledigten Ergebnisses. */
+function unsicherVonFrueher(
+  prev: Record<string, any> | undefined
+): Record<string, unknown> {
+  return prev && !prev['ok'] && (prev['unsicher'] || prev['zustand']?.unsicher)
+    ? { unsicher: true, warnung: prev['warnung'] ?? UNSICHER_WARNUNG }
+    : {}
+}
+
 function ok<T>(data: T, status = 200): Result<T> {
   return { ok: true, status, data }
 }
@@ -173,6 +194,8 @@ export interface BeitragDto {
       uebersprungen?: boolean
       manuell?: boolean
       warnung?: string
+      unsicher?: boolean
+      blockiert?: boolean
       zustand?: Record<string, unknown>
     }
   > | null
@@ -885,30 +908,31 @@ export class BeitraegeService {
         patch['fehler'] = null
       }
       if (contentChanged) {
-        // A1: Was schon veröffentlicht ist, bleibt - außer Text oder Medien dort
-        // änderten sich. Fehler, „ausstehend“ und der gemerkte Adapter-Zustand
-        // (Container-IDs) gehören zum alten Inhalt und werden gelöscht.
+        // Was zum Kanal noch passt (Text und Medien unverändert, Kanal weiter
+        // gewählt), bleibt samt Adapter-Zustand erhalten - der Hash prüft vor
+        // dem Senden. Fehler und Container zu geändertem Inhalt entfallen (A1).
+        // Ein unklarer Ausgang („unsicher“) bleibt IMMER stehen, auch wenn der
+        // Kanal abgewählt wird oder sich der Inhalt ändert: erst die Bestätigung
+        // „geprüft - nicht veröffentlicht“ oder ein erfolgreiches Veröffentlichen
+        // löscht ihn.
         const old = parseJson<Record<string, string>>(row.texte, {})
         const mediaChanged = changes.includes('medien')
         const results = parseJson<Record<string, any>>(row.ergebnisse, {})
         for (const kanal of Object.keys(results)) {
-          if (
-            !results[kanal]?.ok ||
-            mediaChanged ||
-            old[kanal] !== texte[kanal]
-          ) {
-            // Unklarer Ausgang (Netzfehler nach dem Senden): vielleicht ist der
-            // alte Beitrag schon draußen - nicht stillschweigend vergessen.
-            if (results[kanal]?.zustand?.unsicher === true) {
-              results[kanal] = {
-                ok: false,
-                warnung:
-                  'Möglicherweise schon veröffentlicht – bitte auf Instagram/Facebook prüfen.',
-              }
-            } else {
-              delete results[kanal]
+          const r = results[kanal]
+          if (r && !r.ok && (r.unsicher || r.zustand?.unsicher)) {
+            results[kanal] = {
+              ...r,
+              unsicher: true,
+              warnung: r.warnung ?? UNSICHER_WARNUNG,
             }
+            continue
           }
+          const same =
+            kanaele.includes(kanal) &&
+            !mediaChanged &&
+            old[kanal] === texte[kanal]
+          if (!same) delete results[kanal]
         }
         patch['ergebnisse'] = JSON.stringify(results)
       }
@@ -935,6 +959,81 @@ export class BeitraegeService {
       return ok((await this.dtos([fresh as Beitrag]))[0])
     })
     return outcome
+  }
+
+  /**
+   * Ein Mensch hat am Kanal nachgesehen: der Beitrag ist dort NICHT erschienen.
+   * Löscht die Markierung „unsicher“ samt Warnung und Adapter-Zustand dieses
+   * Kanals; erst danach darf erneut gesendet werden, wenn sich der Inhalt
+   * geändert hat. Nur für Beiträge, die nicht gerade veröffentlicht werden.
+   */
+  async kanalGeprueft(
+    id: unknown,
+    kanal: unknown,
+    req: Request
+  ): Promise<Result<BeitragDto>> {
+    const denied = await this.requireApprover(req)
+    if (denied) return denied
+    if (typeof kanal !== 'string' || !core.KANAELE.includes(kanal)) {
+      return fail(422, 'invalid_kanal', 'Der Kanal ist unbekannt.')
+    }
+    return getSequelize().transaction(async (transaction) => {
+      const row = await this.find(id, transaction)
+      if (!row) {
+        return fail<BeitragDto>(
+          404,
+          'not_found',
+          'Der Beitrag wurde nicht gefunden.'
+        )
+      }
+      if (!['entwurf', 'freigegeben', 'fehler'].includes(row.status)) {
+        return fail<BeitragDto>(
+          409,
+          'not_editable',
+          'Dieser Beitrag lässt sich jetzt nicht bestätigen.'
+        )
+      }
+      if (
+        !core.canApprovePost(req.user?.role, await this.loadSettings(), [kanal])
+      ) {
+        return fail<BeitragDto>(
+          403,
+          'forbidden_oeffentlich',
+          'Das darf nur der Inhaber (einstellbar unter „Wer darf für Instagram und Facebook freigeben?“).'
+        )
+      }
+      const results = parseJson<Record<string, any>>(row.ergebnisse, {})
+      const r = results[kanal]
+      if (!r || r.ok || !(r.unsicher || r.zustand?.unsicher)) {
+        return fail<BeitragDto>(
+          409,
+          'nichts_zu_pruefen',
+          'Für diesen Kanal gibt es nichts zu bestätigen.'
+        )
+      }
+      delete results[kanal]
+      const [changed] = await Beitrag.update(
+        { ergebnisse: JSON.stringify(results) },
+        { where: { id: row.id, status: row.status }, transaction }
+      )
+      if (changed !== 1) {
+        return fail<BeitragDto>(
+          409,
+          'conflict',
+          'Der Beitrag hat sich gerade geändert. Bitte die Seite neu laden.'
+        )
+      }
+      await audit(
+        req,
+        'beitrag.kanal_geprueft',
+        'beitrag',
+        row.id,
+        { kanal },
+        { transaction }
+      )
+      const fresh = await this.find(row.id, transaction)
+      return ok((await this.dtos([fresh as Beitrag]))[0])
+    })
   }
 
   /** `freigeben` | `zurueckziehen` | `verwerfen` | `erneut`. */
@@ -2089,11 +2188,30 @@ export class BeitraegeService {
       kanaele: row.kanaele,
       medien: row.medien,
     }
+    // Unklarer Ausgang eines inzwischen abgewählten Kanals bleibt stehen.
+    const carried: Record<string, any> = {}
+    for (const [k, r] of Object.entries(previous)) {
+      if (
+        !kanaele.includes(k) &&
+        r &&
+        !r.ok &&
+        (r.unsicher || r.zustand?.unsicher)
+      ) {
+        carried[k] = r
+      }
+    }
     const persist = () =>
       Beitrag.update(
-        { ergebnisse: JSON.stringify(ergebnisse) },
+        { ergebnisse: JSON.stringify({ ...carried, ...ergebnisse }) },
         { where: guard }
       )
+    // Zustand und Markierung eines früheren Ergebnisses, wenn dieser Lauf nicht sendet.
+    const behalte = (kanal: string) => ({
+      ...(keepState(previous[kanal], hashOf(kanal))
+        ? { zustand: previous[kanal].zustand }
+        : {}),
+      ...unsicherVonFrueher(previous[kanal]),
+    })
     for (const kanal of kanaele) {
       if (previous[kanal]?.ok) {
         ergebnisse[kanal] = previous[kanal]
@@ -2104,9 +2222,7 @@ export class BeitraegeService {
           ok: false,
           uebersprungen: true,
           fehler: 'Kanal ausgeschaltet',
-          ...(keepState(previous[kanal], hashOf(kanal))
-            ? { zustand: previous[kanal].zustand }
-            : {}),
+          ...behalte(kanal),
         }
         continue
       }
@@ -2115,9 +2231,26 @@ export class BeitraegeService {
         ergebnisse[kanal] = {
           ok: false,
           fehler: 'Kein Adapter eingerichtet',
-          ...(keepState(previous[kanal], hashOf(kanal))
+          ...behalte(kanal),
+        }
+        continue
+      }
+      // Unklarer Ausgang und der Inhalt ist nicht mehr derselbe: nicht senden,
+      // bevor ein Mensch am Kanal nachgesehen und bestätigt hat.
+      if (
+        previous[kanal]?.unsicher &&
+        !keepState(previous[kanal], hashOf(kanal))
+      ) {
+        ergebnisse[kanal] = {
+          ok: false,
+          blockiert: true,
+          fehler:
+            'Möglicherweise schon veröffentlicht – bitte auf dem Kanal nachsehen und „geprüft – nicht veröffentlicht“ bestätigen, bevor erneut gesendet wird.',
+          ...(previous[kanal].zustand
             ? { zustand: previous[kanal].zustand }
             : {}),
+          ...unsicherVonFrueher(previous[kanal]),
+          at: at.toISOString(),
         }
         continue
       }
@@ -2128,9 +2261,7 @@ export class BeitraegeService {
         ergebnisse[kanal] = {
           ok: false,
           fehler: `Tagesgrenze erreicht (höchstens ${this.meta.tageslimit} Beiträge je 24 Stunden) - später erneut versuchen.`,
-          ...(keepState(previous[kanal], hashOf(kanal))
-            ? { zustand: previous[kanal].zustand }
-            : {}),
+          ...behalte(kanal),
           at: at.toISOString(),
         }
         continue
@@ -2154,9 +2285,18 @@ export class BeitraegeService {
               ok: false,
               ausstehend: true,
               zustand: { ...z, hash },
+              ...unsicherMarke(z),
               at: at.toISOString(),
             }
-            await persist()
+            // Der Adapter sendet erst nach dem Speichern: ein abgelehntes
+            // Schreiben (Beitrag inzwischen verändert) heißt NICHT senden.
+            const [written] = await persist()
+            if (written !== 1) {
+              throw new ChannelError(
+                'Der Beitrag wurde währenddessen geändert - nicht gesendet.',
+                'meta'
+              )
+            }
           },
           bildFuer: (m, profil) => {
             const medium = medienRows.find((r) => r.id === m.id)
@@ -2208,9 +2348,7 @@ export class BeitraegeService {
             ? { tokenErneuern: true }
             : {}),
           ...(zustand ? { zustand } : {}),
-          ...(previous[kanal]?.warnung
-            ? { warnung: previous[kanal].warnung }
-            : {}),
+          ...unsicherMarke(zustand),
           at: at.toISOString(),
         }
       }
@@ -2232,7 +2370,7 @@ export class BeitraegeService {
       {
         status,
         fehler,
-        ergebnisse: JSON.stringify(ergebnisse),
+        ergebnisse: JSON.stringify({ ...carried, ...ergebnisse }),
         veroeffentlichtAm: status === 'veroeffentlicht' ? at : null,
       },
       { where: guard }
