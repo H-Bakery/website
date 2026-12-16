@@ -80,7 +80,7 @@ export const MANAGEMENT_NAVIGATION: NavItem[] = [
     label: 'Kundenkarte',
     href: '/admin/kundenkarte',
     icon: 'kundenkarte',
-    description: 'Scannen, Stempel, Gutscheine',
+    description: 'Stempel und Gutscheine',
   },
   {
     group: 'backen',
