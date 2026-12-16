@@ -382,6 +382,17 @@ Caddyfile also wie oben neu installieren (`install.sh`, `reload caddy`). Uploads
 (`/var/lib/bakery/medien`, von `install.sh` angelegt, Besitzer `bakery`; die API warnt beim Start laut, wenn der Ordner nicht beschreibbar ist; `backup.sh` sichert ihn off-site mit). Bis TASK-102 schreibt der Veröffentlichungslauf nur in `BEITRAEGE_TEST_LOG`.
 Details: [api/beitraege.md](api/beitraege.md).
 
+**Video-Werkzeug für den Marketing-Agenten (TASK-103).** Jedes Release enthält `tools/marketing-video/` (Quelltext
+aus dem Git-Worktree, ohne Testmedien und Ausgaben; kein Build nötig), aktiv unter
+`/opt/bakery/current/tools/marketing-video/cli.mjs`. `deploy.sh` warnt, wenn es fehlt. Gerendert wird als Benutzer
+`robot` (der Agent), nicht als `bakery`: `node /opt/bakery/current/tools/marketing-video/cli.mjs render --vorlage …
+--daten … --aus … --chromium /usr/bin/chromium --workers 2`. Voraussetzungen: `ffmpeg`/`ffprobe` (apt). **Einmal
+vorwärmen:** das Werkzeug ruft `npx hyperframes@0.10.46`, das beim ersten Mal aus dem Netz geladen wird
+(Cache `~/.cache/hyperframes` und npx-Cache des Benutzers). Darum als `robot` einmal von Hand
+`npx --yes hyperframes@0.10.46 --version` und einen Beispiel-Render (`--klein`) laufen lassen, bevor der Agent es
+braucht. Das fertige Video lädt der Agent mit `POST /api/beitraege/agent/medien` hoch (Details in
+[api/beitraege.md](api/beitraege.md)).
+
 **WhatsApp-Antworten (TASK-094, Standard aus).** Mit `WHATSAPP_ANTWORTEN=an` in `/etc/bakery/bakery.env`
 (und `sudo systemctl restart bakery-api`) legt die API Aufträge für den Empfänger an: eine Reaktion
 👀 / 💤 auf jede neue Warenkorb-Bestellung, ✅ nach dem Speichern, dazu die Texte, die die Verkäuferin in
@@ -1379,14 +1390,12 @@ Freigabe; `tailscale funnel reset` löscht alles und gehört nicht in diesen Abl
 #### Prüfschritt nach dem Rollout: echte Client-IP hinter dem Tunnel
 
 Die Limits der API (je IP) arbeiten mit `req.ip`. Hinter `cloudflared` kommt jede Anfrage von
-`127.0.0.1`; ohne weitere Maßnahme wäre das **eine** IP für alle Besucher - ein Angreifer sperrt dann
-alle aus, oder die Bremse greift nie. Nach dem Einschalten prüfen: zwei Geräte (Mobilfunk und WLAN)
-rufen `https://api.baeckerei-heusser.de/api/extern/oeffentlich/oeffnungszeiten` auf; in der Antwort `RateLimit`-
-Kopfzeile bzw. mit einer Testanfrage `X-Forwarded-For`/`Cf-Connecting-Ip` prüfen, was die API als
-`req.ip` sieht (z. B. kurz `console.log` im Testlauf oder die 429 eines Gerätes darf das andere nicht
-treffen). Zeigt sich überall `127.0.0.1`: im Caddy-Block `extern` im `reverse_proxy` ergänzen
-`header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}` (und `trusted_proxies` unverändert
-lassen), dann erneut prüfen.
+`127.0.0.1`; deshalb setzt der Caddy-Block `extern` bereits
+`header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}` (ein mitgeschicktes Original wird ersetzt).
+Nach dem Einschalten prüfen: zwei Geräte (Mobilfunk und WLAN) rufen
+`https://api.baeckerei-heusser.de/api/extern/oeffentlich/oeffnungszeiten` auf; die 429 eines Geräts darf das
+andere nicht treffen. Sehen beide dieselbe Adresse (`127.0.0.1`), kommt `Cf-Connecting-Ip` nicht an
+(z. B. bei Tailscale Funnel): die Kopfzeile mit der echten Adresse bestimmen und `header_up` anpassen.
 
 #### Notaus (von sanft nach hart)
 

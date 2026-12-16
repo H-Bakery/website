@@ -219,6 +219,11 @@ export const MIGRATIONS: MigrationEntry[] = [
     module: require('../../migrations/20271001000100-beitraege.js'),
   },
   {
+    // TASK-101: beitrag_medien.herkunft (person | agent), additive
+    name: '20271001000200-beitrag-medien-herkunft.js',
+    module: require('../../migrations/20271001000200-beitrag-medien-herkunft.js'),
+  },
+  {
     // TASK-106: Geschäftskunden, Partner-Zugänge, Eingang der Portal-Bestellungen
     // und business_customer_id an invoices/preorders, additive
     name: '20271010000000-geschaeftskunden-partner.js',

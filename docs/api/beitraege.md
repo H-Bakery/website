@@ -98,7 +98,7 @@ Zwischenablage kopiert), ohne Share-API Download + „Text kopieren“. Danach �
   Backstube mit ihrer PIN Beiträge freigeben, ändern und verwerfen. Nur die Einstellungen bleiben dem
   persönlichen Konto des Inhabers vorbehalten.
 - **Automatische Freigabe** („Freigabe nötig: nein“) gibt es nur für `morgengruss` und `verkaufsstart`
-  (Speichern anderer Arten mit „nein“ → 422), nie für einen Beitrag, dessen Anlass Freitext trägt, höchstens
+  (Speichern anderer Arten mit „nein“ → 422), nie für einen Beitrag mit Anlass (`anlassId`) oder mit Medien (nur reine Agent-Texte, sonst gingen Medien von Mitarbeitenden ungesehen raus), höchstens
   **5 am Tag** (`automatisch.heute`/`limit` in `GET /einstellungen`; der sechste bleibt Entwurf) und der Job
   veröffentlicht sie frühestens **5 Minuten nach der Anlage** (Zeit zum Verwerfen). Standard überall „Freigabe nötig“.
 - **Fremdtext:** der Freitext zu Uploads und Ausverkauf-Meldungen heißt für den Agenten `nutzerText` (die Antwort
@@ -118,3 +118,34 @@ Zwischenablage kopiert), ohne Share-API Download + „Text kopieren“. Danach �
   statt in den Speicher, höchstens 500 MB Upload je Nutzer und Tag (429 `upload_quota`). Medien ohne Beitrag
   und ohne offenen Anlass werden nach 14 Tagen samt Datei gelöscht (stündlicher Aufräumlauf im Job).
   `MEDIEN_DIR` steht in `bakery.env.example` aktiv, `install.sh` legt den Ordner an, `backup.sh` sichert ihn.
+
+## Medien des Agenten (`POST /api/beitraege/agent/medien`)
+
+Der Marketing-Agent (TASK-100) rendert Videos mit `tools/marketing-video` und hängt sie als Medium an einen Entwurf.
+
+- Pfad auf dem Pi: `/opt/bakery/current/tools/marketing-video/cli.mjs` (Teil jedes Release). Render als Benutzer
+  `robot` mit `--chromium /usr/bin/chromium` (Pi: `--workers 2`); `ffmpeg`/`ffprobe` müssen installiert sein. Das
+  Werkzeug lädt beim ersten Mal `hyperframes@0.10.46` per `npx` aus dem Netz - als `robot` einmal vorwärmen (siehe
+  Runbook), sonst scheitert der erste Auftrag des Agenten.
+- Aufruf: `POST /api/beitraege/agent/medien?art=video|foto` (optional, wird gegen die Datei geprüft; Standard: der erkannte Typ) mit `Authorization: Bearer <MARKETING_AGENT_TOKEN>`,
+  `Content-Type` `video/mp4`, `video/quicktime`, `image/jpeg`, `image/png` oder `image/webp`, Rumpf = die Datei. Antwort
+  201 `{ data: { medium: { id, art, mime, groesse } } }`.
+- Dieselben Loopback-Regeln wie die übrigen Agent-Routen (nur direkt von 127.0.0.1 ohne `X-Forwarded-For`, sonst
+  404; ohne Token 401/503) und dieselbe Prüfung wie beim Personen-Upload: Typ an den Bytes, Fotos bis 15 MB und auf
+  1600 px verkleinert, Videos MP4/MOV bis 100 MB und 60 s, Videos werden in eine Temp-Datei gestreamt.
+- Eigenes Tageskontingent für den Agenten: 300 MB je Berliner Tag (429 `upload_quota`), getrennt von den 500 MB je Person.
+  Parallele und chunked Uploads werden vorab reserviert (Content-Length, sonst die Obergrenze) und unter einem Mutex
+  nachgeprüft; passt der Content-Type nicht zum Inhalt eines Fotos: 415. Liegengebliebene `.upload`-Dateien räumt der
+  Aufräumlauf nach 1 h weg.
+- Das Medium hat `herkunft = 'agent'` (Migration `20271001000200`), erzeugt **keinen Anlass** und darf nur in Entwürfen
+  des Agenten stecken: `PATCH` eines Beitrags einer Person mit so einem Medium gibt 422 `agent_medium`. Der Agent
+  nennt die Medium-Id danach beim Anlegen des Entwurfs (`medien: [id]`).
+
+## Weitere Agent-Routen (Nachtrag)
+
+- `GET /api/beitraege/agent/kontext` enthält `zeiten`: die festen Zeiten je Art aus den Einstellungen (Berlin, `HH:MM`),
+  z. B. `{ "morgengruss": "06:00", "verkaufsstart": "07:00", "angebot": "08:00" }` (Arten ohne feste Zeit fehlen).
+- `GET /api/beitraege/agent/entwuerfe`: jeder Eintrag trägt `createdAt` (ISO, UTC mit `Z`).
+- `POST /api/beitraege/agent/anlaesse/:id/verwerfen` `{ grund? }`: verwirft einen **offenen** Anlass **ohne Medium** (sonst 409; Anlässe mit
+  Foto/Video verwirft nie der Agent: 409 `anlass_mit_medium`; höchstens 10 am Berliner Tag, danach 429 `verwerfen_limit`;
+  unbekannt 404). Ein Medium wird dabei nie gelöscht. Der Grund (höchstens 200 Zeichen) steht nur im Audit (`beitrag.anlass_verworfen`, ohne Person, `durch: agent`).
