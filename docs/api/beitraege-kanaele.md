@@ -181,3 +181,11 @@ Status; Sperr-Risiko für die Ladennummer wie bei TASK-094, Status sehen nur ges
   (`scopes`, `profile_id`, `data_access_expires_at`), `published_posts` mit `since`, die Fehlercodes in der
   Tabelle oben, Reel-Videoformate und -längen. Die Meta-Doku ändert sich oft; die echte Probe (Testbeitrag)
   ist ein Inhaber-Schritt.
+
+## Nachtrag: Freigabe, Veröffentlichungslauf, Facebook-Unsicherheit
+
+- **Freigabe öffentlicher Kanäle:** Beiträge mit Instagram oder Facebook als Kanal geben nur der Inhaber und die Rollen in `freigabeRollenOeffentlich` frei (Standard nur Inhaber; Einstellungen → „Wer darf für Instagram und Facebook freigeben?“). Der Teilen-Knopf für WhatsApp-Status bleibt unverändert. `autoOeffentlich` (Standard aus, je Kanal) erlaubt Morgengruß/Verkaufsstart ohne Freigabe auch auf Instagram/Facebook.
+- **Aktueller Stand beim Veröffentlichen:** nach dem Übernehmen eines Beitrags im Lauf wird die Zeile neu gelesen (Text, von Hand geteilte Kanäle); das Ergebnis wird nur gespeichert, solange Status `geplant` und Inhalt unverändert sind, sonst Log und Audit `beitrag.ergebnis_verworfen`.
+- **Facebook:** vor jedem endgültigen Schreibaufruf (`/feed`, `/photos`, `/videos`) wird `unsicher` sofort gespeichert und das Zeitbudget geprüft (mindestens 30 s Rest). HTTP 5xx und unlesbare Antworten gelten wie Netzfehler als unsicher; eine klare Ablehnung löscht den Zustand. Beim nächsten Versuch (auch nach Absturz) prüft der Adapter zuerst `published_posts`.
+- **Änderung bei unsicherem Ausgang:** ändert man Text oder Medien, bleibt am Kanal die Warnung „Möglicherweise schon veröffentlicht – bitte auf Instagram/Facebook prüfen.“ stehen; sie erscheint in der Verwaltung am Beitrag. „Kanal ausgeschaltet“ und „kein Adapter“ behalten den gemerkten Container.
+- Medien gehen in der Reihenfolge des Beitrags an die Adapter (Karussell, Titelbild).

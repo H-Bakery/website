@@ -303,6 +303,12 @@ export function BeitragCard({
                       ? 'übersprungen (Kanal aus)'
                       : 'fehlgeschlagen'}
                   </Typography>
+                  {!r.ok && (r.warnung || r.zustand?.unsicher) && (
+                    <Alert severity="warning" sx={{ mt: 0.5 }}>
+                      {r.warnung ??
+                        'Möglicherweise schon veröffentlicht – bitte auf Instagram/Facebook prüfen.'}
+                    </Alert>
+                  )}
                 </li>
               )
             })}

@@ -95,7 +95,10 @@ export async function bildAbleiten(
   let w: number
   let h: number
   try {
-    const out = await sharp(source)
+    const out = await sharp(source, {
+      failOn: 'error',
+      limitInputPixels: 80_000_000,
+    })
       .rotate()
       .flatten({ background: BRAND_BG })
       .toColourspace('srgb')

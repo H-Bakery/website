@@ -20,7 +20,12 @@ import {
 } from '../../src/models'
 import { createTestAdapter } from '../../src/services/beitraege-adapter'
 import { MetaKanaele } from '../../src/services/beitraege-kanaele'
-import { ChannelError, loadMetaConfig } from '../../src/services/meta/graph'
+import { createFacebookAdapter } from '../../src/services/beitraege-meta.adapter'
+import {
+  ChannelError,
+  GraphClient,
+  loadMetaConfig,
+} from '../../src/services/meta/graph'
 import { bearer, createUser, login, sessionFor } from '../helpers/auth'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
 import { makeProductsDir, removeTempDirs, tempDir } from '../helpers/hqProducts'
@@ -974,7 +979,7 @@ describe('Veröffentlichen im Test-Adapter', () => {
       kanaele: ['whatsapp', 'instagram'],
       texte: { whatsapp: 'Story Teil eins', instagram: '[FEHLER] Story' },
     })
-    await act(draft.id, 'freigeben')
+    await act(draft.id, 'freigeben', 'inhaber')
     NOW = new Date('2026-12-15T07:00:00.000Z')
     await runJob()
     let got = (
@@ -1002,7 +1007,7 @@ describe('Veröffentlichen im Test-Adapter', () => {
     expect(fixed.body.data.status).toBe('entwurf')
     expect(fixed.body.data.ergebnisse.whatsapp.ok).toBe(true)
     expect(fixed.body.data.ergebnisse.instagram).toBeUndefined()
-    await act(draft.id, 'freigeben')
+    await act(draft.id, 'freigeben', 'inhaber')
     await runJob()
     got = (
       await request(api.app)
@@ -1287,6 +1292,11 @@ describe('Veraltete Beiträge, Zeitlimit, Neuversuch, Aufräumen', () => {
         medienDir,
         testLog,
         now: () => NOW,
+        // viele Testbeiträge auf Instagram: Tagesgrenze nicht stören lassen
+        meta: new MetaKanaele({
+          config: loadMetaConfig({ BEITRAEGE_TAGESLIMIT: '50' }),
+          now: () => NOW,
+        }),
         ...extra,
       },
     })
@@ -1395,7 +1405,7 @@ describe('Veraltete Beiträge, Zeitlimit, Neuversuch, Aufräumen', () => {
     expect(calls).toEqual(['whatsapp', 'instagram'])
     // Neuversuch: Kanal 1 wird nicht noch einmal beschickt
     hang = false
-    expect((await act(row.id, 'erneut')).status).toBe(200)
+    expect((await act(row.id, 'erneut', 'inhaber')).status).toBe(200)
     await job()
     expect(calls).toEqual(['whatsapp', 'instagram', 'instagram'])
     const done = await Beitrag.findByPk(row.id)
@@ -1431,7 +1441,7 @@ describe('Veraltete Beiträge, Zeitlimit, Neuversuch, Aufräumen', () => {
     const retry = (id: number) =>
       request(api.app)
         .post(`/api/beitraege/${id}/erneut`)
-        .set(tokens['verkauf'])
+        .set(tokens['inhaber'])
 
     it('A2: die Container-ID steht sofort im Kanalergebnis; nach dem Zeitlimit hört der Adapter auf; „erneut“ macht dort weiter', async () => {
       await instagramOn()
@@ -1591,6 +1601,317 @@ describe('Veraltete Beiträge, Zeitlimit, Neuversuch, Aufräumen', () => {
       await instagramOff()
     })
 
+    it('HIGH: ein bereits gelesener, inzwischen geänderter Beitrag wird mit dem neuen Text veröffentlicht', async () => {
+      await instagramOn()
+      const texts: string[] = []
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      let started!: () => void
+      const startedP = new Promise<void>((resolve) => (started = resolve))
+      const adapters = {
+        whatsapp: { publish: async () => ({}) },
+        instagram: {
+          publish: async (input: any) => {
+            texts.push(input.text)
+            if (texts.length === 1) {
+              started()
+              await gate
+            }
+            return {}
+          },
+        },
+      }
+      const { job } = await makeApp({ adapters })
+      const first = await igRow({
+        texte: JSON.stringify({ instagram: 'Eins' }),
+      })
+      const second = await igRow({
+        texte: JSON.stringify({ instagram: 'Alt' }),
+      })
+      const run = job()
+      await startedP
+      // Während der erste Beitrag veröffentlicht wird: zweiten ändern und neu freigeben.
+      const patched = await request(api.app)
+        .patch(`/api/beitraege/${second.id}`)
+        .set(tokens['inhaber'])
+        .send({ texte: { instagram: 'Neu' } })
+      expect(patched.status).toBe(200)
+      const approved = await request(api.app)
+        .post(`/api/beitraege/${second.id}/freigeben`)
+        .set(tokens['inhaber'])
+      expect(approved.status).toBe(200)
+      release()
+      await run
+      expect(texts).toEqual(['Eins', 'Neu'])
+      expect((await reload(first.id)).status).toBe('veroeffentlicht')
+      expect((await reload(second.id)).status).toBe('veroeffentlicht')
+      await instagramOff()
+    })
+
+    it('HIGH: wird der Beitrag während des Veröffentlichens verändert, überschreibt das Ergebnis nichts', async () => {
+      await instagramOn()
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      let started!: () => void
+      const startedP = new Promise<void>((resolve) => (started = resolve))
+      const adapters = {
+        whatsapp: { publish: async () => ({}) },
+        instagram: {
+          publish: async () => {
+            started()
+            await gate
+            return {}
+          },
+        },
+      }
+      const { job } = await makeApp({ adapters })
+      const row = await igRow()
+      const run = job()
+      await startedP
+      // Status ist „geplant“: ändern geht nicht; der Datensatz selbst wird verändert (z. B. Eingriff in der DB).
+      await Beitrag.update(
+        { texte: JSON.stringify({ instagram: 'Anders' }) },
+        { where: { id: row.id } }
+      )
+      release()
+      await run
+      const after = await reload(row.id)
+      expect(after.status).toBe('geplant')
+      expect(results(after)['instagram']).toBeUndefined()
+      await instagramOff()
+    })
+
+    it('HIGH: Facebook-Zeitlimit mitten im Senden → „erneut“ prüft zuerst und postet nicht doppelt', async () => {
+      await request(api.app)
+        .put('/api/beitraege/einstellungen')
+        .set(tokens['inhaber'])
+        .send({ kanaele: { whatsapp: true, facebook: true } })
+      const dir = tempDir('fb-')
+      const tokenFile = path.join(dir, 'meta-token')
+      fs.writeFileSync(tokenFile, 'EAAG-nur-fuer-tests', { mode: 0o640 })
+      const config = loadMetaConfig({
+        META_TOKEN_FILE: tokenFile,
+        FB_PAGE_ID: '5555',
+      })
+      const server: { posted: string[] } = { posted: [] }
+      const log: string[] = []
+      let hang = true
+      const fetchFake = async (url: string, init?: any) => {
+        const u = new URL(url)
+        const p = u.pathname.replace(/^\/v[\d.]+\//, '')
+        log.push(`${init?.method ?? 'GET'} ${p}`)
+        if (p === '5555/feed' && init?.method === 'POST') {
+          server.posted.push(new URLSearchParams(init.body).get('message')!)
+          if (hang) {
+            // die Anfrage ist raus, die Antwort kommt nie (bis zum Abbruch)
+            return new Promise((_, reject) =>
+              init.signal.addEventListener('abort', () =>
+                reject(new Error('abgebrochen'))
+              )
+            )
+          }
+          return { status: 200, json: async () => ({ id: '5555_1' }) }
+        }
+        if (p === '5555/published_posts') {
+          return {
+            status: 200,
+            json: async () => ({
+              data: server.posted.map((message) => ({
+                id: '5555_1',
+                message,
+                permalink_url: 'https://www.facebook.com/5555/posts/1',
+              })),
+            }),
+          }
+        }
+        return { status: 200, json: async () => ({}) }
+      }
+      const adapters = {
+        whatsapp: { publish: async () => ({}) },
+        facebook: createFacebookAdapter(
+          new GraphClient(config, fetchFake as any),
+          undefined,
+          {}
+        ),
+      }
+      const { job } = await makeApp({ adapters, adapterTimeoutMs: 100 })
+      const row = await plain({
+        art: 'sonstiges',
+        kanaele: JSON.stringify(['facebook']),
+        texte: JSON.stringify({ facebook: 'Frisches Brot' }),
+        medien: '[]',
+      })
+      await job()
+      const failed = await reload(row.id)
+      expect(failed.status).toBe('fehler')
+      expect(results(failed)['facebook'].zustand).toMatchObject({
+        unsicher: true,
+      })
+      hang = false
+      await request(api.app)
+        .post(`/api/beitraege/${row.id}/erneut`)
+        .set(tokens['inhaber'])
+      await job()
+      const done = await reload(row.id)
+      expect(done.status).toBe('veroeffentlicht')
+      expect(server.posted).toEqual(['Frisches Brot']) // genau ein POST
+      expect(log.filter((l) => l === 'GET 5555/published_posts')).toHaveLength(
+        1
+      )
+      expect(results(done)['facebook'].link).toBe(
+        'https://www.facebook.com/5555/posts/1'
+      )
+      await request(api.app)
+        .put('/api/beitraege/einstellungen')
+        .set(tokens['inhaber'])
+        .send({ kanaele: { facebook: false } })
+    })
+
+    it('Rolle: Beiträge für Instagram/Facebook gibt nur der Inhaber frei (einstellbar); WhatsApp bleibt wie es war', async () => {
+      await instagramOn()
+      const mk = (kanaele: string[]) =>
+        plain({
+          status: 'entwurf',
+          art: 'sonstiges',
+          kanaele: JSON.stringify(kanaele),
+          texte: JSON.stringify({ instagram: 'T', whatsapp: 'T' }),
+          medien: '[]',
+        })
+      const approve = (id: number, who: string) =>
+        request(api.app).post(`/api/beitraege/${id}/freigeben`).set(tokens[who])
+      const pub = await mk(['instagram'])
+      const denied = await approve(pub.id, 'verkauf')
+      expect(denied.status).toBe(403)
+      expect(denied.body.error).toBe('forbidden_oeffentlich')
+      const wa = await mk(['whatsapp'])
+      expect((await approve(wa.id, 'verkauf')).status).toBe(200)
+      // der Inhaber ändert die Einstellung
+      const set = await request(api.app)
+        .put('/api/beitraege/einstellungen')
+        .set(tokens['inhaber'])
+        .send({ freigabeRollenOeffentlich: ['verkauf'] })
+      expect(set.status).toBe(200)
+      expect(set.body.data.freigabeRollenOeffentlich).toEqual([
+        'inhaber',
+        'verkauf',
+      ])
+      expect((await approve(pub.id, 'verkauf')).status).toBe(200)
+      // zurück auf den Standard
+      await request(api.app)
+        .put('/api/beitraege/einstellungen')
+        .set(tokens['inhaber'])
+        .send({ freigabeRollenOeffentlich: [] })
+      await instagramOff()
+    })
+
+    it('Automatische Arten gehen nur auf Instagram/Facebook, wenn der Inhaber das je Kanal erlaubt hat', async () => {
+      await instagramOn()
+      await request(api.app)
+        .put('/api/beitraege/einstellungen')
+        .set(tokens['inhaber'])
+        .send({ freigabeNoetig: { morgengruss: false } })
+      const draft = () =>
+        request(api.app)
+          .post('/api/beitraege/agent/entwuerfe')
+          .set({ Authorization: `Bearer ${TOKEN}` })
+          .send({
+            art: 'morgengruss',
+            texte: { instagram: 'Guten Morgen', whatsapp: 'Guten Morgen' },
+            kanaele: ['instagram', 'whatsapp'],
+          })
+      const off = await draft()
+      expect(off.status).toBe(201)
+      expect(off.body.data.status).toBe('entwurf')
+      await request(api.app)
+        .put('/api/beitraege/einstellungen')
+        .set(tokens['inhaber'])
+        .send({ autoOeffentlich: { instagram: true } })
+      const on = await draft()
+      expect(on.body.data.status).toBe('freigegeben')
+      await request(api.app)
+        .put('/api/beitraege/einstellungen')
+        .set(tokens['inhaber'])
+        .send({
+          autoOeffentlich: { instagram: false },
+          freigabeNoetig: { morgengruss: true },
+        })
+      await instagramOff()
+    })
+
+    it('LOW: Kanal ausgeschaltet oder ohne Adapter behält Container-ID; Änderung eines unsicheren Beitrags warnt statt zu löschen', async () => {
+      await instagramOn()
+      const { job } = await makeApp({
+        adapters: { whatsapp: { publish: async () => ({}) } },
+      })
+      const state = (hash: string) => ({
+        instagram: { ok: false, zustand: { containerId: '5', hash } },
+      })
+      const row = await igRow()
+      const hash = (await import('crypto'))
+        .createHash('sha256')
+        .update(
+          JSON.stringify({ art: 'sonstiges', medien: [], text: 'Text eins' })
+        )
+        .digest('hex')
+      await Beitrag.update(
+        { ergebnisse: JSON.stringify(state(hash)) },
+        { where: { id: row.id } }
+      )
+      await job() // kein Instagram-Adapter
+      expect(results(await reload(row.id))['instagram'].zustand).toMatchObject({
+        containerId: '5',
+      })
+      // unsicher + Text ändern → Warnung bleibt sichtbar
+      await Beitrag.update(
+        {
+          status: 'fehler',
+          ergebnisse: JSON.stringify({
+            instagram: { ok: false, zustand: { unsicher: true, seit: 1 } },
+          }),
+        },
+        { where: { id: row.id } }
+      )
+      const patched = await request(api.app)
+        .patch(`/api/beitraege/${row.id}`)
+        .set(tokens['inhaber'])
+        .send({ texte: { instagram: 'Anderer Text' } })
+      expect(patched.status).toBe(200)
+      expect(patched.body.data.ergebnisse.instagram.warnung).toMatch(
+        /Möglicherweise schon veröffentlicht/
+      )
+      await instagramOff()
+    })
+
+    it('LOW: Medien werden in der Reihenfolge des Beitrags übergeben', async () => {
+      await instagramOn()
+      const ids: number[] = []
+      for (let i = 0; i < 3; i += 1) {
+        const m = await BeitragMedium.create({
+          datei: `00000000-0000-0000-0000-00000000020${i}.jpg`,
+          typ: 'bild',
+          mime: 'image/jpeg',
+          groesse: 10,
+        } as never)
+        ids.push(m.id)
+      }
+      const order = [ids[2], ids[0], ids[1]]
+      let seen: number[] = []
+      const adapters = {
+        whatsapp: { publish: async () => ({}) },
+        instagram: {
+          publish: async (input: any) => {
+            seen = input.medien.map((m: any) => m.id)
+            return {}
+          },
+        },
+      }
+      const { job } = await makeApp({ adapters })
+      await igRow({ medien: JSON.stringify(order) })
+      await job()
+      expect(seen).toEqual(order)
+      await instagramOff()
+    })
+
     it('C3: eine Story für Instagram mit mehr als einem Medium wird abgelehnt (anlegen, freigeben)', async () => {
       await instagramOn()
       const ids: number[] = []
@@ -1624,7 +1945,7 @@ describe('Veraltete Beiträge, Zeitlimit, Neuversuch, Aufräumen', () => {
       })
       const approve = await request(api.app)
         .post(`/api/beitraege/${row.id}/freigeben`)
-        .set(tokens['verkauf'])
+        .set(tokens['inhaber'])
       expect(approve.status).toBe(422)
       await instagramOff()
     })

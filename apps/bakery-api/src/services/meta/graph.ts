@@ -89,6 +89,12 @@ export class ChannelError extends Error {
     super(userMessage)
     this.name = 'ChannelError'
   }
+
+  /**
+   * Der Ausgang ist unklar (HTTP 5xx, unlesbare Antwort): die Anfrage kann bei
+   * Meta trotzdem angekommen sein. Schreibende Adapter merken sich das.
+   */
+  unklar = false
 }
 
 export const TOKEN_HINWEIS =
@@ -321,12 +327,23 @@ export class GraphClient {
     } catch {
       json = null
     }
-    if (res.status < 200 || res.status >= 300)
-      throw mapGraphError(res.status, json)
+    if (res.status < 200 || res.status >= 300) {
+      const err = mapGraphError(res.status, json)
+      if (res.status >= 500 || json === null) err.unklar = true
+      throw err
+    }
     if (json && typeof json === 'object' && 'error' in json) {
       throw mapGraphError(res.status, json)
     }
-    return (json ?? {}) as T
+    if (json === null) {
+      const err = new ChannelError(
+        'Die Antwort von Meta war nicht lesbar.',
+        'netz'
+      )
+      err.unklar = true
+      throw err
+    }
+    return json as T
   }
 }
 

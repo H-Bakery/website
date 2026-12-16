@@ -27,13 +27,14 @@ Zeit ist er nach der Freigabe sofort fällig.
 
 ## Rollen
 
-| Aktion                                                | Wer                                                                    |
-| ----------------------------------------------------- | ---------------------------------------------------------------------- |
-| ansehen, Foto/Video hochladen                         | verkauf, backstube (Leitung), inhaber                                  |
-| Ausverkauf melden                                     | verkauf, inhaber                                                       |
-| freigeben, ändern, verwerfen, zurückziehen, „geteilt“ | inhaber und die Rollen `freigabeRollen` (Standard backstube + verkauf) |
-| Einstellungen ändern                                  | nur inhaber                                                            |
-| Entwürfe anlegen, Kontext/Anlässe lesen               | nur der Agent (Token)                                                  |
+| Aktion                                                     | Wer                                                                                                                                                                                                                                                   |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ansehen, Foto/Video hochladen                              | verkauf, backstube (Leitung), inhaber                                                                                                                                                                                                                 |
+| Ausverkauf melden                                          | verkauf, inhaber                                                                                                                                                                                                                                      |
+| freigeben, ändern, verwerfen, zurückziehen, „geteilt“      | inhaber und die Rollen `freigabeRollen` (Standard backstube + verkauf)                                                                                                                                                                                |
+| freigeben / „erneut“ bei Instagram oder Facebook als Kanal | inhaber und die Rollen `freigabeRollenOeffentlich` (Standard nur inhaber, einstellbar); sonst 403 `forbidden_oeffentlich`. Morgengruß/Verkaufsstart gehen nur dann ohne Mensch auf diese Kanäle, wenn `autoOeffentlich.<kanal>` an ist (Standard aus) |
+| Einstellungen ändern                                       | nur inhaber                                                                                                                                                                                                                                           |
+| Entwürfe anlegen, Kontext/Anlässe lesen                    | nur der Agent (Token)                                                                                                                                                                                                                                 |
 
 Der Agent hat **keinen** Pfad zum Freigeben, Ändern oder Verwerfen (Test). Stellt der Inhaber für eine Art
 „Freigabe nötig“ aus, gilt ein Entwurf dieser Art sofort als freigegeben (`freigabeAutomatisch`, kein

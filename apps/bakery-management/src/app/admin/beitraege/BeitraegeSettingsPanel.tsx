@@ -164,6 +164,72 @@ export function BeitraegeSettingsPanel({
       </Stack>
 
       <Divider />
+      <Stack spacing={0.5}>
+        <Typography variant="h3" sx={{ fontSize: '1.1rem' }}>
+          Wer darf für Instagram und Facebook freigeben?
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          Diese Beiträge sind öffentlich. Der Inhaber immer; Standard: nur er.
+        </Typography>
+        {(['backstube', 'verkauf'] as const).map((role) => {
+          const list = draft.freigabeRollenOeffentlich ?? ['inhaber']
+          return (
+            <FormControlLabel
+              key={role}
+              control={
+                <Switch
+                  checked={list.includes(role)}
+                  onChange={(e) =>
+                    setDraft((d) => ({
+                      ...d,
+                      freigabeRollenOeffentlich: (
+                        ['inhaber', 'backstube', 'verkauf'] as const
+                      ).filter((r) =>
+                        r === 'inhaber'
+                          ? true
+                          : r === role
+                          ? e.target.checked
+                          : (
+                              d.freigabeRollenOeffentlich ?? ['inhaber']
+                            ).includes(r)
+                      ),
+                    }))
+                  }
+                />
+              }
+              label={role === 'backstube' ? 'Backstube' : 'Verkauf'}
+            />
+          )
+        })}
+        <Typography variant="body2" color="text.secondary" sx={{ pt: 1 }}>
+          Morgengruß und Verkaufsstart ohne Freigabe auch auf diese Kanäle
+          (Standard: aus):
+        </Typography>
+        {(['instagram', 'facebook'] as const).map((kanal) => (
+          <FormControlLabel
+            key={kanal}
+            control={
+              <Switch
+                checked={draft.autoOeffentlich?.[kanal] ?? false}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    autoOeffentlich: {
+                      instagram: false,
+                      facebook: false,
+                      ...d.autoOeffentlich,
+                      [kanal]: e.target.checked,
+                    },
+                  }))
+                }
+              />
+            }
+            label={kanal === 'instagram' ? 'Instagram' : 'Facebook'}
+          />
+        ))}
+      </Stack>
+
+      <Divider />
       <Stack spacing={1}>
         <Typography variant="h3" sx={{ fontSize: '1.1rem' }}>
           Je Art: feste Zeit und Freigabe

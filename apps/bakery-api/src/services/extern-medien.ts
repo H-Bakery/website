@@ -4,13 +4,14 @@
  * einen kurzlebigen, signierten Link:
  *
  *   <EXTERN_BASIS_URL>/api/extern/medien/<token>
- *   token = base64url({ m: medienId, e: Ablauf in Sekunden }) + '.' + HMAC-SHA256
+ *   token = base64url({ z, m: medienId, b: beitragId, v: Variante, e: Ablauf }) + '.' + HMAC-SHA256
  *
- * Der Link gilt eine Stunde und nur für diese eine Datei; wer ihn hat, kann
- * nichts anderes abrufen (kein Verzeichnis, keine zweite ID). Das Signier-
- * Geheimnis ist `EXTERN_MEDIEN_SECRET` (mind. 32 Zeichen); ohne wird bei jedem
- * Start ein zufälliges erzeugt (die Links überleben dann keinen Neustart -
- * für den Veröffentlichungslauf reicht das).
+ * Der Link gilt eine Stunde und nur für diese eine Datei dieses Beitrags; wer
+ * ihn hat, kann nichts anderes abrufen (kein Verzeichnis, keine zweite ID).
+ * Das Signier-Geheimnis kommt aus `EXTERN_MEDIEN_SECRET` oder der Datei
+ * `EXTERN_MEDIEN_SECRET_FILE` (mind. 32 Zeichen). Es gibt **keinen**
+ * Zufalls-Ersatz: ohne gültiges Geheimnis (und bei gesetzter `EXTERN_BASIS_URL`
+ * mit lauter Warnung beim Start) erzeugt der Baustein keine Links.
  *
  * `router()` ist ein eigenständiger Baustein: TASK-104 hängt ihn unter
  * `/api/extern/medien` ein (siehe `docs/api/beitraege-kanaele.md`).

@@ -309,6 +309,49 @@ describe('Begrenzungen (Review TASK-101)', () => {
     }
   })
 
+  it('öffentliche Kanäle: strengere Freigabe-Rollen und Auto nur je Kanal erlaubt', () => {
+    const s = core.defaultSettings()
+    expect(s.freigabeRollenOeffentlich).toEqual(['inhaber'])
+    expect(core.canApprovePost('verkauf', s, ['whatsapp'])).toBe(true)
+    expect(core.canApprovePost('verkauf', s, ['whatsapp', 'instagram'])).toBe(
+      false
+    )
+    expect(core.canApprovePost('inhaber', s, ['facebook'])).toBe(true)
+    const ok = core.normalizeSettings({
+      freigabeRollenOeffentlich: ['verkauf'],
+    })
+    expect(ok.settings.freigabeRollenOeffentlich).toEqual([
+      'inhaber',
+      'verkauf',
+    ])
+    expect(core.canApprovePost('verkauf', ok.settings, ['facebook'])).toBe(true)
+    expect(core.canApprovePost('backstube', ok.settings, ['facebook'])).toBe(
+      false
+    )
+    expect(
+      core.normalizeSettings({ freigabeRollenOeffentlich: ['kunde'] }).ok
+    ).toBe(false)
+    const auto = core.normalizeSettings({
+      freigabeNoetig: { morgengruss: false },
+    }).settings
+    expect(
+      core.autoFreigabeErlaubt(auto, 'morgengruss', false, ['whatsapp'])
+    ).toBe(true)
+    expect(
+      core.autoFreigabeErlaubt(auto, 'morgengruss', false, ['instagram'])
+    ).toBe(false)
+    auto.autoOeffentlich.instagram = true
+    expect(
+      core.autoFreigabeErlaubt(auto, 'morgengruss', false, ['instagram'])
+    ).toBe(true)
+    expect(
+      core.autoFreigabeErlaubt(auto, 'morgengruss', false, [
+        'instagram',
+        'facebook',
+      ])
+    ).toBe(false)
+  })
+
   it('autoFreigabeErlaubt: nie mit Anlass-Freitext, nie für andere Arten', () => {
     const s = core.normalizeSettings({
       freigabeNoetig: { morgengruss: false },

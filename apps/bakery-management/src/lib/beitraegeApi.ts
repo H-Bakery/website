@@ -67,6 +67,10 @@ export interface KanalErgebnis {
   uebersprungen?: boolean
   /** Von Hand geteilt (z. B. WhatsApp-Status). */
   manuell?: boolean
+  /** Hinweis, z. B. „Möglicherweise schon veröffentlicht …“. */
+  warnung?: string
+  /** Gemerkter Adapter-Zustand (`unsicher`: Ausgang unklar). */
+  zustand?: { unsicher?: boolean }
 }
 
 export interface Beitrag {
@@ -103,6 +107,10 @@ export interface BeitraegeSettings {
   kanaele: Record<BeitragKanal, boolean>
   zeiten: Record<BeitragArt, string | null>
   freigabeRollen: ('backstube' | 'verkauf')[]
+  /** Wer Beiträge für Instagram/Facebook freigeben darf (Inhaber immer). */
+  freigabeRollenOeffentlich?: ('inhaber' | 'backstube' | 'verkauf')[]
+  /** Dürfen Morgengruß/Verkaufsstart ohne Mensch auf diese Kanäle? */
+  autoOeffentlich?: { instagram: boolean; facebook: boolean }
   freigabeNoetig: Record<BeitragArt, boolean>
   aktionen: Aktion[]
   darfFreigeben: boolean

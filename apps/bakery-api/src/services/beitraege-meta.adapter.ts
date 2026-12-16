@@ -316,7 +316,7 @@ export function createFacebookAdapter(
   extern: Pick<ExternMedien, 'oeffentlicheMedienUrl'> = {
     oeffentlicheMedienUrl: () => null,
   },
-  options: Pick<MetaAdapterOptions, 'clock'> = {}
+  options: Pick<MetaAdapterOptions, 'clock' | 'budgetMs'> = {}
 ): ChannelAdapter {
   const clock = options.clock ?? Date.now
   return {
@@ -369,17 +369,50 @@ export function createFacebookAdapter(
         return hit ? { link: fbLink(hit.permalink_url) } : null
       }
 
-      /** Der endgültige Schreibaufruf: bei unklarem Netzfehler `unsicher` merken. */
+      const hasVideo = medien.some((m) => mediaTypeOf(m) === 'video')
+      const budget =
+        options.budgetMs ??
+        (hasVideo ? UPLOAD_TIMEOUT_MS + 30000 : ADAPTER_BUDGET_MS)
+      let zuvor: Record<string, unknown> | undefined =
+        own['unsicher'] === true ? own : undefined
+
+      /**
+       * Der endgültige Schreibaufruf. Davor wird `unsicher` sofort gespeichert
+       * (überlebt Zeitlimit und Absturz), und es muss noch Zeit übrig sein.
+       * Danach: klare Ablehnung → Zustand löschen; unklarer Ausgang (Netz,
+       * Zeitlimit, HTTP 5xx, unlesbare Antwort) → `unsicher` bleibt.
+       */
       async function senden<T>(fn: () => Promise<T>): Promise<T> {
+        if (
+          signal?.aborted ||
+          budget - (clock() - startedAt) < PUBLISH_RESERVE_MS
+        ) {
+          throw new ChannelError(
+            'Das Zeitbudget ist aufgebraucht, bevor gepostet werden konnte - „erneut“ drücken.',
+            'netz',
+            zuvor
+          )
+        }
+        const seit = clock()
+        const zustand = { unsicher: true, seit }
+        await input.merke?.(zustand)
+        zuvor = zustand
         try {
           return await fn()
         } catch (error) {
-          if (error instanceof ChannelError && error.kind === 'netz') {
+          if (
+            error instanceof ChannelError &&
+            (error.kind === 'netz' || error.unklar)
+          ) {
             throw new ChannelError(
               `${error.userMessage} Ob der Beitrag trotzdem erschien, wird beim nächsten Versuch geprüft.`,
               'netz',
-              { unsicher: true, seit: startedAt }
+              zustand
             )
+          }
+          if (error instanceof ChannelError) {
+            // Meta hat klar abgelehnt: nichts wurde gepostet.
+            throw new ChannelError(error.userMessage, error.kind, {})
           }
           throw error
         }

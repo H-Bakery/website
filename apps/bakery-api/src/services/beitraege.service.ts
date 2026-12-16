@@ -167,6 +167,9 @@ export interface BeitragDto {
       fehler?: string
       at?: string
       uebersprungen?: boolean
+      manuell?: boolean
+      warnung?: string
+      zustand?: Record<string, unknown>
     }
   > | null
   veroeffentlichtAm: string | null
@@ -374,7 +377,12 @@ export class BeitraegeService {
         ? (body as Record<string, unknown>)
         : {}
     const merged: Record<string, unknown> = { ...current, ...input }
-    for (const key of ['kanaele', 'zeiten', 'freigabeNoetig'] as const) {
+    for (const key of [
+      'kanaele',
+      'zeiten',
+      'freigabeNoetig',
+      'autoOeffentlich',
+    ] as const) {
       const part = input[key]
       if (part && typeof part === 'object' && !Array.isArray(part)) {
         merged[key] = { ...(current[key] as object), ...(part as object) }
@@ -402,6 +410,8 @@ export class BeitraegeService {
         {
           kanaele: settings.kanaele,
           freigabeRollen: settings.freigabeRollen,
+          freigabeRollenOeffentlich: settings.freigabeRollenOeffentlich,
+          autoOeffentlich: settings.autoOeffentlich,
           freigabeNoetig: settings.freigabeNoetig,
           aktionen: settings.aktionen.length,
         },
@@ -644,7 +654,7 @@ export class BeitraegeService {
     // Automatische Freigabe nur für Morgengruß/Verkaufsstart, nie mit Freitext
     // eines Anlasses und höchstens 5 am Tag; sonst wartet der Entwurf auf einen Menschen.
     const automatisch =
-      core.autoFreigabeErlaubt(settings, art, anlassFreitext) &&
+      core.autoFreigabeErlaubt(settings, art, anlassFreitext, kanaele) &&
       (await this.autoCountToday()) < core.LIMITS.autoTageslimit
     const created = await getSequelize().transaction(async (transaction) => {
       const row = await Beitrag.create(
@@ -867,7 +877,17 @@ export class BeitraegeService {
             mediaChanged ||
             old[kanal] !== texte[kanal]
           ) {
-            delete results[kanal]
+            // Unklarer Ausgang (Netzfehler nach dem Senden): vielleicht ist der
+            // alte Beitrag schon draußen - nicht stillschweigend vergessen.
+            if (results[kanal]?.zustand?.unsicher === true) {
+              results[kanal] = {
+                ok: false,
+                warnung:
+                  'Möglicherweise schon veröffentlicht – bitte auf Instagram/Facebook prüfen.',
+              }
+            } else {
+              delete results[kanal]
+            }
           }
         }
         patch['ergebnisse'] = JSON.stringify(results)
@@ -951,6 +971,20 @@ export class BeitraegeService {
         )
         if (storyFehler) {
           return fail<BeitragDto>(422, 'invalid_medien', storyFehler)
+        }
+        // Öffentliche Kanäle (Instagram/Facebook): nur die Rollen der strengeren Liste.
+        if (
+          !core.canApprovePost(
+            req.user?.role,
+            await this.loadSettings(),
+            kanaele
+          )
+        ) {
+          return fail<BeitragDto>(
+            403,
+            'forbidden_oeffentlich',
+            'Beiträge für Instagram oder Facebook darf nur der Inhaber freigeben (einstellbar unter „Wer darf öffentlich freigeben?“).'
+          )
         }
         patch['freigegebenVon'] = req.user?.id ?? null
         patch['freigegebenAm'] = now
@@ -1704,7 +1738,11 @@ export class BeitraegeService {
       )
       if (claimed !== 1) continue
       done += 1
-      await this.publishOne(row, settings, at)
+      // Die Zeile aus der Liste kann veraltet sein (Text geändert und neu
+      // freigegeben, Kanal von Hand geteilt): mit dem aktuellen Stand arbeiten.
+      const current = await Beitrag.findByPk(row.id)
+      if (!current || current.status !== 'geplant') continue
+      await this.publishOne(current, settings, at)
     }
     return done
   }
@@ -1757,9 +1795,11 @@ export class BeitraegeService {
     const kanaele = parseJson<string[]>(row.kanaele, [])
     const texte = parseJson<Record<string, string>>(row.texte, {})
     const previous = parseJson<Record<string, any>>(row.ergebnisse, {})
-    const medienRows = await BeitragMedium.findAll({
-      where: { id: parseJson<number[]>(row.medien, []) },
-    })
+    const medienIds = parseJson<number[]>(row.medien, [])
+    // Reihenfolge wie im Beitrag (Karussell, Titelbild), nicht die der Datenbank.
+    const medienRows = (
+      await BeitragMedium.findAll({ where: { id: medienIds } })
+    ).sort((a, b) => medienIds.indexOf(a.id) - medienIds.indexOf(b.id))
     const medien = medienRows.map((m) => ({
       id: m.id,
       typ: m.typ,
@@ -1779,10 +1819,19 @@ export class BeitraegeService {
         .digest('hex')
     // Jedes Ergebnis sofort speichern: stirbt der Prozess nach Kanal 1,
     // überspringt der Neuversuch (nach der Lease) die schon erledigten Kanäle.
+    // Nur schreiben, solange der Beitrag noch genau der ist, der gelesen wurde.
+    const guard = {
+      id: row.id,
+      status: 'geplant',
+      art: row.art,
+      texte: row.texte,
+      kanaele: row.kanaele,
+      medien: row.medien,
+    }
     const persist = () =>
       Beitrag.update(
         { ergebnisse: JSON.stringify(ergebnisse) },
-        { where: { id: row.id, status: 'geplant' } }
+        { where: guard }
       )
     for (const kanal of kanaele) {
       if (previous[kanal]?.ok) {
@@ -1794,12 +1843,21 @@ export class BeitraegeService {
           ok: false,
           uebersprungen: true,
           fehler: 'Kanal ausgeschaltet',
+          ...(keepState(previous[kanal], hashOf(kanal))
+            ? { zustand: previous[kanal].zustand }
+            : {}),
         }
         continue
       }
       const adapter = this.adapters[kanal]
       if (!adapter) {
-        ergebnisse[kanal] = { ok: false, fehler: 'Kein Adapter eingerichtet' }
+        ergebnisse[kanal] = {
+          ok: false,
+          fehler: 'Kein Adapter eingerichtet',
+          ...(keepState(previous[kanal], hashOf(kanal))
+            ? { zustand: previous[kanal].zustand }
+            : {}),
+        }
         continue
       }
       if (
@@ -1889,6 +1947,9 @@ export class BeitraegeService {
             ? { tokenErneuern: true }
             : {}),
           ...(zustand ? { zustand } : {}),
+          ...(previous[kanal]?.warnung
+            ? { warnung: previous[kanal].warnung }
+            : {}),
           at: at.toISOString(),
         }
       }
@@ -1906,15 +1967,31 @@ export class BeitraegeService {
       status = 'fehler'
       fehler = 'Kein Kanal ist eingeschaltet.'
     }
-    await Beitrag.update(
+    const [written] = await Beitrag.update(
       {
         status,
         fehler,
         ergebnisse: JSON.stringify(ergebnisse),
         veroeffentlichtAm: status === 'veroeffentlicht' ? at : null,
       },
-      { where: { id: row.id } }
+      { where: guard }
     )
+    if (written !== 1) {
+      // Der Beitrag wurde währenddessen verändert (zurückgezogen, verworfen,
+      // Inhalt geändert): das Ergebnis nicht darüberschreiben.
+      console.warn(
+        `[WARN] Beiträge: Beitrag ${row.id} wurde während des Veröffentlichens geändert - Ergebnis nicht gespeichert.`
+      )
+      await audit(
+        null,
+        'beitrag.ergebnis_verworfen',
+        'beitrag',
+        row.id,
+        { art: row.art, kanaele },
+        { userId: null }
+      )
+      return
+    }
     await audit(
       null,
       status === 'veroeffentlicht'

@@ -639,6 +639,77 @@ describe('Facebook', () => {
     expect(miss.calls.some((c) => c.method === 'POST')).toBe(true)
   })
 
+  it('HIGH: vor dem Schreiben wird „unsicher“ sofort gemerkt (überlebt Zeitlimit und Absturz)', async () => {
+    const { config } = setup()
+    const f = fake({ 'POST 5555/feed': { id: '5555_9' } })
+    const order: string[] = []
+    const merke = jest.fn(async (z: unknown) => {
+      order.push(`merke:${f.calls.length}:${JSON.stringify(z)}`)
+    })
+    await mkFb(f, config).publish(input([], { merke }))
+    expect(merke).toHaveBeenCalledWith({ unsicher: true, seit: 1_000_000 })
+    expect(order).toEqual(['merke:0:{"unsicher":true,"seit":1000000}'])
+  })
+
+  it.each([
+    ['HTTP 502', 502, { error: { code: 1 } }],
+    ['unlesbare Antwort', 200, null],
+    ['500 ohne Inhalt', 500, null],
+  ])('HIGH: %s nach dem Senden gilt als unsicher', async (_n, status, body) => {
+    const { config } = setup()
+    const fetchImpl: FetchLike = async () => ({
+      status: status as number,
+      json: async () => {
+        if (body === null) throw new Error('kein JSON')
+        return body
+      },
+    })
+    const err = await createFacebookAdapter(
+      new GraphClient(config, fetchImpl),
+      new ExternMedien({ basisUrl: '' }),
+      { clock: () => 1_000_000 }
+    )
+      .publish(input([]))
+      .catch((e) => e)
+    expect(err.kind).toBe('netz')
+    expect(err.zustand).toEqual({ unsicher: true, seit: 1_000_000 })
+  })
+
+  it('klare Ablehnung (4xx) löscht den gemerkten Zustand wieder', async () => {
+    const { config } = setup()
+    const f = fake({ 'POST 5555/feed': { error: { code: 100 } } })
+    const err = await mkFb(f, config)
+      .publish(input([], { merke: async () => undefined }))
+      .catch((e) => e)
+    expect(err.zustand).toEqual({})
+  })
+
+  it('HIGH: ohne ausreichendes Zeitbudget beginnt kein Schreibaufruf (Zustand bleibt)', async () => {
+    const { config } = setup()
+    const f = fake({
+      'GET 5555/published_posts': { data: [] },
+      'POST 5555/feed': { id: 'x' },
+    })
+    let t = 0
+    // Die Prüfung vor dem Senden kostet 20 s: von 40 s bleiben 20 s < 30 s Reserve.
+    const slow: FetchLike = async (url, init) => {
+      t += 20000
+      return f.fetch(url, init)
+    }
+    const err = await createFacebookAdapter(
+      new GraphClient(config, slow),
+      new ExternMedien({ basisUrl: '' }),
+      { clock: () => t, budgetMs: 40000 }
+    )
+      .publish(
+        input([], { fortsetzen: { unsicher: true, seit: 1, hash: HASH } })
+      )
+      .catch((e) => e)
+    expect(err.userMessage).toMatch(/Zeitbudget/)
+    expect(f.calls.some((c) => c.method === 'POST')).toBe(false)
+    expect(err.zustand).toMatchObject({ unsicher: true })
+  })
+
   it('mehrere Bilder: unveröffentlicht hochladen, ein Beitrag mit attached_media', async () => {
     const { config, dir } = setup()
     fs.writeFileSync(path.join(dir, '1.jpg'), 'a')
