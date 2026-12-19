@@ -197,10 +197,13 @@ intern.{$BAKERY_DOMAIN} {
 # >>> extern: in Caddyfile und Caddyfile.lan-http gleich halten
 # (deploy/tests/run-tests.sh vergleicht diesen Block).
 #
-# Ausgang des Tunnels für den öffentlichen Zugang (TASK-104, docs/runbook.md
-# "Öffentlicher Zugang"). Der Tunnel (`cloudflared` oder `tailscale funnel`)
-# zeigt auf http://127.0.0.1:8081 - nur auf diese Loopback-Adresse, nie auf
-# die Haupt-Site. Zwei Sicherungen hintereinander:
+# Ausgang der Tunnel für den öffentlichen Zugang (TASK-104, docs/runbook.md
+# "Öffentlicher Zugang"). Jeder Tunnel hat seinen EIGENEN Loopback-Port, nie die
+# Haupt-Site:
+#   127.0.0.1:8081  Cloudflare Tunnel (`cloudflared`)
+#   127.0.0.1:8082  Tailscale Funnel (`tailscale funnel ... http://127.0.0.1:8082`)
+# Beide Sites sind gleich gebaut (Snippet `extern_tunnel`), nur die Quelle der
+# Client-IP unterscheidet sich. Zwei Sicherungen hintereinander:
 #   1. Positivliste auf dem ROHEN Request-Target. `path` bzw. `path_regexp`
 #      sehen den bereinigten Pfad, `reverse_proxy` schickt aber das Original
 #      weiter - so kamen `/health/../api/extern/x`, `//api/extern/x`,
@@ -210,13 +213,17 @@ intern.{$BAKERY_DOMAIN} {
 #   2. Das Ziel ist NICHT die Haupt-API (:5000), sondern der eigene Listener
 #      127.0.0.1:5001 (EXTERN_PORT), der nur den extern-Router kennt. Selbst
 #      ein Fehler in 1. erreicht keine Verwaltungs-Route.
-# `http://:8081` (ohne Host) antwortet auf jeden Host-Header, den der Tunnel
-# durchreicht (api.<domain>); `bind` hält den Port trotzdem auf Loopback.
+# Die Sites haben keinen Host und antworten auf jeden Host-Header, den der
+# Tunnel durchreicht; `bind` hält die Ports trotzdem auf Loopback.
 # Kein TLS (der Tunnel terminiert es), kein Zugriffsprotokoll (URLs können
 # Eingaben enthalten), kleiner Körper (die API begrenzt zusätzlich auf 32 kB).
 # Ohne EXTERN_API=an in /etc/bakery/bakery.env startet der Listener :5001 nicht;
 # Caddy beantwortet /api/extern/* dann selbst mit 404 (handle_errors, statt 502).
-http://:8081 {
+#
+# Client-IP für die IP-Bremsen der API: X-Forwarded-For wird immer ERSETZT,
+# nie ergänzt, durch den Wert, den der jeweilige Tunnel selbst setzt
+# (Argument des Snippets). Express (`trust proxy` loopback) nimmt ihn als req.ip.
+(extern_tunnel) {
 	bind 127.0.0.1
 
 	header {
@@ -230,31 +237,8 @@ http://:8081 {
 
 	@extern expression `{http.request.uri}.matches("^/api/extern(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
 	handle @extern {
-		# Client-IP für die IP-Bremsen der API, je nach Tunnel:
-		#   Tailscale Funnel: tailscaled löscht ein mitgeschicktes
-		#   `Tailscale-Funnel-Request`, setzt es selbst auf `?1` und ERSETZT
-		#   `X-Forwarded-For` durch die Absender-Adresse (ipn/ipnlocal/serve.go,
-		#   addProxyForwardedHeaders / addTailscaleIdentityHeaders, geprüft an
-		#   v1.104.7). Beides kann ein Besucher also nicht fälschen. Darum hat
-		#   dieser Zweig Vorrang: ein mitgeschicktes `Cf-Connecting-Ip` reicht
-		#   tailscaled unverändert durch, es darf hier nie zählen.
-		#   Cloudflare Tunnel: `Cf-Connecting-Ip` (setzt Cloudflare selbst). Ein
-		#   mitgeschicktes X-Forwarded-For wird ersetzt, nicht ergänzt.
-		# Schickt jemand über Cloudflare ein falsches `Tailscale-Funnel-Request`,
-		# landet er im ersten Zweig mit dem XFF von Cloudflare ("<Fälschung>,
-		# <echte IP>"); Express (`trust proxy` loopback) nimmt davon den rechten
-		# Eintrag, also die echte Adresse. Ohne beides ist der Wert leer und die
-		# API sieht 127.0.0.1 (docs/runbook.md, Prüfschritt "echte Client-IP").
-		@funnel header Tailscale-Funnel-Request ?1
-		handle @funnel {
-			reverse_proxy 127.0.0.1:5001 {
-				header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
-			}
-		}
-		handle {
-			reverse_proxy 127.0.0.1:5001 {
-				header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
-			}
+		reverse_proxy 127.0.0.1:5001 {
+			header_up X-Forwarded-For {args[0]}
 		}
 	}
 
@@ -267,5 +251,22 @@ http://:8081 {
 	handle_errors {
 		respond "Nicht gefunden." 404
 	}
+}
+
+# Cloudflare Tunnel: `Cf-Connecting-Ip` setzt Cloudflare selbst.
+http://:8081 {
+	import extern_tunnel {http.request.header.Cf-Connecting-Ip}
+}
+
+# Tailscale Funnel: tailscaled ist ein Reverse-Proxy (`httputil.ReverseProxy`
+# mit `Rewrite`): die Go-Bibliothek löscht ein mitgeschicktes X-Forwarded-For,
+# dann SETZT tailscaled es auf die Absender-Adresse (ipn/ipnlocal/serve.go,
+# addProxyForwardedHeaders, geprüft an v1.104.7) - bei Funnel-Besuchern die
+# öffentliche Adresse, bei Geräten im Tailnet deren 100.x-Adresse. Das gilt NUR
+# im HTTP-Proxy-Modus (`tailscale funnel --https=8443 http://127.0.0.1:8082`);
+# mit `--tcp`/`--tls-terminated-tcp` kämen die Bytes des Besuchers ungeprüft an
+# (Runbook §7.1 prüft den Modus).
+http://:8082 {
+	import extern_tunnel {http.request.header.X-Forwarded-For}
 }
 # <<< extern

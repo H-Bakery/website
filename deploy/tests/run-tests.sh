@@ -283,7 +283,7 @@ check "LAN-HTTP ohne HSTS, ohne TLS, auf :80" sh -c "! grep -v '^[[:space:]]*#' 
 check "extern-Block in beiden Caddyfiles gleich" sh -c "test -n \"\$(sed -n '/^# >>> extern/,/^# <<< extern/p' '$CADDY_DIR/Caddyfile')\" && test \"\$(sed -n '/^# >>> extern/,/^# <<< extern/p' '$CADDY_DIR/Caddyfile')\" = \"\$(sed -n '/^# >>> extern/,/^# <<< extern/p' '$CADDY_DIR/Caddyfile.lan-http')\""
 for cf in Caddyfile Caddyfile.lan-http; do
   EXTERN_BLOCK="$(sed -n '/^# >>> extern/,/^# <<< extern/p' "$CADDY_DIR/$cf" | grep -v '^[[:space:]]*#')"
-  check "$cf: Tunnel-Ausgang auf Port 8081 ohne Host, nur Loopback" sh -c "printf '%s' '$EXTERN_BLOCK' | grep -Fq 'http://:8081 {' && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'bind 127.0.0.1'"
+  check "$cf: Tunnel-Ausgänge 8081 (Cloudflare) und 8082 (Funnel) ohne Host, nur Loopback" sh -c "printf '%s' '$EXTERN_BLOCK' | grep -Fq 'http://:8081 {' && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'http://:8082 {' && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'bind 127.0.0.1'"
   check "$cf: Tunnel-Ausgang: Positivliste auf der rohen URI, jedes Ziel nur der extern-Listener :5001" sh -c "printf '%s' '$EXTERN_BLOCK' | grep -Fq '@extern expression' && printf '%s' '$EXTERN_BLOCK' | grep -Fq '{http.request.uri}.matches(' && ! printf '%s' '$EXTERN_BLOCK' | grep -Eq '@extern path' && test \"\$(printf '%s' '$EXTERN_BLOCK' | grep -c 'reverse_proxy')\" -ge 1 && test \"\$(printf '%s' '$EXTERN_BLOCK' | grep -c 'reverse_proxy')\" = \"\$(printf '%s' '$EXTERN_BLOCK' | grep -Ec '^[[:space:]]*reverse_proxy 127\\.0\\.0\\.1:5001 \\{\$')\" && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'respond \"Nicht gefunden.\" 404'"
   check "$cf: Tunnel-Ausgang ohne Zugriffsprotokoll" sh -c "! printf '%s' '$EXTERN_BLOCK' | grep -Eq '^[[:space:]]*log'"
 done
@@ -298,7 +298,46 @@ for cf in Caddyfile Caddyfile.lan-http; do
 done
 if command -v caddy >/dev/null 2>&1; then
   expect 0 "caddy adapt Caddyfile.lan-http" caddy adapt --adapter caddyfile --config "$CADDY_DIR/Caddyfile.lan-http"
-  check "caddy adapt Caddyfile.lan-http: Tunnel-Ausgang lauscht nur auf 127.0.0.1:8081" sh -c "caddy adapt --adapter caddyfile --config '$CADDY_DIR/Caddyfile.lan-http' 2>/dev/null | grep -Fq '127.0.0.1:8081'"
+  check "caddy adapt Caddyfile.lan-http: Tunnel-Ausgänge lauschen nur auf 127.0.0.1:8081 und :8082" sh -c "caddy adapt --adapter caddyfile --config '$CADDY_DIR/Caddyfile.lan-http' 2>/dev/null | grep -Fq '127.0.0.1:8081' && caddy adapt --adapter caddyfile --config '$CADDY_DIR/Caddyfile.lan-http' 2>/dev/null | grep -Fq '127.0.0.1:8082'"
+  # Geladene Konfiguration statt Text: genau zwei Tunnel-Sites, jede nur auf Loopback, jeder
+  # reverse_proxy genau ein festes Ziel 127.0.0.1:5001 (keine dynamischen Ziele), nur erlaubte
+  # Handler, X-Forwarded-For je Site aus der richtigen Quelle. (Die HTTPS-Caddyfile braucht ein
+  # DNS-Modul zum Adaptieren; dass ihr extern-Block gleich ist, prüft der Vergleich oben.)
+  check "caddy adapt Caddyfile.lan-http: Tunnel-Sites erreichen nur :5001, XFF aus der richtigen Quelle" sh -c "caddy adapt --adapter caddyfile --config '$CADDY_DIR/Caddyfile.lan-http' 2>/dev/null | node -e '
+const c = JSON.parse(require(\"fs\").readFileSync(0, \"utf8\"))
+const want = { \"127.0.0.1:8081\": \"{http.request.header.Cf-Connecting-Ip}\", \"127.0.0.1:8082\": \"{http.request.header.X-Forwarded-For}\" }
+const erlaubt = new Set([\"subroute\", \"reverse_proxy\", \"static_response\", \"headers\", \"request_body\"])
+const bad = []
+let sites = 0
+for (const srv of Object.values(c.apps.http.servers)) {
+  const l = srv.listen || []
+  if (!l.some((a) => /:808[12]\$/.test(a))) continue
+  if (l.length !== 1 || !(l[0] in want)) { bad.push(\"listen \" + l); continue }
+  sites++
+  let proxies = 0
+  const walk = (o) => {
+    if (Array.isArray(o)) return o.forEach(walk)
+    if (!o || typeof o !== \"object\") return
+    if (o.handler) {
+      if (!erlaubt.has(o.handler)) bad.push(l[0] + \" Handler \" + o.handler)
+      if (o.handler === \"reverse_proxy\") {
+        proxies++
+        if (o.dynamic_upstreams) bad.push(l[0] + \" dynamische Ziele\")
+        const d = (o.upstreams || []).map((u) => u.dial)
+        if (d.length !== 1 || d[0] !== \"127.0.0.1:5001\") bad.push(l[0] + \" Ziel \" + d)
+        const x = (((o.headers || {}).request || {}).set || {})[\"X-Forwarded-For\"]
+        if (JSON.stringify(x) !== JSON.stringify([want[l[0]]])) bad.push(l[0] + \" XFF \" + x)
+      }
+    }
+    Object.values(o).forEach(walk)
+  }
+  walk(srv.routes)
+  walk(srv.errors)
+  if (proxies !== 1) bad.push(l[0] + \" reverse_proxy: \" + proxies)
+}
+if (sites !== 2) bad.push(\"Tunnel-Sites: \" + sites)
+if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1) }
+'"
   check "caddy adapt Caddyfile.lan-http: trusted_proxies 127.0.0.1/32 + ::1" sh -c "caddy adapt --adapter caddyfile --config '$CADDY_DIR/Caddyfile.lan-http' 2>/dev/null | grep -o '\"trusted_proxies\":{[^}]*}' | grep -Fq '\"ranges\":[\"127.0.0.1/32\",\"::1\"]'"
 fi
 
@@ -316,12 +355,13 @@ if ! command -v caddy >/dev/null 2>&1; then
     echo "  skip  caddy nicht installiert - echter Caddy-Test übersprungen (brew install caddy / apt install caddy)"
   fi
 else
-  CP_SITE=$((BASE + 10)); CP_EXT=$((BASE + 11)); CP_5000=$((BASE + 12)); CP_5001=$((BASE + 13)); CP_4201=$((BASE + 14))
+  CP_SITE=$((BASE + 10)); CP_EXT=$((BASE + 11)); CP_5000=$((BASE + 12)); CP_5001=$((BASE + 13)); CP_4201=$((BASE + 14)); CP_FUN=$((BASE + 17))
   CADDY_CF="$TEST_TMP/Caddyfile.echt"
   {
-    CP_SITE=$CP_SITE CP_EXT=$CP_EXT CP_5000=$CP_5000 CP_5001=$CP_5001 CP_4201=$CP_4201 perl -pe '
+    CP_SITE=$CP_SITE CP_EXT=$CP_EXT CP_FUN=$CP_FUN CP_5000=$CP_5000 CP_5001=$CP_5001 CP_4201=$CP_4201 perl -pe '
       s{^:80 \{}{http://:$ENV{CP_SITE} \{\n\tbind 127.0.0.1};
       s{:8081 \{}{:$ENV{CP_EXT} \{};
+      s{:8082 \{}{:$ENV{CP_FUN} \{};
       s{127\.0\.0\.1:5000}{127.0.0.1:$ENV{CP_5000}}g;
       s{127\.0\.0\.1:5001}{127.0.0.1:$ENV{CP_5001}}g;
       s{127\.0\.0\.1:4201}{127.0.0.1:$ENV{CP_4201}}g;
@@ -344,25 +384,25 @@ else
   if [ "$up" != 1 ]; then
     nok "Caddy startet mit der Test-Konfiguration" "$TEST_TMP/caddy-echt.log"
   else
-    ext_body() { curl -s --path-as-is -H "${2:-X-Test: 1}" "http://127.0.0.1:$CP_EXT$1"; }
-    ext_code() { curl -s -o /dev/null -w '%{http_code}' --path-as-is -H "${2:-X-Test: 1}" "http://127.0.0.1:$CP_EXT$1"; }
     check "Tunnel: /api/extern/auth/refresh -> extern-Listener" sh -c "test \"\$(curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern/auth/refresh)\" = 'EXT5001 /api/extern/auth/refresh'"
     check "Tunnel: Pfad mit Query erlaubt" sh -c "curl -s --path-as-is 'http://127.0.0.1:$CP_EXT/api/extern/partner/x?a=%2f..&b=1' | grep -Fq 'EXT5001 /api/extern/partner/x?a=%2f..&b=1'"
     check "Tunnel: signierter Medien-Link (Token mit einem Punkt) erlaubt" sh -c "curl -s --path-as-is 'http://127.0.0.1:$CP_EXT/api/extern/medien/eyJtIjo3LCJlIjoxfQ_-9.AbC-d_E123' | grep -Fq 'EXT5001 /api/extern/medien/eyJtIjo3LCJlIjoxfQ_-9.AbC-d_E123'"
     check "Tunnel: /api/extern und /api/extern/ erlaubt" sh -c "curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern | grep -q EXT5001 && curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern/ | grep -q EXT5001"
     check "Tunnel: X-Forwarded-For = Cf-Connecting-Ip, ein mitgeschicktes XFF wird ersetzt" sh -c "test \"\$(curl -s --path-as-is -H 'Cf-Connecting-Ip: 203.0.113.7' -H 'X-Forwarded-For: 6.6.6.6' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF=203.0.113.7'"
     check "Tunnel: ohne Cf-Connecting-Ip kommt kein gefälschtes XFF durch" sh -c "test \"\$(curl -s --path-as-is -H 'X-Forwarded-For: 6.6.6.6' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF='"
-    # Tailscale Funnel: tailscaled setzt `Tailscale-Funnel-Request: ?1` und ERSETZT X-Forwarded-For
-    # durch die Absender-Adresse; die Tests spielen tailscaled mit diesen beiden Kopfzeilen nach.
-    check "Funnel: X-Forwarded-For von tailscaled wird weitergegeben" sh -c "test \"\$(curl -s --path-as-is -H 'Tailscale-Funnel-Request: ?1' -H 'X-Forwarded-For: 198.51.100.4' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF=198.51.100.4'"
-    check "Funnel: ein mitgeschicktes Cf-Connecting-Ip zählt nicht" sh -c "test \"\$(curl -s --path-as-is -H 'Tailscale-Funnel-Request: ?1' -H 'X-Forwarded-For: 198.51.100.4' -H 'Cf-Connecting-Ip: 6.6.6.6' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF=198.51.100.4'"
-    check "Funnel: anderer Wert als ?1 ist kein Funnel (XFF leer)" sh -c "test \"\$(curl -s --path-as-is -H 'Tailscale-Funnel-Request: 1' -H 'X-Forwarded-For: 6.6.6.6' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF='"
-    check "Funnel: Positivliste gilt auch hier" sh -c "test \"\$(curl -s -o /dev/null -w '%{http_code}' --path-as-is -H 'Tailscale-Funnel-Request: ?1' 'http://127.0.0.1:$CP_EXT/health/../api/extern/x')\" = 404 && curl -s --path-as-is -H 'Tailscale-Funnel-Request: ?1' http://127.0.0.1:$CP_EXT/api/extern/oeffentlich/sortiment | grep -q EXT5001"
+    check "Cloudflare-Port: ein mitgeschicktes Tailscale-Funnel-Request + XFF zählt nicht" sh -c "test \"\$(curl -s --path-as-is -H 'Tailscale-Funnel-Request: ?1' -H 'X-Forwarded-For: 6.6.6.6' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF='"
+    # Funnel-Port: tailscaled ERSETZT X-Forwarded-For durch die Absender-Adresse; der Test spielt
+    # tailscaled mit dieser Kopfzeile nach (das Verhalten von tailscaled selbst: Caddyfile-Kommentar).
+    check "Funnel-Port: X-Forwarded-For von tailscaled wird weitergegeben" sh -c "test \"\$(curl -s --path-as-is -H 'X-Forwarded-For: 198.51.100.4' http://127.0.0.1:$CP_FUN/api/extern/xff)\" = 'XFF=198.51.100.4'"
+    check "Funnel-Port: ein mitgeschicktes Cf-Connecting-Ip zählt nicht" sh -c "test \"\$(curl -s --path-as-is -H 'X-Forwarded-For: 198.51.100.4' -H 'Cf-Connecting-Ip: 6.6.6.6' http://127.0.0.1:$CP_FUN/api/extern/xff)\" = 'XFF=198.51.100.4'"
+    check "Funnel-Port: /api/extern/* -> extern-Listener" sh -c "test \"\$(curl -s --path-as-is http://127.0.0.1:$CP_FUN/api/extern/auth/refresh)\" = 'EXT5001 /api/extern/auth/refresh'"
     check "Tunnel: fremder Host-Header (api.<domain> vom Tunnel) wird bedient" sh -c "curl -s --path-as-is -H 'Host: api.example.test' http://127.0.0.1:$CP_EXT/api/extern/oeffentlich/sortiment | grep -q EXT5001"
+    for port in "$CP_EXT" "$CP_FUN"; do
     for p in "/api/users/..%2fextern%2fx" "/health/../api/extern/x" "/api/auth/login;/../../extern/x" "//api/extern/x" "/api/extern%2fx" \
              "/api/extern/../users" "/api/extern/%2e%2e/users" "/API/extern/x" "/api/extern/.x" "/api/extern//x" "/api/auth/me" "/health" "/" "/api/extern/x%00" "/api/extern/a%2fb" "/api/externe"; do
-      body="$(ext_body "$p")"; code="$(ext_code "$p")"
-      if [ "$code" = 404 ] && [ "$body" = "Nicht gefunden." ]; then ok "Tunnel: $p -> 404 Nicht gefunden."; else nok "Tunnel: $p -> 404 Nicht gefunden. (war $code '$body')"; fi
+      body="$(curl -s --path-as-is "http://127.0.0.1:$port$p")"; code="$(curl -s -o /dev/null -w '%{http_code}' --path-as-is "http://127.0.0.1:$port$p")"
+      if [ "$code" = 404 ] && [ "$body" = "Nicht gefunden." ]; then ok "Tunnel :$port: $p -> 404 Nicht gefunden."; else nok "Tunnel :$port: $p -> 404 Nicht gefunden. (war $code '$body')"; fi
+    done
     done
     # Hauptsite: Kopfzeilen aus dem Internet und rohe Pfade
     site() { curl -s -o /dev/null -w '%{http_code}' --path-as-is "$@"; }
@@ -383,12 +423,12 @@ fi
 # Notaus (EXTERN_API=aus): der Listener :5001 läuft nicht -> Caddy muss 404
 # antworten (nicht 502). Eigene Caddy-Instanz mit totem Ziel.
 if command -v caddy >/dev/null 2>&1; then
-  CP_DEAD_EXT=$((BASE + 15)); CP_DEAD_UP=$((BASE + 16))
+  CP_DEAD_EXT=$((BASE + 15)); CP_DEAD_UP=$((BASE + 16)); CP_DEAD_FUN=$((BASE + 18))
   DEAD_CF="$TEST_TMP/Caddyfile.dead"
   {
     printf '{\n\tauto_https off\n\tadmin off\n}\n'
     sed -n '/^# >>> extern/,/^# <<< extern/p' "$CADDY_DIR/Caddyfile.lan-http" \
-      | CP_DEAD_EXT=$CP_DEAD_EXT CP_DEAD_UP=$CP_DEAD_UP perl -pe 's{:8081 \{}{:$ENV{CP_DEAD_EXT} \{}; s{127\.0\.0\.1:5001}{127.0.0.1:$ENV{CP_DEAD_UP}}g;'
+      | CP_DEAD_EXT=$CP_DEAD_EXT CP_DEAD_FUN=$CP_DEAD_FUN CP_DEAD_UP=$CP_DEAD_UP perl -pe 's{:8081 \{}{:$ENV{CP_DEAD_EXT} \{}; s{:8082 \{}{:$ENV{CP_DEAD_FUN} \{}; s{127\.0\.0\.1:5001}{127.0.0.1:$ENV{CP_DEAD_UP}}g;'
   } >"$DEAD_CF"
   caddy run --config "$DEAD_CF" --adapter caddyfile >"$TEST_TMP/caddy-dead.log" 2>&1 &
   DEAD_PID=$!
@@ -401,9 +441,11 @@ if command -v caddy >/dev/null 2>&1; then
   if [ "$up" != 1 ]; then
     nok "Caddy (Notaus-Test) startet" "$TEST_TMP/caddy-dead.log"
   else
-    code="$(curl -s -o /dev/null -w '%{http_code}' --path-as-is "http://127.0.0.1:$CP_DEAD_EXT/api/extern/oeffentlich/sortiment")"
-    body="$(curl -s --path-as-is "http://127.0.0.1:$CP_DEAD_EXT/api/extern/oeffentlich/sortiment")"
-    if [ "$code" = 404 ] && [ "$body" = "Nicht gefunden." ]; then ok "Notaus: extern-Listener aus -> 404 statt 502"; else nok "Notaus: extern-Listener aus -> 404 statt 502 (war $code '$body')"; fi
+    for port in "$CP_DEAD_EXT" "$CP_DEAD_FUN"; do
+      code="$(curl -s -o /dev/null -w '%{http_code}' --path-as-is "http://127.0.0.1:$port/api/extern/oeffentlich/sortiment")"
+      body="$(curl -s --path-as-is "http://127.0.0.1:$port/api/extern/oeffentlich/sortiment")"
+      if [ "$code" = 404 ] && [ "$body" = "Nicht gefunden." ]; then ok "Notaus :$port: extern-Listener aus -> 404 statt 502"; else nok "Notaus :$port: extern-Listener aus -> 404 statt 502 (war $code '$body')"; fi
+    done
   fi
   kill "$DEAD_PID" 2>/dev/null || true
 fi

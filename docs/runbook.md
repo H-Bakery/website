@@ -1213,27 +1213,31 @@ Inhabers (2026-12-19): Tailscale Funnel auf Port 8443**, die Domains bleiben unv
 ```
 Browser -> https://xn--bckerei-heusser-0kb.de/partner/   GitHub Pages (Seiten)
         -> https://<box>.<tailnet>.ts.net:8443/api/extern/*      Tailscale Funnel (TLS endet auf der Box)
-             -> Caddy 127.0.0.1:8081  (Positivliste auf der rohen URI, sonst 404)
+             -> Caddy 127.0.0.1:8082  (Funnel; 8081 = Cloudflare. Positivliste auf der rohen URI, sonst 404)
              -> bakery-api, EIGENER Listener 127.0.0.1:5001 (kennt nur /api/extern)
 ```
 
 Zwei Sicherungen hintereinander, damit ein Fehler in einer nicht die Verwaltung öffnet:
 
-1. **Caddy** (`http://:8081`, nur 127.0.0.1, Block `extern` in beiden Caddyfiles) lässt nur Anfragen
+1. **Caddy** (`http://:8081` Cloudflare, `http://:8082` Funnel, nur 127.0.0.1, Block `extern` in beiden Caddyfiles) lässt nur Anfragen
    durch, deren **rohes Request-Target** `^/api/extern(/<Segment>)*/?(\?…)?$` entspricht - Segmente
    ohne führenden Punkt, ohne `%`-Kodierung, ohne `//`. Wichtig: Caddys `path`-Matcher sieht den
    _bereinigten_ Pfad, `reverse_proxy` schickt aber das _Original_ weiter; so kamen
    `/health/../api/extern/x` oder `/api/users/..%2fextern%2fx` an einer Pfadprüfung vorbei. Alles
-   andere beantwortet Caddy mit 404 `Nicht gefunden.`. Der Block hat bewusst keinen Host (`http://:8081`):
+   andere beantwortet Caddy mit 404 `Nicht gefunden.`. Die Sites haben bewusst keinen Host (`http://:8081`, `http://:8082`):
    der Tunnel reicht `Host: api.baeckerei-heusser.de` durch, und ein Host-Matcher auf 127.0.0.1 lieferte sonst
    eine leere 200. Die Client-IP für die IP-Bremsen setzt Caddy aus `Cf-Connecting-Ip`
    (`header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}`): ein vom Client mitgeschicktes
-   `X-Forwarded-For` wird ersetzt, nicht ergänzt, und kann nichts fälschen. **Funnel:** tailscaled
-   setzt selbst `Tailscale-Funnel-Request: ?1` (ein mitgeschicktes löscht es vorher) und **ersetzt**
-   `X-Forwarded-For` durch die Absender-Adresse (`ipn/ipnlocal/serve.go`, geprüft an v1.104.7).
-   Trägt eine Anfrage diese Markierung, reicht Caddy deshalb dieses `X-Forwarded-For` weiter; ein
-   mitgeschicktes `Cf-Connecting-Ip` zählt dann nicht (tailscaled lässt es unverändert durch).
-   `deploy/tests/run-tests.sh` prüft beide Wege gegen einen echten Caddy.
+   `X-Forwarded-For` wird ersetzt, nicht ergänzt, und kann nichts fälschen. **Funnel** hat eine eigene,
+   gleich gebaute Site **`http://:8082`** (beide aus dem Snippet `extern_tunnel`): tailscaled ist dort
+   ein Reverse-Proxy, löscht ein mitgeschicktes `X-Forwarded-For` und **setzt** es auf die
+   Absender-Adresse (`ipn/ipnlocal/serve.go`, geprüft an v1.104.7) - bei Funnel-Besuchern die
+   öffentliche, bei Geräten im Tailnet ihre 100.x-Adresse. Caddy reicht auf :8082 genau dieses
+   `X-Forwarded-For` weiter, `Cf-Connecting-Ip` zählt dort nie. Das gilt **nur im HTTP-Proxy-Modus**
+   (`tailscale funnel … http://127.0.0.1:8082`); mit `--tcp`/`--tls-terminated-tcp` kämen die Bytes
+   des Besuchers ungeprüft an und er könnte seine Adresse selbst wählen. `deploy/tests/run-tests.sh`
+   prüft beide Sites gegen einen echten Caddy und die geladene Konfiguration (`caddy adapt`: jedes
+   Ziel `127.0.0.1:5001`, XFF je Site aus der richtigen Quelle).
 2. **Eigener Listener `127.0.0.1:5001`** (`EXTERN_PORT`, immer Loopback, nur mit `EXTERN_API=an`):
    ein eigener Express-Server, der nur den `/api/extern`-Router kennt - keine Verwaltungs-Route,
    keine Sitzungen. Selbst wenn Caddy etwas Falsches durchließe, gibt es dort nur `/api/extern/*`.
@@ -1430,8 +1434,9 @@ DDoS-/WAF-Schutz wie bei Cloudflare: es bleiben die eigenen Limits der API. Tail
 Funnel feste, nicht einstellbare Bandbreitengrenzen (ohne Zahlen) und führt es als Beta.
 
 **Nur auf dem eigenen Port 8443**, nie 443 oder 80: Die Box teilt die Verwaltung bereits per
-`tailscale serve` auf 443 (nur im Tailnet, §7 „Zugriff über Tailscale“); `tailscale funnel --bg 8081`
-ohne `--https` würde diese Freigabe **verdrängen**, und die Verwaltung wäre öffentlich im Netz.
+`tailscale serve` auf 443 (nur im Tailnet, §7 „Zugriff über Tailscale“). `tailscale funnel --bg 8082`
+ohne `--https` würde auf 443 den Handler `/` (die Verwaltung im Tailnet) ersetzen und **443 für das
+Internet öffnen** - jede weitere Freigabe auf 443 wäre dann öffentlich.
 Die Haupt-Site trennt Anfragen mit `Tailscale-Funnel-Request` zusätzlich ohne Antwort.
 
 1. **Tailnet-Richtlinie** (Admin-Konsole → Access controls): Funnel für das Gerät erlauben. Ziel
@@ -1453,16 +1458,22 @@ Die Haupt-Site trennt Anfragen mit `Tailscale-Funnel-Request` zusätzlich ohne A
 
    ```bash
    tailscale serve status                                  # erst ansehen, was schon geteilt wird
-   sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8081
-   tailscale funnel status                                 # öffentlich NUR :8443 -> 127.0.0.1:8081; 443 bleibt "tailnet only"
+   sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8082
+   tailscale funnel status                                 # öffentlich NUR :8443 mit "proxy http://127.0.0.1:8082"; 443 bleibt "tailnet only"
    ```
+
+   **Nur HTTP-Proxy-Modus** (`http://…` als Ziel), nie `--tcp` oder `--tls-terminated-tcp`: dann
+   reicht tailscaled die Kopfzeilen des Besuchers unverändert durch (siehe Punkt 1 oben). In
+   `tailscale serve status --json` steht dann unter `TCP."8443"` `HTTPS: true` (kein `TCPForward`)
+   und unter `Web."<box>.<tailnet>.ts.net:8443".Handlers."/"` `Proxy: http://127.0.0.1:8082`.
 
 4. **Von außen prüfen.** Ein Gerät im Tailnet erreicht die Box direkt, nicht über Funnel. Deshalb
    die öffentliche Adresse über einen öffentlichen Resolver holen und erzwingen:
 
    ```bash
    H=<box>.<tailnet>.ts.net
-   IP=$(dig +short @1.1.1.1 "$H" A | tail -1)
+   IP=$(dig +short @1.1.1.1 "$H" A | grep -E '^[0-9.]+$' | tail -1)
+   test -n "$IP" || echo "noch nicht öffentlich auflösbar - später wiederholen"   # sonst "bestehen" die Prüfungen mit 000
    curl -s -o /dev/null -w '%{http_code}\n' --resolve "$H:8443:$IP" "https://$H:8443/api/extern/oeffentlich/sortiment"   # 200
    curl -s --path-as-is -w ' [%{http_code}]\n' --resolve "$H:8443:$IP" "https://$H:8443/health/../api/extern/x"         # 404 Nicht gefunden.
    curl -s -o /dev/null -m 10 -w '%{http_code}\n' --resolve "$H:443:$IP" "https://$H/"                                  # 000: 443 ist nicht öffentlich
@@ -1481,13 +1492,14 @@ Pages-Build und in den Zertifikat-Logs). Manche Gäste-WLANs sperren Ports auße
 
 #### Prüfschritt nach dem Rollout: echte Client-IP hinter dem Tunnel
 
-Die Limits der API (je IP) arbeiten mit `req.ip`. Hinter `cloudflared` kommt jede Anfrage von
-`127.0.0.1`; deshalb setzt der Caddy-Block `extern` bereits
-`header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}` (ein mitgeschicktes Original wird ersetzt).
-Nach dem Einschalten prüfen: zwei Geräte (Mobilfunk und WLAN) rufen
+Die Limits der API (je IP) arbeiten mit `req.ip`. Hinter dem Tunnel kommt jede Anfrage von
+`127.0.0.1`; deshalb setzt der Caddy-Block `extern` `X-Forwarded-For` je Site aus der Quelle des
+Tunnels (8081: `Cf-Connecting-Ip`, 8082: das `X-Forwarded-For` von tailscaled).
+Nach dem Einschalten prüfen, **mit ausgeschalteter Tailscale-App** (sonst geht das Gerät direkt durchs
+Tailnet und nicht über Funnel): zwei Geräte (Mobilfunk und WLAN) rufen
 die öffentliche Adresse (`…/api/extern/oeffentlich/oeffnungszeiten`) auf; die 429 eines Geräts darf das
 andere nicht treffen. Sehen beide dieselbe Adresse (`127.0.0.1`), kommt die Kopfzeile nicht an
-(Cloudflare: `Cf-Connecting-Ip`; Funnel: `Tailscale-Funnel-Request` + `X-Forwarded-For`): die
+(Cloudflare: `Cf-Connecting-Ip`; Funnel: `X-Forwarded-For` von tailscaled, HTTP-Proxy-Modus?): die
 Kopfzeilen auf der Box ansehen und den Block `extern` anpassen.
 
 #### Notaus (von sanft nach hart)
