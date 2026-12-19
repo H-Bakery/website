@@ -284,7 +284,7 @@ check "extern-Block in beiden Caddyfiles gleich" sh -c "test -n \"\$(sed -n '/^#
 for cf in Caddyfile Caddyfile.lan-http; do
   EXTERN_BLOCK="$(sed -n '/^# >>> extern/,/^# <<< extern/p' "$CADDY_DIR/$cf" | grep -v '^[[:space:]]*#')"
   check "$cf: Tunnel-Ausgang auf Port 8081 ohne Host, nur Loopback" sh -c "printf '%s' '$EXTERN_BLOCK' | grep -Fq 'http://:8081 {' && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'bind 127.0.0.1'"
-  check "$cf: Tunnel-Ausgang: Positivliste auf der rohen URI, Ziel nur der extern-Listener :5001" sh -c "printf '%s' '$EXTERN_BLOCK' | grep -Fq '@extern expression' && printf '%s' '$EXTERN_BLOCK' | grep -Fq '{http.request.uri}.matches(' && ! printf '%s' '$EXTERN_BLOCK' | grep -Eq '@extern path' && test \"\$(printf '%s' '$EXTERN_BLOCK' | grep -c 'reverse_proxy')\" = 1 && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'reverse_proxy 127.0.0.1:5001' && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'respond \"Nicht gefunden.\" 404'"
+  check "$cf: Tunnel-Ausgang: Positivliste auf der rohen URI, jedes Ziel nur der extern-Listener :5001" sh -c "printf '%s' '$EXTERN_BLOCK' | grep -Fq '@extern expression' && printf '%s' '$EXTERN_BLOCK' | grep -Fq '{http.request.uri}.matches(' && ! printf '%s' '$EXTERN_BLOCK' | grep -Eq '@extern path' && test \"\$(printf '%s' '$EXTERN_BLOCK' | grep -c 'reverse_proxy')\" -ge 1 && test \"\$(printf '%s' '$EXTERN_BLOCK' | grep -c 'reverse_proxy')\" = \"\$(printf '%s' '$EXTERN_BLOCK' | grep -Ec '^[[:space:]]*reverse_proxy 127\\.0\\.0\\.1:5001 \\{\$')\" && printf '%s' '$EXTERN_BLOCK' | grep -Fq 'respond \"Nicht gefunden.\" 404'"
   check "$cf: Tunnel-Ausgang ohne Zugriffsprotokoll" sh -c "! printf '%s' '$EXTERN_BLOCK' | grep -Eq '^[[:space:]]*log'"
 done
 # X-Forwarded-* nur von einem Proxy auf der Box (tailscale serve -> 127.0.0.1:80), sonst
@@ -352,6 +352,12 @@ else
     check "Tunnel: /api/extern und /api/extern/ erlaubt" sh -c "curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern | grep -q EXT5001 && curl -s --path-as-is http://127.0.0.1:$CP_EXT/api/extern/ | grep -q EXT5001"
     check "Tunnel: X-Forwarded-For = Cf-Connecting-Ip, ein mitgeschicktes XFF wird ersetzt" sh -c "test \"\$(curl -s --path-as-is -H 'Cf-Connecting-Ip: 203.0.113.7' -H 'X-Forwarded-For: 6.6.6.6' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF=203.0.113.7'"
     check "Tunnel: ohne Cf-Connecting-Ip kommt kein gefälschtes XFF durch" sh -c "test \"\$(curl -s --path-as-is -H 'X-Forwarded-For: 6.6.6.6' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF='"
+    # Tailscale Funnel: tailscaled setzt `Tailscale-Funnel-Request: ?1` und ERSETZT X-Forwarded-For
+    # durch die Absender-Adresse; die Tests spielen tailscaled mit diesen beiden Kopfzeilen nach.
+    check "Funnel: X-Forwarded-For von tailscaled wird weitergegeben" sh -c "test \"\$(curl -s --path-as-is -H 'Tailscale-Funnel-Request: ?1' -H 'X-Forwarded-For: 198.51.100.4' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF=198.51.100.4'"
+    check "Funnel: ein mitgeschicktes Cf-Connecting-Ip zählt nicht" sh -c "test \"\$(curl -s --path-as-is -H 'Tailscale-Funnel-Request: ?1' -H 'X-Forwarded-For: 198.51.100.4' -H 'Cf-Connecting-Ip: 6.6.6.6' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF=198.51.100.4'"
+    check "Funnel: anderer Wert als ?1 ist kein Funnel (XFF leer)" sh -c "test \"\$(curl -s --path-as-is -H 'Tailscale-Funnel-Request: 1' -H 'X-Forwarded-For: 6.6.6.6' http://127.0.0.1:$CP_EXT/api/extern/xff)\" = 'XFF='"
+    check "Funnel: Positivliste gilt auch hier" sh -c "test \"\$(curl -s -o /dev/null -w '%{http_code}' --path-as-is -H 'Tailscale-Funnel-Request: ?1' 'http://127.0.0.1:$CP_EXT/health/../api/extern/x')\" = 404 && curl -s --path-as-is -H 'Tailscale-Funnel-Request: ?1' http://127.0.0.1:$CP_EXT/api/extern/oeffentlich/sortiment | grep -q EXT5001"
     check "Tunnel: fremder Host-Header (api.<domain> vom Tunnel) wird bedient" sh -c "curl -s --path-as-is -H 'Host: api.example.test' http://127.0.0.1:$CP_EXT/api/extern/oeffentlich/sortiment | grep -q EXT5001"
     for p in "/api/users/..%2fextern%2fx" "/health/../api/extern/x" "/api/auth/login;/../../extern/x" "//api/extern/x" "/api/extern%2fx" \
              "/api/extern/../users" "/api/extern/%2e%2e/users" "/API/extern/x" "/api/extern/.x" "/api/extern//x" "/api/auth/me" "/health" "/" "/api/extern/x%00" "/api/extern/a%2fb" "/api/externe"; do

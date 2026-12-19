@@ -230,13 +230,31 @@ http://:8081 {
 
 	@extern expression `{http.request.uri}.matches("^/api/extern(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
 	handle @extern {
-		# Die Client-IP für die IP-Bremsen kommt von Cloudflare. Ein
-		# mitgeschicktes X-Forwarded-For wird ersetzt, nicht ergänzt - so kann es
-		# niemand fälschen. Fehlt Cf-Connecting-Ip (z. B. Tailscale Funnel), ist der
-		# Wert leer und die API sieht 127.0.0.1: alle teilen sich dann ein Limit
-		# (docs/runbook.md, Prüfschritt "echte Client-IP").
-		reverse_proxy 127.0.0.1:5001 {
-			header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
+		# Client-IP für die IP-Bremsen der API, je nach Tunnel:
+		#   Tailscale Funnel: tailscaled löscht ein mitgeschicktes
+		#   `Tailscale-Funnel-Request`, setzt es selbst auf `?1` und ERSETZT
+		#   `X-Forwarded-For` durch die Absender-Adresse (ipn/ipnlocal/serve.go,
+		#   addProxyForwardedHeaders / addTailscaleIdentityHeaders, geprüft an
+		#   v1.104.7). Beides kann ein Besucher also nicht fälschen. Darum hat
+		#   dieser Zweig Vorrang: ein mitgeschicktes `Cf-Connecting-Ip` reicht
+		#   tailscaled unverändert durch, es darf hier nie zählen.
+		#   Cloudflare Tunnel: `Cf-Connecting-Ip` (setzt Cloudflare selbst). Ein
+		#   mitgeschicktes X-Forwarded-For wird ersetzt, nicht ergänzt.
+		# Schickt jemand über Cloudflare ein falsches `Tailscale-Funnel-Request`,
+		# landet er im ersten Zweig mit dem XFF von Cloudflare ("<Fälschung>,
+		# <echte IP>"); Express (`trust proxy` loopback) nimmt davon den rechten
+		# Eintrag, also die echte Adresse. Ohne beides ist der Wert leer und die
+		# API sieht 127.0.0.1 (docs/runbook.md, Prüfschritt "echte Client-IP").
+		@funnel header Tailscale-Funnel-Request ?1
+		handle @funnel {
+			reverse_proxy 127.0.0.1:5001 {
+				header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+			}
+		}
+		handle {
+			reverse_proxy 127.0.0.1:5001 {
+				header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
+			}
 		}
 	}
 
