@@ -286,17 +286,16 @@ export default function DatenschutzPage() {
           <P>
             Zum Schutz vor Missbrauch (zum Beispiel automatisiertes
             Durchprobieren von Zugangsdaten oder Massenbestellungen) begrenzen
-            wir die Zahl von Anmeldungen und Anfragen. Dafür wird die
-            IP-Adresse, soweit sie beim Server ankommt, nur im Arbeitsspeicher
-            des Servers für die Dauer des jeweiligen Zeitfensters (Minuten bis
-            eine Stunde) ausgewertet und nicht gespeichert. Das
-            Zugriffsprotokoll des Servers für diese Schnittstelle enthält nur
-            Methode, Pfad und Antwortcode, aber keine IP-Adresse, keine
-            Parameter und keine Inhalte. Fehlgeschlagene Anmeldungen werden nur
-            als Zahl ohne Namen im Protokoll festgehalten. Rechtsgrundlage ist
-            Art. 6 Abs. 1 lit. f DSGVO; unser berechtigtes Interesse ist die
-            Sicherheit und Verfügbarkeit der Apps.
-            {/* PRÜFEN: Ob hinter Tailscale Funnel die echte Besucher-IP beim Server ankommt (die Tailscale-Doku sagt dazu nichts; laut Runbook sonst alle Besucher als 127.0.0.1) und ob Caddy/systemd für diesen Pfad zusätzlich Zugriffslogs mit IP schreiben (Caddyfile „log“-Direktive, Journal-Aufbewahrung). Text ggf. anpassen. */}
+            wir die Zahl von Anmeldungen und Anfragen. Dafür wird die IP-Adresse
+            nur im Arbeitsspeicher des Servers für die Dauer des jeweiligen
+            Zeitfensters (Minuten bis eine Stunde) ausgewertet und nicht
+            gespeichert. Das Zugriffsprotokoll des Servers für diese
+            Schnittstelle enthält nur Methode, Pfad und Antwortcode, aber keine
+            IP-Adresse, keine Parameter und keine Inhalte. Fehlgeschlagene
+            Anmeldungen werden nur als Zahl ohne Namen im Protokoll
+            festgehalten. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; unser
+            berechtigtes Interesse ist die Sicherheit und Verfügbarkeit der
+            Apps.
           </P>
           <P>
             Wir verwenden Ihre Daten aus den Apps{' '}
