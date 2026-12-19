@@ -38,4 +38,39 @@ describe('DatenschutzPage', () => {
       screen.getByText(/Unabhängiges Datenschutzzentrum Saarland/)
     ).toBeInTheDocument()
   })
+
+  it('covers the Kunden-App, the Partnerportal and Tailscale Funnel', () => {
+    renderWithTheme(<DatenschutzPage />)
+    expect(
+      screen.getByRole('heading', {
+        name: /Kunden-App und Partnerportal$/,
+        level: 2,
+      })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Tailscale Funnel', level: 3 })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: /Partnerportal für Geschäftskunden/ })
+    ).toBeInTheDocument()
+    expect(
+      screen.getAllByText(/Art\. 6 Abs\. 1 lit\. b DSGVO/).length
+    ).toBeGreaterThan(0)
+  })
+
+  it('lists the local storage of the apps and keeps the numbering', () => {
+    renderWithTheme(<DatenschutzPage />)
+    expect(
+      screen.getByRole('heading', {
+        name: '7. Lokale Speicherung im Browser, Schriftarten und Cookies',
+      })
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Session Storage/)).toBeInTheDocument()
+    expect(screen.getByText(/Cache Storage/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', {
+        name: '11. Änderung dieser Datenschutzerklärung',
+      })
+    ).toBeInTheDocument()
+  })
 })
