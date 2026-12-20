@@ -1202,7 +1202,74 @@ mit älterer Caddyfile nach dem Deploy einmal
 
 Ohne Tailscale (Q8 = nein): Fernwartung nur vor Ort oder per Bildschirmfreigabe vom Büro-PC.
 
-### 7.1 Öffentlicher Zugang für Kunden-App und Partnerportal (TASK-104)
+### 7.1 Öffentlicher Server (Hetzner-VM) (TASK-110)
+
+**Entscheidung des Inhabers (2026-12-20): nur deutsche Anbieter, kein Cloudflare, kein Tailscale
+Funnel - und gar kein eingehender Weg zur Box** (auch kein SSH-Reverse-Tunnel). Die Oberflächen
+(`/app/`, `/partner/`) liegen auf GitHub Pages; ihre API `api.baeckerei-heusser.de` soll künftig
+auf einer **kleinen Hetzner-VM** laufen, die eine eigene kleine öffentliche App mit eigenen Daten
+betreibt. Die Box ruft die VM nur **ausgehend per HTTPS** auf (Bestellungen abholen, Änderungen
+hochschicken); die VM erreicht die Box nie.
+
+**Stand: nur die Grundeinrichtung der VM.** Keine Verbindung zur Box, keine Anwendung, keine Daten.
+`/api/extern/*` antwortet vorerst `503 Gerade nicht erreichbar.` (mit `Retry-After: 300` und CORS für
+die Pages-Herkunft, damit die Apps die Meldung anzeigen können), alles andere `404 Nicht gefunden.`.
+Dateien: `deploy/relay/cloud-init.yaml` (enthält `deploy/relay/Caddyfile` Byte für Byte) - der
+Ordnername `relay` ist nur historisch. Die Pi-Seite (Caddy, `install.sh`, `bakery.env`) ist dafür
+**unverändert**.
+
+Was die Grundeinrichtung tut (Debian 13): Sicherheitsupdates automatisch mit Neustart 03:30 (auch für
+die Caddy-Quelle); Caddy aus der offiziellen Paketquelle mit festem Schlüssel-Fingerabdruck
+`65760C51EDEA2017CEA2CA15155B6D79CA56EA34` (gegen den auf der Box installierten Schlüssel
+gegengeprüft; bei Abweichung wird Caddy nicht installiert); nftables: eingehend nur TCP 22/80/443 und
+UDP 443 (IPv4 und IPv6, ICMP/ICMPv6); sshd: Root nur mit Schlüssel, kein Passwort, **keinerlei
+Weiterleitung** (TCP, Stream-Local, Agent, X11, Tunnel-Gerät, Gateway-Ports); Caddy ohne Zugriffsprotokoll,
+Zeitlimits (Header 10 s, Körper 30 s, Leerlauf 2 min), Körper höchstens 64 KB, HSTS. `relay-selbsttest`
+prüft sshd, nftables und Caddy.
+
+**Schritte des Inhabers (morgen):**
+
+1. **Hetzner-Konto** anlegen und **sofort 2FA einschalten**. SSH-Schlüssel hochladen (öffentlicher Teil).
+2. **Server anlegen:** Standort Nürnberg oder Falkenstein, Image **Debian 13**, Typ **CX23**
+   (Ausweichen: CAX11), **IPv4 und IPv6**, den SSH-Schlüssel auswählen. Unter „Cloud config“ den
+   Inhalt von `deploy/relay/cloud-init.yaml` einfügen.
+3. **Hostschlüssel außerhalb des Netzes prüfen, vor dem ersten `ssh`:** cloud-init schreibt die
+   `SSH HOST KEY FINGERPRINTS` auf die Konsole; in der Hetzner-Konsole (Reiter „Console“, Web-Konsole)
+   anmelden bzw. mitlesen und `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` ausführen. Beim ersten
+   `ssh root@<ip>` muss der angezeigte Fingerabdruck genau diesem entsprechen. Ein gleicher Schlüssel
+   bei einer **späteren** Anmeldung beweist nichts (er wurde dann ja schon akzeptiert).
+4. **DNS bei STRATO:** `A`- (und `AAAA`-)Eintrag `api.baeckerei-heusser.de` auf die Adressen der VM,
+   TTL 300 s. Kein DNS-Umzug.
+5. **Prüfen, sobald der Name auflöst** (auf dem Mac, aus dem Repo):
+   `VM_KEY=~/.ssh/<schlüssel> bash deploy/relay/vm-check.sh <vm-ipv4> SHA256:<fingerabdruck>`. Das Skript
+   vergleicht den Hostschlüssel mit dem Fingerabdruck aus Schritt 3 (erst dann meldet es sich an),
+   prüft DNS, cloud-init, `/root/RELAY-FEHLER-*` und `relay-selbsttest`, startet Caddy neu (Let's
+   Encrypt wartet nach fehlgeschlagenen Versuchen sonst mit Backoff) und prüft von außen: 503 mit CORS
+   für die Apps, 404 sonst, HTTP → HTTPS, Admin-Port zu. Es fasst die Box nicht an.
+6. Von Hand dasselbe: `sudo relay-selbsttest` (alles „ok“), `/root/RELAY-FEHLER-*` darf es nicht geben,
+   `curl -si https://api.baeckerei-heusser.de/api/extern/x` (503, `Retry-After: 300`), `/x` (404).
+   `/var/log/relay-setup.log` zeigt den Verlauf der Einrichtung.
+7. **Auftragsverarbeitungsvertrag (AVV)** mit Hetzner in der Hetzner-Konsole abschließen
+   (Datenschutzerklärung: PR #278).
+8. Optional: in der **Hetzner-Cloud-Firewall** Port 22 auf eigene Adressen beschränken (zusätzlich zu
+   nftables auf der VM).
+
+**Nächster Schritt (eigener PR):** die kleine öffentliche App der VM (`reverse_proxy 127.0.0.1:<Port>`
+an der markierten Stelle im Caddyfile, eigene Datenbank) und der von der Box ausgelöste Abgleich
+(nur ausgehendes HTTPS; die VM erreicht die Box nie). Das Design folgt dort.
+
+**Alternativen (nicht gewählt):**
+
+- _Hetzner-Relay mit SSH-Reverse-Tunnel_ (`ssh -R` von der Box zur VM, VM leitet `/api/extern/*` durch):
+  verworfen, weil die VM dann einen eingehenden Weg zur Box hat; der Inhaber will keinen.
+- _Cloudflare Tunnel_ und _Tailscale Funnel_: verworfen (nur deutsche Anbieter, kein DNS-Umzug); der
+  alte Entwurf steht unter 7.2.
+
+### 7.2 Pi-Seite von `/api/extern` (Entwurf mit Cloudflare Tunnel, nicht gewählt) (TASK-104)
+
+> Stand vor der Entscheidung für die VM (7.1). Die Pi-Seite (Positivliste in Caddy, eigener Listener
+> `:5001`, Schalter `EXTERN_*`) bleibt gültig; **die Beschreibung des Tunnels und des
+> Cloudflare-DNS-Umzugs ist nicht der gewählte Weg.**
 
 Die Oberflächen (`/app/`, `/partner/`) liegen auf GitHub Pages (statisch, öffentlich). Ihre Daten
 kommen von der Box über **einen** öffentlichen Pfad: `/api/extern/*` ([api/extern.md](api/extern.md)).

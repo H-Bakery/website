@@ -402,6 +402,135 @@ if command -v caddy >/dev/null 2>&1; then
   kill "$DEAD_PID" 2>/dev/null || true
 fi
 
+# ---------------------------------------------------------------------------
+echo "Öffentlicher Server (deploy/relay/Caddyfile): Platzhalter 503, CORS, Umgehungspfade, Fremd-Hosts"
+
+RELAY_CF="$REPO_ROOT/deploy/relay/Caddyfile"
+check "vm-check.sh: Bash-Syntax" bash -n "$REPO_ROOT/deploy/relay/vm-check.sh"
+check "vm-check.sh: ausführbar, fasst die Box nicht an (kein connect.sh, kein bakery.env)" sh -c "test -x '$REPO_ROOT/deploy/relay/vm-check.sh' && ! grep -Eq 'connect\.sh|bakery\.env|systemctl (enable|start)' '$REPO_ROOT/deploy/relay/vm-check.sh'"
+APP_ORIGIN="https://xn--bckerei-heusser-0kb.de"
+check "VM-Caddyfile: Positivliste (@extern) Byte für Byte wie auf der Box (Caddyfile)" sh -c "test -n \"\$(grep -F '@extern expression ' '$RELAY_CF')\" && test \"\$(grep -F '@extern expression ' '$RELAY_CF')\" = \"\$(grep -F '@extern expression ' '$CADDY_DIR/Caddyfile')\""
+check "VM-Caddyfile: Positivliste wie in Caddyfile.lan-http" sh -c "test \"\$(grep -F '@extern expression ' '$RELAY_CF')\" = \"\$(grep -F '@extern expression ' '$CADDY_DIR/Caddyfile.lan-http')\""
+check "VM-Caddyfile: Site aus RELAY_HOST, kein Zugriffsprotokoll, kein E-Mail-Eintrag, kein reverse_proxy (noch kein Backend)" sh -c "grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -Eq '^\\{\\\$RELAY_HOST\\} \\{' && ! grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -Eq '^[[:space:]]*(email|access_log|reverse_proxy)' && test \"\$(grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -c 'log {')\" = 1"
+check "VM-Caddyfile: nennt die Stelle für die spätere App (reverse_proxy 127.0.0.1:<Port>)" grep -Fq 'reverse_proxy 127.0.0.1:<Port>' "$RELAY_CF"
+if ! command -v caddy >/dev/null 2>&1; then
+  if [ "${CADDY_REQUIRED:-0}" = 1 ]; then
+    nok "caddy nicht installiert, obwohl CADDY_REQUIRED=1 (VM-Caddyfile)"
+  else
+    echo "  skip  caddy nicht installiert - VM-Caddyfile-Tests mit echtem Caddy übersprungen"
+  fi
+else
+  expect 0 "caddy adapt VM-Caddyfile" env RELAY_HOST=api.example.test caddy adapt --adapter caddyfile --config "$RELAY_CF"
+  relay_adapted() {
+    RELAY_HOST=api.example.test caddy adapt --adapter caddyfile --config "$RELAY_CF" 2>/dev/null | node -e '
+const c = JSON.parse(require("fs").readFileSync(0, "utf8"))
+const srv = Object.values(c.apps.http.servers)
+const bad = []
+// Zeitlimits (Nanosekunden) auf jedem Server
+for (const s of srv) {
+  if (s.read_header_timeout !== 10e9) bad.push("read_header " + s.read_header_timeout)
+  // Caddy führt `read_body` als read_timeout
+  if (s.read_timeout !== 30e9) bad.push("read_body " + s.read_timeout)
+  if (s.idle_timeout !== 120e9) bad.push("idle " + s.idle_timeout)
+}
+const txt = JSON.stringify(c)
+if (!txt.includes("\"max_size\":64000")) bad.push("request_body max_size 64000 fehlt")
+if (txt.includes("\"reverse_proxy\"")) bad.push("reverse_proxy vorhanden")
+if (!txt.includes("Retry-After")) bad.push("Retry-After fehlt")
+if (bad.length) { console.error(bad.join("; ")); process.exit(1) }'
+  }
+  check "VM-Caddyfile (geladene Konfiguration): read_header 10 s, read_body 30 s, idle 2 min, Körper 64 KB, kein reverse_proxy" relay_adapted
+
+  # Echter Caddy mit lokalem Zertifikat auf Test-Ports; RELAY_HOST=localhost.
+  RP_HTTP=$((BASE + 30)); RP_HTTPS=$((BASE + 31))
+  RELAY_TEST_CF="$TEST_TMP/Caddyfile.relay"
+  RP_HTTP=$RP_HTTP RP_HTTPS=$RP_HTTPS perl -0pe '
+    s{^\{\n}{\{\n\tadmin off\n\tlocal_certs\n\tskip_install_trust\n\thttp_port $ENV{RP_HTTP}\n\thttps_port $ENV{RP_HTTPS}\n}m;
+    s{^http://:80 \{}{http://:$ENV{RP_HTTP} \{}m;
+  ' "$RELAY_CF" >"$RELAY_TEST_CF"
+  mkdir -p "$TEST_TMP/caddy-xdg"
+  RELAY_HOST=localhost XDG_DATA_HOME="$TEST_TMP/caddy-xdg/data" XDG_CONFIG_HOME="$TEST_TMP/caddy-xdg/config" \
+    caddy run --config "$RELAY_TEST_CF" --adapter caddyfile >"$TEST_TMP/caddy-relay.log" 2>&1 &
+  RELAY_PID=$!
+  STUB_PIDS="$STUB_PIDS $RELAY_PID"
+  up=0
+  for _ in $(seq 1 75); do
+    if curl -sk -o /dev/null "https://localhost:$RP_HTTPS/x" 2>/dev/null; then up=1; break; fi
+    sleep 0.2
+  done
+  if [ "$up" != 1 ]; then
+    nok "VM-Caddy startet mit der Test-Konfiguration" "$TEST_TMP/caddy-relay.log"
+  else
+    R="https://localhost:$RP_HTTPS"
+    rhead() { curl -sk --path-as-is -o /dev/null -D - "$@" | tr -d '\r'; }
+    rcode() { curl -sk --path-as-is -o /dev/null -w '%{http_code}' "$@"; }
+    rbody() { curl -sk --path-as-is "$@"; }
+    has_h() { printf '%s\n' "$1" | grep -iq -- "^$2"; }   # has_h "<Kopfzeilen>" "name: wert"
+
+    h="$(rhead -H "Origin: $APP_ORIGIN" "$R/api/extern/oeffentlich/sortiment")"
+    check "VM: /api/extern/* -> 503 'Gerade nicht erreichbar.'" sh -c "test \"\$(curl -sk --path-as-is -o /dev/null -w '%{http_code}' '$R/api/extern/oeffentlich/sortiment')\" = 503 && test \"\$(curl -sk --path-as-is '$R/api/extern/oeffentlich/sortiment')\" = 'Gerade nicht erreichbar.'"
+    check "VM: 503 mit Retry-After 300 und Cache-Control no-store" sh -c "printf '%s\n' \"\$1\" | grep -iq '^retry-after: 300\$' && printf '%s\n' \"\$1\" | grep -iq '^cache-control: no-store\$'" _ "$h"
+    check "VM: 503 mit CORS für den App-Origin (exakt) und Vary: Origin" sh -c "printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-origin: $APP_ORIGIN\$' && printf '%s\n' \"\$1\" | grep -iq '^vary: origin\$'" _ "$h"
+    check "VM: Sicherheits-Kopfzeilen (HSTS, nosniff), kein Server-Header" sh -c "printf '%s\n' \"\$1\" | grep -iq '^strict-transport-security: max-age=31536000' && printf '%s\n' \"\$1\" | grep -iq '^x-content-type-options: nosniff' && ! printf '%s\n' \"\$1\" | grep -iq '^server:'" _ "$h"
+    for o in "https://evil.test" "http://xn--bckerei-heusser-0kb.de" "$APP_ORIGIN.evil.test" "https://sub.xn--bckerei-heusser-0kb.de" "$APP_ORIGIN/" "null" "*"; do
+      h="$(rhead -H "Origin: $o" "$R/api/extern/x")"
+      check "VM: fremder Origin '$o' bekommt keine Access-Control-Allow-Origin (503, Vary: Origin)" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 503' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-allow' && printf '%s\n' \"\$1\" | grep -iq '^vary: origin\$'" _ "$h"
+    done
+    h="$(rhead "$R/api/extern/x")"
+    check "VM: ohne Origin keine CORS-Kopfzeilen" sh -c "! printf '%s\n' \"\$1\" | grep -iq '^access-control-allow'" _ "$h"
+    h="$(rhead -H "Origin: $APP_ORIGIN" "$R/irgendwas")"
+    check "VM: sonst 404 'Nicht gefunden.', für den App-Origin mit CORS" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 404' && printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-origin: $APP_ORIGIN\$' && test \"\$(curl -sk '$R/irgendwas')\" = 'Nicht gefunden.'" _ "$h"
+    h="$(rhead -H "Origin: https://evil.test" "$R/irgendwas")"
+    check "VM: 404 für fremden Origin ohne CORS" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 404' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-allow'" _ "$h"
+
+    # Preflight
+    h="$(rhead -X OPTIONS -H "Origin: $APP_ORIGIN" -H 'Access-Control-Request-Method: POST' "$R/api/extern/auth/login")"
+    check "VM: Preflight vom App-Origin -> 204" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 204'" _ "$h"
+    check "VM: Preflight: Methoden, Kopfzeilen, Max-Age 600, Origin" sh -c "
+      printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-methods: GET, POST, PUT, PATCH, DELETE, OPTIONS\$' &&
+      printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-headers: Authorization, Content-Type\$' &&
+      printf '%s\n' \"\$1\" | grep -iq '^access-control-max-age: 600\$' &&
+      printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-origin: $APP_ORIGIN\$'" _ "$h"
+    h="$(rhead -X OPTIONS -H "Origin: https://evil.test" "$R/api/extern/auth/login")"
+    check "VM: Preflight von fremdem Origin -> kein 204, keine CORS-Kopfzeilen" sh -c "! printf '%s\n' \"\$1\" | head -1 | grep -q ' 204' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-allow'" _ "$h"
+    h="$(rhead -X OPTIONS -H "Origin: $APP_ORIGIN" "$R/api/users")"
+    check "VM: Preflight für andere Pfade -> 404, kein Allow-Methods" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 404' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-methods'" _ "$h"
+    h="$(rhead -X OPTIONS "$R/api/extern/x")"
+    check "VM: OPTIONS ohne Origin -> kein 204" sh -c "! printf '%s\n' \"\$1\" | head -1 | grep -q ' 204'" _ "$h"
+
+    # Umgehungspfade der Positivliste
+    for p in /api/x /health / /api /api/externe /API/extern/x /api/extern/.hidden /api/extern/../x /api/extern/%2e%2e/x '/api/extern%2fx' //api/extern/x /api/extern//x '/api/users/..%2fextern%2fx' '/health/../api/extern/x' '/api/extern/a%2fb'; do
+      code="$(rcode "$R$p")"; body="$(rbody "$R$p")"
+      if [ "$code" = 404 ] && [ "$body" = "Nicht gefunden." ]; then ok "VM: $p -> 404 Nicht gefunden."; else nok "VM: $p -> 404 Nicht gefunden. (war $code '$body')"; fi
+    done
+    for p in /api/extern /api/extern/ '/api/extern/partner/x?a=%2f..&b=1' /api/extern/medien/eyJtIjo3fQ_-9.AbC-d_E123; do
+      code="$(rcode "$R$p")"
+      if [ "$code" = 503 ]; then ok "VM: erlaubter Pfad $p -> 503 (Platzhalter)"; else nok "VM: erlaubter Pfad $p -> 503 (war $code)"; fi
+    done
+
+    # Körpergröße
+    head -c 100000 /dev/zero >"$TEST_TMP/gross.bin"
+    code="$(rcode -X POST --data-binary @"$TEST_TMP/gross.bin" -H "Origin: $APP_ORIGIN" "$R/api/extern/auth/login")"
+    if [ "$code" = 413 ]; then ok "VM: Körper > 64 KB -> 413"; else nok "VM: Körper > 64 KB -> 413 (war $code)"; fi
+    h="$(rhead -X POST --data-binary @"$TEST_TMP/gross.bin" -H "Origin: $APP_ORIGIN" "$R/api/extern/auth/login")"
+    check "VM: 413 trägt CORS für den App-Origin (die App kann die Meldung anzeigen)" sh -c "printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-origin: $APP_ORIGIN\$'" _ "$h"
+    code="$(rcode -X POST --data-binary 'abc' "$R/api/extern/auth/login")"
+    if [ "$code" = 503 ]; then ok "VM: kleiner Körper wird nicht als zu groß abgewiesen (503)"; else nok "VM: kleiner Körper (war $code)"; fi
+
+    # HTTP: echter Host -> Umleitung, alles andere 404 (keine leere 200), auch die nackte IP
+    H="http://127.0.0.1:$RP_HTTP"
+    code="$(rcode "$H/")"; body="$(rbody "$H/")"
+    if [ "$code" = 404 ] && [ "$body" = "Nicht gefunden." ]; then ok "VM: nackte IP über HTTP -> 404 Nicht gefunden."; else nok "VM: nackte IP über HTTP -> 404 (war $code '$body')"; fi
+    code="$(rcode -H 'Host: fremd.example.test' "$H/api/extern/x")"
+    if [ "$code" = 404 ]; then ok "VM: fremder Host über HTTP -> 404"; else nok "VM: fremder Host über HTTP -> 404 (war $code)"; fi
+    h="$(rhead "http://localhost:$RP_HTTP/api/extern/x")"
+    check "VM: echter Host über HTTP wird auf HTTPS umgeleitet" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -Eq ' 30[78]' && printf '%s\n' \"\$1\" | grep -iq '^location: https://localhost'" _ "$h"
+    check "VM: HTTP-404 ohne Server-Header" sh -c "! curl -s -D - -o /dev/null '$H/' | grep -iq '^server:'"
+    check "VM: Fehlerprotokoll von Caddy enthält den angefragten Pfad nicht" sh -c "curl -sk '$R/api/extern/pfad-geheim-4711' >/dev/null; curl -sk '$R/pfad-geheim-4711' >/dev/null; curl -sk -X POST --data-binary @'$TEST_TMP/gross.bin' '$R/pfad-geheim-4711' >/dev/null; test -s '$TEST_TMP/caddy-relay.log' && ! grep -q 'pfad-geheim-4711' '$TEST_TMP/caddy-relay.log'"
+  fi
+  kill "$RELAY_PID" 2>/dev/null || true
+fi
+
 if [ "${CADDY_ONLY:-0}" = 1 ]; then
   echo
   echo "Ergebnis (nur Caddy): $pass ok, $fail fehlgeschlagen"
@@ -996,6 +1125,99 @@ check "install.sh kopiert Whisper" grep -q '^UNITS=".*bakery-whisper\.service' "
 check "install.sh aktiviert Whisper nicht" sh -c '
   ! grep -E "^TIMERS=|systemctl (enable|start|restart)" "$1" | grep -Eq "bakery-whisper|UNITS"
 ' _ "$SCRIPTS/install.sh"
+
+# ---------------------------------------------------------------------------
+echo "Öffentlicher Server: cloud-init.yaml (Hetzner-VM, Debian 13)"
+
+CI_YAML="$REPO_ROOT/deploy/relay/cloud-init.yaml"
+RELAY_FILES=("$CI_YAML" "$REPO_ROOT/deploy/relay/Caddyfile")
+check "cloud-init: beginnt mit #cloud-config" sh -c "head -1 '$CI_YAML' | grep -qx '#cloud-config'"
+no_owner_data() {
+  # keine privaten Schlüssel, keine öffentlichen Schlüssel, keine ts.net-Namen, keine IP außer 127.0.0.1
+  ! grep -Eq 'PRIVATE KEY|ssh-(ed25519|rsa|ecdsa) AAAA|\.ts\.net' "${RELAY_FILES[@]}" || return 1
+  [ -z "$(grep -Eoh '[0-9]{1,3}(\.[0-9]{1,3}){3}' "${RELAY_FILES[@]}" | grep -vx '127\.0\.0\.1')" ]
+}
+check "VM-Dateien: keine Schlüssel, ts.net-Namen oder fremden IP-Adressen" no_owner_data
+check "cloud-init: kein Tunnel-Benutzer, keine authorized_keys, kein Match-Block" sh -c "! grep -Eiq 'useradd|PermitListen|ForceCommand|Match User|home/tunnel|ssh -R|AllowTcpForwarding remote' '$CI_YAML'"
+CI_LOAD="$TEST_TMP/cloud-init.json"
+if node -e "
+const Y = require(require.resolve('yaml', { paths: ['$REPO_ROOT'] }))
+const d = Y.parse(require('fs').readFileSync('$CI_YAML', 'utf8'))
+const fs = require('fs')
+fs.writeFileSync('$CI_LOAD', JSON.stringify(d))
+for (const x of d.write_files) fs.writeFileSync('$TEST_TMP/ci-' + x.path.replace(/\//g, '_'), x.content)
+" >"$TEST_TMP/last.log" 2>&1; then
+  ok "cloud-init: YAML lässt sich lesen"
+  CI_SSHD="$TEST_TMP/ci-_etc_ssh_sshd_config.d_00-relay.conf"
+  CI_NFT="$TEST_TMP/ci-_etc_nftables.conf"
+  CI_INST="$TEST_TMP/ci-_usr_local_sbin_relay-caddy-installieren"
+  CI_APT="$TEST_TMP/ci-_etc_apt_apt.conf.d_52relay-unattended"
+  CI_SELF="$TEST_TMP/ci-_usr_local_sbin_relay-selbsttest"
+  check "cloud-init: eingebettetes Caddyfile = deploy/relay/Caddyfile" cmp -s "$TEST_TMP/ci-_usr_local_share_relay_Caddyfile" "$REPO_ROOT/deploy/relay/Caddyfile"
+  check "cloud-init: Caddy-Drop-in setzt RELAY_HOST" grep -qx 'Environment=RELAY_HOST=api.baeckerei-heusser.de' "$TEST_TMP/ci-_etc_systemd_system_caddy.service.d_relay.conf"
+  check "cloud-init: eingebettete Skripte haben gültige Bash-Syntax" sh -c "bash -n '$CI_INST' && bash -n '$CI_SELF'"
+  caddy_key_pinned() {
+    grep -Eq '^CADDY_KEY_FPR="65760C51EDEA2017CEA2CA15155B6D79CA56EA34"$' "$CI_INST" && grep -Fq 'exit 1' "$CI_INST" &&
+      grep -Fq 'signed-by=/etc/apt/keyrings/caddy-stable.asc' "$CI_INST" &&
+      ! grep -Eq 'curl .*(--insecure| -k )|trusted=yes|apt-key|allow-insecure' "$CI_INST"
+  }
+  check "cloud-init: Caddy-Schlüssel mit festem Fingerabdruck 6576…EA34, Abbruch bei Abweichung, kein --insecure/trusted=yes" caddy_key_pinned
+  caddy_order() {
+    node -e "
+const d = JSON.parse(require('fs').readFileSync('$CI_LOAD', 'utf8'))
+const c = d.runcmd.map((x) => (Array.isArray(x) ? x.join(' ') : x)).filter((x) => x.includes('relay-caddy-installieren'))
+// Installation, bei Fehler Abbruch VOR dem Einspielen des Caddyfiles und dem Start
+const ok = c.length === 1 && /relay-caddy-installieren[^;]*\|\| \{ touch [^;]*; exit 0; \}; install [^;]*Caddyfile[^;]*&& [^;]*restart caddy/.test(c[0]) && !d.packages.includes('caddy')
+process.exit(ok ? 0 : 1)"
+  }
+  check "cloud-init: Caddy wird nur nach bestandener Schlüsselprüfung installiert und gestartet" caddy_order
+  nft_rules() {
+    grep -Fq 'hook input priority 0; policy drop;' "$CI_NFT" && grep -Fq 'iif lo accept' "$CI_NFT" &&
+      grep -Fq 'ct state established,related accept' "$CI_NFT" && grep -Fq 'meta l4proto { icmp, ipv6-icmp } accept' "$CI_NFT" &&
+      grep -Fq 'tcp dport { 22, 80, 443 } accept' "$CI_NFT" && grep -Fq 'udp dport 443 accept' "$CI_NFT" &&
+      grep -Fq 'table inet ' "$CI_NFT" && ! grep -Eq 'dport (9000|2019)' "$CI_NFT"
+  }
+  check "cloud-init: nftables (IPv4+IPv6): Eingang verboten außer lo, established, ICMP/ICMPv6, tcp 22/80/443, udp 443" nft_rules
+  apt_rules() {
+    grep -Fq 'Automatic-Reboot "true"' "$CI_APT" && grep -Fq 'Automatic-Reboot-Time "03:30"' "$CI_APT" && grep -Fq 'Unattended-Upgrade "1"' "$CI_APT" &&
+      grep -Fq 'Origins-Pattern:: "site=dl.cloudsmith.io"' "$CI_APT"
+  }
+  check "cloud-init: unattended-upgrades mit Neustart um 03:30 (auch für die Caddy-Quelle)" apt_rules
+  # Jede Härtung steht im Drop-in UND wird vom Selbsttest geprüft.
+  for kv in "allowtcpforwarding no" "allowstreamlocalforwarding no" "allowagentforwarding no" "x11forwarding no" "permittunnel no" "gatewayports no" "passwordauthentication no" "kbdinteractiveauthentication no" "permitrootlogin prohibit-password"; do
+    k="${kv%% *}"; v="${kv#* }"
+    check "cloud-init: Drop-in setzt $k $v" sh -c "grep -iEq '^$k $v\$' '$CI_SSHD'"
+    check "cloud-init: Selbsttest prüft $k = $v" sh -c "grep -Eq '^ *want .* root $k $v\$' '$CI_SELF'"
+  done
+  check "cloud-init: Selbsttest hat keine tunnel-Prüfungen" sh -c "! grep -Eqi 'want .* tunnel |permitlisten|forcecommand' '$CI_SELF'"
+  if command -v sshd >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1; then
+    # sshd -T mit der echten Drop-in-Datei, eingebunden wie in Debian (Include vor dem Rest, der
+    # Rest versucht, die Härtung wieder aufzuweichen: der erste Wert gewinnt).
+    ssh-keygen -q -t ed25519 -N '' -f "$TEST_TMP/hostkey" >/dev/null 2>&1 <<<y || true
+    printf 'Include %s\nKbdInteractiveAuthentication yes\nPasswordAuthentication yes\nAllowTcpForwarding yes\nAllowStreamLocalForwarding yes\nAllowAgentForwarding yes\nPermitTunnel yes\nGatewayPorts yes\nUsePAM yes\nX11Forwarding yes\nHostKey %s\n' "$CI_SSHD" "$TEST_TMP/hostkey" >"$TEST_TMP/sshd_config.test"
+    sshd_want() { # BENUTZER SCHLÜSSEL WERT
+      local got
+      got="$(sshd -T -f "$TEST_TMP/sshd_config.test" -C "user=$1,host=localhost,addr=127.0.0.1" 2>"$TEST_TMP/last.log" | awk -v k="$2" '$1 == k { $1 = ""; sub(/^ /, ""); print }')"
+      if [ "$got" = "$3" ]; then ok "sshd ($1): $2 = $3"; else nok "sshd ($1): $2 = '$got', erwartet '$3'" "$TEST_TMP/last.log"; fi
+    }
+    for u in root admin; do
+      sshd_want $u passwordauthentication no
+      sshd_want $u kbdinteractiveauthentication no
+      sshd_want $u allowtcpforwarding no
+      sshd_want $u allowstreamlocalforwarding no
+      sshd_want $u allowagentforwarding no
+      sshd_want $u x11forwarding no
+      sshd_want $u permittunnel no
+      sshd_want $u gatewayports no
+    done
+    sshd_want root permitrootlogin prohibit-password
+    sshd_want root maxauthtries 3
+  else
+    echo "  skip  sshd/ssh-keygen nicht vorhanden - sshd -T-Prüfung des Drop-ins übersprungen"
+  fi
+else
+  echo "  skip  npm-Modul yaml fehlt - cloud-init-Prüfung übersprungen (npm ci)"
+fi
 
 # ---------------------------------------------------------------------------
 echo
