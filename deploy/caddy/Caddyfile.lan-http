@@ -47,10 +47,11 @@
 	}
 
 	# Ein Tunnel, der versehentlich auf diese Site zeigt, darf die Verwaltung nie
-	# öffnen: Anfragen mit den Kopfzeilen von Cloudflare (oder, vorsorglich, von
-	# Tailscale Funnel) kommen aus dem Internet und werden getrennt (auch wenn
-	# die Quelladresse des Tunnel-Prozesses lokal aussieht). Der Hetzner-Relay
-	# reicht diese Kopfzeilen nie weiter (deploy/relay/Caddyfile entfernt sie).
+	# öffnen: Anfragen mit den Kopfzeilen von Cloudflare oder Tailscale Funnel
+	# kommen aus dem Internet und werden getrennt (auch wenn die Quelladresse
+	# des Tunnel-Prozesses lokal aussieht). `Tailscale-Funnel-Request` ist aus
+	# der Funnel-Implementierung bekannt, steht aber nicht in der Doku - das
+	# Runbook prüft es beim Einrichten (`tcpdump`/Testanfrage).
 	@tunnel_cf_ip header Cf-Connecting-Ip *
 	handle @tunnel_cf_ip {
 		abort
@@ -159,15 +160,10 @@
 # >>> extern: in Caddyfile und Caddyfile.lan-http gleich halten
 # (deploy/tests/run-tests.sh vergleicht diesen Block).
 #
-# Ausgang der Tunnel für den öffentlichen Zugang (TASK-104, docs/runbook.md
-# "Öffentlicher Zugang"). Jeder Tunnel hat seinen EIGENEN Loopback-Port, nie die
-# Haupt-Site:
-#   127.0.0.1:8081  Cloudflare Tunnel (`cloudflared`)
-#   127.0.0.1:8082  vertrauenswürdiger Vorsatz-Proxy, der X-Forwarded-For selbst
-#                   setzt: der Hetzner-Relay über einen SSH-Reverse-Tunnel
-#                   (`ssh -R 127.0.0.1:9000:127.0.0.1:8082`, docs/runbook.md §7.1)
-# Beide Sites sind gleich gebaut (Snippet `extern_tunnel`), nur die Quelle der
-# Client-IP unterscheidet sich. Zwei Sicherungen hintereinander:
+# Ausgang des Tunnels für den öffentlichen Zugang (TASK-104, docs/runbook.md
+# "Öffentlicher Zugang"). Der Tunnel (`cloudflared` oder `tailscale funnel`)
+# zeigt auf http://127.0.0.1:8081 - nur auf diese Loopback-Adresse, nie auf
+# die Haupt-Site. Zwei Sicherungen hintereinander:
 #   1. Positivliste auf dem ROHEN Request-Target. `path` bzw. `path_regexp`
 #      sehen den bereinigten Pfad, `reverse_proxy` schickt aber das Original
 #      weiter - so kamen `/health/../api/extern/x`, `//api/extern/x`,
@@ -177,17 +173,13 @@
 #   2. Das Ziel ist NICHT die Haupt-API (:5000), sondern der eigene Listener
 #      127.0.0.1:5001 (EXTERN_PORT), der nur den extern-Router kennt. Selbst
 #      ein Fehler in 1. erreicht keine Verwaltungs-Route.
-# Die Sites haben keinen Host und antworten auf jeden Host-Header, den der
-# Tunnel durchreicht; `bind` hält die Ports trotzdem auf Loopback.
+# `http://:8081` (ohne Host) antwortet auf jeden Host-Header, den der Tunnel
+# durchreicht (api.<domain>); `bind` hält den Port trotzdem auf Loopback.
 # Kein TLS (der Tunnel terminiert es), kein Zugriffsprotokoll (URLs können
 # Eingaben enthalten), kleiner Körper (die API begrenzt zusätzlich auf 32 kB).
 # Ohne EXTERN_API=an in /etc/bakery/bakery.env startet der Listener :5001 nicht;
 # Caddy beantwortet /api/extern/* dann selbst mit 404 (handle_errors, statt 502).
-#
-# Client-IP für die IP-Bremsen der API: X-Forwarded-For wird immer ERSETZT,
-# nie ergänzt, durch den Wert, den der jeweilige Tunnel selbst setzt
-# (Argument des Snippets). Express (`trust proxy` loopback) nimmt ihn als req.ip.
-(extern_tunnel) {
+http://:8081 {
 	bind 127.0.0.1
 
 	header {
@@ -201,8 +193,13 @@
 
 	@extern expression `{http.request.uri}.matches("^/api/extern(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
 	handle @extern {
+		# Die Client-IP für die IP-Bremsen kommt von Cloudflare. Ein
+		# mitgeschicktes X-Forwarded-For wird ersetzt, nicht ergänzt - so kann es
+		# niemand fälschen. Fehlt Cf-Connecting-Ip (z. B. Tailscale Funnel), ist der
+		# Wert leer und die API sieht 127.0.0.1: alle teilen sich dann ein Limit
+		# (docs/runbook.md, Prüfschritt "echte Client-IP").
 		reverse_proxy 127.0.0.1:5001 {
-			header_up X-Forwarded-For {args[0]}
+			header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
 		}
 	}
 
@@ -215,23 +212,5 @@
 	handle_errors {
 		respond "Nicht gefunden." 404
 	}
-}
-
-# Cloudflare Tunnel: `Cf-Connecting-Ip` setzt Cloudflare selbst.
-http://:8081 {
-	import extern_tunnel {http.request.header.Cf-Connecting-Ip}
-}
-
-# Hetzner-Relay (SSH-Reverse-Tunnel): Auf dem Relay sitzt ein Caddy, der die
-# Anfrage des Besuchers annimmt und ihr `X-Forwarded-For` auf die Adresse des
-# Besuchers SETZT (deploy/relay/Caddyfile, `header_up X-Forwarded-For
-# {remote_host}`; ein vom Besucher mitgeschicktes XFF wird ersetzt, nie
-# ergänzt). Der Tunnel erreicht diese Box nur über 127.0.0.1:8082; Caddy reicht
-# dieses `X-Forwarded-For` unverändert weiter, `Cf-Connecting-Ip` zählt dort nie.
-# Das gilt nur, solange :8082 ausschließlich dieser Vorsatz-Proxy erreicht: wer
-# :8082 sonst anspricht (ein lokaler Prozess), wählt seine Adresse selbst.
-# Der Relay hat dafür nur den einen Weg des Tunnels.
-http://:8082 {
-	import extern_tunnel {http.request.header.X-Forwarded-For}
 }
 # <<< extern

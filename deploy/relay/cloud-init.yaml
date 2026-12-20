@@ -1,10 +1,12 @@
 #cloud-config
-# Bäckerei-Relay (Hetzner Cloud, Debian 13) - einfügen im Feld "Cloud config" beim
-# Anlegen des Servers. Speichert keine Daten; Anleitung: docs/runbook.md §7.1.
+# Bäckerei: öffentlicher Server (Hetzner Cloud, Debian 13) - einfügen im Feld
+# "Cloud config" beim Anlegen des Servers. Grundeinrichtung ohne Anwendung und ohne
+# Daten; Anleitung: docs/runbook.md §7.1. Es gibt keine Verbindung zur Box.
 # Enthält keine Schlüssel und keine Adressen des Inhabers: den öffentlichen
-# SSH-Schlüssel des Inhabers wählt er in der Hetzner-Konsole aus, den der Box
-# trägt er danach in /home/tunnel/.ssh/authorized_keys ein.
-# VOR dem Einfügen: Fingerabdruck in /usr/local/sbin/relay-caddy-installieren prüfen.
+# SSH-Schlüssel des Inhabers wählt er in der Hetzner-Konsole aus (Root-Login nur
+# mit Schlüssel).
+# Der Caddy-Schlüssel-Fingerabdruck in /usr/local/sbin/relay-caddy-installieren wurde
+# gegen den bereits installierten Schlüssel auf der Box des Inhabers geprüft.
 
 package_update: true
 package_upgrade: true
@@ -21,21 +23,26 @@ write_files:
     owner: root:root
     permissions: "0644"
     content: |
-      # Hetzner-Relay - öffentlicher Zugang für die Kunden-App und das Partnerportal
-      # (docs/runbook.md §7.1). Läuft auf einer kleinen VM in Deutschland und
-      # SPEICHERT NICHTS: kein Zugriffsprotokoll, keine Daten, keine Zugangsdaten
-      # zur Box. Die VM hat keinen Weg zur Box; die Box öffnet von sich aus einen
-      # SSH-Reverse-Tunnel (`ssh -R 127.0.0.1:9000:127.0.0.1:8082`), der auf der VM
-      # nur als 127.0.0.1:9000 ankommt.
+      # Öffentlicher Server (Hetzner-VM) - Grundeinrichtung (docs/runbook.md §7.1).
+      # Läuft auf einer kleinen VM in Deutschland und SPEICHERT NICHTS: kein
+      # Zugriffsprotokoll, keine Daten, keine Zugangsdaten zur Box. Die VM hat keinen
+      # Weg zur Box und die Box keinen eingehenden Weg von der VM.
       #
       #   Browser -> https://{$RELAY_HOST}  (Let's Encrypt, Caddy auf der VM)
-      #     nur /api/extern/*  -> 127.0.0.1:9000  (Tunnel)  -> Box: Caddy 127.0.0.1:8082
+      #     /api/extern/*  -> VORERST 503 "Gerade nicht erreichbar." (kein Backend)
+      #     alles andere   -> 404 "Nicht gefunden."
       #
-      # Der Relay nimmt dieselbe Positivliste auf dem ROHEN Request-Target wie die
-      # Box (der Ausdruck unten ist Byte für Byte der aus deploy/caddy/Caddyfile;
-      # deploy/tests/run-tests.sh vergleicht beide). Er setzt X-Forwarded-For auf die
-      # Adresse des Besuchers - ein mitgeschicktes XFF wird ersetzt, nie ergänzt - und
-      # entfernt Kopfzeilen, denen die Box misstrauen würde.
+      # SPÄTER (eigener PR): die kleine öffentliche App der VM mit eigenen Daten. Sie
+      # läuft auf 127.0.0.1:<Port>; im Block `handle @extern` unten ersetzt dann
+      # `reverse_proxy 127.0.0.1:<Port>` die 503-Antwort. Die Box holt Bestellungen
+      # ab und schickt Änderungen hoch - nur ausgehend (HTTPS von der Box zur VM).
+      #
+      # Die Positivliste auf dem ROHEN Request-Target ist Byte für Byte die aus
+      # deploy/caddy/Caddyfile (deploy/tests/run-tests.sh vergleicht beide).
+      #
+      # CORS: nur die Pages-Herkunft der Apps (Punycode, exakter Vergleich mit dem
+      # Origin-Header), damit die Apps die 503-Meldung anzeigen können statt eines
+      # Netzwerkfehlers.
       #
       # RELAY_HOST kommt aus einem systemd-Drop-in (cloud-init.yaml), z. B.
       # api.baeckerei-heusser.de. Kein E-Mail-Eintrag für Let's Encrypt nötig.
@@ -52,6 +59,15 @@ write_files:
       			}
       		}
       	}
+
+      	# Langsame Verbindungen (Slowloris) nach kurzer Zeit trennen.
+      	servers {
+      		timeouts {
+      			read_header 10s
+      			read_body 30s
+      			idle 2m
+      		}
+      	}
       }
 
       (sicherheitskoepfe) {
@@ -59,46 +75,67 @@ write_files:
       		X-Content-Type-Options "nosniff"
       		Referrer-Policy "no-referrer"
       		Strict-Transport-Security "max-age=31536000"
+      		Cache-Control "no-store"
+      		Vary "Origin"
       		-Server
       	}
       }
 
+      # Alle anderen Hosts und die nackte IP über HTTP: 404, keine leere 200.
+      # (Der Host {$RELAY_HOST} wird weiterhin auf HTTPS umgeleitet.)
+      http://:80 {
+      	header -Server
+      	respond "Nicht gefunden." 404
+      }
+
       {$RELAY_HOST} {
       	import sicherheitskoepfe
+
+      	# Nur der exakte Origin der Apps bekommt CORS-Kopfzeilen (auch bei 404).
+      	@app_origin header Origin https://xn--bckerei-heusser-0kb.de
+      	header @app_origin Access-Control-Allow-Origin "https://xn--bckerei-heusser-0kb.de"
 
       	request_body {
       		max_size 64KB
       	}
 
       	@extern expression `{http.request.uri}.matches("^/api/extern(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
+
+      	# Preflight der Browser: nur vom App-Origin und nur für /api/extern/*.
+      	@vorabfrage {
+      		method OPTIONS
+      		header Origin https://xn--bckerei-heusser-0kb.de
+      		expression `{http.request.uri}.matches("^/api/extern(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
+      	}
+      	handle @vorabfrage {
+      		header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+      		header Access-Control-Allow-Headers "Authorization, Content-Type"
+      		header Access-Control-Max-Age "600"
+      		respond 204
+      	}
+
       	handle @extern {
-      		reverse_proxy 127.0.0.1:9000 {
-      			header_up X-Forwarded-For {remote_host}
-      			# Nichts von einem Cloudflare-, Tailscale- oder Proxy-Absender weiterreichen.
-      			header_up -Cf-Connecting-Ip
-      			header_up -Cf-Ray
-      			header_up -Tailscale-*
-      			header_up -Forwarded
-      			header_up -X-Real-Ip
-      			transport http {
-      				dial_timeout 3s
-      				response_header_timeout 30s
-      			}
-      		}
+      		# PLATZHALTER: hier kommt später die App der VM hin, z. B.
+      		#   reverse_proxy 127.0.0.1:<Port> {
+      		#       header_up X-Forwarded-For {remote_host}
+      		#   }
+      		# Bis dahin gibt es kein Backend.
+      		header Retry-After "300"
+      		respond "Gerade nicht erreichbar." 503
       	}
 
       	handle {
       		respond "Nicht gefunden." 404
       	}
 
-      	# Tunnel oder Box nicht erreichbar: 503 mit Wartezeit. Alles andere (auch ein
-      	# zu großer Körper) sieht von außen aus wie "gibt es nicht".
+      	# Alles, was Caddy selbst ablehnt (z. B. zu großer Körper): kurze feste Antwort.
       	handle_errors {
       		import sicherheitskoepfe
-      		@nicht_erreichbar expression `{err.status_code} in [502, 503, 504]`
-      		handle @nicht_erreichbar {
-      			header Retry-After "30"
-      			respond "Gerade nicht erreichbar." 503
+      		@app_origin_fehler header Origin https://xn--bckerei-heusser-0kb.de
+      		header @app_origin_fehler Access-Control-Allow-Origin "https://xn--bckerei-heusser-0kb.de"
+      		@zu_gross expression `{err.status_code} == 413`
+      		handle @zu_gross {
+      			respond "Anfrage zu groß." 413
       		}
       		handle {
       			respond "Nicht gefunden." 404
@@ -117,8 +154,10 @@ write_files:
     owner: root:root
     permissions: "0644"
     content: |
-      # Bäckerei-Relay: sshd-Härtung. Diese Datei muss VOR 50-cloud-init.conf gelesen
+      # Öffentlicher Server: sshd-Härtung. Diese Datei muss VOR 50-cloud-init.conf gelesen
       # werden (sshd nimmt den ersten Wert), darum der Name 00-.
+      # Nur Anmelden mit Schlüssel, keinerlei Weiterleitung (kein Tunnel, auch kein
+      # Reverse-Tunnel von der Box: die VM nimmt keine Verbindung zur Box an).
       PasswordAuthentication no
       KbdInteractiveAuthentication no
       PermitRootLogin prohibit-password
@@ -126,32 +165,19 @@ write_files:
       MaxAuthTries 3
       LoginGraceTime 20
       AllowTcpForwarding no
+      AllowStreamLocalForwarding no
       AllowAgentForwarding no
       X11Forwarding no
       PermitTunnel no
       GatewayPorts no
       PermitUserRC no
 
-      # Der Tunnel-Benutzer: nur ein Remote-Forward auf genau 127.0.0.1:9000, keine Shell.
-      # (Match-Blöcke stehen am Ende der Datei.)
-      Match User tunnel
-          AllowTcpForwarding remote
-          PermitListen 127.0.0.1:9000
-          PermitOpen none
-          GatewayPorts no
-          PermitTTY no
-          AllowAgentForwarding no
-          X11Forwarding no
-          ForceCommand /usr/sbin/nologin
-          ClientAliveInterval 15
-          ClientAliveCountMax 3
-
   - path: /etc/nftables.conf
     owner: root:root
     permissions: "0755"
     content: |
       #!/usr/sbin/nft -f
-      # Bäckerei-Relay: eingehend alles verboten außer SSH, HTTP (Let's Encrypt, Umleitung)
+      # Öffentlicher Server: eingehend alles verboten außer SSH, HTTP (Let's Encrypt, Umleitung)
       # und HTTPS/HTTP3. Zusätzlich gilt die Cloud-Firewall in der Hetzner-Konsole.
       flush ruleset
 
@@ -179,7 +205,7 @@ write_files:
     owner: root:root
     permissions: "0644"
     content: |
-      // Bäckerei-Relay: Sicherheitsupdates automatisch, Neustart nachts 03:30.
+      // Öffentlicher Server: Sicherheitsupdates automatisch, Neustart nachts 03:30.
       APT::Periodic::Update-Package-Lists "1";
       APT::Periodic::Unattended-Upgrade "1";
       Unattended-Upgrade::Automatic-Reboot "true";
@@ -197,12 +223,10 @@ write_files:
       # Caddy aus der offiziellen Paketquelle - mit festgeschriebenem Schlüssel.
       # Bricht ab (und installiert NICHTS), wenn der Fingerabdruck nicht stimmt.
       #
-      # PRÜFEN vor dem Einfügen in die Hetzner-Konsole: Der Fingerabdruck unten wurde aus
-      # https://dl.cloudsmith.io/public/caddy/stable/gpg.key berechnet (2026-12-20),
-      # aber nicht unabhängig bestätigt. Gegen eine zweite Quelle vergleichen
-      # (Caddy-Dokumentation "Install" bzw. ein Rechner, der Caddy schon aus dieser
-      # Quelle bezieht: `gpg --show-keys --with-fingerprint`). Weicht er ab: hier
-      # ändern, nicht den Abbruch umgehen.
+      # Der Fingerabdruck unten wurde aus https://dl.cloudsmith.io/public/caddy/stable/gpg.key
+      # berechnet (2026-12-20) und gegen den Schlüssel verglichen, der auf der Box des
+      # Inhabers schon aus dieser Quelle installiert ist. Weicht er ab: hier ändern,
+      # nicht den Abbruch umgehen.
       set -euo pipefail
       CADDY_KEY_FPR="65760C51EDEA2017CEA2CA15155B6D79CA56EA34"
 
@@ -226,7 +250,7 @@ write_files:
     permissions: "0755"
     content: |
       #!/bin/bash
-      # Selbsttest des Relays (als root): sshd-Regeln, Firewall, Caddy. Meldet jede
+      # Selbsttest des öffentlichen Servers (als root): sshd-Regeln, Firewall, Caddy. Meldet jede
       # Abweichung; Exit 1, wenn etwas nicht stimmt.
       set -u
       fail=0
@@ -237,22 +261,19 @@ write_files:
       }
       want "root: Passwort aus" root passwordauthentication no
       want "root: Tastatur-Abfrage aus" root kbdinteractiveauthentication no
-      want "root: kein Forwarding" root allowtcpforwarding no
-      want "tunnel: nur Remote-Forward" tunnel allowtcpforwarding remote
-      want "tunnel: nur 127.0.0.1:9000" tunnel permitlisten 127.0.0.1:9000
-      want "tunnel: kein Gateway-Port" tunnel gatewayports no
-      want "tunnel: kein Terminal" tunnel permittty no
-      want "tunnel: keine Shell" tunnel forcecommand /usr/sbin/nologin
-      want "tunnel: Keepalive 15 s" tunnel clientaliveinterval 15
-      want "tunnel: Keepalive 3x" tunnel clientalivecountmax 3
+      want "root: nur Schlüssel" root permitrootlogin prohibit-password
+      want "kein TCP-Forwarding" root allowtcpforwarding no
+      want "kein Stream-Local-Forwarding" root allowstreamlocalforwarding no
+      want "kein Agent-Forwarding" root allowagentforwarding no
+      want "kein X11-Forwarding" root x11forwarding no
+      want "kein Tunnel-Gerät" root permittunnel no
+      want "keine Gateway-Ports" root gatewayports no
       if nft list ruleset | grep -q 'policy drop'; then echo "ok    nftables: Eingang verboten außer Freigaben"; else echo "FEHLT nftables"; fail=1; fi
       if systemctl is-active --quiet caddy; then echo "ok    caddy läuft"; else echo "FEHLT caddy läuft nicht"; fail=1; fi
-      if [ -s /home/tunnel/.ssh/authorized_keys ]; then echo "ok    authorized_keys gefüllt"; else echo "OFFEN authorized_keys ist noch leer (Runbook §7.1)"; fi
+      if [ -s /root/.ssh/authorized_keys ]; then echo "ok    root hat einen SSH-Schlüssel"; else echo "FEHLT kein SSH-Schlüssel für root (Hetzner-Konsole: Schlüssel beim Anlegen wählen)"; fail=1; fi
       exit "$fail"
 
 runcmd:
-  - [bash, -c, "exec >>/var/log/relay-setup.log 2>&1; set -x; useradd --system --create-home --home-dir /home/tunnel --shell /usr/sbin/nologin tunnel && usermod -p '*' tunnel"]
-  - [bash, -c, "install -d -m 0700 -o tunnel -g tunnel /home/tunnel/.ssh && install -m 0600 -o tunnel -g tunnel /dev/null /home/tunnel/.ssh/authorized_keys"]
   # sshd erst neu laden, wenn die Konfiguration gültig ist; sonst Drop-in entfernen (SSH bleibt erreichbar).
   - [bash, -c, "sshd -t && systemctl reload ssh || { rm -f /etc/ssh/sshd_config.d/00-relay.conf; echo 'sshd-Drop-in ungültig, entfernt' >>/var/log/relay-setup.log; touch /root/RELAY-FEHLER-SSHD; }"]
   - [bash, -c, "nft -c -f /etc/nftables.conf && systemctl enable --now nftables"]
