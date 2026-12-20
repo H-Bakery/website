@@ -62,11 +62,10 @@
 	}
 
 	# Ein Tunnel, der versehentlich auf diese Site zeigt, darf die Verwaltung nie
-	# öffnen: Anfragen mit den Kopfzeilen von Cloudflare oder Tailscale Funnel
-	# kommen aus dem Internet und werden getrennt (auch wenn die Quelladresse
-	# des Tunnel-Prozesses lokal aussieht). `Tailscale-Funnel-Request` ist aus
-	# der Funnel-Implementierung bekannt, steht aber nicht in der Doku - das
-	# Runbook prüft es beim Einrichten (`tcpdump`/Testanfrage).
+	# öffnen: Anfragen mit den Kopfzeilen von Cloudflare (oder, vorsorglich, von
+	# Tailscale Funnel) kommen aus dem Internet und werden getrennt (auch wenn
+	# die Quelladresse des Tunnel-Prozesses lokal aussieht). Der Hetzner-Relay
+	# reicht diese Kopfzeilen nie weiter (deploy/relay/Caddyfile entfernt sie).
 	@tunnel_cf_ip header Cf-Connecting-Ip *
 	handle @tunnel_cf_ip {
 		abort
@@ -201,7 +200,9 @@ intern.{$BAKERY_DOMAIN} {
 # "Öffentlicher Zugang"). Jeder Tunnel hat seinen EIGENEN Loopback-Port, nie die
 # Haupt-Site:
 #   127.0.0.1:8081  Cloudflare Tunnel (`cloudflared`)
-#   127.0.0.1:8082  Tailscale Funnel (`tailscale funnel ... http://127.0.0.1:8082`)
+#   127.0.0.1:8082  vertrauenswürdiger Vorsatz-Proxy, der X-Forwarded-For selbst
+#                   setzt: der Hetzner-Relay über einen SSH-Reverse-Tunnel
+#                   (`ssh -R 127.0.0.1:9000:127.0.0.1:8082`, docs/runbook.md §7.1)
 # Beide Sites sind gleich gebaut (Snippet `extern_tunnel`), nur die Quelle der
 # Client-IP unterscheidet sich. Zwei Sicherungen hintereinander:
 #   1. Positivliste auf dem ROHEN Request-Target. `path` bzw. `path_regexp`
@@ -258,14 +259,15 @@ http://:8081 {
 	import extern_tunnel {http.request.header.Cf-Connecting-Ip}
 }
 
-# Tailscale Funnel: tailscaled ist ein Reverse-Proxy (`httputil.ReverseProxy`
-# mit `Rewrite`): die Go-Bibliothek löscht ein mitgeschicktes X-Forwarded-For,
-# dann SETZT tailscaled es auf die Absender-Adresse (ipn/ipnlocal/serve.go,
-# addProxyForwardedHeaders, geprüft an v1.104.7) - bei Funnel-Besuchern die
-# öffentliche Adresse, bei Geräten im Tailnet deren 100.x-Adresse. Das gilt NUR
-# im HTTP-Proxy-Modus (`tailscale funnel --https=8443 http://127.0.0.1:8082`);
-# mit `--tcp`/`--tls-terminated-tcp` kämen die Bytes des Besuchers ungeprüft an
-# (Runbook §7.1 prüft den Modus).
+# Hetzner-Relay (SSH-Reverse-Tunnel): Auf dem Relay sitzt ein Caddy, der die
+# Anfrage des Besuchers annimmt und ihr `X-Forwarded-For` auf die Adresse des
+# Besuchers SETZT (deploy/relay/Caddyfile, `header_up X-Forwarded-For
+# {remote_host}`; ein vom Besucher mitgeschicktes XFF wird ersetzt, nie
+# ergänzt). Der Tunnel erreicht diese Box nur über 127.0.0.1:8082; Caddy reicht
+# dieses `X-Forwarded-For` unverändert weiter, `Cf-Connecting-Ip` zählt dort nie.
+# Das gilt nur, solange :8082 ausschließlich dieser Vorsatz-Proxy erreicht: wer
+# :8082 sonst anspricht (ein lokaler Prozess), wählt seine Adresse selbst.
+# Der Relay hat dafür nur den einen Weg des Tunnels.
 http://:8082 {
 	import extern_tunnel {http.request.header.X-Forwarded-For}
 }
