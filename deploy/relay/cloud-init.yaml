@@ -21,7 +21,7 @@ packages:
 write_files:
   - path: /usr/local/share/relay/Caddyfile
     owner: root:root
-    permissions: "0644"
+    permissions: '0644'
     content: |
       # Öffentlicher Server (Hetzner-VM) - Grundeinrichtung (docs/runbook.md §7.1).
       # Läuft auf einer kleinen VM in Deutschland und SPEICHERT NICHTS: kein
@@ -145,14 +145,14 @@ write_files:
 
   - path: /etc/systemd/system/caddy.service.d/relay.conf
     owner: root:root
-    permissions: "0644"
+    permissions: '0644'
     content: |
       [Service]
       Environment=RELAY_HOST=api.baeckerei-heusser.de
 
   - path: /etc/ssh/sshd_config.d/00-relay.conf
     owner: root:root
-    permissions: "0644"
+    permissions: '0644'
     content: |
       # Öffentlicher Server: sshd-Härtung. Diese Datei muss VOR 50-cloud-init.conf gelesen
       # werden (sshd nimmt den ersten Wert), darum der Name 00-.
@@ -174,7 +174,7 @@ write_files:
 
   - path: /etc/nftables.conf
     owner: root:root
-    permissions: "0755"
+    permissions: '0755'
     content: |
       #!/usr/sbin/nft -f
       # Öffentlicher Server: eingehend alles verboten außer SSH, HTTP (Let's Encrypt, Umleitung)
@@ -203,7 +203,7 @@ write_files:
 
   - path: /etc/apt/apt.conf.d/52relay-unattended
     owner: root:root
-    permissions: "0644"
+    permissions: '0644'
     content: |
       // Öffentlicher Server: Sicherheitsupdates automatisch, Neustart nachts 03:30.
       APT::Periodic::Update-Package-Lists "1";
@@ -217,7 +217,7 @@ write_files:
 
   - path: /usr/local/sbin/relay-caddy-installieren
     owner: root:root
-    permissions: "0755"
+    permissions: '0755'
     content: |
       #!/bin/bash
       # Caddy aus der offiziellen Paketquelle - mit festgeschriebenem Schlüssel.
@@ -247,7 +247,7 @@ write_files:
 
   - path: /usr/local/sbin/relay-selbsttest
     owner: root:root
-    permissions: "0755"
+    permissions: '0755'
     content: |
       #!/bin/bash
       # Selbsttest des öffentlichen Servers (als root): sshd-Regeln, Firewall, Caddy. Meldet jede
@@ -275,8 +275,24 @@ write_files:
 
 runcmd:
   # sshd erst neu laden, wenn die Konfiguration gültig ist; sonst Drop-in entfernen (SSH bleibt erreichbar).
-  - [bash, -c, "sshd -t && systemctl reload ssh || { rm -f /etc/ssh/sshd_config.d/00-relay.conf; echo 'sshd-Drop-in ungültig, entfernt' >>/var/log/relay-setup.log; touch /root/RELAY-FEHLER-SSHD; }"]
-  - [bash, -c, "nft -c -f /etc/nftables.conf && systemctl enable --now nftables"]
+  - [
+      bash,
+      -c,
+      "sshd -t && systemctl reload ssh || { rm -f /etc/ssh/sshd_config.d/00-relay.conf; echo 'sshd-Drop-in ungültig, entfernt' >>/var/log/relay-setup.log; touch /root/RELAY-FEHLER-SSHD; }",
+    ]
+  - [
+      bash,
+      -c,
+      'nft -c -f /etc/nftables.conf && systemctl enable --now nftables',
+    ]
   # Bricht bei falschem Fingerabdruck ab: dann ist Caddy NICHT installiert (/root/RELAY-FEHLER-CADDY).
-  - [bash, -c, "/usr/local/sbin/relay-caddy-installieren >>/var/log/relay-setup.log 2>&1 || { touch /root/RELAY-FEHLER-CADDY; exit 0; }; install -m 0644 -o root -g root /usr/local/share/relay/Caddyfile /etc/caddy/Caddyfile && systemctl daemon-reload && systemctl enable caddy && systemctl restart caddy"]
-  - [bash, -c, "/usr/local/sbin/relay-selbsttest >>/var/log/relay-setup.log 2>&1 || touch /root/RELAY-FEHLER-SELBSTTEST"]
+  - [
+      bash,
+      -c,
+      '/usr/local/sbin/relay-caddy-installieren >>/var/log/relay-setup.log 2>&1 || { touch /root/RELAY-FEHLER-CADDY; exit 0; }; install -m 0644 -o root -g root /usr/local/share/relay/Caddyfile /etc/caddy/Caddyfile && systemctl daemon-reload && systemctl enable caddy && systemctl restart caddy',
+    ]
+  - [
+      bash,
+      -c,
+      '/usr/local/sbin/relay-selbsttest >>/var/log/relay-setup.log 2>&1 || touch /root/RELAY-FEHLER-SELBSTTEST',
+    ]
