@@ -450,6 +450,106 @@ if command -v caddy >/dev/null 2>&1; then
   kill "$DEAD_PID" 2>/dev/null || true
 fi
 
+# ---------------------------------------------------------------------------
+echo "Relay (deploy/relay/Caddyfile): gleiche Positivliste, X-Forwarded-For vom Relay, Fehlerfälle"
+
+RELAY_CF="$REPO_ROOT/deploy/relay/Caddyfile"
+relay_extern_line() { grep -F '@extern expression ' "$1"; }
+check "Relay: Positivliste (@extern) Byte für Byte wie auf der Box (Caddyfile)" sh -c "test -n \"\$(grep -F '@extern expression ' '$RELAY_CF')\" && test \"\$(grep -F '@extern expression ' '$RELAY_CF')\" = \"\$(grep -F '@extern expression ' '$CADDY_DIR/Caddyfile')\""
+check "Relay: Positivliste wie in Caddyfile.lan-http" sh -c "test \"\$(grep -F '@extern expression ' '$RELAY_CF')\" = \"\$(grep -F '@extern expression ' '$CADDY_DIR/Caddyfile.lan-http')\""
+check "Relay: Site-Adresse aus RELAY_HOST, kein Zugriffsprotokoll, kein E-Mail-Eintrag" sh -c "grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -Eq '^\\{\\\$RELAY_HOST\\} \\{' && ! grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -Eq '^[[:space:]]*(email|access_log)' && test \"\$(grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -c 'log {')\" = 1"
+if command -v caddy >/dev/null 2>&1; then
+  expect 0 "caddy adapt Relay-Caddyfile" env RELAY_HOST=api.example.test caddy adapt --adapter caddyfile --config "$RELAY_CF"
+  check "Relay (geladene Konfiguration): eine Site, nur reverse_proxy auf 127.0.0.1:9000, XFF = remote_host, keine Weitergabe von Tunnel-Kopfzeilen" sh -c "RELAY_HOST=api.example.test caddy adapt --adapter caddyfile --config '$RELAY_CF' 2>/dev/null | node -e '
+const c = JSON.parse(require(\"fs\").readFileSync(0, \"utf8\"))
+const bad = []
+const servers = Object.values(c.apps.http.servers)
+if (servers.length !== 1) bad.push(\"Server: \" + servers.length)
+const srv = servers[0]
+const hosts = srv.routes.flatMap((r) => (r.match || []).flatMap((m) => m.host || []))
+if (JSON.stringify(hosts) !== JSON.stringify([\"api.example.test\"])) bad.push(\"Sites: \" + hosts)
+const erlaubt = new Set([\"subroute\", \"reverse_proxy\", \"static_response\", \"headers\", \"request_body\"])
+let proxies = 0
+const walk = (o) => {
+  if (Array.isArray(o)) return o.forEach(walk)
+  if (!o || typeof o !== \"object\") return
+  if (o.handler) {
+    if (!erlaubt.has(o.handler)) bad.push(\"Handler \" + o.handler)
+    if (o.handler === \"reverse_proxy\") {
+      proxies++
+      if (o.dynamic_upstreams) bad.push(\"dynamische Ziele\")
+      const d = (o.upstreams || []).map((u) => u.dial)
+      if (d.length !== 1 || d[0] !== \"127.0.0.1:9000\") bad.push(\"Ziel \" + d)
+      const h = o.headers.request
+      if (JSON.stringify(h.set[\"X-Forwarded-For\"]) !== JSON.stringify([\"{http.request.remote.host}\"])) bad.push(\"XFF \" + JSON.stringify(h.set))
+      for (const n of [\"Cf-Connecting-Ip\", \"Cf-Ray\", \"Tailscale-*\", \"Forwarded\", \"X-Real-Ip\"]) if (!(h.delete || []).includes(n)) bad.push(\"nicht entfernt: \" + n)
+    }
+  }
+  Object.values(o).forEach(walk)
+}
+walk(srv.routes)
+walk(srv.errors)
+if (proxies !== 1) bad.push(\"reverse_proxy: \" + proxies)
+if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1) }
+'"
+
+  # Echter Caddy: Site-Adresse auf einen Test-Port, Ziel auf den Echo-Stub.
+  RP_SITE=$((BASE + 19)); RP_UP=$((BASE + 20))
+  RELAY_TEST_CF="$TEST_TMP/Caddyfile.relay"
+  RP_SITE=$RP_SITE RP_UP=$RP_UP perl -0pe '
+    s{^\{\n}{\{\n\tauto_https off\n\tadmin off\n}m;
+    s{^\{\$RELAY_HOST\} \{}{http://:$ENV{RP_SITE} \{\n\tbind 127.0.0.1}m;
+    s{127\.0\.0\.1:9000}{127.0.0.1:$ENV{RP_UP}}g;
+  ' "$RELAY_CF" >"$RELAY_TEST_CF"
+  RELAY_UP_LOG="$TEST_TMP/relay-upstream.log"
+  : >"$RELAY_UP_LOG"
+  python3 "$HERE/echo_upstream.py" "$RP_UP" "$RELAY_UP_LOG" &
+  wait_stub "$RP_UP" $!
+  caddy run --config "$RELAY_TEST_CF" --adapter caddyfile >"$TEST_TMP/caddy-relay.log" 2>&1 &
+  RELAY_PID=$!
+  STUB_PIDS="$STUB_PIDS $RELAY_PID"
+  up=0
+  for _ in $(seq 1 50); do
+    if curl -s -o /dev/null "http://127.0.0.1:$RP_SITE/x" 2>/dev/null; then up=1; break; fi
+    sleep 0.2
+  done
+  if [ "$up" != 1 ]; then
+    nok "Relay-Caddy startet mit der Test-Konfiguration" "$TEST_TMP/caddy-relay.log"
+  else
+    R="http://127.0.0.1:$RP_SITE"
+    check "Relay: /api/extern/x kommt am Ziel an" sh -c "curl -s --path-as-is '$R/api/extern/oeffentlich/sortiment?a=1' | grep -Fq 'UP GET /api/extern/oeffentlich/sortiment?a=1 '"
+    check "Relay: ein mitgeschicktes X-Forwarded-For wird ersetzt, das Ziel sieht nur die echte Client-Adresse" sh -c "test \"\$(curl -s --path-as-is -H 'X-Forwarded-For: 6.6.6.6' -H 'X-Forwarded-For: 7.7.7.7' '$R/api/extern/x' | grep -o 'xff=[^ ]*')\" = 'xff=127.0.0.1'"
+    check "Relay: Cf-*, Tailscale-*, Forwarded, X-Real-Ip werden nicht weitergereicht" sh -c "test \"\$(curl -s --path-as-is -H 'Cf-Connecting-Ip: 6.6.6.6' -H 'Cf-Ray: abc' -H 'Tailscale-Funnel-Request: ?1' -H 'Tailscale-User-Login: x@example.test' -H 'Forwarded: for=6.6.6.6' -H 'X-Real-Ip: 6.6.6.6' '$R/api/extern/x' | sed 's/^.*xff=[^ ]* //')\" = 'Cf-Connecting-Ip=- Cf-Ray=- Tailscale-Funnel-Request=- Tailscale-User-Login=- Forwarded=- X-Real-Ip=- body=0'"
+    check "Relay: POST mit kleinem Körper kommt durch" sh -c "curl -s --path-as-is -X POST --data-binary 'abc' '$R/api/extern/auth/login' | grep -Fq 'UP POST /api/extern/auth/login ' && curl -s --path-as-is -X POST --data-binary 'abc' '$R/api/extern/auth/login' | grep -Fq 'body=3'"
+    check "Relay: Pfad mit Query, Medien-Token mit Punkt, /api/extern und /api/extern/ erlaubt" sh -c "curl -s --path-as-is '$R/api/extern/partner/x?a=%2f..&b=1' | grep -Fq 'UP GET /api/extern/partner/x?a=%2f..&b=1 ' && curl -s --path-as-is '$R/api/extern/medien/eyJtIjo3fQ_-9.AbC-d_E123' | grep -Fq UP && curl -s --path-as-is '$R/api/extern' | grep -Fq UP && curl -s --path-as-is '$R/api/extern/' | grep -Fq UP"
+    for p in "/api/x" "/api/users/..%2fextern%2fx" "/health/../api/extern/x" "/api/auth/login;/../../extern/x" "//api/extern/x" "/api/extern%2fx" \
+             "/api/extern/../users" "/api/extern/%2e%2e/users" "/API/extern/x" "/api/extern/.x" "/api/extern//x" "/api/auth/me" "/health" "/" "/api/extern/x%00" "/api/extern/a%2fb" "/api/externe"; do
+      body="$(curl -s --path-as-is "$R$p")"; code="$(curl -s -o /dev/null -w '%{http_code}' --path-as-is "$R$p")"
+      if [ "$code" = 404 ] && [ "$body" = "Nicht gefunden." ]; then ok "Relay: $p -> 404 Nicht gefunden."; else nok "Relay: $p -> 404 Nicht gefunden. (war $code '$body')"; fi
+    done
+    check "Relay: keine der abgewiesenen Anfragen hat das Ziel erreicht" sh -c "! grep -Eq ' /(api/x|health|api/users|api/auth|API|api/externe|\\.\\.)' '$RELAY_UP_LOG' && ! grep -Eq 'UP [A-Z]+ (//|/api/extern(%|/\\.|/\\.\\.|//))' '$RELAY_UP_LOG'"
+    check "Relay: Sicherheits-Kopfzeilen, kein Server-Header" sh -c "h=\$(curl -s -D - -o /dev/null --path-as-is '$R/api/extern/x'); echo \"\$h\" | grep -qi '^x-content-type-options: nosniff' && echo \"\$h\" | grep -qi '^referrer-policy: no-referrer' && echo \"\$h\" | grep -qi '^strict-transport-security: max-age=31536000' && ! echo \"\$h\" | grep -qi '^server:'"
+    # Zu großer Körper: mehr als 64 KB -> nicht weitergeleitet (404 über handle_errors).
+    : >"$RELAY_UP_LOG"
+    head -c 70000 /dev/zero | tr '\0' 'a' >"$TEST_TMP/gross.bin"
+    code="$(curl -s -o /dev/null -w '%{http_code}' --path-as-is -X POST --data-binary "@$TEST_TMP/gross.bin" "$R/api/extern/auth/login")"
+    if [ "$code" = 413 ] || [ "$code" = 404 ]; then ok "Relay: Körper > 64 KB abgewiesen (HTTP $code)"; else nok "Relay: Körper > 64 KB abgewiesen (war $code)"; fi
+    check "Relay: zu großer Körper erreicht das Ziel nicht" sh -c "! grep -q 'auth/login' '$RELAY_UP_LOG'"
+    : >"$RELAY_UP_LOG"
+    curl -s -o /dev/null --path-as-is -X POST -H 'Transfer-Encoding: chunked' --data-binary "@$TEST_TMP/gross.bin" "$R/api/extern/auth/login" || true
+    check "Relay: zu großer Körper ohne Content-Length erreicht das Ziel höchstens gekappt (< 70000 Byte)" sh -c "! grep -Eq 'body=(7[0-9]{4}|[89][0-9]{4}|[0-9]{6,})' '$RELAY_UP_LOG'"
+    # Ziel (Tunnel) weg: 503 mit Wartezeit, kein Absturz, und das Protokoll nennt den Pfad nicht.
+    stop_stub "$RP_UP"
+    sleep 0.3
+    h="$(curl -s -D - --path-as-is "$R/api/extern/pfad-geheim-4711")"
+    check "Relay: Ziel nicht erreichbar -> 503 'Gerade nicht erreichbar.' mit Retry-After 30" sh -c "echo \"\$1\" | head -1 | grep -q ' 503' && echo \"\$1\" | grep -qi '^retry-after: 30' && echo \"\$1\" | grep -Fq 'Gerade nicht erreichbar.'" _ "$h"
+    check "Relay: Fehlerprotokoll von Caddy enthält den angefragten Pfad nicht" sh -c "test -s '$TEST_TMP/caddy-relay.log' && ! grep -q 'pfad-geheim-4711' '$TEST_TMP/caddy-relay.log'"
+    code="$(curl -s -o /dev/null -w '%{http_code}' --path-as-is "$R/api/auth/me")"
+    if [ "$code" = 404 ]; then ok "Relay: Ziel weg, andere Pfade bleiben 404 (nicht 503)"; else nok "Relay: Ziel weg, andere Pfade bleiben 404 (war $code)"; fi
+  fi
+  kill "$RELAY_PID" 2>/dev/null || true
+fi
+
 if [ "${CADDY_ONLY:-0}" = 1 ]; then
   echo
   echo "Ergebnis (nur Caddy): $pass ok, $fail fehlgeschlagen"
@@ -1044,6 +1144,206 @@ check "install.sh kopiert Whisper" grep -q '^UNITS=".*bakery-whisper\.service' "
 check "install.sh aktiviert Whisper nicht" sh -c '
   ! grep -E "^TIMERS=|systemctl (enable|start|restart)" "$1" | grep -Eq "bakery-whisper|UNITS"
 ' _ "$SCRIPTS/install.sh"
+
+# ---------------------------------------------------------------------------
+echo "Relay: cloud-init.yaml (Hetzner-VM)"
+
+CI_YAML="$REPO_ROOT/deploy/relay/cloud-init.yaml"
+RELAY_FILES=("$CI_YAML" "$REPO_ROOT/deploy/relay/Caddyfile" "$REPO_ROOT/deploy/systemd/bakery-extern-tunnel.service" "$SCRIPTS/relay-tunnel.sh")
+check "cloud-init: beginnt mit #cloud-config" sh -c "head -1 '$CI_YAML' | grep -qx '#cloud-config'"
+no_owner_data() {
+  # keine privaten Schlüssel, keine öffentlichen Schlüssel, keine ts.net-Namen, keine IP außer 127.0.0.1
+  ! grep -Eq 'PRIVATE KEY|ssh-(ed25519|rsa|ecdsa) AAAA|\.ts\.net' "${RELAY_FILES[@]}" || return 1
+  [ -z "$(grep -Eoh '[0-9]{1,3}(\.[0-9]{1,3}){3}' "${RELAY_FILES[@]}" | grep -vx '127\.0\.0\.1')" ]
+}
+check "Relay-Dateien: keine Schlüssel, ts.net-Namen oder fremden IP-Adressen" no_owner_data
+CI_LOAD="$TEST_TMP/cloud-init.json"
+if node -e "
+const Y = require(require.resolve('yaml', { paths: ['$REPO_ROOT'] }))
+const d = Y.parse(require('fs').readFileSync('$CI_YAML', 'utf8'))
+const fs = require('fs')
+fs.writeFileSync('$CI_LOAD', JSON.stringify(d))
+for (const x of d.write_files) fs.writeFileSync('$TEST_TMP/ci-' + x.path.replace(/\//g, '_'), x.content)
+" >"$TEST_TMP/last.log" 2>&1; then
+  ok "cloud-init: YAML lässt sich lesen"
+  CI_SSHD="$TEST_TMP/ci-_etc_ssh_sshd_config.d_00-relay.conf"
+  CI_NFT="$TEST_TMP/ci-_etc_nftables.conf"
+  CI_INST="$TEST_TMP/ci-_usr_local_sbin_relay-caddy-installieren"
+  CI_APT="$TEST_TMP/ci-_etc_apt_apt.conf.d_52relay-unattended"
+  check "cloud-init: eingebettetes Caddyfile = deploy/relay/Caddyfile" cmp -s "$TEST_TMP/ci-_usr_local_share_relay_Caddyfile" "$REPO_ROOT/deploy/relay/Caddyfile"
+  check "cloud-init: Caddy-Drop-in setzt RELAY_HOST" grep -qx 'Environment=RELAY_HOST=api.baeckerei-heusser.de' "$TEST_TMP/ci-_etc_systemd_system_caddy.service.d_relay.conf"
+  check "cloud-init: eingebettete Skripte haben gültige Bash-Syntax" sh -c "bash -n '$CI_INST' && bash -n '$TEST_TMP/ci-_usr_local_sbin_relay-selbsttest'"
+  caddy_key_pinned() {
+    grep -Eq '^CADDY_KEY_FPR="[0-9A-F]{40}"$' "$CI_INST" && grep -Fq 'exit 1' "$CI_INST" &&
+      grep -Fq 'signed-by=/etc/apt/keyrings/caddy-stable.asc' "$CI_INST" &&
+      ! grep -Eq 'curl .*(--insecure| -k )|trusted=yes|apt-key|allow-insecure' "$CI_INST"
+  }
+  check "cloud-init: Caddy-Schlüssel mit festem Fingerabdruck, Abbruch bei Abweichung, kein --insecure/trusted=yes" caddy_key_pinned
+  caddy_order() {
+    node -e "
+const d = JSON.parse(require('fs').readFileSync('$CI_LOAD', 'utf8'))
+const c = d.runcmd.map((x) => (Array.isArray(x) ? x.join(' ') : x)).filter((x) => x.includes('relay-caddy-installieren'))
+// Installation, bei Fehler Abbruch VOR dem Einspielen des Caddyfiles und dem Start
+const ok = c.length === 1 && /relay-caddy-installieren[^;]*\|\| \{ touch [^;]*; exit 0; \}; install [^;]*Caddyfile[^;]*&& [^;]*restart caddy/.test(c[0]) && !d.packages.includes('caddy')
+process.exit(ok ? 0 : 1)"
+  }
+  check "cloud-init: Caddy wird nur nach bestandener Schlüsselprüfung installiert und gestartet" caddy_order
+  nft_rules() {
+    grep -Fq 'hook input priority 0; policy drop;' "$CI_NFT" && grep -Fq 'iif lo accept' "$CI_NFT" &&
+      grep -Fq 'ct state established,related accept' "$CI_NFT" && grep -Fq 'meta l4proto { icmp, ipv6-icmp } accept' "$CI_NFT" &&
+      grep -Fq 'tcp dport { 22, 80, 443 } accept' "$CI_NFT" && grep -Fq 'udp dport 443 accept' "$CI_NFT" &&
+      ! grep -Eq 'dport (9000|2019)' "$CI_NFT"
+  }
+  check "cloud-init: nftables: Eingang verboten außer lo, established, ICMP, tcp 22/80/443, udp 443" nft_rules
+  apt_rules() {
+    grep -Fq 'Automatic-Reboot "true"' "$CI_APT" && grep -Fq 'Automatic-Reboot-Time "03:30"' "$CI_APT" && grep -Fq 'Unattended-Upgrade "1"' "$CI_APT"
+  }
+  check "cloud-init: unattended-upgrades mit Neustart um 03:30" apt_rules
+  tunnel_user() {
+    node -e "
+const d = JSON.parse(require('fs').readFileSync('$CI_LOAD', 'utf8'))
+const c = d.runcmd.map((x) => (Array.isArray(x) ? x.join(' ') : x)).join('\n')
+process.exit(/useradd --system[^\n]*--shell \/usr\/sbin\/nologin tunnel/.test(c) && /install -m 0600 -o tunnel -g tunnel \/dev\/null \/home\/tunnel\/.ssh\/authorized_keys/.test(c) ? 0 : 1)"
+  }
+  check "cloud-init: Benutzer tunnel ohne Shell, leere authorized_keys (600)" tunnel_user
+  if command -v sshd >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1; then
+    # sshd -T mit der echten Drop-in-Datei, eingebunden wie in Debian (Include vor dem Rest).
+    ssh-keygen -q -t ed25519 -N '' -f "$TEST_TMP/hostkey" >/dev/null 2>&1 <<<y || true
+    printf 'Include %s\nKbdInteractiveAuthentication no\nUsePAM yes\nX11Forwarding yes\nHostKey %s\n' "$CI_SSHD" "$TEST_TMP/hostkey" >"$TEST_TMP/sshd_config.test"
+    sshd_want() { # BENUTZER SCHLÜSSEL WERT
+      local got
+      got="$(sshd -T -f "$TEST_TMP/sshd_config.test" -C "user=$1,host=localhost,addr=127.0.0.1" 2>"$TEST_TMP/last.log" | awk -v k="$2" '$1 == k { $1 = ""; sub(/^ /, ""); print }')"
+      if [ "$got" = "$3" ]; then ok "sshd ($1): $2 = $3"; else nok "sshd ($1): $2 = '$got', erwartet '$3'" "$TEST_TMP/last.log"; fi
+    }
+    sshd_want root passwordauthentication no
+    sshd_want root kbdinteractiveauthentication no
+    sshd_want root permitrootlogin prohibit-password
+    sshd_want root allowtcpforwarding no
+    sshd_want root allowagentforwarding no
+    sshd_want root x11forwarding no
+    sshd_want tunnel allowtcpforwarding remote
+    sshd_want tunnel permitlisten 127.0.0.1:9000
+    sshd_want tunnel gatewayports no
+    sshd_want tunnel permittty no
+    sshd_want tunnel forcecommand /usr/sbin/nologin
+    sshd_want tunnel clientaliveinterval 15
+    sshd_want tunnel clientalivecountmax 3
+    sshd_want tunnel passwordauthentication no
+    sshd_want tunnel allowagentforwarding no
+  else
+    echo "  skip  sshd/ssh-keygen nicht vorhanden - sshd -T-Prüfung des Drop-ins übersprungen"
+  fi
+else
+  echo "  skip  npm-Modul yaml fehlt - cloud-init-Prüfung übersprungen (npm ci)"
+fi
+
+# ---------------------------------------------------------------------------
+echo "SSH-Tunnel der Box: Unit, install.sh, relay-tunnel.sh"
+
+UNIT_TUN="$REPO_ROOT/deploy/systemd/bakery-extern-tunnel.service"
+for l in 'User=bakery-tunnel' 'EnvironmentFile=/etc/bakery-tunnel/tunnel.env' 'Restart=always' 'RestartSec=10' 'StartLimitIntervalSec=0' \
+         NoNewPrivileges=yes ProtectSystem=strict ProtectHome=yes PrivateTmp=yes PrivateDevices=yes 'CapabilityBoundingSet=' \
+         'RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX' RestrictNamespaces=yes ProtectKernelTunables=yes LockPersonality=yes; do
+  check "Tunnel-Unit: $l" grep -qxF "$l" "$UNIT_TUN"
+done
+# Fortsetzungszeilen (\) zusammenziehen, dann die ssh-Zeile prüfen
+UNIT_EXEC="$(sed -e ':a' -e '/\\$/N; s/\\\n//; ta' "$UNIT_TUN" | grep '^ExecStart=' | tr -s ' ')"
+for opt in "-NT" "-F /dev/null" "-i /etc/bakery-tunnel/id_ed25519" "IdentitiesOnly=yes" "BatchMode=yes" "StrictHostKeyChecking=yes" \
+           "UserKnownHostsFile=/etc/bakery-tunnel/known_hosts" "ExitOnForwardFailure=yes" "ServerAliveInterval=15" "ServerAliveCountMax=3" \
+           "PermitLocalCommand=no" '-p ${RELAY_SSH_PORT}' "-R 127.0.0.1:9000:127.0.0.1:8082" '${RELAY_SSH}'; do
+  check "Tunnel-Unit: ssh-Option $opt" sh -c 'printf "%s" "$1" | grep -Fq -- "$2"' _ "$UNIT_EXEC" "$opt"
+done
+one_forward() { [ "$(printf '%s' "$UNIT_EXEC" | grep -oE -- ' -[RLD] ' | wc -l | tr -d ' ')" = 1 ]; }
+check "Tunnel-Unit: genau eine Weiterleitung (-R), kein -L/-D" one_forward
+check "Tunnel-Unit: nichts schreibbar, kein PrivateNetwork" sh -c "! grep -Eq '^(ReadWritePaths|PrivateNetwork)' '$UNIT_TUN'"
+check "install.sh kopiert die Tunnel-Unit" grep -q '^UNITS=".*bakery-extern-tunnel\.service' "$SCRIPTS/install.sh"
+check "install.sh schaltet die Tunnel-Unit nicht ein (nicht in TIMERS, kein enable/start)" sh -c '
+  ! grep -E "^TIMERS=|systemctl (enable|start|restart)" "$1" | grep -Eq "bakery-extern-tunnel"
+' _ "$SCRIPTS/install.sh"
+tunnel_install() {
+  grep -Fq 'TUNNEL_USER="${TUNNEL_USER:-bakery-tunnel}"' "$SCRIPTS/install.sh" && grep -Fq -- '--shell /usr/sbin/nologin' "$SCRIPTS/install.sh" &&
+    grep -Fq 'install -d -m 0750 -o root -g "$TUNNEL_USER" "$TUNNEL_ETC"' "$SCRIPTS/install.sh"
+}
+check "install.sh legt bakery-tunnel (nologin) und /etc/bakery-tunnel (0750 root:bakery-tunnel) an" tunnel_install
+check "relay-tunnel.sh ist ausführbar, Bash-Syntax ok" sh -c "test -x '$SCRIPTS/relay-tunnel.sh' && bash -n '$SCRIPTS/relay-tunnel.sh'"
+
+RT="$SCRIPTS/relay-tunnel.sh"
+TUN_ETC="$TEST_TMP/bakery-tunnel"
+mkdir -p "$TUN_ETC"
+chmod 750 "$TUN_ETC"
+export TUNNEL_ETC="$TUN_ETC"
+# Synthetische Hostschlüssel des "Relays"
+ssh-keygen -q -t ed25519 -N '' -f "$TEST_TMP/relay-hostkey" >/dev/null 2>&1 <<<y || true
+RELAY_PUB="$(awk '{print $2}' "$TEST_TMP/relay-hostkey.pub")"
+ssh-keygen -q -t rsa -b 2048 -N '' -f "$TEST_TMP/relay-hostkey-rsa" >/dev/null 2>&1 <<<y || true
+RSA_PUB="$(awk '{print $2}' "$TEST_TMP/relay-hostkey-rsa.pub")"
+KH="$TEST_TMP/kh-gut"
+printf '# relay.example.test:22 SSH-2.0-OpenSSH_9.2\nrelay.example.test ssh-ed25519 %s\n' "$RELAY_PUB" >"$KH"
+
+expect 2 "relay-tunnel: ohne Befehl" "$RT"
+expect 2 "relay-tunnel: unbekannter Befehl" "$RT" start
+expect 2 "ziel: ohne Argumente" "$RT" ziel
+expect 2 "ziel: zu viele Argumente" "$RT" ziel tunnel@relay.example.test 22 "$KH" extra
+for bad in "relay.example.test" "@relay.example.test" "tunnel@" "-oProxyCommand=x@relay.example.test" "Tunnel@relay.example.test" "tunnel@-relay.example.test" \
+           "tunnel@relay.example.test;id" "tunnel@relay.example.test x" "tunnel@relay" "tunnel@300.1.1.1" "tunnel@1.2.3" "tunnel@relay.example.test:22" 'tunnel@$(id).example.test' "tun nel@relay.example.test" \
+           "tunnel@rel_ay.example.test" "$(printf 'tunnel@relay.example.test\nRELAY_X=1')"; do
+  expect 2 "ziel: ungültiges Ziel abgelehnt: $(printf '%s' "$bad" | tr '\n' ' ')" "$RT" ziel "$bad" 22 "$KH"
+done
+for bad in 0 65536 99999 -1 22a 022 "" " 22" "22 " 2.2 0x16; do
+  expect 2 "ziel: ungültiger Port abgelehnt: '$bad'" "$RT" ziel tunnel@relay.example.test "$bad" "$KH"
+done
+expect 2 "ziel: known_hosts-Datei fehlt" "$RT" ziel tunnel@relay.example.test 22 "$TEST_TMP/gibt-es-nicht"
+ln -sf "$KH" "$TEST_TMP/kh-link"
+expect 2 "ziel: known_hosts als Symlink abgelehnt" "$RT" ziel tunnel@relay.example.test 22 "$TEST_TMP/kh-link"
+printf 'relay.example.test ssh-rsa %s\n' "$RSA_PUB" >"$TEST_TMP/kh-rsa"
+expect 2 "ziel: nur ssh-ed25519 erlaubt (ssh-rsa abgelehnt)" "$RT" ziel tunnel@relay.example.test 22 "$TEST_TMP/kh-rsa"
+printf '@cert-authority relay.example.test ssh-ed25519 %s\n' "$RELAY_PUB" >"$TEST_TMP/kh-ca"
+expect 2 "ziel: @cert-authority abgelehnt" "$RT" ziel tunnel@relay.example.test 22 "$TEST_TMP/kh-ca"
+printf '* ssh-ed25519 %s\n' "$RELAY_PUB" >"$TEST_TMP/kh-wild"
+expect 2 "ziel: Platzhalter-Host abgelehnt" "$RT" ziel tunnel@relay.example.test 22 "$TEST_TMP/kh-wild"
+printf 'andere.example.test ssh-ed25519 %s\n' "$RELAY_PUB" >"$TEST_TMP/kh-fremd"
+expect 2 "ziel: Host-Feld passt nicht zum Ziel" "$RT" ziel tunnel@relay.example.test 22 "$TEST_TMP/kh-fremd"
+printf '[relay.example.test]:2222 ssh-ed25519 %s\n' "$RELAY_PUB" >"$TEST_TMP/kh-port"
+expect 2 "ziel: Host-Feld mit Port passt nicht zu Port 22" "$RT" ziel tunnel@relay.example.test 22 "$TEST_TMP/kh-port"
+printf 'relay.example.test ssh-ed25519 %s extra\n' "$RELAY_PUB" >"$TEST_TMP/kh-extra"
+expect 2 "ziel: zusätzliche Felder abgelehnt" "$RT" ziel tunnel@relay.example.test 22 "$TEST_TMP/kh-extra"
+printf '# nur ein Kommentar\n' >"$TEST_TMP/kh-leer"
+expect 2 "ziel: ohne Schlüsselzeile abgelehnt" "$RT" ziel tunnel@relay.example.test 22 "$TEST_TMP/kh-leer"
+head -c 5000 /dev/zero | tr '\0' 'x' >"$TEST_TMP/kh-gross"
+expect 2 "ziel: Datei über 4 kB abgelehnt" "$RT" ziel tunnel@relay.example.test 22 "$TEST_TMP/kh-gross"
+check "ziel: nach Fehlern nichts geschrieben" test -z "$(ls -A "$TUN_ETC")"
+
+expect 0 "ziel: gültiges Ziel (Port 22)" "$RT" ziel tunnel@relay.example.test 22 "$KH"
+check "ziel: tunnel.env genau RELAY_SSH + RELAY_SSH_PORT" test "$(cat "$TUN_ETC/tunnel.env")" = "$(printf 'RELAY_SSH=tunnel@relay.example.test\nRELAY_SSH_PORT=22')"
+check "ziel: known_hosts nur die Schlüsselzeile (ohne Kommentar)" test "$(cat "$TUN_ETC/known_hosts")" = "relay.example.test ssh-ed25519 $RELAY_PUB"
+check "ziel: Rechte 640 für tunnel.env und known_hosts" test "$(file_mode "$TUN_ETC/tunnel.env")$(file_mode "$TUN_ETC/known_hosts")" = 640640
+check "ziel: keine temporären Reste im Verzeichnis" test "$(ls -A "$TUN_ETC" | tr '\n' ' ')" = "known_hosts tunnel.env "
+printf '[192.0.2.10]:2222 ssh-ed25519 %s\n' "$RELAY_PUB" >"$TEST_TMP/kh-ip"
+expect 0 "ziel: IP-Adresse mit Port 2222 ([host]:port)" "$RT" ziel root@192.0.2.10 2222 "$TEST_TMP/kh-ip"
+check "ziel: neuer Port in tunnel.env" grep -qx 'RELAY_SSH_PORT=2222' "$TUN_ETC/tunnel.env"
+printf '2001:db8::10 ssh-ed25519 %s\n' "$RELAY_PUB" >"$TEST_TMP/kh-v6"
+expect 0 "ziel: IPv6-Adresse" "$RT" ziel tunnel@2001:db8::10 22 "$TEST_TMP/kh-v6"
+# Ein Fehler lässt die vorherige Einrichtung unangetastet
+cp "$TUN_ETC/tunnel.env" "$TEST_TMP/env-vorher"
+expect 2 "ziel: Fehler nach erfolgreicher Einrichtung" "$RT" ziel tunnel@relay.example.test 22 "$TEST_TMP/kh-fremd"
+check "ziel: bei einem Fehler bleibt tunnel.env unverändert" cmp -s "$TUN_ETC/tunnel.env" "$TEST_TMP/env-vorher"
+
+# schluessel: Schlüssel anlegen, genau eine Zeile für authorized_keys, nie der private Schlüssel
+"$RT" schluessel >"$TEST_TMP/schluessel.out" 2>"$TEST_TMP/schluessel.err"
+check "schluessel: genau eine Ausgabezeile mit restrict, port-forwarding, permitlisten" sh -c "test \"\$(wc -l <'$TEST_TMP/schluessel.out' | tr -d ' ')\" = 1 && grep -Eq '^restrict,port-forwarding,permitlisten=\"127\\.0\\.0\\.1:9000\" ssh-ed25519 AAAA[A-Za-z0-9+/]+=* bakery-tunnel\$' '$TEST_TMP/schluessel.out'"
+check "schluessel: privater Schlüssel 600 und nirgends ausgegeben" sh -c "test '$(file_mode "$TUN_ETC/id_ed25519")' = 600 && grep -q 'BEGIN OPENSSH PRIVATE KEY' '$TUN_ETC/id_ed25519' && ! grep -rq 'PRIVATE KEY' '$TEST_TMP/schluessel.out' '$TEST_TMP/schluessel.err'"
+check "schluessel: keine .pub-Datei auf der Box" test ! -e "$TUN_ETC/id_ed25519.pub"
+"$RT" schluessel >"$TEST_TMP/schluessel2.out" 2>/dev/null
+check "schluessel: zweiter Aufruf legt keinen neuen Schlüssel an (gleiche Zeile)" cmp -s "$TEST_TMP/schluessel.out" "$TEST_TMP/schluessel2.out"
+expect 2 "schluessel: mit Argument abgelehnt" "$RT" schluessel foo
+
+# status: Unit-Zustand (ohne systemd nur Hinweis) und ob 127.0.0.1:8082 antwortet (hier: Stub bzw. geschlossener Port)
+start_stub "$P_API" "$TEST_TMP/status-stub.log"
+expect 0 "status: Ausgang antwortet" env TUNNEL_LOCAL_URL="http://127.0.0.1:$P_API" "$RT" status
+check "status: nennt Ziel und Antwort, nie den Schlüssel" sh -c "grep -q 'antwortet (HTTP 200)' '$TEST_TMP/last.log' && grep -q 'RELAY_SSH=' '$TEST_TMP/last.log' && ! grep -q 'PRIVATE' '$TEST_TMP/last.log'"
+stop_stub "$P_API"
+expect 1 "status: Ausgang antwortet nicht -> Exit 1" env TUNNEL_LOCAL_URL="http://127.0.0.1:$P_CLOSED" "$RT" status
+unset TUNNEL_ETC
 
 # ---------------------------------------------------------------------------
 echo
