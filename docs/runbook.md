@@ -1240,11 +1240,15 @@ prüft sshd, nftables und Caddy.
    bei einer **späteren** Anmeldung beweist nichts (er wurde dann ja schon akzeptiert).
 4. **DNS bei STRATO:** `A`- (und `AAAA`-)Eintrag `api.baeckerei-heusser.de` auf die Adressen der VM,
    TTL 300 s. Kein DNS-Umzug.
-5. **Erst wenn der Name auflöst:** auf der VM `systemctl restart caddy` (Let's Encrypt wartet nach
-   fehlgeschlagenen Versuchen mit Backoff; der Neustart holt das Zertifikat sofort nach).
-6. **Prüfen:** `sudo relay-selbsttest` (alles „ok“), `cat /root/RELAY-FEHLER-*` darf es nicht geben,
-   von außen `curl -si https://api.baeckerei-heusser.de/api/extern/x` (503, `Retry-After: 300`) und
-   `.../x` (404). `/var/log/relay-setup.log` zeigt den Verlauf der Einrichtung.
+5. **Prüfen, sobald der Name auflöst** (auf dem Mac, aus dem Repo):
+   `VM_KEY=~/.ssh/<schlüssel> bash deploy/relay/vm-check.sh <vm-ipv4> SHA256:<fingerabdruck>`. Das Skript
+   vergleicht den Hostschlüssel mit dem Fingerabdruck aus Schritt 3 (erst dann meldet es sich an),
+   prüft DNS, cloud-init, `/root/RELAY-FEHLER-*` und `relay-selbsttest`, startet Caddy neu (Let's
+   Encrypt wartet nach fehlgeschlagenen Versuchen sonst mit Backoff) und prüft von außen: 503 mit CORS
+   für die Apps, 404 sonst, HTTP → HTTPS, Admin-Port zu. Es fasst die Box nicht an.
+6. Von Hand dasselbe: `sudo relay-selbsttest` (alles „ok“), `/root/RELAY-FEHLER-*` darf es nicht geben,
+   `curl -si https://api.baeckerei-heusser.de/api/extern/x` (503, `Retry-After: 300`), `/x` (404).
+   `/var/log/relay-setup.log` zeigt den Verlauf der Einrichtung.
 7. **Auftragsverarbeitungsvertrag (AVV)** mit Hetzner in der Hetzner-Konsole abschließen
    (Datenschutzerklärung: PR #278).
 8. Optional: in der **Hetzner-Cloud-Firewall** Port 22 auf eigene Adressen beschränken (zusätzlich zu

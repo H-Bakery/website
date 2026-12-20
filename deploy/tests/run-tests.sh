@@ -406,6 +406,8 @@ fi
 echo "Öffentlicher Server (deploy/relay/Caddyfile): Platzhalter 503, CORS, Umgehungspfade, Fremd-Hosts"
 
 RELAY_CF="$REPO_ROOT/deploy/relay/Caddyfile"
+check "vm-check.sh: Bash-Syntax" bash -n "$REPO_ROOT/deploy/relay/vm-check.sh"
+check "vm-check.sh: ausführbar, fasst die Box nicht an (kein connect.sh, kein bakery.env)" sh -c "test -x '$REPO_ROOT/deploy/relay/vm-check.sh' && ! grep -Eq 'connect\.sh|bakery\.env|systemctl (enable|start)' '$REPO_ROOT/deploy/relay/vm-check.sh'"
 APP_ORIGIN="https://xn--bckerei-heusser-0kb.de"
 check "VM-Caddyfile: Positivliste (@extern) Byte für Byte wie auf der Box (Caddyfile)" sh -c "test -n \"\$(grep -F '@extern expression ' '$RELAY_CF')\" && test \"\$(grep -F '@extern expression ' '$RELAY_CF')\" = \"\$(grep -F '@extern expression ' '$CADDY_DIR/Caddyfile')\""
 check "VM-Caddyfile: Positivliste wie in Caddyfile.lan-http" sh -c "test \"\$(grep -F '@extern expression ' '$RELAY_CF')\" = \"\$(grep -F '@extern expression ' '$CADDY_DIR/Caddyfile.lan-http')\""
