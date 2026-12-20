@@ -179,7 +179,7 @@ export default function DatenschutzPage() {
           oder die dort entstehen, werden dagegen nicht bei GitHub Pages,
           sondern auf einem eigenen Server der Bäckerei in Deutschland
           verarbeitet. Die Apps erreichen diesen Server über eine verschlüsselte
-          Verbindung (siehe „Tailscale Funnel“ unten).
+          Verbindung (siehe „Server bei Hetzner“ unten).
         </P>
 
         <LegalSection
@@ -302,60 +302,42 @@ export default function DatenschutzPage() {
             <strong>nicht für Werbung</strong>, erstellen keine Profile und
             geben sie nicht an Dritte weiter. Eine Weitergabe erfolgt nur an die
             technischen Dienstleister, die für den Betrieb nötig sind (GitHub
-            Pages für die Auslieferung der Seiten, Tailscale für die Verbindung,
-            siehe unten).
+            Pages für die Auslieferung der Seiten, Hetzner für den
+            Durchleitungs-Server, siehe unten).
           </P>
         </LegalSection>
 
-        <LegalSection title="Tailscale Funnel" level="h3">
+        <LegalSection title="Server bei Hetzner" level="h3">
           <P>
-            Der öffentliche Zugang der Apps zu unserem Server läuft über den
-            Dienst „Tailscale Funnel“. Ihr Browser verbindet sich dabei mit
-            Relay-Servern von Tailscale, die die Verbindung an unseren Server
-            weiterleiten. Die TLS-Verschlüsselung wird erst auf unserem Server
-            beendet. Nach den Angaben von Tailscale entschlüsseln die
-            Funnel-Relay-Server den Datenverkehr nicht; Tailscale kann den
-            Inhalt (zum Beispiel Ihre Bestellung) daher nicht lesen.
+            Der öffentliche Zugang der Apps zu unserem Server läuft über einen
+            kleinen Server („Relay“), den wir bei der Hetzner Online GmbH,
+            Industriestr. 25, 91710 Gunzenhausen, Deutschland (nachfolgend
+            „Hetzner“) mieten. Er steht in einem Rechenzentrum in Deutschland
+            und ist unter der Adresse https://api.baeckerei-heusser.de
+            erreichbar. Mit Hetzner besteht ein Auftragsverarbeitungsvertrag
+            nach Art. 28 DSGVO.
+            {/* PRÜFEN: AVV mit Hetzner in der Hetzner Console abgeschlossen? */}
           </P>
           <P>
-            Anbieter ist Tailscale Inc. bzw. Tailscale US Inc.
-            {/* PRÜFEN: Vertragspartner und Anschrift. Laut Tailscale-Nutzungsbedingungen (Schedule A) ist es für Konten bis 2. September 2024 „Tailscale Inc.“ (Kanada, 100 King Street West, Suite 6200, Toronto, ON M5X 1B8) und für Konten ab 3. September 2024 „Tailscale US Inc.“ (Delaware, 447 Sutter St Ste 405 #543, San Francisco, CA 94108, USA). Das Eröffnungsdatum unseres Kontos prüfen und genau eine Variante eintragen. */}{' '}
-            Tailscale verarbeitet technische Verbindungsdaten, insbesondere Ihre
-            IP-Adresse und Angaben zur Verbindung (zum Beispiel Zeitpunkt), um
-            die Verbindung herzustellen. Inhalte der Anfragen sieht Tailscale
-            nach eigenen Angaben nicht.
+            Der Relay speichert keine Kunden- oder Partnerdaten. Er reicht Ihre
+            verschlüsselten (HTTPS-)Anfragen nur über eine verschlüsselte
+            Verbindung an den eigenen Server der Bäckerei weiter; dort werden
+            alle Daten gespeichert und verarbeitet. Da die TLS-Verschlüsselung
+            auf dem Relay endet, verarbeitet er den Inhalt Ihrer Anfrage während
+            der Weiterleitung im Arbeitsspeicher. Auf dem Relay werden keine
+            Zugriffsprotokolle geführt. Ihre IP-Adresse wird dort nur im
+            Arbeitsspeicher verwendet, um die Zahl der Anfragen zu begrenzen
+            (wie oben für den Server der Bäckerei beschrieben).
           </P>
           <P>
-            Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO: Wir haben ein
-            berechtigtes Interesse daran, die Apps ohne eigene öffentlich
-            erreichbare Server-Adresse und ohne Freigabe in unserem Netzwerk
-            sicher bereitzustellen. Sie können dieser Verarbeitung nach Art. 21
-            DSGVO widersprechen (siehe Ziffer 9).
-          </P>
-          <P>
-            Tailscale ist ein Unternehmen mit Sitz in Nordamerika; eine
-            Verarbeitung außerhalb der EU ist möglich. Tailscale stützt
-            Übermittlungen aus der EU/dem EWR nach eigenen Angaben auf
-            Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO), die Teil
-            seiner Auftragsverarbeitungsvereinbarung sind. Weitere
-            Informationen:{' '}
-            <Link
-              href="https://tailscale.com/privacy-policy"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              tailscale.com/privacy-policy
-            </Link>{' '}
-            und{' '}
-            <Link
-              href="https://tailscale.com/kb/1223/funnel"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              tailscale.com/kb/1223/funnel
-            </Link>
-            .
-            {/* PRÜFEN: (1) Ob mit Tailscale eine Auftragsverarbeitungsvereinbarung (DPA, tailscale.com/dpa) tatsächlich abgeschlossen ist bzw. automatisch gilt. (2) Die Datenschutzerklärung von Tailscale nennt kein EU-US Data Privacy Framework; die DPA nennt nur SCCs (EU, UK, CH). Ein Angemessenheitsbeschluss für Kanada wird von Tailscale nicht erwähnt und hier daher nicht behauptet; ob er für die kanadische Gesellschaft angeführt werden soll, rechtlich prüfen. (3) Ob die Relay-Server im Einzelfall außerhalb der EU stehen, ist nicht belegt. (4) Tailscale-Hinweis: Vertreter in der EU laut Privacy Policy: European Data Protection Office (EDPO), Dublin. */}
+            Als Betreiber des Rechenzentrums speichert Hetzner eigene technische
+            Daten, zum Beispiel zum Schutz vor Angriffen (DDoS-Schutz).
+            Rechtsgrundlage für den Betrieb des Relays ist Art. 6 Abs. 1 lit. f
+            DSGVO: Wir haben ein berechtigtes Interesse daran, die Apps sicher
+            und ohne Freigabe in unserem eigenen Netzwerk bereitzustellen. Sie
+            können dieser Verarbeitung nach Art. 21 DSGVO widersprechen (siehe
+            Ziffer 9). Eine Übermittlung in ein Drittland findet in diesem
+            Zusammenhang nicht statt.
           </P>
         </LegalSection>
       </LegalSection>

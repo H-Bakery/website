@@ -39,7 +39,7 @@ describe('DatenschutzPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('covers the Kunden-App, the Partnerportal and Tailscale Funnel', () => {
+  it('covers the Kunden-App, the Partnerportal and the Hetzner relay', () => {
     renderWithTheme(<DatenschutzPage />)
     expect(
       screen.getByRole('heading', {
@@ -48,8 +48,10 @@ describe('DatenschutzPage', () => {
       })
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'Tailscale Funnel', level: 3 })
+      screen.getByRole('heading', { name: 'Server bei Hetzner', level: 3 })
     ).toBeInTheDocument()
+    expect(screen.queryByText(/Tailscale/)).not.toBeInTheDocument()
+    expect(screen.getAllByText(/Hetzner Online GmbH/).length).toBeGreaterThan(0)
     expect(
       screen.getByRole('heading', { name: /Partnerportal für Geschäftskunden/ })
     ).toBeInTheDocument()
