@@ -39,6 +39,7 @@ export default function DatenschutzPage() {
         ueberblick: 'Überblick',
         verantwortung: 'Verantwortung',
         hosting: 'Hosting',
+        apps: 'Apps',
         kontakt: 'Kontakt',
         karte: 'Karte',
         speicherung: 'Speicherung',
@@ -65,6 +66,13 @@ export default function DatenschutzPage() {
           keine Werbenetzwerke ein. Personenbezogene Daten werden nur in dem
           Umfang verarbeitet, der für den technischen Betrieb der Website
           erforderlich ist, oder wenn Sie selbst mit uns Kontakt aufnehmen.
+        </P>
+        <P>
+          Unter derselben Adresse betreiben wir außerdem die Kunden-App und das
+          Partnerportal. Dort verarbeiten wir mehr Daten, etwa Ihre Kundenkarte,
+          Bestellungen oder ein Partnerkonto; das beschreibt Ziffer 4. Auch
+          diese Apps verwenden keine Cookies und keine Analyse- oder
+          Tracking-Tools.
         </P>
       </LegalSection>
 
@@ -161,7 +169,181 @@ export default function DatenschutzPage() {
       </LegalSection>
 
       {/* 4 */}
-      <LegalSection id="kontakt" title="4. Kontaktaufnahme">
+      <LegalSection id="apps" title="4. Kunden-App und Partnerportal">
+        <P>
+          Zusätzlich zur Website bieten wir zwei Web-Apps an, die unter
+          denselben Adressen laufen: die <strong>Kunden-App</strong> (unter
+          „/app/“) und das <strong>Partnerportal</strong> (unter „/partner/“).
+          Die Seiten der Apps werden wie diese Website bei GitHub Pages
+          ausgeliefert (siehe Ziffer 3). Die Daten, die Sie in den Apps eingeben
+          oder die dort entstehen, werden dagegen nicht bei GitHub Pages,
+          sondern auf einem eigenen Server der Bäckerei in Deutschland
+          verarbeitet. Die Apps erreichen diesen Server über eine verschlüsselte
+          Verbindung (siehe „Server bei Hetzner“ unten).
+        </P>
+
+        <LegalSection
+          title="Kunden-App (Tagesbrot-Karte und Vorbestellung)"
+          level="h3"
+        >
+          <P>
+            Die Kunden-App funktioniert ohne Registrierung. Wir verarbeiten
+            folgende Daten:
+          </P>
+          <Ul
+            items={[
+              <>
+                <strong>Kundenkarte:</strong> Beim ersten Öffnen legt der Server
+                eine zufällige Kartennummer und ein Geheimnis an. Auf dem Server
+                gespeichert werden die Kartennummer, nur ein Prüfwert (Hash) des
+                Geheimnisses, der Kartenstand mit den einzelnen Stempeln,
+                Prämien und eingelösten Gutscheinen samt Zeitpunkt sowie
+                technische Sitzungsdaten (Zeitpunkt, Ablauf und der gekürzte
+                Browsertyp „User-Agent“ der Sitzung). Die Karte enthält keinen
+                Namen und keine E-Mail-Adresse.
+              </>,
+              <>
+                <strong>Stempeln und Einlösen:</strong> Stempel, Prämien und
+                Gutscheine werden nur in der Bäckerei gebucht, wenn Sie den
+                QR-Code Ihrer Karte vorzeigen. Der Code ändert sich im
+                Minutentakt. Falsche Codes an der Theke werden gezählt, um
+                Missbrauch zu begrenzen.
+              </>,
+              <>
+                <strong>Vorbestellung:</strong> Wenn Sie in der App
+                vorbestellen, verarbeiten wir die bestellten Artikel, Ihren
+                Namen, Ihre Telefonnummer, den Abholtag und die Abholzeit sowie
+                Ihre optionale Anmerkung. Die Bestellung gelangt in den
+                Bestell-Eingang der Bäckerei und wird erst nach Prüfung durch
+                unser Personal übernommen. Wir bestätigen Ihnen die Bestellung
+                oder fragen bei Bedarf in der App zurück.
+              </>,
+            ]}
+          />
+          <P>
+            Zweck ist die Bereitstellung der Kundenkarte, das Einlösen Ihrer
+            Stempel und Gutscheine sowie die Entgegennahme und Abwicklung Ihrer
+            Vorbestellung. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO
+            (Erfüllung eines Vertrags bzw. vorvertragliche Maßnahmen auf Ihre
+            Anfrage). Die Nutzung der Kundenkarte ist freiwillig; Sie können
+            weiterhin ohne App bei uns einkaufen und bestellen.
+          </P>
+          <P>
+            <strong>Speicherdauer:</strong> Daten einer Vorbestellung (Name,
+            Telefonnummer, Anmerkung und Artikel im Bestell-Eingang) werden
+            automatisch anonymisiert, und zwar 14 Tage nachdem wir die
+            Bestellung bearbeitet haben bzw. spätestens 30 Tage nach ihrem
+            Eingang, wenn sie unbearbeitet blieb; danach besteht auch keine
+            Verbindung mehr zu Ihrer Karte. Soweit eine bearbeitete Bestellung
+            als Verkauf oder Rechnung in unsere Buchführung eingeht, gelten für
+            diese Unterlagen die gesetzlichen Aufbewahrungsfristen. Die
+            Kartendaten (Kartennummer, Kartenstand und Buchungen) bewahren wir
+            auf, solange die Karte genutzt wird.
+            {/* PRÜFEN: Die Kunden-App sagt unter „Mehr › Ihre Daten“: „wir löschen sie nach der Abholung“; technisch läuft die Anonymisierung nach 14/30 Tagen (docs/domains/kundenkarte.md). App-Text oder diese Erklärung angleichen. */}
+            {/* OFFEN: Löschfrist ungenutzter Karten – Entscheidung des Inhabers */}
+            {/* PRÜFEN: Aufbewahrung der Buchungen (Stempel/Einlösungen) einer Karte nach Sperrung oder Löschung durch den Inhaber, und ob die Anonymisierung nach 14/30 Tagen auch nachträglich genutzte Karten-Verknüpfungen (Bestell-Nr.) in der Buchführung erfasst – im Code/Docs nicht eindeutig. */}
+            Sitzungsdaten werden spätestens 30 Tage nach Ablauf der Sitzung
+            (Gültigkeit 14 Tage) gelöscht.
+          </P>
+        </LegalSection>
+
+        <LegalSection title="Partnerportal für Geschäftskunden" level="h3">
+          <P>
+            Das Partnerportal richtet sich an Geschäftskunden der Bäckerei, zum
+            Beispiel Vereine oder Märkte. Ein Konto entsteht nur auf Einladung:
+            Wir legen den Geschäftskunden an und senden einen einmaligen
+            Einladungslink (7 Tage gültig), über den die eingeladene Person ihr
+            Passwort selbst festlegt. Wir verarbeiten:
+          </P>
+          <Ul
+            items={[
+              'Stammdaten des Geschäftskunden (Name, Art, Kontakt, Anschrift, Notizen der Bäckerei),',
+              'Zugangsdaten der Kontoinhaberin bzw. des Kontoinhabers (Anmeldename, Anzeigename, das Passwort nur als Prüfwert/Hash, den Prüfwert des Einladungslinks),',
+              'Bestellanfragen aus dem Portal (Artikel, Mengen, Wunschtermin, Anmerkung) samt Status und, bei Ablehnung, dem Grund,',
+              'zugeordnete Rechnungen und deren Zahlungsstatus sowie technische Sitzungsdaten (Zeitpunkt, Ablauf, gekürzter Browsertyp).',
+            ]}
+          />
+          <P>
+            Zweck ist die Abwicklung der Geschäftsbeziehung: Bestellungen
+            aufgeben und nachverfolgen, Rechnungen einsehen. Rechtsgrundlage ist
+            Art. 6 Abs. 1 lit. b DSGVO; soweit Daten von Ansprechpersonen eines
+            Unternehmens oder Vereins betroffen sind, Art. 6 Abs. 1 lit. f DSGVO
+            (berechtigtes Interesse an der Geschäftsabwicklung). Jeder
+            Geschäftskunde sieht nur seine eigenen Daten.
+          </P>
+          <P>
+            <strong>Speicherdauer:</strong> Konto- und Stammdaten bewahren wir
+            auf, solange die Geschäftsbeziehung besteht; ein gesperrter oder
+            entfernter Zugang wirkt sofort. Bestellungen und Rechnungen bewahren
+            wir so lange auf, wie es handels- und steuerrechtliche
+            Aufbewahrungspflichten verlangen. Sitzungsdaten werden wie bei der
+            Kunden-App spätestens 30 Tage nach Ablauf der Sitzung gelöscht.
+            {/* PRÜFEN: konkrete Löschfrist für Stammdaten und Portal-Bestellanfragen (Eingang) nach Ende der Geschäftsbeziehung – im Code gibt es dafür keine automatische Frist. */}
+          </P>
+        </LegalSection>
+
+        <LegalSection title="Sicherheit, Weitergabe und Werbung" level="h3">
+          <P>
+            Zum Schutz vor Missbrauch (zum Beispiel automatisiertes
+            Durchprobieren von Zugangsdaten oder Massenbestellungen) begrenzen
+            wir die Zahl von Anmeldungen und Anfragen. Dafür wird die IP-Adresse
+            nur im Arbeitsspeicher des Servers für die Dauer des jeweiligen
+            Zeitfensters (Minuten bis eine Stunde) ausgewertet und nicht
+            gespeichert. Das Zugriffsprotokoll des Servers für diese
+            Schnittstelle enthält nur Methode, Pfad und Antwortcode, aber keine
+            IP-Adresse, keine Parameter und keine Inhalte. Fehlgeschlagene
+            Anmeldungen werden nur als Zahl ohne Namen im Protokoll
+            festgehalten. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; unser
+            berechtigtes Interesse ist die Sicherheit und Verfügbarkeit der
+            Apps.
+          </P>
+          <P>
+            Wir verwenden Ihre Daten aus den Apps{' '}
+            <strong>nicht für Werbung</strong>, erstellen keine Profile und
+            geben sie nicht an Dritte weiter. Eine Weitergabe erfolgt nur an die
+            technischen Dienstleister, die für den Betrieb nötig sind (GitHub
+            Pages für die Auslieferung der Seiten, Hetzner für den
+            Durchleitungs-Server, siehe unten).
+          </P>
+        </LegalSection>
+
+        <LegalSection title="Server bei Hetzner" level="h3">
+          <P>
+            Der öffentliche Zugang der Apps zu unserem Server läuft über einen
+            kleinen Server („Relay“), den wir bei der Hetzner Online GmbH,
+            Industriestr. 25, 91710 Gunzenhausen, Deutschland (nachfolgend
+            „Hetzner“) mieten. Er steht in einem Rechenzentrum in Deutschland
+            und ist unter der Adresse https://api.baeckerei-heusser.de
+            erreichbar. Mit Hetzner besteht ein Auftragsverarbeitungsvertrag
+            nach Art. 28 DSGVO.
+            {/* PRÜFEN: AVV mit Hetzner in der Hetzner Console abgeschlossen? */}
+          </P>
+          <P>
+            Der Relay speichert keine Kunden- oder Partnerdaten. Er reicht Ihre
+            verschlüsselten (HTTPS-)Anfragen nur über eine verschlüsselte
+            Verbindung an den eigenen Server der Bäckerei weiter; dort werden
+            alle Daten gespeichert und verarbeitet. Da die TLS-Verschlüsselung
+            auf dem Relay endet, verarbeitet er den Inhalt Ihrer Anfrage während
+            der Weiterleitung im Arbeitsspeicher. Auf dem Relay werden keine
+            Zugriffsprotokolle geführt. Ihre IP-Adresse wird dort nur im
+            Arbeitsspeicher verwendet, um die Zahl der Anfragen zu begrenzen
+            (wie oben für den Server der Bäckerei beschrieben).
+          </P>
+          <P>
+            Als Betreiber des Rechenzentrums speichert Hetzner eigene technische
+            Daten, zum Beispiel zum Schutz vor Angriffen (DDoS-Schutz).
+            Rechtsgrundlage für den Betrieb des Relays ist Art. 6 Abs. 1 lit. f
+            DSGVO: Wir haben ein berechtigtes Interesse daran, die Apps sicher
+            und ohne Freigabe in unserem eigenen Netzwerk bereitzustellen. Sie
+            können dieser Verarbeitung nach Art. 21 DSGVO widersprechen (siehe
+            Ziffer 9). Eine Übermittlung in ein Drittland findet in diesem
+            Zusammenhang nicht statt.
+          </P>
+        </LegalSection>
+      </LegalSection>
+
+      {/* 5 */}
+      <LegalSection id="kontakt" title="5. Kontaktaufnahme">
         <LegalSection title="Telefon und E-Mail" level="h3">
           <P>
             Wenn Sie uns per Telefon oder E-Mail kontaktieren – zum Beispiel um
@@ -243,8 +425,8 @@ export default function DatenschutzPage() {
         </LegalSection>
       </LegalSection>
 
-      {/* 5 */}
-      <LegalSection id="karte" title="5. Kartendienst OpenStreetMap">
+      {/* 6 */}
+      <LegalSection id="karte" title="6. Kartendienst OpenStreetMap">
         <P>
           Auf unserer Website binden wir zur Anfahrtsbeschreibung eine Karte des
           Kartendienstes OpenStreetMap ein. Anbieter ist die OpenStreetMap
@@ -283,10 +465,10 @@ export default function DatenschutzPage() {
         </P>
       </LegalSection>
 
-      {/* 6 */}
+      {/* 7 */}
       <LegalSection
         id="speicherung"
-        title="6. Lokale Speicherung im Browser, Schriftarten und Cookies"
+        title="7. Lokale Speicherung im Browser, Schriftarten und Cookies"
       >
         <P>
           Diese Website verwendet <strong>keine Cookies</strong>. Um bestimmte
@@ -297,7 +479,8 @@ export default function DatenschutzPage() {
         <Ul
           items={[
             'Ihre gewählte Darstellungseinstellung (helles/dunkles Design),',
-            'Ihre Entscheidung zum Laden der OpenStreetMap-Karte.',
+            'Ihre Entscheidung zum Laden der OpenStreetMap-Karte,',
+            'der Warenkorb, der letzte Abholort und, wenn Sie „Auf diesem Gerät merken“ ankreuzen, Ihr Name (siehe Ziffer 5, WhatsApp).',
           ]}
         />
         <P>
@@ -306,6 +489,65 @@ export default function DatenschutzPage() {
           nach § 25 Abs. 2 Nr. 2 TDDDG ohne Einwilligung zulässig. Sie können
           diese Daten jederzeit über die Einstellungen Ihres Browsers löschen.
         </P>
+
+        <LegalSection title="Kunden-App und Partnerportal" level="h3">
+          <P>
+            Auch die beiden Apps verwenden <strong>keine Cookies</strong>. Sie
+            speichern aber Informationen auf Ihrem Gerät. Die Karte und die
+            Anmeldedaten gehen nur an unseren Server (nicht an Dritte), wenn die
+            App sich anmeldet oder Daten abruft.
+          </P>
+          <Ul
+            items={[
+              <>
+                <strong>Kunden-App, dauerhaft (Local Storage):</strong> Ihre
+                Kartennummer, das Geheimnis der Karte, der Schlüssel für den
+                QR-Code, der zuletzt abgerufene Kartenstand (damit die Karte
+                auch ohne Netz angezeigt werden kann) und, nach einer
+                Bestellung, Name und Telefonnummer der letzten Bestellung zum
+                Vorausfüllen. Wer das Geheimnis kennt, kann die Karte nutzen;
+                geben Sie den Übertragen-Link daher nur an Personen weiter,
+                denen Sie vertrauen.
+              </>,
+              <>
+                <strong>
+                  Beide Apps, nur bis der Tab geschlossen wird (Session
+                  Storage):
+                </strong>{' '}
+                ein Erneuerungs-Token für die Anmeldung beim Server und eine
+                zufällige Kennung des Tabs. Das kurzlebige Zugriffs-Token liegt
+                nur im Arbeitsspeicher.
+              </>,
+              <>
+                <strong>Beide Apps (Local Storage):</strong> ein kleines
+                Verzeichnis geöffneter Tabs (nur zufällige Kennungen mit
+                Zeitstempel, keine Tokens), damit ein kopierter Tab die
+                Anmeldung nicht doppelt nutzt.
+              </>,
+              <>
+                <strong>
+                  Beide Apps (Zwischenspeicher des Browsers, „Cache Storage“,
+                  über einen Service Worker):
+                </strong>{' '}
+                die statischen Dateien der App (Seiten, Symbol,
+                Offline-Hinweis), damit sie schneller und teilweise ohne Netz
+                startet. Daten der Schnittstelle und Anmeldedaten werden dort
+                nicht abgelegt.
+              </>,
+            ]}
+          />
+          <P>
+            Diese Speicherung und der Zugriff darauf sind erforderlich, um den
+            von Ihnen ausdrücklich gewünschten Dienst (Karte anzeigen,
+            angemeldet bleiben, App offline öffnen) bereitzustellen, und daher
+            nach § 25 Abs. 2 Nr. 2 TDDDG ohne Einwilligung zulässig. Die weitere
+            Verarbeitung richtet sich nach Ziffer 4. Sie können die Daten
+            jederzeit löschen: in der Kunden-App unter „Mehr“ mit „Karte von
+            diesem Handy entfernen“ oder über die Website-Daten Ihres Browsers.
+            Ohne den Übertragen-Link ist die Karte danach nicht mehr auf diesem
+            Gerät.
+          </P>
+        </LegalSection>
         <P>
           Die auf dieser Website verwendeten Schriftarten werden{' '}
           <strong>lokal von unserem eigenen Server</strong> geladen. Eine
@@ -314,8 +556,8 @@ export default function DatenschutzPage() {
         </P>
       </LegalSection>
 
-      {/* 7 */}
-      <LegalSection title="7. Links zu sozialen Netzwerken und externen Seiten">
+      {/* 8 */}
+      <LegalSection title="8. Links zu sozialen Netzwerken und externen Seiten">
         <P>
           Unsere Website enthält Links zu unseren Profilen bei Instagram und
           Facebook (Meta Platforms Ireland Ltd.) sowie zu unserem
@@ -328,8 +570,8 @@ export default function DatenschutzPage() {
         </P>
       </LegalSection>
 
-      {/* 8 */}
-      <LegalSection id="rechte" title="8. Ihre Rechte als betroffene Person">
+      {/* 9 */}
+      <LegalSection id="rechte" title="9. Ihre Rechte als betroffene Person">
         <P>
           Ihnen stehen hinsichtlich Ihrer personenbezogenen Daten folgende
           Rechte zu:
@@ -417,16 +659,16 @@ export default function DatenschutzPage() {
         </LegalSection>
       </LegalSection>
 
-      {/* 9 */}
-      <LegalSection title="9. Keine automatisierte Entscheidungsfindung">
+      {/* 10 */}
+      <LegalSection title="10. Keine automatisierte Entscheidungsfindung">
         <P>
           Wir verwenden keine automatisierte Entscheidungsfindung oder Profiling
           im Sinne von Art. 22 DSGVO.
         </P>
       </LegalSection>
 
-      {/* 10 */}
-      <LegalSection title="10. Änderung dieser Datenschutzerklärung">
+      {/* 11 */}
+      <LegalSection title="11. Änderung dieser Datenschutzerklärung">
         <P>
           Wir behalten uns vor, diese Datenschutzerklärung anzupassen, damit sie
           stets den aktuellen rechtlichen Anforderungen entspricht oder um
