@@ -1,0 +1,261 @@
+#cloud-config
+# Bäckerei-Relay (Hetzner Cloud, Debian 13) - einfügen im Feld "Cloud config" beim
+# Anlegen des Servers. Speichert keine Daten; Anleitung: docs/runbook.md §7.1.
+# Enthält keine Schlüssel und keine Adressen des Inhabers: den öffentlichen
+# SSH-Schlüssel des Inhabers wählt er in der Hetzner-Konsole aus, den der Box
+# trägt er danach in /home/tunnel/.ssh/authorized_keys ein.
+# VOR dem Einfügen: Fingerabdruck in /usr/local/sbin/relay-caddy-installieren prüfen.
+
+package_update: true
+package_upgrade: true
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - nftables
+  - unattended-upgrades
+  - apt-listchanges
+
+write_files:
+  - path: /usr/local/share/relay/Caddyfile
+    owner: root:root
+    permissions: "0644"
+    content: |
+      # Hetzner-Relay - öffentlicher Zugang für die Kunden-App und das Partnerportal
+      # (docs/runbook.md §7.1). Läuft auf einer kleinen VM in Deutschland und
+      # SPEICHERT NICHTS: kein Zugriffsprotokoll, keine Daten, keine Zugangsdaten
+      # zur Box. Die VM hat keinen Weg zur Box; die Box öffnet von sich aus einen
+      # SSH-Reverse-Tunnel (`ssh -R 127.0.0.1:9000:127.0.0.1:8082`), der auf der VM
+      # nur als 127.0.0.1:9000 ankommt.
+      #
+      #   Browser -> https://{$RELAY_HOST}  (Let's Encrypt, Caddy auf der VM)
+      #     nur /api/extern/*  -> 127.0.0.1:9000  (Tunnel)  -> Box: Caddy 127.0.0.1:8082
+      #
+      # Der Relay nimmt dieselbe Positivliste auf dem ROHEN Request-Target wie die
+      # Box (der Ausdruck unten ist Byte für Byte der aus deploy/caddy/Caddyfile;
+      # deploy/tests/run-tests.sh vergleicht beide). Er setzt X-Forwarded-For auf die
+      # Adresse des Besuchers - ein mitgeschicktes XFF wird ersetzt, nie ergänzt - und
+      # entfernt Kopfzeilen, denen die Box misstrauen würde.
+      #
+      # RELAY_HOST kommt aus einem systemd-Drop-in (cloud-init.yaml), z. B.
+      # api.baeckerei-heusser.de. Kein E-Mail-Eintrag für Let's Encrypt nötig.
+      {
+      	# Admin-Schnittstelle bleibt auf dem Standard (nur localhost:2019).
+      	# Kein Zugriffsprotokoll (Caddy schreibt keines, solange kein `log` in der
+      	# Site steht). Fehlermeldungen von Caddy enthalten sonst die ganze Anfrage
+      	# (URI, Adressen): das Feld `request` wird aus dem Standardprotokoll entfernt.
+      	log {
+      		format filter {
+      			wrap console
+      			fields {
+      				request delete
+      			}
+      		}
+      	}
+      }
+
+      (sicherheitskoepfe) {
+      	header {
+      		X-Content-Type-Options "nosniff"
+      		Referrer-Policy "no-referrer"
+      		Strict-Transport-Security "max-age=31536000"
+      		-Server
+      	}
+      }
+
+      {$RELAY_HOST} {
+      	import sicherheitskoepfe
+
+      	request_body {
+      		max_size 64KB
+      	}
+
+      	@extern expression `{http.request.uri}.matches("^/api/extern(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
+      	handle @extern {
+      		reverse_proxy 127.0.0.1:9000 {
+      			header_up X-Forwarded-For {remote_host}
+      			# Nichts von einem Cloudflare-, Tailscale- oder Proxy-Absender weiterreichen.
+      			header_up -Cf-Connecting-Ip
+      			header_up -Cf-Ray
+      			header_up -Tailscale-*
+      			header_up -Forwarded
+      			header_up -X-Real-Ip
+      			transport http {
+      				dial_timeout 3s
+      				response_header_timeout 30s
+      			}
+      		}
+      	}
+
+      	handle {
+      		respond "Nicht gefunden." 404
+      	}
+
+      	# Tunnel oder Box nicht erreichbar: 503 mit Wartezeit. Alles andere (auch ein
+      	# zu großer Körper) sieht von außen aus wie "gibt es nicht".
+      	handle_errors {
+      		import sicherheitskoepfe
+      		@nicht_erreichbar expression `{err.status_code} in [502, 503, 504]`
+      		handle @nicht_erreichbar {
+      			header Retry-After "30"
+      			respond "Gerade nicht erreichbar." 503
+      		}
+      		handle {
+      			respond "Nicht gefunden." 404
+      		}
+      	}
+      }
+
+  - path: /etc/systemd/system/caddy.service.d/relay.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      [Service]
+      Environment=RELAY_HOST=api.baeckerei-heusser.de
+
+  - path: /etc/ssh/sshd_config.d/00-relay.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      # Bäckerei-Relay: sshd-Härtung. Diese Datei muss VOR 50-cloud-init.conf gelesen
+      # werden (sshd nimmt den ersten Wert), darum der Name 00-.
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin prohibit-password
+      PermitEmptyPasswords no
+      MaxAuthTries 3
+      LoginGraceTime 20
+      AllowTcpForwarding no
+      AllowAgentForwarding no
+      X11Forwarding no
+      PermitTunnel no
+      GatewayPorts no
+      PermitUserRC no
+
+      # Der Tunnel-Benutzer: nur ein Remote-Forward auf genau 127.0.0.1:9000, keine Shell.
+      # (Match-Blöcke stehen am Ende der Datei.)
+      Match User tunnel
+          AllowTcpForwarding remote
+          PermitListen 127.0.0.1:9000
+          PermitOpen none
+          GatewayPorts no
+          PermitTTY no
+          AllowAgentForwarding no
+          X11Forwarding no
+          ForceCommand /usr/sbin/nologin
+          ClientAliveInterval 15
+          ClientAliveCountMax 3
+
+  - path: /etc/nftables.conf
+    owner: root:root
+    permissions: "0755"
+    content: |
+      #!/usr/sbin/nft -f
+      # Bäckerei-Relay: eingehend alles verboten außer SSH, HTTP (Let's Encrypt, Umleitung)
+      # und HTTPS/HTTP3. Zusätzlich gilt die Cloud-Firewall in der Hetzner-Konsole.
+      flush ruleset
+
+      table inet relay {
+          chain input {
+              type filter hook input priority 0; policy drop;
+              iif lo accept
+              ct state established,related accept
+              ct state invalid drop
+              meta l4proto { icmp, ipv6-icmp } accept
+              # DHCP-Verlängerung (Hetzner vergibt die IPv4-Adresse per DHCP)
+              udp sport 67 udp dport 68 accept
+              tcp dport { 22, 80, 443 } accept
+              udp dport 443 accept
+          }
+          chain forward {
+              type filter hook forward priority 0; policy drop;
+          }
+          chain output {
+              type filter hook output priority 0; policy accept;
+          }
+      }
+
+  - path: /etc/apt/apt.conf.d/52relay-unattended
+    owner: root:root
+    permissions: "0644"
+    content: |
+      // Bäckerei-Relay: Sicherheitsupdates automatisch, Neustart nachts 03:30.
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "03:30";
+      Unattended-Upgrade::Remove-Unused-Dependencies "true";
+      // Caddy kommt aus der Paketquelle von Cloudsmith und soll mit aktualisiert werden.
+      Unattended-Upgrade::Origins-Pattern:: "site=dl.cloudsmith.io";
+
+  - path: /usr/local/sbin/relay-caddy-installieren
+    owner: root:root
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      # Caddy aus der offiziellen Paketquelle - mit festgeschriebenem Schlüssel.
+      # Bricht ab (und installiert NICHTS), wenn der Fingerabdruck nicht stimmt.
+      #
+      # PRÜFEN vor dem Einfügen in die Hetzner-Konsole: Der Fingerabdruck unten wurde aus
+      # https://dl.cloudsmith.io/public/caddy/stable/gpg.key berechnet (2026-12-20),
+      # aber nicht unabhängig bestätigt. Gegen eine zweite Quelle vergleichen
+      # (Caddy-Dokumentation "Install" bzw. ein Rechner, der Caddy schon aus dieser
+      # Quelle bezieht: `gpg --show-keys --with-fingerprint`). Weicht er ab: hier
+      # ändern, nicht den Abbruch umgehen.
+      set -euo pipefail
+      CADDY_KEY_FPR="65760C51EDEA2017CEA2CA15155B6D79CA56EA34"
+
+      install -d -m 0755 /etc/apt/keyrings
+      tmp="$(mktemp)"
+      trap 'rm -f "$tmp"' EXIT
+      curl -fsSL --proto '=https' --tlsv1.2 https://dl.cloudsmith.io/public/caddy/stable/gpg.key -o "$tmp"
+      got="$(gpg --batch --show-keys --with-colons "$tmp" | awk -F: '$1 == "fpr" { print $10; exit }')"
+      if [ "$got" != "$CADDY_KEY_FPR" ]; then
+        echo "FEHLER: Fingerabdruck des Caddy-Schlüssels stimmt nicht (erwartet $CADDY_KEY_FPR, erhalten ${got:-nichts}) - Caddy wird NICHT installiert" >&2
+        exit 1
+      fi
+      install -m 0644 "$tmp" /etc/apt/keyrings/caddy-stable.asc
+      echo "deb [signed-by=/etc/apt/keyrings/caddy-stable.asc] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main" \
+        >/etc/apt/sources.list.d/caddy-stable.list
+      apt-get update
+      DEBIAN_FRONTEND=noninteractive apt-get install -y caddy
+
+  - path: /usr/local/sbin/relay-selbsttest
+    owner: root:root
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      # Selbsttest des Relays (als root): sshd-Regeln, Firewall, Caddy. Meldet jede
+      # Abweichung; Exit 1, wenn etwas nicht stimmt.
+      set -u
+      fail=0
+      want() { # NAME BENUTZER SCHLÜSSEL WERT
+        local got
+        got="$(sshd -T -C "user=$2,host=localhost,addr=127.0.0.1" 2>/dev/null | awk -v k="$3" '$1 == k { $1 = ""; sub(/^ /, ""); print }')"
+        if [ "$got" = "$4" ]; then echo "ok    $1"; else echo "FEHLT $1: $3 = '$got', erwartet '$4'"; fail=1; fi
+      }
+      want "root: Passwort aus" root passwordauthentication no
+      want "root: Tastatur-Abfrage aus" root kbdinteractiveauthentication no
+      want "root: kein Forwarding" root allowtcpforwarding no
+      want "tunnel: nur Remote-Forward" tunnel allowtcpforwarding remote
+      want "tunnel: nur 127.0.0.1:9000" tunnel permitlisten 127.0.0.1:9000
+      want "tunnel: kein Gateway-Port" tunnel gatewayports no
+      want "tunnel: kein Terminal" tunnel permittty no
+      want "tunnel: keine Shell" tunnel forcecommand /usr/sbin/nologin
+      want "tunnel: Keepalive 15 s" tunnel clientaliveinterval 15
+      want "tunnel: Keepalive 3x" tunnel clientalivecountmax 3
+      if nft list ruleset | grep -q 'policy drop'; then echo "ok    nftables: Eingang verboten außer Freigaben"; else echo "FEHLT nftables"; fail=1; fi
+      if systemctl is-active --quiet caddy; then echo "ok    caddy läuft"; else echo "FEHLT caddy läuft nicht"; fail=1; fi
+      if [ -s /home/tunnel/.ssh/authorized_keys ]; then echo "ok    authorized_keys gefüllt"; else echo "OFFEN authorized_keys ist noch leer (Runbook §7.1)"; fi
+      exit "$fail"
+
+runcmd:
+  - [bash, -c, "exec >>/var/log/relay-setup.log 2>&1; set -x; useradd --system --create-home --home-dir /home/tunnel --shell /usr/sbin/nologin tunnel && usermod -p '*' tunnel"]
+  - [bash, -c, "install -d -m 0700 -o tunnel -g tunnel /home/tunnel/.ssh && install -m 0600 -o tunnel -g tunnel /dev/null /home/tunnel/.ssh/authorized_keys"]
+  # sshd erst neu laden, wenn die Konfiguration gültig ist; sonst Drop-in entfernen (SSH bleibt erreichbar).
+  - [bash, -c, "sshd -t && systemctl reload ssh || { rm -f /etc/ssh/sshd_config.d/00-relay.conf; echo 'sshd-Drop-in ungültig, entfernt' >>/var/log/relay-setup.log; touch /root/RELAY-FEHLER-SSHD; }"]
+  - [bash, -c, "nft -c -f /etc/nftables.conf && systemctl enable --now nftables"]
+  # Bricht bei falschem Fingerabdruck ab: dann ist Caddy NICHT installiert (/root/RELAY-FEHLER-CADDY).
+  - [bash, -c, "/usr/local/sbin/relay-caddy-installieren >>/var/log/relay-setup.log 2>&1 || { touch /root/RELAY-FEHLER-CADDY; exit 0; }; install -m 0644 -o root -g root /usr/local/share/relay/Caddyfile /etc/caddy/Caddyfile && systemctl daemon-reload && systemctl enable caddy && systemctl restart caddy"]
+  - [bash, -c, "/usr/local/sbin/relay-selbsttest >>/var/log/relay-setup.log 2>&1 || touch /root/RELAY-FEHLER-SELBSTTEST"]

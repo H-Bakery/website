@@ -30,6 +30,8 @@
 #   /etc/bakery/github-app.pem                       root:root 0600 (nur hq-token.sh)
 #   /etc/bakery/hq-token                             root:bakery 0640 (App-Token, 1 h gültig)
 #   /etc/bakery/extern-medien-secret                 root:bakery 0640 (Signier-Geheimnis der Medien-Links, TASK-102)
+#   /etc/bakery-tunnel                               root:bakery-tunnel 0750 (SSH-Tunnel zum Relay, §7.1):
+#                                                    id_ed25519 0600 bakery-tunnel, tunnel.env + known_hosts 0640 root
 #
 # Exit-Codes: 0 ok · 1 Prüfung fehlgeschlagen (--check) · 2 falsche Umgebung
 set -euo pipefail
@@ -49,8 +51,9 @@ fi
 APP_USER="${APP_USER:-bakery}"
 NODE_BIN="/usr/bin/node"
 NODE_MIN_MAJOR=20
-# bakery-whisper.service wird nur kopiert. Aktivierung siehe Runbook.
-UNITS="bakery-api.service bakery-management.service bakery-hq-sync.service bakery-hq-sync.timer bakery-backup.service bakery-backup.timer bakery-health.service bakery-health.timer bakery-anonymize.service bakery-anonymize.timer bakery-snapshot-preorders.service bakery-snapshot-preorders.timer bakery-hq-token.service bakery-hq-token.timer bakery-whisper.service"
+# bakery-whisper.service und bakery-extern-tunnel.service werden nur kopiert.
+# Aktivierung von Hand, siehe Runbook (§7.1 für den Tunnel).
+UNITS="bakery-api.service bakery-management.service bakery-hq-sync.service bakery-hq-sync.timer bakery-backup.service bakery-backup.timer bakery-health.service bakery-health.timer bakery-anonymize.service bakery-anonymize.timer bakery-snapshot-preorders.service bakery-snapshot-preorders.timer bakery-hq-token.service bakery-hq-token.timer bakery-whisper.service bakery-extern-tunnel.service"
 TIMERS="bakery-hq-token.timer bakery-hq-sync.timer bakery-backup.timer bakery-health.timer bakery-anonymize.timer bakery-snapshot-preorders.timer"
 
 mode="full"
@@ -61,7 +64,7 @@ while [ $# -gt 0 ]; do
   --units-only) mode="units" ;;
   --check) mode="check" ;;
   -h | --help)
-    sed -n '2,33p' "$SCRIPT_DIR/install.sh"
+    sed -n '2,36p' "$SCRIPT_DIR/install.sh"
     exit 0
     ;;
   *) die 2 "unbekanntes Argument: $1" ;;
@@ -222,6 +225,22 @@ check_caddy() {
   fi
 }
 
+# SSH-Tunnel zum Relay: nur melden, wenn er eingeschaltet ist, aber Schlüssel,
+# Ziel oder Hostschlüssel fehlen (die Unit startet dann nicht).
+check_tunnel() {
+  local f
+  if systemctl is-enabled bakery-extern-tunnel.service >/dev/null 2>&1; then
+    for f in id_ed25519 tunnel.env known_hosts; do
+      [ -f "$TUNNEL_ETC/$f" ] || problem "bakery-extern-tunnel ist eingeschaltet, aber $TUNNEL_ETC/$f fehlt (relay-tunnel.sh schluessel / ziel)"
+    done
+    if [ -f "$TUNNEL_ETC/id_ed25519" ] && [ -n "$(find "$TUNNEL_ETC/id_ed25519" \( -perm -g=r -o -perm -o=r \) -print)" ]; then
+      problem "$TUNNEL_ETC/id_ed25519 ist für andere lesbar - chmod 600"
+    fi
+  else
+    log "SSH-Tunnel zum Relay: aus (Runbook §7.1)"
+  fi
+}
+
 # --- Skripte + Units (auch --units-only) ---
 
 install_units() {
@@ -270,6 +289,22 @@ ensure_user() {
       --user-group "$APP_USER"
     log "Benutzer $APP_USER angelegt"
   fi
+}
+
+# SSH-Tunnel zum Relay (docs/runbook.md §7.1): eigener Benutzer ohne Shell und ohne
+# Zugriff auf /etc/bakery. Nur Benutzer und Verzeichnis; die Unit bleibt aus, bis
+# der Inhaber relay-tunnel.sh schluessel/ziel ausgeführt hat.
+TUNNEL_USER="${TUNNEL_USER:-bakery-tunnel}"
+TUNNEL_ETC="${TUNNEL_ETC:-/etc/bakery-tunnel}"
+ensure_tunnel() {
+  if id "$TUNNEL_USER" >/dev/null 2>&1; then
+    log "Benutzer $TUNNEL_USER vorhanden"
+  else
+    useradd --system --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin \
+      --user-group "$TUNNEL_USER"
+    log "Benutzer $TUNNEL_USER angelegt"
+  fi
+  install -d -m 0750 -o root -g "$TUNNEL_USER" "$TUNNEL_ETC"
 }
 
 ensure_dirs() {
@@ -532,6 +567,7 @@ check)
   check_config
   check_github_token
   check_caddy
+  check_tunnel
   check_sqlite_release
   if [ "$problems" -gt 0 ]; then
     die 1 "$problems Problem(e) gefunden"
@@ -545,6 +581,7 @@ check_node
 check_tools
 check_timezone
 ensure_user
+ensure_tunnel
 ensure_dirs
 ensure_env
 load_env_files

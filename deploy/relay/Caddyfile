@@ -1,0 +1,84 @@
+# Hetzner-Relay - öffentlicher Zugang für die Kunden-App und das Partnerportal
+# (docs/runbook.md §7.1). Läuft auf einer kleinen VM in Deutschland und
+# SPEICHERT NICHTS: kein Zugriffsprotokoll, keine Daten, keine Zugangsdaten
+# zur Box. Die VM hat keinen Weg zur Box; die Box öffnet von sich aus einen
+# SSH-Reverse-Tunnel (`ssh -R 127.0.0.1:9000:127.0.0.1:8082`), der auf der VM
+# nur als 127.0.0.1:9000 ankommt.
+#
+#   Browser -> https://{$RELAY_HOST}  (Let's Encrypt, Caddy auf der VM)
+#     nur /api/extern/*  -> 127.0.0.1:9000  (Tunnel)  -> Box: Caddy 127.0.0.1:8082
+#
+# Der Relay nimmt dieselbe Positivliste auf dem ROHEN Request-Target wie die
+# Box (der Ausdruck unten ist Byte für Byte der aus deploy/caddy/Caddyfile;
+# deploy/tests/run-tests.sh vergleicht beide). Er setzt X-Forwarded-For auf die
+# Adresse des Besuchers - ein mitgeschicktes XFF wird ersetzt, nie ergänzt - und
+# entfernt Kopfzeilen, denen die Box misstrauen würde.
+#
+# RELAY_HOST kommt aus einem systemd-Drop-in (cloud-init.yaml), z. B.
+# api.baeckerei-heusser.de. Kein E-Mail-Eintrag für Let's Encrypt nötig.
+{
+	# Admin-Schnittstelle bleibt auf dem Standard (nur localhost:2019).
+	# Kein Zugriffsprotokoll (Caddy schreibt keines, solange kein `log` in der
+	# Site steht). Fehlermeldungen von Caddy enthalten sonst die ganze Anfrage
+	# (URI, Adressen): das Feld `request` wird aus dem Standardprotokoll entfernt.
+	log {
+		format filter {
+			wrap console
+			fields {
+				request delete
+			}
+		}
+	}
+}
+
+(sicherheitskoepfe) {
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+
+{$RELAY_HOST} {
+	import sicherheitskoepfe
+
+	request_body {
+		max_size 64KB
+	}
+
+	@extern expression `{http.request.uri}.matches("^/api/extern(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
+	handle @extern {
+		reverse_proxy 127.0.0.1:9000 {
+			header_up X-Forwarded-For {remote_host}
+			# Nichts von einem Cloudflare-, Tailscale- oder Proxy-Absender weiterreichen.
+			header_up -Cf-Connecting-Ip
+			header_up -Cf-Ray
+			header_up -Tailscale-*
+			header_up -Forwarded
+			header_up -X-Real-Ip
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 30s
+			}
+		}
+	}
+
+	handle {
+		respond "Nicht gefunden." 404
+	}
+
+	# Tunnel oder Box nicht erreichbar: 503 mit Wartezeit. Alles andere (auch ein
+	# zu großer Körper) sieht von außen aus wie "gibt es nicht".
+	handle_errors {
+		import sicherheitskoepfe
+		@nicht_erreichbar expression `{err.status_code} in [502, 503, 504]`
+		handle @nicht_erreichbar {
+			header Retry-After "30"
+			respond "Gerade nicht erreichbar." 503
+		}
+		handle {
+			respond "Nicht gefunden." 404
+		}
+	}
+}
