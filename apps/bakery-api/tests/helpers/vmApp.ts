@@ -9,6 +9,7 @@ import * as fs from 'fs'
 import type { Application } from 'express'
 import * as os from 'os'
 import * as path from 'path'
+import * as http from 'http'
 import request from 'supertest'
 
 import { createVmApp, VmAppOptions, VmHandle } from '../../src/vm/app'
@@ -24,6 +25,8 @@ export const BASIS = 'https://api.example.test'
 
 export interface VmTest {
   app: Application
+  /** Ein eigener Server je Test auf 127.0.0.1 (supertest nähme sonst `::` und stößt mit anderen Servern zusammen). */
+  server: http.Server
   handle: VmHandle
   /** Aktuelle Uhr der VM; `advance` schiebt sie. */
   clock: { now: Date }
@@ -96,7 +99,7 @@ export class Box {
     const body =
       over.raw ?? Buffer.from(json === undefined ? '' : JSON.stringify(json))
     const headers = this.headers(method, url, body, over)
-    let req = request(t.app)[method.toLowerCase() as 'get'](url)
+    let req = request(t.server)[method.toLowerCase() as 'get'](url)
     for (const [k, v] of Object.entries(headers)) req = req.set(k, v)
     if (body.length > 0) {
       // Text als String senden: superagent würde einen Buffer mit JSON-Typ umschreiben
@@ -217,10 +220,12 @@ export const kundenkarteDaten = {
 }
 
 export async function createVmTest(
-  over: Partial<VmAppOptions> & { accessLog?: boolean } = {}
+  over: Partial<VmAppOptions> & { accessLog?: boolean; storage?: string } = {}
 ): Promise<VmTest> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bakery-vm-test-'))
-  const sequelize = await openVmDatabase({ storage: ':memory:' })
+  const sequelize = await openVmDatabase({
+    storage: over.storage ?? ':memory:',
+  })
   await runVmMigrations(sequelize, { log: () => undefined })
   const boxPair = generateKeyPairSync('ed25519')
   const vmPair = generateKeyPairSync('ed25519')
@@ -246,8 +251,11 @@ export async function createVmTest(
     },
     ...over,
   })
+  const server = http.createServer(app)
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const t: VmTest = {
     app,
+    server,
     handle: app.locals['vm'] as VmHandle,
     clock,
     advance: (ms) => {
@@ -259,6 +267,8 @@ export async function createVmTest(
     vmKey: vmPair.privateKey,
     vmPublic: vmPair.publicKey,
     close: async () => {
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
       await sequelize.close()
       fs.rmSync(dir, { recursive: true, force: true })
     },

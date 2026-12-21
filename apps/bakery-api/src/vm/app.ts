@@ -60,6 +60,8 @@ export interface VmHandle {
   ctx: VmContext
   /** Ein Aufräumlauf (Löschfristen, §7). */
   aufraeumen: () => Promise<AufraeumenErgebnis>
+  /** Nur die Medien (abgelaufene Links und Dateien), alle 5 Minuten. */
+  medienAufraeumen: () => Promise<number>
 }
 
 export function createVmApp(options: VmAppOptions): Application {
@@ -125,6 +127,7 @@ export function createVmApp(options: VmAppOptions): Application {
   const handle: VmHandle = {
     ctx,
     aufraeumen: () => aufraeumen(ctx, { auth: extern.auth, medien }),
+    medienAufraeumen: () => medien.aufraeumen(),
   }
   app.locals['vm'] = handle
   return app

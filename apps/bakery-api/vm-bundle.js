@@ -13,6 +13,7 @@
  * (nativ) und die Dialekt-Treiber, die Sequelize nie lädt, bleiben extern.
  */
 
+const fs = require('node:fs')
 const path = require('node:path')
 
 /** Pfade relativ zu `apps/bakery-api/`, `*` = ein Name, `**` = beliebig tief. */
@@ -67,6 +68,114 @@ function globToRegExp(glob) {
 const MUSTER = POSITIVLISTE.map(globToRegExp)
 
 /**
+ * npm-Pakete, die in `vm.js` stecken dürfen (Stand: das, was die VM-App heute
+ * braucht, samt Abhängigkeiten). Jedes **neue** Paket bricht den Build ab: wer
+ * eines braucht, trägt es hier bewusst ein (und prüft, was es in die
+ * öffentliche VM zieht).
+ */
+const PAKETE_LISTE = [
+  'accepts',
+  'array-flatten',
+  'body-parser',
+  'buffer-equal-constant-time',
+  'bytes',
+  'call-bind-apply-helpers',
+  'call-bound',
+  'content-disposition',
+  'content-type',
+  'cookie',
+  'cookie-signature',
+  'cors',
+  'debug',
+  'depd',
+  'destroy',
+  'dottie',
+  'dunder-proto',
+  'ecdsa-sig-formatter',
+  'ee-first',
+  'encodeurl',
+  'es-define-property',
+  'es-errors',
+  'es-object-atoms',
+  'escape-html',
+  'etag',
+  'express',
+  'express-rate-limit',
+  'finalhandler',
+  'forwarded',
+  'fresh',
+  'function-bind',
+  'get-intrinsic',
+  'get-proto',
+  'gopd',
+  'has-flag',
+  'has-symbols',
+  'hasown',
+  'http-errors',
+  'iconv-lite',
+  'inflection',
+  'inherits',
+  'ip-address',
+  'ipaddr.js',
+  'jsonwebtoken',
+  'jwa',
+  'jws',
+  'lodash',
+  'lodash.includes',
+  'lodash.isboolean',
+  'lodash.isinteger',
+  'lodash.isnumber',
+  'lodash.isplainobject',
+  'lodash.isstring',
+  'lodash.once',
+  'math-intrinsics',
+  'media-typer',
+  'merge-descriptors',
+  'methods',
+  'mime',
+  'mime-db',
+  'mime-types',
+  'moment',
+  'moment-timezone',
+  'ms',
+  'negotiator',
+  'object-assign',
+  'object-inspect',
+  'on-finished',
+  'parseurl',
+  'path-to-regexp',
+  'pg-connection-string',
+  'proxy-addr',
+  'qs',
+  'range-parser',
+  'raw-body',
+  'retry-as-promised',
+  'safe-buffer',
+  'safer-buffer',
+  'semver',
+  'send',
+  'sequelize',
+  'sequelize-pool',
+  'serve-static',
+  'setprototypeof',
+  'side-channel',
+  'side-channel-list',
+  'side-channel-map',
+  'side-channel-weakmap',
+  'statuses',
+  'supports-color',
+  'toidentifier',
+  'toposort-class',
+  'type-is',
+  'unpipe',
+  'utils-merge',
+  'uuid',
+  'validator',
+  'vary',
+  'wkx',
+]
+
+/**
  * Prüft die Eingaben (Schlüssel von `metafile.inputs`, relativ zum
  * Repository-Wurzelordner). Wirft mit der Liste der verbotenen Dateien.
  * → `{ dateien, pakete }` zum Protokollieren.
@@ -97,6 +206,14 @@ function pruefeVmBundle(inputs, rootDir, appDir) {
       )}\nCode der Box darf nicht auf die VM (docs/konzepte/oeffentlicher-server-vm.md §1.1).`
     )
   }
+  const unbekannt = [...pakete].filter((p) => !PAKETE_LISTE.includes(p)).sort()
+  if (unbekannt.length > 0) {
+    throw new Error(
+      `vm.js enthält npm-Pakete außerhalb der Liste (PAKETE_LISTE in vm-bundle.js):\n  ${unbekannt.join(
+        '\n  '
+      )}\nNeue Pakete auf der öffentlichen VM müssen bewusst eingetragen werden.`
+    )
+  }
   return { dateien, pakete: [...pakete].sort() }
 }
 
@@ -116,11 +233,42 @@ const vmExternals = {
 }
 
 /**
+ * Prüft **jeden** Lauf (auch im Watch-Modus) gegen die Listen. Bei einem
+ * Verstoß wird der Lauf zum Fehler und eine schon geschriebene `vm.js` gelöscht:
+ * ein verbotenes Bündel bleibt nie liegen.
+ */
+function vmPruefung(rootDir, appDir) {
+  return {
+    name: 'vm-pruefung',
+    setup(build) {
+      build.onEnd((result) => {
+        if (result.errors.length > 0 || !result.metafile) return
+        try {
+          const r = pruefeVmBundle(
+            Object.keys(result.metafile.inputs),
+            rootDir,
+            appDir
+          )
+          console.log(
+            `[bundle] vm.js: ${r.dateien} project files (positive list ok), ${r.pakete.length} packages (list ok)`
+          )
+        } catch (error) {
+          for (const file of Object.keys(result.metafile.outputs)) {
+            fs.rmSync(path.resolve(rootDir, file), { force: true })
+          }
+          throw error
+        }
+      })
+    },
+  }
+}
+
+/**
  * esbuild-Optionen für `vm.js`. `__BAKERY_VM__` macht den `require` der
  * Box-Vorgaben (`utils/box-defaults.ts`) zu totem Code.
  * `entry`: Datei oder `{ contents, resolveDir }` (Test).
  */
-function vmBuildOptions({ rootDir, appDir, outdir, entry }) {
+function vmBuildOptions({ rootDir, appDir, outdir, entry, pruefen = true }) {
   return {
     absWorkingDir: rootDir,
     ...(typeof entry === 'string'
@@ -139,7 +287,9 @@ function vmBuildOptions({ rootDir, appDir, outdir, entry }) {
     target: 'node20',
     format: 'cjs',
     tsconfig: path.join(appDir, 'tsconfig.bundle.json'),
-    plugins: [vmExternals],
+    plugins: pruefen
+      ? [vmExternals, vmPruefung(rootDir, appDir)]
+      : [vmExternals],
     define: { __BAKERY_VM__: 'true' },
     sourcemap: true,
     logLevel: 'warning',

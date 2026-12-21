@@ -65,10 +65,13 @@ async function main(): Promise<void> {
   server.headersTimeout = 20_000
   server.requestTimeout = 120_000
   const aufraeumer = startAufraeumen(handle.aufraeumen)
+  // Medien-Links gelten ≤ 1 h: abgelaufene Dateien sind nach Minuten weg, nicht erst nach einer Stunde
+  const medienAufraeumer = startAufraeumen(handle.medienAufraeumen, 5 * 60_000)
 
   const shutdown = (signal: string) => {
     console.log(`[INFO] ${signal} erhalten, beende`)
     aufraeumer.stop()
+    medienAufraeumer.stop()
     server.close(async () => {
       try {
         await handle.ctx.ereignisse.flush()

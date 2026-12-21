@@ -125,7 +125,15 @@ export function createKundeStore(
       abholtage: Record<string, { opens: string; closes: string } | null>
     }>('zeiten')
     if (!sortiment || !zeiten) return null
-    const alter = ctx.now().getTime() - sortiment.erhaltenAt.getTime()
+    // Alter = seit dem letzten Stand der Box: der letzte PUT des Sortiments oder
+    // das letzte gültige hallo (die Box vergleicht die Versionen im selben Lauf
+    // und schickt jeden Snapshot mindestens alle 24 h neu, auch unverändert)
+    const hallo = await ctx.halloAt()
+    const stand = Math.max(
+      sortiment.erhaltenAt.getTime(),
+      hallo ? hallo.getTime() : 0
+    )
+    const alter = ctx.now().getTime() - stand
     if (alter > ctx.settings.snapshotMaxAlterTage * 86_400_000) return null
     return { sortiment: sortiment.daten, zeiten: zeiten.daten }
   }

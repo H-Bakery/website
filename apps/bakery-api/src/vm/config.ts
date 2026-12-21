@@ -87,6 +87,11 @@ export function loadVmConfig(env: NodeJS.ProcessEnv = process.env): VmConfig {
           .split(',')
           .map((s) => s.trim().replace(/\/+$/, ''))
           .filter(Boolean)
+  if (cors !== '' && env['NODE_ENV'] === 'production') {
+    throw new VmConfigError(
+      'VM_DEV_CORS ist nur für die Entwicklung und mit NODE_ENV=production verboten (CORS macht Caddy).'
+    )
+  }
   const partner = (env['PARTNER'] ?? 'aus').trim().toLowerCase()
   if (partner !== 'aus') {
     throw new VmConfigError(
@@ -196,7 +201,13 @@ export function loadBoxKeys(
       ? Date.parse(`${bisText}T23:59:59Z`)
       : Date.parse(bisText)
     const grenze = fs.statSync(pubFile).mtimeMs + BOX_NEU_MAX_TAGE * 86_400_000
-    if (Number.isFinite(bis)) neu = { key, bis: Math.min(bis, grenze) }
+    // höchstens 14 Tage im Voraus (Inhalt) und höchstens 14 Tage ab Ablegen (Datei)
+    if (
+      Number.isFinite(bis) &&
+      bis - now().getTime() <= BOX_NEU_MAX_TAGE * 86_400_000
+    ) {
+      neu = { key, bis: Math.min(bis, grenze) }
+    }
   } catch {
     neu = null
   }

@@ -131,13 +131,19 @@ export function createSyncRouter(options: SyncRouterOptions): Router {
   // -------------------------------------------- Schritt 1: nur Kopfzeilen
   const authentisieren: RequestHandler = async (req, res, next) => {
     try {
-      const geprueft = sync.pruefeAnfrage({
-        headers: req.headers,
-        methode: req.method,
-        pfad: req.originalUrl,
-        jetztS: Math.floor(ctx.now().getTime() / 1000),
-        schluessel: options.boxKeys(),
-      })
+      let geprueft: { ok: boolean; value?: any }
+      try {
+        geprueft = sync.pruefeAnfrage({
+          headers: req.headers,
+          methode: req.method,
+          pfad: req.originalUrl,
+          jetztS: Math.floor(ctx.now().getTime() / 1000),
+          schluessel: options.boxKeys(),
+        })
+      } catch {
+        // Fehler bei der Prüfung selbst: auch dann ohne Grund
+        geprueft = { ok: false }
+      }
       if (!geprueft.ok) {
         await unauthorized(req, res)
         return
@@ -152,13 +158,26 @@ export function createSyncRouter(options: SyncRouterOptions): Router {
           await unauthorized(req, res)
           return
         }
-        throw error
+        // Datenbankfehler ist kein Anmeldefehler: signiertes 5xx, damit die Box neu versucht
+        console.error(
+          `[sync] Fehler ${
+            (error as Error | null)?.name ?? 'Error'
+          } bei der Nonce`
+        )
+        res.locals['sync'] = geprueft.value
+        await antworten(
+          req,
+          res,
+          fehler(503, 'nicht_bereit', 'Gerade nicht erreichbar.'),
+          '(anmeldung)'
+        )
+        return
       }
       res.locals['sync'] = geprueft.value
       next()
     } catch {
-      // Fehler bei der Prüfung selbst: auch dann ohne Grund
-      await unauthorized(req, res)
+      // Antworten selbst gescheitert (z. B. Instanz nicht lesbar): Verbindung kappen
+      res.destroy()
     }
   }
   router.use(authentisieren)

@@ -48,6 +48,28 @@ async function ensureIndex(queryInterface, table, name, fields, unique) {
   }
 }
 
+/**
+ * Dieselben Aufrufe, aber auf der Verbindung der Transaktion des Läufers
+ * (ohne `transaction` laufen sie wie früher einzeln). Eine halbe Migration
+ * bleibt so nie stehen.
+ */
+function scoped(queryInterface, transaction) {
+  if (!transaction) return queryInterface
+  const t = { transaction }
+  return {
+    showAllTables: () => queryInterface.showAllTables(t),
+    showIndex: (table) => queryInterface.showIndex(table, t),
+    addIndex: (table, fields, o) =>
+      queryInterface.addIndex(table, fields, { ...o, ...t }),
+    createTable: (name, cols) => queryInterface.createTable(name, cols, t),
+    bulkInsert: (table, rows) => queryInterface.bulkInsert(table, rows, t),
+    dropTable: (name) => queryInterface.dropTable(name, t),
+    sequelize: {
+      query: (sql, o) => queryInterface.sequelize.query(sql, { ...o, ...t }),
+    },
+  }
+}
+
 const id = (Sequelize) => ({
   type: Sequelize.INTEGER,
   autoIncrement: true,
@@ -58,7 +80,8 @@ const id = (Sequelize) => ({
 module.exports = {
   TABLES,
 
-  async up(queryInterface, Sequelize) {
+  async up(rawQueryInterface, Sequelize, options) {
+    const queryInterface = scoped(rawQueryInterface, options?.transaction)
     const existing = await tableNames(queryInterface)
     const create = async (name, columns) => {
       if (!existing.includes(name)) {
@@ -260,7 +283,8 @@ module.exports = {
     )
   },
 
-  async down(queryInterface) {
+  async down(rawQueryInterface, _Sequelize, options) {
+    const queryInterface = scoped(rawQueryInterface, options?.transaction)
     const existing = await tableNames(queryInterface)
     for (const name of [...TABLES].reverse()) {
       if (existing.includes(name)) await queryInterface.dropTable(name)

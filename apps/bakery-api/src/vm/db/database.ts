@@ -80,9 +80,13 @@ export async function runVmMigrations(
   const executed: string[] = []
   for (const { name, module } of migrations) {
     if (done.has(name)) continue
-    await module.up(queryInterface, Sequelize)
-    await sequelize.query('INSERT INTO SequelizeMeta (name) VALUES (?)', {
-      replacements: [name],
+    // Migration und Eintrag in einer Transaktion: eine halbe Migration bleibt nie stehen
+    await sequelize.transaction(async (transaction) => {
+      await module.up(queryInterface, Sequelize, { transaction })
+      await sequelize.query('INSERT INTO SequelizeMeta (name) VALUES (?)', {
+        replacements: [name],
+        transaction,
+      })
     })
     log(`migrated ${name}`)
     executed.push(name)

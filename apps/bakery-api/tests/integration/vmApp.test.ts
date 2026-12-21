@@ -21,7 +21,7 @@ const auth = (token: string) => ({ Authorization: `Bearer ${token}` })
 
 /** Neue Sitzung (die Uhr lief weiter, das Zugangstoken gilt nur 15 Minuten). */
 async function neuAnmelden(karte: { kartennummer: string; geheimnis: string }) {
-  const res = await request(t.app)
+  const res = await request(t.server)
     .post('/api/extern/kunde/anmelden')
     .send({ kartennummer: karte.kartennummer, geheimnis: karte.geheimnis })
   expect(res.status).toBe(200)
@@ -29,7 +29,7 @@ async function neuAnmelden(karte: { kartennummer: string; geheimnis: string }) {
 }
 
 async function neueKarte() {
-  const res = await request(t.app).post('/api/extern/kunde/karte').send({})
+  const res = await request(t.server).post('/api/extern/kunde/karte').send({})
   expect(res.status).toBe(201)
   return res.body.data as {
     kartennummer: string
@@ -53,7 +53,7 @@ const bestellung = (over: Record<string, unknown> = {}) => ({
 describe('öffentliche Lese-Endpunkte', () => {
   it('antworten 503 nicht_bereit, bis die Box Snapshots geschickt hat', async () => {
     for (const p of ['sortiment', 'oeffnungszeiten']) {
-      const res = await request(t.app).get(`/api/extern/oeffentlich/${p}`)
+      const res = await request(t.server).get(`/api/extern/oeffentlich/${p}`)
       expect(res.status).toBe(503)
       expect(res.body).toMatchObject({ success: false, error: 'nicht_bereit' })
     }
@@ -61,13 +61,13 @@ describe('öffentliche Lese-Endpunkte', () => {
 
   it('liefern danach Sortiment und Zeiten aus den Snapshots (Positivliste)', async () => {
     await bereit(t)
-    const s = await request(t.app).get('/api/extern/oeffentlich/sortiment')
+    const s = await request(t.server).get('/api/extern/oeffentlich/sortiment')
     expect(s.status).toBe(200)
     expect(s.body.data.map((p: { id: string }) => p.id)).toEqual([
       'p-roggen',
       'p-broetchen',
     ])
-    const z = await request(t.app).get(
+    const z = await request(t.server).get(
       '/api/extern/oeffentlich/oeffnungszeiten'
     )
     expect(z.status).toBe(200)
@@ -77,7 +77,7 @@ describe('öffentliche Lese-Endpunkte', () => {
 
   it('setzen keine CORS-Kopfzeilen (das macht Caddy)', async () => {
     await bereit(t)
-    const res = await request(t.app)
+    const res = await request(t.server)
       .get('/api/extern/oeffentlich/sortiment')
       .set('Origin', 'https://app.example.test')
     expect(res.status).toBe(200)
@@ -85,7 +85,7 @@ describe('öffentliche Lese-Endpunkte', () => {
       h.startsWith('access-control-')
     )
     expect(namen).toEqual([])
-    const pre = await request(t.app)
+    const pre = await request(t.server)
       .options('/api/extern/oeffentlich/sortiment')
       .set('Origin', 'https://app.example.test')
       .set('Access-Control-Request-Method', 'GET')
@@ -97,7 +97,7 @@ describe('öffentliche Lese-Endpunkte', () => {
   it('nutzen bei den ausdrücklichen Entwicklungs-Origins CORS', async () => {
     const dev = await createVmTest({ devCors: ['https://dev.example.test'] })
     try {
-      const res = await request(dev.app)
+      const res = await request(dev.server)
         .get('/api/extern/oeffentlich/sortiment')
         .set('Origin', 'https://dev.example.test')
       expect(res.headers['access-control-allow-origin']).toBe(
@@ -109,9 +109,9 @@ describe('öffentliche Lese-Endpunkte', () => {
   })
 
   it('antworten 404 für Unbekanntes und liefern /gesund', async () => {
-    expect((await request(t.app).get('/api/extern/nichts')).status).toBe(404)
-    expect((await request(t.app).get('/irgendwas')).status).toBe(404)
-    const g = await request(t.app).get('/gesund')
+    expect((await request(t.server).get('/api/extern/nichts')).status).toBe(404)
+    expect((await request(t.server).get('/irgendwas')).status).toBe(404)
+    const g = await request(t.server).get('/gesund')
     expect(g.body).toMatchObject({ ok: true })
   })
 })
@@ -123,7 +123,7 @@ describe('Partnerportal', () => {
       ['post', '/api/extern/partner/login'],
       ['get', '/api/extern/partner/rechnungen'],
     ] as const) {
-      const res = await request(t.app)[m](p)
+      const res = await request(t.server)[m](p)
       expect(res.status).toBe(503)
       expect(res.body.error).toBe('noch_nicht_verfuegbar')
     }
@@ -136,19 +136,19 @@ describe('Kundenkarte', () => {
     const karte = await neueKarte()
     expect(karte.kartennummer).toMatch(/^[A-Z0-9]{6}$/)
     expect(karte.kartennummer.startsWith('Z')).toBe(false)
-    const stand = await request(t.app)
+    const stand = await request(t.server)
       .get('/api/extern/kunde/karte')
       .set(auth(karte.sitzung.token))
     expect(stand.status).toBe(200)
     expect(stand.body.data.qrSchluessel).toBe(karte.qrSchluessel)
 
-    const login = await request(t.app)
+    const login = await request(t.server)
       .post('/api/extern/kunde/anmelden')
       .send({ kartennummer: karte.kartennummer, geheimnis: karte.geheimnis })
     expect(login.status).toBe(200)
     expect(login.body.data.sitzung.token).toEqual(expect.any(String))
 
-    const falsch = await request(t.app)
+    const falsch = await request(t.server)
       .post('/api/extern/kunde/anmelden')
       .send({ kartennummer: karte.kartennummer, geheimnis: 'falsch' })
     expect(falsch.status).toBe(401)
@@ -156,7 +156,7 @@ describe('Kundenkarte', () => {
 
   it('zeigt ohne Snapshot der Kundenkarte 503 nicht_bereit', async () => {
     const karte = await neueKarte()
-    const stand = await request(t.app)
+    const stand = await request(t.server)
       .get('/api/extern/kunde/karte')
       .set(auth(karte.sitzung.token))
     expect(stand.status).toBe(503)
@@ -164,11 +164,11 @@ describe('Kundenkarte', () => {
   })
 
   it('ohne Anmeldung gibt es nichts', async () => {
-    expect((await request(t.app).get('/api/extern/kunde/karte')).status).toBe(
-      401
-    )
     expect(
-      (await request(t.app).get('/api/extern/kunde/bestellungen')).status
+      (await request(t.server).get('/api/extern/kunde/karte')).status
+    ).toBe(401)
+    expect(
+      (await request(t.server).get('/api/extern/kunde/bestellungen')).status
     ).toBe(401)
   })
 
@@ -187,11 +187,11 @@ describe('Kundenkarte', () => {
     expect(r.body.ergebnisse).toEqual([
       { index: 0, kartennummer: karte.kartennummer, ergebnis: 'ok' },
     ])
-    const stand = await request(t.app)
+    const stand = await request(t.server)
       .get('/api/extern/kunde/karte')
       .set(auth(karte.sitzung.token))
     expect(stand.status).toBe(401)
-    const login = await request(t.app)
+    const login = await request(t.server)
       .post('/api/extern/kunde/anmelden')
       .send({ kartennummer: karte.kartennummer, geheimnis: karte.geheimnis })
     expect(login.status).toBe(401)
@@ -200,7 +200,7 @@ describe('Kundenkarte', () => {
 
 describe('Bestellung', () => {
   async function bestellen(token: string, body: unknown) {
-    return request(t.app)
+    return request(t.server)
       .post('/api/extern/kunde/bestellungen')
       .set(auth(token))
       .send(body as object)
@@ -215,7 +215,7 @@ describe('Bestellung', () => {
     const b = await bestellen(karte.sitzung.token, bestellung())
     expect(b.status).toBe(200)
     expect(b.body.data.reference).toBe(a.body.data.reference)
-    const liste = await request(t.app)
+    const liste = await request(t.server)
       .get('/api/extern/kunde/bestellungen')
       .set(auth(karte.sitzung.token))
     expect(liste.body.data).toHaveLength(1)
@@ -280,6 +280,29 @@ describe('Bestellung', () => {
     )
     expect(res.status).toBe(503)
     expect(res.body.error).toBe('nicht_bereit')
+  })
+
+  it('nimmt bei ruhigem Sortiment weiter an, solange die Box ihr hallo schickt, und weist nach 7 Tagen ohne hallo ab', async () => {
+    await bereit(t)
+    const karte = await neueKarte()
+    // 8 Tage lang meldet sich die Box täglich, schickt aber kein neues Sortiment
+    for (let tag = 0; tag < 8; tag += 1) {
+      t.advance(86_400_000)
+      expect((await t.box.hallo()).status).toBe(200)
+    }
+    const ok = await bestellen(
+      await neuAnmelden(karte),
+      bestellung({ abholtag: '2027-03-11' })
+    )
+    expect(ok.status).toBe(201)
+    // ohne hallo wird das Sortiment nach 7 Tagen zu alt
+    t.advance(8 * 86_400_000)
+    const alt = await bestellen(
+      await neuAnmelden(karte),
+      bestellung({ bestellId: 'zweitezweite', abholtag: '2027-03-19' })
+    )
+    expect(alt.status).toBe(503)
+    expect(alt.body.error).toBe('nicht_bereit')
   })
 
   it('begrenzt offene Bestellungen je Karte (3) und gesamt (30)', async () => {

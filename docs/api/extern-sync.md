@@ -185,6 +185,11 @@ bedeutet eine neu aufgesetzte oder zurückgespielte VM-Datenbank (Instanzwechsel
 
 `art` = `sortiment`, `zeiten` oder `kundenkarte`; `version` = `version(daten)` der **geprüften** Daten.
 
+**Neu senden, auch unverändert.** Die Box schickt **jeden** Snapshot mindestens alle 24 Stunden neu, auch wenn
+sich nichts geändert hat. Die VM misst das Alter des Sortiments als `max(letzter PUT, letztes gültiges hallo)`
+und nimmt Bestellungen nur an, solange das Sortiment höchstens `SNAPSHOT_MAX_ALTER_TAGE` (7) alt ist: Eine Box,
+die sich regelmäßig meldet, hält die VM „bereit“ (ruhiger Katalog), eine stumme Box nicht.
+
 ```json
 {
   "version": "<sha256 von daten>",

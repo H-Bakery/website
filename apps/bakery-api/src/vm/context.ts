@@ -173,11 +173,17 @@ export function createContext(input: {
     now,
     ereignisse: new Ereignisse(input.sequelize, now),
     instanz() {
-      instanz ??= models.VmMeta.findByPk('instanz').then((row) => {
-        if (!row)
-          throw new Error('vm_meta.instanz fehlt: Migrationen laufen lassen')
-        return row.value
-      })
+      instanz ??= models.VmMeta.findByPk('instanz').then(
+        (row) => {
+          if (!row)
+            throw new Error('vm_meta.instanz fehlt: Migrationen laufen lassen')
+          return row.value
+        },
+        (error) => {
+          instanz = null // eine abgelehnte Zusage nicht festhalten
+          throw error
+        }
+      )
       return instanz
     },
     async halloAt() {

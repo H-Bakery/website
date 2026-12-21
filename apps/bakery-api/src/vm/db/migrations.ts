@@ -7,8 +7,16 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
 
 export interface VmMigration {
-  up: (queryInterface: unknown, Sequelize: unknown) => Promise<unknown>
-  down?: (queryInterface: unknown, Sequelize: unknown) => Promise<unknown>
+  up: (
+    queryInterface: unknown,
+    Sequelize: unknown,
+    options?: { transaction?: unknown }
+  ) => Promise<unknown>
+  down?: (
+    queryInterface: unknown,
+    Sequelize: unknown,
+    options?: { transaction?: unknown }
+  ) => Promise<unknown>
 }
 
 export interface VmMigrationEntry {

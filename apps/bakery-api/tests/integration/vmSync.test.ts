@@ -27,7 +27,7 @@ const LEER = { karten: [] as unknown[] }
 const zustand = { stempel: [], eingeloest: [], verlauf: [] }
 
 async function kunde() {
-  const res = await request(t.app).post('/api/extern/kunde/karte').send({})
+  const res = await request(t.server).post('/api/extern/kunde/karte').send({})
   return res.body.data as {
     kartennummer: string
     geheimnis: string
@@ -35,7 +35,7 @@ async function kunde() {
   }
 }
 async function bestelle(token: string, id = 'abcdefghij') {
-  const res = await request(t.app)
+  const res = await request(t.server)
     .post('/api/extern/kunde/bestellungen')
     .set('Authorization', `Bearer ${token}`)
     .send({
@@ -57,7 +57,7 @@ describe('Anmeldung der Box (vor dem Körper)', () => {
       () => Promise<{ status: number; body: any; signed: boolean }>
     > = [
       () =>
-        request(t.app)
+        request(t.server)
           .post('/api/sync/v1/hallo')
           .send({})
           .then((r) => ({ status: r.status, body: r.body, signed: false })),
@@ -141,7 +141,9 @@ describe('Anmeldung der Box (vor dem Körper)', () => {
     try {
       const status: number[] = []
       for (let i = 0; i < 5; i += 1) {
-        const r = await request(strikt.app).post('/api/sync/v1/hallo').send({})
+        const r = await request(strikt.server)
+          .post('/api/sync/v1/hallo')
+          .send({})
         status.push(r.status)
       }
       expect(status).toEqual([401, 401, 401, 429, 429])
@@ -302,7 +304,7 @@ describe('Karten und Bestellungen abholen', () => {
     expect(roh).not.toContain('0681')
     expect(roh).not.toContain('Hinterlegt')
     // die Kundschaft sieht die geänderte Bestell-Nr.
-    const liste = await request(t.app)
+    const liste = await request(t.server)
       .get('/api/extern/kunde/bestellungen')
       .set('Authorization', `Bearer ${k.sitzung.token}`)
     expect(liste.body.data[0].reference).toBe('A-ZZZZ')
@@ -325,7 +327,7 @@ describe('Karten und Bestellungen abholen', () => {
         },
       ],
     })
-    const liste = await request(t.app)
+    const liste = await request(t.server)
       .get('/api/extern/kunde/bestellungen')
       .set('Authorization', `Bearer ${k.sitzung.token}`)
     expect(liste.body.data[0].status).toBe('abgelehnt')
@@ -391,7 +393,7 @@ describe('Status-Push und Stand', () => {
     expect(r.body.ergebnisse).toEqual([
       { index: 0, uid: eintrag.uid, ergebnis: 'ok' },
     ])
-    const liste = await request(t.app)
+    const liste = await request(t.server)
       .get('/api/extern/kunde/bestellungen')
       .set('Authorization', `Bearer ${k.sitzung.token}`)
     expect(liste.body.data[0].status).toBe('bestaetigt')
@@ -464,7 +466,7 @@ describe('Status-Push und Stand', () => {
     expect(await erg({ karten: [anders] })).toBe('abweichend')
     expect(await erg({ karten: [anders], ersetzen: true })).toBe('ersetzt')
     // eine Box-Karte meldet sich auch an
-    const login = await request(t.app)
+    const login = await request(t.server)
       .post('/api/extern/kunde/anmelden')
       .send({ kartennummer: z.kartennummer, geheimnis: 'unbekannt' })
     expect(login.status).toBe(401)
@@ -514,7 +516,7 @@ describe('Medien', () => {
       sync.pruefeMedienUrl(f.body.url, 'https://api.example.test').ok
     ).toBe(true)
     const pfad = new URL(f.body.url).pathname
-    const res = await request(t.app)
+    const res = await request(t.server)
       .get(pfad)
       .buffer(true)
       .parse((r, cb) => {
@@ -531,10 +533,11 @@ describe('Medien', () => {
     ).toBe(false)
     // falscher Token und abgelaufener Link
     expect(
-      (await request(t.app).get(`/api/extern/medien/${'x'.repeat(43)}`)).status
+      (await request(t.server).get(`/api/extern/medien/${'x'.repeat(43)}`))
+        .status
     ).toBe(404)
     t.advance(61 * 60_000)
-    expect((await request(t.app).get(pfad)).status).toBe(404)
+    expect((await request(t.server).get(pfad)).status).toBe(404)
     await t.handle.aufraeumen()
     expect(await t.handle.ctx.models.VmMedium.count()).toBe(0)
   })
@@ -670,6 +673,127 @@ describe('Löschfristen', () => {
     expect(await models.VmBestellung.count()).toBe(0)
     // die quittierte Karte bleibt (sie ist das Konto der Kundschaft)
     expect(await models.VmKarte.count()).toBe(1)
+  })
+})
+
+describe('Fristen genau', () => {
+  const at = (iso: string) => {
+    t.clock.now = new Date(iso)
+  }
+
+  it('löscht nie abgeholte Bestellungen erst nach dem 3. Tag nach dem Abholtag', async () => {
+    await bereit(t)
+    const k = await kunde()
+    await bestelle(k.sitzung.token) // Abholtag 2027-03-03
+    const models = t.handle.ctx.models
+    at('2027-03-06T10:00:00Z') // Abholtag + 3 Tage: bleibt
+    await t.handle.aufraeumen()
+    expect(await models.VmBestellung.count()).toBe(1)
+    at('2027-03-07T10:00:00Z') // Abholtag + 4 Tage: weg
+    await t.handle.aufraeumen()
+    expect(await models.VmBestellung.count()).toBe(0)
+  })
+
+  it('macht VACUUM nachts um 3 Uhr höchstens einmal in der Woche', async () => {
+    const models = t.handle.ctx.models
+    const lauf = async (iso: string) => {
+      at(iso)
+      return (await t.handle.aufraeumen()).vacuum
+    }
+    expect(await lauf('2027-03-03T12:00:00Z')).toBe(false) // 13 Uhr
+    expect(await lauf('2027-03-04T02:30:00Z')).toBe(true) // 03:30 Berlin
+    expect(await models.VmMeta.findByPk('vacuum_at')).not.toBeNull()
+    expect(await lauf('2027-03-05T02:30:00Z')).toBe(false) // einen Tag später
+    expect(await lauf('2027-03-11T02:30:00Z')).toBe(true) // eine Woche später
+  })
+
+  it('räumt Medien alle 5 Minuten auf: abgelaufene Datei ist schnell weg', async () => {
+    const daten = Buffer.alloc(2000, 7)
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]).copy(daten)
+    const sha = crypto.createHash('sha256').update(daten).digest('hex')
+    const a = await t.box.call('POST', '/api/sync/v1/medien', {
+      sha256: sha,
+      groesse: daten.length,
+      mime: 'image/jpeg',
+      teile: 1,
+      zweck: 'meta',
+    })
+    await t.box.call(
+      'PUT',
+      `/api/sync/v1/medien/${a.body.id}/teil/0`,
+      undefined,
+      { raw: daten }
+    )
+    await t.box.call('POST', `/api/sync/v1/medien/${a.body.id}/fertig`)
+    t.advance(61 * 60_000)
+    expect(await t.handle.medienAufraeumen()).toBeGreaterThan(0)
+    expect(await t.handle.ctx.models.VmMedium.count()).toBe(0)
+  })
+})
+
+describe('Gleichzeitigkeit (Datei-Datenbank)', () => {
+  it('lässt eine Nonce nur einmal durch und hält die Grenze offener Bestellungen ein', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const fs = require('fs')
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const os = require('os')
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const path = require('path')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-conc-'))
+    const d = await createVmTest({ storage: path.join(dir, 'vm.db') })
+    try {
+      const nonce = crypto.randomBytes(16).toString('base64url')
+      const antworten = await Promise.all(
+        Array.from({ length: 8 }, () =>
+          d.box.call('POST', '/api/sync/v1/hallo', {}, { nonce })
+        )
+      )
+      expect(antworten.filter((r) => r.status === 200)).toHaveLength(1)
+      expect(antworten.filter((r) => r.status === 401)).toHaveLength(7)
+
+      await bereit(d)
+      const res = await request(d.server)
+        .post('/api/extern/kunde/karte')
+        .send({})
+      const token = res.body.data.sitzung.token as string
+      const rs = await Promise.all(
+        Array.from({ length: 6 }, (_, i) =>
+          request(d.server)
+            .post('/api/extern/kunde/bestellungen')
+            .set('Authorization', `Bearer ${token}`)
+            .send({
+              bestellId: `parallel${i}xx`,
+              positionen: [{ produktId: 'p-roggen', menge: 1 }],
+              abholtag: '2027-03-03',
+              abholzeit: '08:30',
+              name: 'Erika Beispiel',
+              telefon: '0681 000000',
+            })
+        )
+      )
+      expect(rs.filter((r) => r.status === 201)).toHaveLength(3)
+      expect(rs.filter((r) => r.status === 409)).toHaveLength(3)
+      expect(await d.handle.ctx.models.VmBestellung.count()).toBe(3)
+    } finally {
+      await d.close()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('Fehler bei der Nonce', () => {
+  it('antwortet signiert mit 503, wenn die Nonce nicht gespeichert werden kann (nicht 401)', async () => {
+    const spy = jest
+      .spyOn(t.handle.ctx.models.VmNonce, 'create')
+      .mockRejectedValueOnce(new Error('disk full'))
+    try {
+      const r = await t.box.hallo()
+      expect(r.status).toBe(503)
+      expect(r.signed).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
+    expect((await t.box.hallo()).status).toBe(200)
   })
 })
 

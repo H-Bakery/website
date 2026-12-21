@@ -32,7 +32,7 @@ const rootDir = path.resolve(appDir, '../..')
 const outdir = path.join(rootDir, 'dist/apps/bakery-api/bundle')
 const watch = process.argv.includes('--watch')
 const require = createRequire(import.meta.url)
-const { vmBuildOptions, pruefeVmBundle } = require('./vm-bundle.js')
+const { vmBuildOptions } = require('./vm-bundle.js')
 
 /**
  * `packages: 'external'` would also treat `@bakery/*` as packages, so the
@@ -106,20 +106,6 @@ const vmOptions = vmBuildOptions({
   entry: path.join(appDir, 'src/vm/main.ts'),
 })
 
-/** Prüft `vm.js` gegen die Positivliste; wirft (Build bricht ab) bei Verstößen. */
-function checkVmBundle(metafile) {
-  const { dateien, pakete } = pruefeVmBundle(
-    Object.keys(metafile.inputs),
-    rootDir,
-    appDir
-  )
-  console.log(
-    `[bundle] vm.js: ${dateien} project files (all on the positive list), packages: ${pakete.join(
-      ', '
-    )}`
-  )
-}
-
 if (watch) {
   const ctx = await esbuild.context(options)
   await ctx.watch()
@@ -140,9 +126,13 @@ if (watch) {
       .sort()
       .join(', ')}`
   )
-  // vm.js: own build, own externals, checked against the positive list
-  const vm = await esbuild.build(vmOptions)
-  checkVmBundle(vm.metafile)
+  // vm.js: own build, own externals. Built in memory, checked against the positive
+  // list and the package list (plugin `vm-pruefung`), written only if it passes.
+  const vm = await esbuild.build({ ...vmOptions, write: false })
+  for (const file of vm.outputFiles) {
+    fs.mkdirSync(path.dirname(file.path), { recursive: true })
+    fs.writeFileSync(file.path, file.contents)
+  }
   // systemd/deploy read the version next to vm.js (`VERSION`); CI overwrites it
   if (!fs.existsSync(path.join(outdir, 'VERSION'))) {
     fs.writeFileSync(path.join(outdir, 'VERSION'), 'dev\n')
