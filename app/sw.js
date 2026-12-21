@@ -3,7 +3,7 @@ const BASE = "/app"
 // /app und /partner teilen eine Origin (und damit den Cache-Speicher): jede App
 // räumt nur Caches mit ihrem eigenen Präfix auf, nie die der anderen oder fremde.
 const PREFIX = 'bakery-extern' + BASE.replace(/[^A-Za-z0-9]+/g, '-') + '-'
-const CACHE = PREFIX + "mxxn7cmj"
+const CACHE = PREFIX + "mxxpn6yu"
 const SHELL = [BASE + '/', BASE + '/offline.html', BASE + '/icon.svg', BASE + '/manifest.webmanifest']
 
 self.addEventListener('install', (event) => {
@@ -51,4 +51,4 @@ self.addEventListener('fetch', (event) => {
   )
 })
 
-SHELL.push(...["/_next/static/css/f2e149d36c14076b.css","/_next/static/chunks/webpack-bc58e19ccc3a6259.js","/_next/static/chunks/87c73c54-94dfd33dd614faf8.js","/_next/static/chunks/968-2af3c4a04741b078.js","/_next/static/chunks/main-app-b649b9ee067b5932.js","/_next/static/chunks/511-7fecceb54201937b.js","/_next/static/chunks/app/layout-6dcf8d17e59e78c1.js","/_next/static/chunks/111-cd1eac74d2901c30.js","/_next/static/chunks/app/page-d4e740bd4756ecbf.js","/_next/static/chunks/polyfills-42372ed130431b0a.js","/_next/static/media/aehren.92118b89.svg","/_next/static/media/brot.5209b05f.webp","/_next/static/media/heusser.aaf80cc0.svg","/_next/static/media/papier.2c1a1c33.svg"].map(pfad => BASE + pfad))
+SHELL.push(...["/_next/static/css/f2e149d36c14076b.css","/_next/static/chunks/webpack-bc58e19ccc3a6259.js","/_next/static/chunks/87c73c54-94dfd33dd614faf8.js","/_next/static/chunks/968-2af3c4a04741b078.js","/_next/static/chunks/main-app-b649b9ee067b5932.js","/_next/static/chunks/511-7fecceb54201937b.js","/_next/static/chunks/app/layout-6dcf8d17e59e78c1.js","/_next/static/chunks/111-cd1eac74d2901c30.js","/_next/static/chunks/app/page-260737ceafc8817c.js","/_next/static/chunks/polyfills-42372ed130431b0a.js","/_next/static/media/aehren.92118b89.svg","/_next/static/media/brot.5209b05f.webp","/_next/static/media/heusser.aaf80cc0.svg","/_next/static/media/papier.2c1a1c33.svg"].map(pfad => BASE + pfad))
