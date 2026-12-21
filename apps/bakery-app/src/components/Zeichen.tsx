@@ -44,8 +44,12 @@ const zeichen = {
   geschenk: (
     <path d="M4 11h16v10H4zm-1-4h18v4H3zm9 0v14m0-14c-1-7-8-6-6-2 1 2 4 2 6 2 1-7 8-6 6-2-1 2-4 2-6 2Z" />
   ),
-  brot: (
-    <path d="M2 14c0-10 20-10 20 0v2q0 2-2 2H4q-2 0-2-2Zm4-6 3 4m1-5 3 4m1-4 3 4" />
+  aehre: (
+    <path
+      transform="rotate(36 12 12)"
+      strokeWidth="1.55"
+      d="M12 23v-6c-4-1-5-3-5-6 3 1 5 3 5 6 0-3 2-5 5-6 0 3-1 5-5 6Zm0-5C8 11 7 9 7 6c3 1 5 3 5 6 0-3 2-5 5-6 0 3-1 5-5 6Zm0-4c-2-2-2-4 0-7 2 3 2 5 0 7Z"
+    />
   ),
   check: <path d="m4 12 5 5L20 6" />,
   plus: <path d="M5 12h14M12 5v14" />,

@@ -9,6 +9,8 @@
   --hb-tuete: #e9d3ae;
   --hb-tuete-hell: #f4e6cc;
   --hb-mehl: #fdf9f1;
+  --bogen: linear-gradient(110deg, #fffdfaab, #fff6e665), url('./papier.svg'),
+    #fffaf0;
   --hb-linie: #e4dbcf;
   --hb-linie-stark: #cbbda9;
   --hb-himbeere-tief: #a02e94;
@@ -463,6 +465,19 @@ button {
 .wechsel .seitenkopf {
   padding-bottom: 0;
 }
+.blatt.zeiten,
+.blatt.bestellung {
+  border: none;
+  background: var(--bogen);
+  padding-bottom: 26px;
+}
+.zeiten h2 {
+  padding-bottom: 14px;
+  border-bottom: 1px dashed var(--hb-linie-stark);
+}
+.zeiten h2 .zeichen {
+  color: var(--hb-rinde);
+}
 .zeiten dl .zeile {
   min-height: 42px;
   padding-block: 6px;
@@ -483,7 +498,9 @@ button {
   border-radius: 6px;
   padding: 2px 6px;
   margin-left: 6px;
-  background: var(--hb-tuete-hell);
+  color: var(--hb-rinde);
+  border: 1px solid currentColor;
+  transform: rotate(-4deg);
 }
 .optionen details:last-child {
   border-bottom: 1px solid var(--hb-linie);

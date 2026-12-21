@@ -48,40 +48,42 @@ export function Mehr({
 
   return (
     <>
-      <section className="blatt zeiten">
-        <h2>
-          <Zeichen name="uhr" />
-          Öffnungszeiten
-        </h2>
-        <StateView state={zeiten}>
-          {(z) => (
-            <dl>
-              {WOCHENTAGE.map((tag, i) => {
-                const zeit = z[String(i + 1)]
-                return (
-                  <div
-                    key={tag}
-                    className="zeile"
-                    aria-current={heute === i + 1 ? 'date' : undefined}
-                  >
-                    <dt>
-                      {tag}
-                      {heute === i + 1 && <span>Heute</span>}
-                    </dt>
-                    <dd>
-                      {zeit
-                        ? `${zeit.opens} – ${zeit.closes} Uhr`
-                        : zeit === null
-                        ? 'Ruhetag'
-                        : 'Keine Angabe'}
-                    </dd>
-                  </div>
-                )
-              })}
-            </dl>
-          )}
-        </StateView>
-      </section>
+      <div className="papier">
+        <section className="blatt zeiten abriss">
+          <h2>
+            <Zeichen name="uhr" />
+            Öffnungszeiten
+          </h2>
+          <StateView state={zeiten}>
+            {(z) => (
+              <dl>
+                {WOCHENTAGE.map((tag, i) => {
+                  const zeit = z[String(i + 1)]
+                  return (
+                    <div
+                      key={tag}
+                      className="zeile"
+                      aria-current={heute === i + 1 ? 'date' : undefined}
+                    >
+                      <dt>
+                        {tag}
+                        {heute === i + 1 && <span>Heute</span>}
+                      </dt>
+                      <dd>
+                        {zeit
+                          ? `${zeit.opens} – ${zeit.closes} Uhr`
+                          : zeit === null
+                          ? 'Ruhetag'
+                          : 'Keine Angabe'}
+                      </dd>
+                    </div>
+                  )
+                })}
+              </dl>
+            )}
+          </StateView>
+        </section>
+      </div>
       <div className="optionen">
         <details
           onToggle={(e) => {

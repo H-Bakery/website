@@ -1,7 +1,7 @@
 import type { StempelKarte } from '../lib/kunde'
 import { Zeichen } from './Zeichen'
 
-/** Ungleichmäßige Kreislinie, unterbrochener Innenring, ausgesparte Einschnitte. */
+/** Das geschwungene H aus dem Schriftzug, für kleine Abdrücke vereinfacht. */
 function Abdruck({ praemie }: { praemie: boolean }) {
   return (
     <svg
@@ -30,19 +30,12 @@ function Abdruck({ praemie }: { praemie: boolean }) {
           d="M19 30h22v12H19zm-2-5h26v5H17zm13 0v16m0-16c-1-11-12-10-9-3 1 2 6 3 9 3 1-11 12-10 9-3-1 2-6 3-9 3Z"
         />
       ) : (
-        <g transform="rotate(-12 30 30)">
-          <path
-            fill="currentColor"
-            stroke="none"
-            d="M14 34C14 17 42 13 46 32Q47 39 40 39H20Q14 39 14 34Z"
-          />
-          <path
-            stroke="var(--hb-tuete)"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            d="m21 23 3 5m3-7 3 5m3-5 3 5"
-          />
-        </g>
+        <path
+          transform="translate(17.5 14) scale(.8)"
+          fill="currentColor"
+          fillRule="evenodd"
+          d="M0 11C0 1 12 0 12 10Q12 15 10 26Q15 26 20 21C21 9 23 0 27 0C33 0 31 12 25 19Q23 29 26 38C27 41 22 41 21 38Q19 35 20 25Q15 29 10 29C10 35 10 39 6 39Q4 39 6 28C2 26 3 20 7 19C8 8 7 5 4 7C0 9 6 16 2 16Q0 16 0 11ZM25 14C29 8 29 3 28 3Q27 3 25 14Z"
+        />
       )}
     </svg>
   )
@@ -85,16 +78,20 @@ export function Stempelkarte({
           {felder.map((i) => {
             const ziel = i === stempelZiel - 1
             const voll = i < stand
+            const folge = i - (stand - neu)
             return (
               <li
                 key={i}
                 className={`feld ${voll ? 'voll' : 'frei'}${
                   ziel ? ' ziel' : ''
-                }${voll && i >= stand - neu ? ' neu' : ''}`}
+                }${voll && folge >= 0 ? ' neu' : ''}`}
                 aria-label={`Feld ${i + 1}${ziel ? ', Prämie' : ''}, ${
                   voll ? 'gestempelt' : 'frei'
                 }`}
-                style={{ ['--dreh' as string]: `${DREH[i % DREH.length]}deg` }}
+                style={{
+                  ['--dreh' as string]: `${DREH[i % DREH.length]}deg`,
+                  ['--folge' as string]: Math.min(4, Math.max(0, folge)),
+                }}
               >
                 {voll ? (
                   <Abdruck praemie={ziel} />
@@ -107,12 +104,18 @@ export function Stempelkarte({
             )
           })}
         </ol>
+        {neu > 0 && (
+          <p role="status" className="zuwachs">
+            <Zeichen name="check" />
+            {neu} {neu === 1 ? 'neuer Stempel' : 'neue Stempel'}
+          </p>
+        )}
         <div className="praemie">
           <Zeichen name={praemieBereit ? 'check' : 'geschenk'} />
           <p>
             {praemieBereit
               ? 'Karte voll! Ihre Prämie'
-              : `Noch ${stempelZiel - stand} Stempel für`}
+              : `Noch ${Math.max(0, stempelZiel - stand)} Stempel für`}
             <strong>{praemie}</strong>
           </p>
         </div>

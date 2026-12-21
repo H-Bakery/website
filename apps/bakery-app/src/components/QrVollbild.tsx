@@ -4,7 +4,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useRef, useState } from 'react'
 
 import { core, Gutschein } from '../lib/kunde'
-import { Zeichen } from './Zeichen'
+import { Marke, Zeichen } from './Zeichen'
 
 /** Uhr, die jede Sekunde tickt (Prüfcode wechselt jede Minute). */
 function useJetzt(): number {
@@ -92,26 +92,12 @@ export function QrVollbild({
       aria-label={gutschein ? 'Gutschein zeigen' : 'Karte zeigen'}
     >
       <div className="scan">
-        <button type="button" className="zu" onClick={onClose}>
-          Schließen <Zeichen name="zu" />
-        </button>
-        {gutschein ? (
-          <>
-            <h2>
-              {gutschein.wert} {gutschein.titel}
-            </h2>
-            {gutschein.bedingung ? (
-              <p className="neben">{gutschein.bedingung}</p>
-            ) : null}
-          </>
-        ) : (
-          <h2>Meine Karte</h2>
-        )}
-        <p className="neben">
-          {gutschein
-            ? 'Vor dem Bezahlen an der Theke zeigen.'
-            : 'An der Theke scannen lassen.'}
-        </p>
+        <div className="scan-kopf">
+          <Marke />
+          <button type="button" className="zu" onClick={onClose}>
+            Schließen <Zeichen name="zu" />
+          </button>
+        </div>
         <div className="scan-papier">
           <div className="qr-rahmen">
             <QRCodeSVG
@@ -133,6 +119,23 @@ export function QrVollbild({
             <span className="neben">Wechselt in {rest} s</span>
           </div>
         </div>
+        {gutschein ? (
+          <>
+            <h2>
+              {gutschein.wert} {gutschein.titel}
+            </h2>
+            {gutschein.bedingung ? (
+              <p className="neben">{gutschein.bedingung}</p>
+            ) : null}
+          </>
+        ) : (
+          <h2>Meine Karte</h2>
+        )}
+        <p className="neben">
+          {gutschein
+            ? 'Vor dem Bezahlen an der Theke zeigen.'
+            : 'An der Theke scannen lassen.'}
+        </p>
         <p className="kartennr">
           Karte <strong>{core.formatCardNumber(nummer)}</strong>
         </p>

@@ -299,6 +299,37 @@ it('zeigt den letzten Stand bei einem Fehler und lädt die volle Karte auf Wunsc
   ).toBeVisible()
 })
 
+it('meldet nur die neu hinzugekommenen Stempel der jeweiligen Karte', async () => {
+  karteAufHandy()
+  const frisch = {
+    ...stand,
+    karten: [
+      { ...stand.karten[0], stand: 5 },
+      { ...stand.karten[0], regelId: 2, name: 'Kaffee-Karte', stand: 1 },
+    ],
+  }
+  mockClient.get.mockResolvedValue({ data: frisch })
+  render(<Home />)
+  expect(await screen.findByText('2 neue Stempel')).toBeVisible()
+  expect(screen.queryByText('1 neuer Stempel')).not.toBeInTheDocument()
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Karte an der Theke zeigen' })
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Schließen' }))
+  await waitFor(() =>
+    expect(screen.queryByText('2 neue Stempel')).not.toBeInTheDocument()
+  )
+})
+
+it('zeigt auch bei einem Stand über dem Ziel keine negative Restzahl', async () => {
+  karteAufHandy()
+  mockClient.get.mockResolvedValue({
+    data: { ...stand, karten: [{ ...stand.karten[0], stand: 11 }] },
+  })
+  render(<Home />)
+  expect(await screen.findByText(/Noch 0 Stempel für/)).toBeVisible()
+})
+
 it('schließt den QR-Code per Escape und gibt den Fokus an den Auslöser zurück', async () => {
   karteAufHandy()
   render(<Home />)
@@ -348,6 +379,35 @@ it('zeigt einen eingelösten Gutschein ohne Möglichkeit zum erneuten Öffnen', 
   expect(
     await screen.findByRole('button', { name: /Eingelöst/ })
   ).toBeDisabled()
+})
+
+it('zeigt auch eine Bestellung mit einem unbekannten Status', async () => {
+  karteAufHandy()
+  window.history.replaceState(null, '', '/#/bestellungen')
+  mockClient.get.mockImplementation(async (path: string) => ({
+    data:
+      path === '/kunde/karte'
+        ? stand
+        : [
+            {
+              id: 8,
+              reference: 'A-NEU',
+              status: 'in_bearbeitung',
+              eingegangenAm: stand.stand,
+              positionen: [{ name: 'Testbrot', menge: 1 }],
+              abholtag: null,
+              abholzeit: null,
+              summe: null,
+              rueckfrage: null,
+              bestaetigt: null,
+            },
+          ],
+  }))
+  render(<Home />)
+  const bestellung = await screen.findByRole('article')
+  expect(bestellung).toHaveTextContent('Unbekannt')
+  expect(bestellung).toHaveTextContent('A-NEU')
+  expect(bestellung).toHaveTextContent('Testbrot')
 })
 
 it('stellt die nächste bestätigte Abholung vor Wünsche und stornierte Termine', async () => {
@@ -427,6 +487,73 @@ describe('Vorbestellung', () => {
     })
     render(<Home />)
   }
+  it.each([
+    'Menge',
+    'Abholtag',
+    'Uhrzeit',
+    'Name',
+    'Telefon',
+    'Anmerkung',
+    'unverändert',
+  ])(
+    'ordnet nach einem Timeout die Bestellkennung dem gesendeten Inhalt zu (%s)',
+    async (aenderung) => {
+      oeffnen([produkt])
+      mockClient.post.mockRejectedValue(new Error('Zeitüberschreitung'))
+      const klick = async (name: string | RegExp) =>
+        userEvent.click(await screen.findByRole('button', { name }))
+      const tag = () =>
+        screen.getByRole<HTMLSelectElement>('combobox', { name: 'Abholtag' })
+      const zeit = () => screen.getByRole('combobox', { name: 'Uhrzeit' })
+      const senden = async () => {
+        await klick('Bestellung prüfen')
+        await klick('Bestellung senden')
+        expect(await screen.findByRole('alert')).toBeVisible()
+      }
+      await klick('Testbrot: eins mehr')
+      await klick(/Zum Warenkorb/)
+      await userEvent.selectOptions(tag(), tag().options[2].value)
+      await userEvent.selectOptions(zeit(), '10:30')
+      await userEvent.type(screen.getByLabelText('Name'), 'Mika Muster')
+      await userEvent.type(screen.getByLabelText(/Telefon/), '0000 000000')
+      await senden()
+      await klick('Warenkorb')
+      if (aenderung === 'Menge') await klick('Testbrot: eins mehr')
+      if (aenderung === 'Abholtag') {
+        await userEvent.selectOptions(tag(), tag().options[3].value)
+        await userEvent.selectOptions(zeit(), '10:30')
+      }
+      if (aenderung === 'Uhrzeit')
+        await userEvent.selectOptions(zeit(), '11:00')
+      if (aenderung === 'Name')
+        await userEvent.type(screen.getByLabelText('Name'), 'mann')
+      if (aenderung === 'Telefon')
+        await userEvent.type(screen.getByLabelText(/Telefon/), '1')
+      if (aenderung === 'Anmerkung')
+        await userEvent.type(screen.getByLabelText(/Anmerkung/), 'Test')
+      await senden()
+      const [[, erster], [, zweiter]] = mockClient.post.mock.calls
+      expect(zweiter.bestellId).toEqual(expect.any(String))
+      if (aenderung === 'unverändert') expect(zweiter).toEqual(erster)
+      else expect(zweiter.bestellId).not.toBe(erster.bestellId)
+      if (aenderung === 'Menge') {
+        expect(erster.positionen).toEqual([{ produktId: 'demo1', menge: 1 }])
+        expect(zweiter.positionen).toEqual([{ produktId: 'demo1', menge: 2 }])
+      }
+      mockClient.post.mockResolvedValueOnce({
+        data: { id: 8, reference: 'A-NEU' },
+      })
+      await klick('Bestellung senden')
+      expect(mockClient.post).toHaveBeenNthCalledWith(
+        3,
+        '/kunde/bestellungen',
+        zweiter
+      )
+      expect(
+        await screen.findByText(/Ihre Bestellung A-NEU ist eingegangen/)
+      ).toBeVisible()
+    }
+  )
   it('zeigt ein leeres Sortiment ohne Warenkorb', async () => {
     oeffnen([])
     expect(

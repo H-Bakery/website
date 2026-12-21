@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 
 import { errorMessage, useOnline } from '@bakery/shared/extern-client'
 
@@ -464,29 +464,33 @@ function Start({
 }) {
   const offen = stand?.gutscheine.filter((g) => !g.eingeloestAm) ?? []
   const qr = (
-    <button
-      className="knopf gross zeigen"
-      type="button"
-      onClick={() => zeigen(null)}
-    >
-      <Zeichen name="qr" />
-      Karte an der Theke zeigen
-    </button>
+    <div className="qr-aktion">
+      <button
+        className="knopf gross zeigen"
+        type="button"
+        onClick={() => zeigen(null)}
+      >
+        <Zeichen name="qr" />
+        <span>
+          Karte <span className="theke">an der Theke </span>zeigen
+        </span>
+      </button>
+    </div>
   )
   return (
     <>
       {stand?.karten.length ? (
         stand.karten.map((karte, i) => (
-          <section key={karte.regelId} className="kartenblock">
+          <Fragment key={karte.regelId}>
             <Stempelkarte karte={karte} neu={neu[karte.regelId] ?? 0} />
             {i === 0 && qr}
             {karte.beschreibung && (
               <p className="beschreibung">
-                <Zeichen name="brot" />
+                <Zeichen name="aehre" />
                 {karte.beschreibung}
               </p>
             )}
-          </section>
+          </Fragment>
         ))
       ) : (
         <>

@@ -16,6 +16,7 @@ const STATUS = {
   bestaetigt: ['Bestätigt', 'check'],
   abgelehnt: ['Nicht möglich', 'zu'],
   storniert: ['Storniert', 'zu'],
+  unbekannt: ['Unbekannt', 'uhr'],
 } as const
 
 /** Nur zugesagte Termine als nächste Abholung auszeichnen. */
@@ -85,7 +86,7 @@ export function Bestellungen({ neu }: { neu: string | null }) {
           return (
             <ul className="stapel">
               {sortiert.map((b) => (
-                <li key={b.id}>
+                <li key={b.id} className="papier">
                   <Bestellzettel bestellung={b} naechste={b === zuerst} />
                 </li>
               ))}
@@ -104,12 +105,18 @@ function Bestellzettel({
   bestellung: Bestellung
   naechste: boolean
 }) {
-  const status = b.bestaetigt?.storniert ? 'storniert' : b.status
+  const status = b.bestaetigt?.storniert
+    ? 'storniert'
+    : Object.hasOwn(STATUS, b.status)
+    ? b.status
+    : 'unbekannt'
   const [text, zeichen] = STATUS[status]
   const tag = b.bestaetigt?.abholtag ?? b.abholtag
   const zeit = b.bestaetigt ? b.bestaetigt.abholzeit : b.abholzeit
   return (
-    <article className={`blatt bestellung${naechste ? ' naechste' : ''}`}>
+    <article
+      className={`blatt bestellung abriss${naechste ? ' naechste' : ''}`}
+    >
       <div className="zeile">
         <h2>Nr. {b.reference}</h2>
         <span className={`status ${status}`}>

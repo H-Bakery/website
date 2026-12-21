@@ -58,6 +58,7 @@ export function Bestellen({ online, onFertig }: Props) {
 
 const SCHRITTE = ['Sortiment', 'Warenkorb', 'Zusammenfassung'] as const
 type Schritt = (typeof SCHRITTE)[number]
+type Bestellinhalt = Omit<BestellEingabe, 'bestellId'>
 
 function Vorbestellung({
   produkte,
@@ -69,11 +70,14 @@ function Vorbestellung({
   const [korb, setKorb] = useState(new Map<string, number>())
   const [kategorie, setKategorie] = useState('')
   const [suche, setSuche] = useState('')
+  const [versuch, setVersuch] = useState(() => ({
+    bestellId: neueBestellId(),
+    inhalt: '',
+  }))
   const [entwurf, setEntwurf] = useState(() => {
     const kontakt = ladeKarte()?.kontakt
     const { date, time } = heuteBerlin()
     return {
-      bestellId: neueBestellId(),
       abholtag: abholtage(zeiten, date, time)[0] ?? '',
       abholzeit: '',
       name: kontakt?.name ?? '',
@@ -124,7 +128,7 @@ function Vorbestellung({
       wechseln('Sortiment')
     }
   }
-  const eingabe: BestellEingabe = {
+  const eingabe: Bestellinhalt = {
     ...entwurf,
     positionen: positionen.map(({ produkt, menge }) => ({
       produktId: produkt.id,
@@ -135,17 +139,19 @@ function Vorbestellung({
     anmerkung: entwurf.anmerkung.trim(),
   }
 
-  // Dieselbe Prüfung und Preisschätzung wie im Eingang. Den ursprünglichen
-  // Request und die Kennung bei einem erneuten Sendeversuch beibehalten.
+  // Dieselbe Prüfung und Preisschätzung wie im Eingang.
   function pruefen() {
     const jetzt = heuteBerlin()
-    const result = core.validateAppOrder(eingabe, {
-      products: produkte,
-      today: jetzt.date,
-      nowTime: jetzt.time,
-      hoursOn: (datum: string) =>
-        zeiten[String(new Date(datum).getUTCDay() || 7)],
-    })
+    const result = core.validateAppOrder(
+      { bestellId: versuch.bestellId, ...eingabe },
+      {
+        products: produkte,
+        today: jetzt.date,
+        nowTime: jetzt.time,
+        hoursOn: (datum: string) =>
+          zeiten[String(new Date(datum).getUTCDay() || 7)],
+      }
+    )
     if ('message' in result) {
       setSchritt('Warenkorb')
       setFeld(result.field)
@@ -160,12 +166,20 @@ function Vorbestellung({
   }
   async function senden() {
     if (!online || sendet || !pruefen()) return
+    // Nach einem Timeout kann die Bestellung schon eingegangen sein. Nur
+    // identische, bereinigte Daten dürfen dieselbe Kennung wiederverwenden.
+    const inhalt = JSON.stringify(eingabe)
+    const bestellId =
+      versuch.inhalt && versuch.inhalt !== inhalt
+        ? neueBestellId()
+        : versuch.bestellId
     setFehler('')
     setSendet(true)
     try {
-      const antwort = await bestellen(eingabe)
+      const antwort = await bestellen({ bestellId, ...eingabe })
       onFertig(antwort.reference)
     } catch (error) {
+      setVersuch({ bestellId, inhalt })
       setFehler(errorMessage(error))
       setSendet(false)
     }
@@ -387,7 +401,7 @@ function Zusammenfassung({
   summe,
 }: {
   positionen: Position[]
-  eingabe: BestellEingabe
+  eingabe: Bestellinhalt
   summe: number | null
 }) {
   return (
