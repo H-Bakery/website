@@ -52,7 +52,7 @@ it('zeigt nichts, wenn der Abgleich aus ist', async () => {
 
 it('zeigt den Stand ohne Kundendaten und stößt einen Lauf an', async () => {
   jest.mocked(externSyncStatusLaden).mockResolvedValue(OK)
-  jest.mocked(externSyncJetzt).mockResolvedValue(undefined)
+  jest.mocked(externSyncJetzt).mockResolvedValue({ ok: true })
   renderWithTheme(<ExternSyncKachel />)
   expect(
     await screen.findByRole('heading', { name: 'Online-Bestellungen' })
@@ -93,4 +93,28 @@ it('zeigt eine Störung mit Hinweis, letztem Fehler und Alarmen', async () => {
     screen.getByText(/Der öffentliche Server ist nicht erreichbar/)
   ).toBeVisible()
   expect(screen.getByText(/Ungewöhnlich viele offene/)).toBeVisible()
+})
+
+it('zeigt Konflikt-Hinweis, Signaturzähler und einen Fehler nach „Jetzt abgleichen“ ohne Erfolg', async () => {
+  jest.mocked(externSyncStatusLaden).mockResolvedValue({
+    ...OK,
+    kartenKonflikte: 2,
+    ereignisse: [
+      {
+        tag: '2027-03-02',
+        eingang_voll: 0,
+        heute_nicht_online: 0,
+        nicht_bereit: 0,
+        signatur_abgewiesen: 4,
+      },
+    ],
+  })
+  jest.mocked(externSyncJetzt).mockResolvedValue({ ok: false })
+  renderWithTheme(<ExternSyncKachel />)
+  expect(await screen.findByText(/4 abgewiesene Signaturen/)).toBeVisible()
+  expect(screen.getByText(/Nummernkonflikt ruhen/)).toBeVisible()
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Jetzt abgleichen' })
+  )
+  expect(await screen.findByText(/gerade fehlgeschlagen/)).toBeVisible()
 })

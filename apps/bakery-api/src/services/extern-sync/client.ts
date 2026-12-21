@@ -162,6 +162,8 @@ export class SyncClient {
       timeoutMs?: number
       /** Abbruch von außen (Medien-Upload). */
       signal?: AbortSignal
+      /** Erwartete Instanz nur für diese Anfrage (statt `erwarteteInstanz`). */
+      instanz?: string
     } = {}
   ): Promise<SyncAntwort> {
     const keys = this.options.keys()
@@ -253,7 +255,7 @@ export class SyncClient {
       nonce,
       bodyBytes: bytes,
       schluessel: keys.vm,
-      instanz: this.erwarteteInstanz,
+      instanz: opt.instanz ?? this.erwarteteInstanz,
     }) as
       | { ok: true; value: { instanz: string; gewechselt: boolean } }
       | { ok: false }

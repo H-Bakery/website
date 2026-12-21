@@ -50,6 +50,10 @@ export async function externSyncStatusLaden(): Promise<ExternSyncStatus | null> 
   return res?.data ?? null
 }
 
-export async function externSyncJetzt(): Promise<void> {
-  await apiClient.post(`${BASE}/jetzt`, {})
+export async function externSyncJetzt(): Promise<{ ok: boolean }> {
+  const res = await apiClient.post<{ gestartet: boolean; ok: boolean }>(
+    `${BASE}/jetzt`,
+    {}
+  )
+  return { ok: res?.data?.ok ?? false }
 }

@@ -410,6 +410,30 @@ export function createApp(options: CreateAppOptions = {}): Application {
   // --- Global guard: everything below needs a session (401) ---------------
   app.use('/api', requireAuth(auth))
 
+  // TASK-111: nach „Übernehmen“, „Rückfrage“ oder „Verwerfen“ den Abgleich
+  // gleich anstoßen (die Kundschaft sieht den Stand in Sekunden, nicht erst im
+  // nächsten Takt). Fire and forget; ohne laufenden Abgleich ein No-op, und
+  // `jetzt()` fasst gleichzeitige Anstöße zusammen.
+  app.use((req, res, next) => {
+    if (
+      req.method === 'POST' &&
+      (/^\/api\/eingang\/\d+\/(verwerfen|uebernommen|app-rueckfrage)\/?$/.test(
+        req.path
+      ) ||
+        (/^\/api\/preorders\/?$/.test(req.path) &&
+          req.body &&
+          typeof req.body === 'object' &&
+          'inboxId' in req.body))
+    ) {
+      res.on('finish', () => {
+        if (res.statusCode < 300) {
+          void externSyncJetzt('eingang').catch(() => undefined)
+        }
+      })
+    }
+    next()
+  })
+
   app.use('/api/auth', createSessionAuthRouter(auth)) // me, logout, stations
   app.use('/api/users', createUsersRouter(auth)) // inhaber only
 

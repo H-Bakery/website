@@ -51,14 +51,23 @@ const bestellung = (over: Record<string, unknown> = {}) => ({
 describe('Karte ohne Registrierung', () => {
   it('der Stand trägt den QR-Schlüssel der Karte, nie Hinweise der Theke oder das Geheimnis', async () => {
     const karte = await neueKarte()
+    expect(karte.kartennummer).toMatch(/^[A-Z2-9]{6}$/)
     expect(karte.geheimnis.length).toBeGreaterThanOrEqual(40)
+    // Das Geheimnis liegt in der VM-Datenbank nur als SHA-256
+    const row = await t.handle.ctx.models.VmKarte.findOne({
+      where: { kartenNummer: karte.kartennummer },
+    })
+    expect(row?.get('geheimnisHash')).toMatch(/^[0-9a-f]{64}$/)
+    expect(JSON.stringify(row)).not.toContain(karte.geheimnis)
     const stand = await request(t.server)
       .get('/api/extern/kunde/karte')
       .set(auth(karte.sitzung.token))
     expect(stand.status).toBe(200)
     expect(stand.body.data).toMatchObject({
       qrSchluessel: karte.qrSchluessel,
-      karten: [expect.objectContaining({ regelId: 1, stand: 0 })],
+      karten: [
+        expect.objectContaining({ regelId: 1, stand: 0, stempelZiel: 5 }),
+      ],
     })
     const text = JSON.stringify(stand.body)
     expect(text).not.toMatch(/kassenHinweis|stempelHinweis/)

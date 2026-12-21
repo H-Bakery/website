@@ -46,7 +46,14 @@ export default function ExternSyncKachel() {
     setLaeuft(true)
     setFehler(null)
     externSyncJetzt()
-      .then(laden)
+      .then((r) => {
+        if (r && r.ok === false) {
+          setFehler(
+            'Der Abgleich ist gerade fehlgeschlagen - Näheres steht oben beim letzten Lauf.'
+          )
+        }
+        laden()
+      })
       .catch(() => setFehler('Der Abgleich konnte nicht angestoßen werden.'))
       .finally(() => setLaeuft(false))
   }
@@ -136,9 +143,17 @@ export default function ExternSyncKachel() {
         <dt>Ereignisse (7 Tage)</dt>
         <dd>
           {ereignisse.eingangVoll} Eingang voll, {ereignisse.heuteNichtOnline}{' '}
-          „heute nicht online“, {ereignisse.nichtBereit} „nicht bereit“
+          „heute nicht online“, {ereignisse.nichtBereit} „nicht bereit“,{' '}
+          {ereignisse.signatur} abgewiesene Signaturen
         </dd>
       </Box>
+      {status.kartenKonflikte ? (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Bei einem Nummernkonflikt ruhen Bestellungen und Stände dieser Karte,
+          und die Theke scannt sie nicht. Der Eintrag fällt weg, sobald der
+          öffentliche Server die Nummer 7 Tage lang nicht mehr anbietet.
+        </Typography>
+      ) : null}
       <Button sx={{ mt: 1 }} onClick={jetzt} disabled={laeuft}>
         Jetzt abgleichen
       </Button>

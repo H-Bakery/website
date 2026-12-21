@@ -60,10 +60,16 @@ export function startExternSync(deps: ExternSyncDeps): ExternSync | null {
   return sync
 }
 
-/** Hält den Takt an (Tests, Herunterfahren). */
-export function stopExternSync(): void {
-  aktiv?.stop()
+/**
+ * Hält den Takt an (Tests, Herunterfahren), auch den ersten Lauf nach dem Start.
+ * Die Antwort ist fertig, wenn ein laufender Lauf zu Ende ist (höchstens 10 s).
+ */
+export function stopExternSync(): Promise<void> {
+  const sync = aktiv
   aktiv = null
+  if (!sync) return Promise.resolve()
+  sync.stop()
+  return sync.idle()
 }
 
 /**
@@ -71,7 +77,7 @@ export function stopExternSync(): void {
  * Aufrufer wie „Übernehmen“ müssen den Schalter nicht kennen.
  */
 export async function externSyncJetzt(
-  grund: 'bedarf' | 'scan' = 'bedarf'
+  grund: 'bedarf' | 'scan' | 'eingang' = 'bedarf'
 ): Promise<{ gestartet: boolean; ergebnis: LaufErgebnis | null }> {
   if (!aktiv) return { gestartet: false, ergebnis: null }
   return { gestartet: true, ergebnis: await aktiv.jetzt(grund) }

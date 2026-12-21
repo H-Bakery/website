@@ -37,6 +37,8 @@ import {
   User,
 } from '../models'
 import { externSecret } from './extern-auth.service'
+import { konfliktNummern } from './extern-sync/karten'
+import { ladeZustand } from './extern-sync/zustand'
 import type { Failure, Result } from './preorders.service'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
@@ -218,7 +220,7 @@ export interface KundenkarteOptions {
 }
 
 /** So lange wartet ein Scan höchstens auf das Abholen einer unbekannten Karte. */
-export const HOLEN_WARTEN_MS = 8000
+export const HOLEN_WARTEN_MS = 3000
 
 interface ScanClaims {
   k: number
@@ -361,13 +363,32 @@ export class KundenkarteService {
         )
       }
     }
+    // Karte im Nummernkonflikt (Box und VM kennen sie verschieden): nicht
+    // scannen, kein Fehlversuch. Der Abgleich hält sie so lange an.
+    const zustand = await ladeZustand().catch(() => null)
+    if (zustand && konfliktNummern(zustand).has(nummer)) {
+      return failure(
+        409,
+        'karte_konflikt',
+        'Diese Karte wird gerade geprüft - bitte im Büro melden. Bis dahin ohne Karte kassieren.'
+      )
+    }
     // Unbekannte Karte: vielleicht ist sie auf der VM neu und noch nicht hier -
-    // erst abholen, dann prüfen (kein Fehlversuch, solange wir nachsehen).
-    if (this.options.kartenHolen) {
+    // erst abholen, dann prüfen (kein Fehlversuch, solange wir nachsehen). Nicht
+    // bei gesperrter Theke (die Antwort ist 429) und nicht, wenn der letzte Lauf
+    // fehlschlug (die VM antwortet vermutlich nicht: der Scan soll nicht hängen).
+    if (this.options.kartenHolen && !(await this.abgleichGestoert(zustand))) {
       const bekannt = await ExternKunde.findOne({
         where: { kartenNummer: nummer },
       })
-      if (!bekannt) await this.holen()
+      if (!bekannt) {
+        const gesperrt =
+          (await this.scanFehler(
+            { userId: req.user?.id ?? null },
+            this.now().getTime() - USER_FAIL_WINDOW_MS
+          )) >= USER_FAIL_MAX
+        if (!gesperrt) await this.holen()
+      }
     }
     const nowMs = this.now().getTime()
     // Zählen, Prüfen und Fehler-Merken in **einer** IMMEDIATE-Transaktion: die
@@ -457,6 +478,16 @@ export class KundenkarteService {
         gueltigBis: new Date(exp).toISOString(),
       },
     }
+  }
+
+  /** Der letzte Lauf des Abgleichs ist fehlgeschlagen (Fehler jünger als der letzte Erfolg). */
+  private async abgleichGestoert(
+    zustand: Awaited<ReturnType<typeof ladeZustand>> | null
+  ): Promise<boolean> {
+    const fehler = zustand?.letzterFehler
+    if (!fehler) return false
+    const erfolg = zustand?.letzterErfolg
+    return !erfolg || Date.parse(fehler.at) > Date.parse(erfolg)
   }
 
   private async holen(): Promise<void> {

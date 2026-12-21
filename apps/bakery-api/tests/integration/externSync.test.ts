@@ -14,6 +14,8 @@ import {
   AuditLog,
   ExternKunde,
   ExternSyncGesendet,
+  KundenScanFehler,
+  User,
   InboxEntry,
   KundenBuchung,
   getSequelize,
@@ -79,6 +81,8 @@ let sync: ExternSync
 let eingang: EingangService
 let stateDir: string
 const tokens: Record<string, Record<string, string>> = {}
+const getUserId = async (name: string) =>
+  (await User.findOne({ where: { username: name } }))!.id
 const today = () => waCore.berlinParts(new Date()).date as string
 
 function configFuer(v: FakeVm, extra: Record<string, string> = {}) {
@@ -695,6 +699,17 @@ describe('Abgleich', () => {
     const b = vm.bestelle(karte.kartennummer, eingabe())
     await sync.jetzt()
     expect(vm.status.has(b.uid)).toBe(true)
+    // Rückfrage und Verbindung zur Karte stehen vor der Anonymisierung noch da
+    const eintrag = await InboxEntry.findOne({ where: { source: 'app' } })
+    await request(api.app)
+      .post(`/api/eingang/${eintrag!.id}/app-rueckfrage`)
+      .set(tokens['verkauf'])
+      .send({ text: 'Rückfrage' })
+      .expect(200)
+    expect(await InboxEntry.findByPk(eintrag!.id)).toMatchObject({
+      appRueckfrage: 'Rückfrage',
+      externKundeId: expect.any(Number),
+    })
     await getSequelize().transaction((transaction) =>
       anonymizeInboxEntries(transaction, {
         now: new Date(Date.now() + 40 * 86_400_000),
@@ -702,6 +717,12 @@ describe('Abgleich', () => {
     )
     await sync.jetzt()
     expect(vm.status.has(b.uid)).toBe(false)
+    // Box-Seite: Rückfrage, Verbindung zur Karte und Telefon sind weg
+    expect(await InboxEntry.findByPk(eintrag!.id)).toMatchObject({
+      appRueckfrage: null,
+      externKundeId: null,
+      phone: null,
+    })
     expect(vm.bestellungen.find((x) => x.uid === b.uid)).toBeUndefined()
     expect(
       await ExternSyncGesendet.count({
@@ -861,6 +882,219 @@ describe('Abgleich', () => {
     const n = anzahl('/hallo', 'POST')
     await sync.jetzt('scan')
     expect(anzahl('/hallo', 'POST')).toBe(n)
+  })
+
+  describe('Review T3b (Theke, Herunterfahren, Anstoß)', () => {
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    const haengt = (() =>
+      new Promise<Response>(() => undefined)) as unknown as typeof fetch
+    const thekeQr = (k: { kartennummer: string; qrSchluessel: string }) =>
+      core.buildQrPayload(
+        k.kartennummer,
+        core.currentCode(k.qrSchluessel, Date.now()),
+        undefined
+      ) as string
+    const scanQr = (qr: string) =>
+      request(api.app)
+        .post('/api/kundenkarten/scan')
+        .set(tokens['verkauf'])
+        .send({ qr })
+    const frischeKarte = () => ({
+      kartennummer: core.cardNumberFromBytes(
+        require('crypto').randomBytes(6)
+      ) as string,
+      qrSchluessel: require('crypto').randomBytes(32).toString('base64url'),
+    })
+
+    afterEach(async () => {
+      await stopExternSync()
+      await KundenScanFehler.destroy({ where: {} })
+    })
+
+    it('Karte im Nummernkonflikt: 409 karte_konflikt, kein Fehlversuch', async () => {
+      const k = frischeKarte()
+      await ExternKunde.create({
+        kartenNummer: k.kartennummer,
+        geheimnisHash: 'x'.repeat(64),
+        status: 'aktiv',
+        qrSchluessel: k.qrSchluessel,
+      })
+      await speichereZustand({
+        ...leererZustand(),
+        kartenKonflikte: [
+          {
+            nummer: k.kartennummer,
+            seit: new Date().toISOString(),
+            gesehen: new Date().toISOString(),
+          },
+        ],
+      })
+      const vorher = await KundenScanFehler.count()
+      const res = await scanQr(thekeQr(k))
+      expect(res.status).toBe(409)
+      expect(res.body.error).toBe('karte_konflikt')
+      expect(res.body.message).toMatch(/im Büro melden/)
+      expect(await KundenScanFehler.count()).toBe(vorher)
+      // ohne Konflikt geht derselbe Scan durch
+      await AppSetting.destroy({ where: { key: 'extern_sync_status' } })
+      expect((await scanQr(thekeQr(k))).status).toBe(200)
+    })
+
+    it('Scan einer unbekannten Karte hängt nicht, wenn die VM nicht antwortet (höchstens ~3 s)', async () => {
+      startExternSync({
+        config: configFuer(vm),
+        eingang,
+        products: () => PRODUKTE,
+        fetch: haengt,
+      })
+      const t0 = Date.now()
+      const res = await scanQr(thekeQr(frischeKarte()))
+      const dauer = Date.now() - t0
+      expect(res.status).toBe(404)
+      expect(dauer).toBeGreaterThanOrEqual(2500)
+      expect(dauer).toBeLessThan(5000)
+    })
+
+    it('Scan holt nicht ab, wenn der letzte Lauf fehlschlug oder die Theke gesperrt ist', async () => {
+      startExternSync({
+        config: configFuer(vm),
+        eingang,
+        products: () => PRODUKTE,
+        fetch: haengt,
+      })
+      // letzter Lauf fehlgeschlagen (Fehler jünger als der Erfolg)
+      await speichereZustand({
+        ...leererZustand(),
+        letzterErfolg: new Date(Date.now() - 600_000).toISOString(),
+        letzterFehler: {
+          code: 'netz',
+          text: 'x',
+          at: new Date().toISOString(),
+        },
+      })
+      let t0 = Date.now()
+      expect((await scanQr(thekeQr(frischeKarte()))).status).toBe(404)
+      expect(Date.now() - t0).toBeLessThan(1500)
+      // Theke gesperrt (10 Fehlversuche): 429 sofort, ohne Abholen
+      await AppSetting.destroy({ where: { key: 'extern_sync_status' } })
+      for (let i = 0; i < 10; i += 1)
+        await scanQr(thekeQr(frischeKarte())).catch(() => undefined)
+      await KundenScanFehler.update(
+        { userId: await getUserId('test.verkauf') },
+        { where: {} }
+      )
+      t0 = Date.now()
+      const res = await scanQr(thekeQr(frischeKarte()))
+      expect(res.status).toBe(429)
+      expect(Date.now() - t0).toBeLessThan(1500)
+    })
+
+    it('stop() hält auch den ersten Lauf nach dem Start an; idle() wartet auf einen laufenden Lauf, höchstens bis zur Frist', async () => {
+      let aufrufe = 0
+      const zaehlend = (async (...a: Parameters<typeof fetch>) => {
+        aufrufe += 1
+        return vm.fetch(...(a as Parameters<typeof vm.fetch>))
+      }) as unknown as typeof fetch
+      const s1 = new ExternSync({
+        config: configFuer(vm),
+        eingang,
+        products: () => PRODUKTE,
+        fetch: zaehlend,
+      })
+      s1.start()
+      s1.stop()
+      await sleep(2300)
+      expect(aufrufe).toBe(0)
+      // läuft ein Lauf, wartet idle() darauf
+      let frei: (() => void) | null = null
+      const langsam = (async (...a: Parameters<typeof fetch>) => {
+        await new Promise<void>((r) => {
+          frei = r
+          setTimeout(r, 400)
+        })
+        return vm.fetch(...(a as Parameters<typeof vm.fetch>))
+      }) as unknown as typeof fetch
+      const s2 = new ExternSync({
+        config: configFuer(vm),
+        eingang,
+        products: () => PRODUKTE,
+        fetch: langsam,
+      })
+      const lauf = s2.jetzt()
+      let fertig = false
+      void lauf.then(() => (fertig = true))
+      await s2.idle(5000)
+      expect(fertig).toBe(true)
+      expect(frei).not.toBeNull()
+      // ein hängender Lauf hält idle() nur bis zur Frist auf
+      const s3 = new ExternSync({
+        config: configFuer(vm),
+        eingang,
+        products: () => PRODUKTE,
+        fetch: haengt,
+      })
+      void s3.jetzt()
+      const t0 = Date.now()
+      await s3.idle(300)
+      expect(Date.now() - t0).toBeLessThan(1500)
+      // nach stop() startet kein neuer Lauf mehr
+      s3.stop()
+      expect((await s3.jetzt()).ok).toBe(false)
+    })
+
+    it('Rückfrage, Verwerfen und Übernehmen stoßen den Abgleich sofort an (ohne den 60-s-Takt)', async () => {
+      startExternSync({
+        config: configFuer(vm),
+        eingang,
+        products: () => PRODUKTE,
+        fetch: vm.fetch as unknown as typeof fetch,
+      })
+      const warte = async (bis: () => boolean) => {
+        for (let i = 0; i < 40 && !bis(); i += 1) await sleep(50)
+      }
+      const a = vm.neueKarte()
+      const ba = vm.bestelle(a.kartennummer, eingabe())
+      await externSyncJetzt()
+      const e1 = await InboxEntry.findOne({
+        where: { vmBestellung: `${vm.instanz}:${ba.uid}` },
+      })
+      expect(e1).not.toBeNull()
+      await request(api.app)
+        .post(`/api/eingang/${e1!.id}/app-rueckfrage`)
+        .set(tokens['verkauf'])
+        .send({ text: 'Passt Mittwoch?' })
+        .expect(200)
+      await warte(() => vm.status.get(ba.uid)?.['status'] === 'rueckfrage')
+      expect(vm.status.get(ba.uid)).toMatchObject({ status: 'rueckfrage' })
+      await request(api.app)
+        .post(`/api/eingang/${e1!.id}/verwerfen`)
+        .set(tokens['verkauf'])
+        .send({})
+        .expect(200)
+      await warte(() => vm.status.get(ba.uid)?.['status'] === 'abgelehnt')
+      expect(vm.status.get(ba.uid)).toMatchObject({ status: 'abgelehnt' })
+      // Übernehmen über „Vorbestellung speichern“
+      const bb = vm.bestelle(a.kartennummer, eingabe())
+      await externSyncJetzt()
+      const e2 = await InboxEntry.findOne({
+        where: { vmBestellung: `${vm.instanz}:${bb.uid}` },
+      })
+      await request(api.app)
+        .post('/api/preorders')
+        .set(tokens['verkauf'])
+        .send({
+          channel: 'shop',
+          customerName: 'Erika Beispielfrau',
+          customerPhone: '+4915100000000',
+          pickupDate: (bb.eingabe as { abholtag: string }).abholtag,
+          pickupTime: '09:30',
+          items: [{ productId: 'kornbrot-500g', quantity: 2 }],
+          inboxId: e2!.id,
+        })
+        .expect(201)
+      await warte(() => vm.status.get(bb.uid)?.['status'] === 'bestaetigt')
+      expect(vm.status.get(bb.uid)).toMatchObject({ status: 'bestaetigt' })
+    })
   })
 
   describe('Review T3a', () => {

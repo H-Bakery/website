@@ -62,6 +62,8 @@ const stumm: ExternSyncLog = { info: () => undefined, warn: () => undefined }
 
 export class ExternSync {
   private timer: NodeJS.Timeout | null = null
+  private ersterLauf: NodeJS.Timeout | null = null
+  private gestoppt = false
   private laeuft: Promise<LaufErgebnis> | null = null
   private folge: Promise<LaufErgebnis> | null = null
   private letzterStart = 0
@@ -95,13 +97,35 @@ export class ExternSync {
     }, ms)
     this.timer.unref()
     // erster Lauf kurz nach dem Start, ohne den Start zu verzögern
-    const first = setTimeout(() => void this.jetzt('start'), 2000)
-    first.unref()
+    this.ersterLauf = setTimeout(() => void this.jetzt('start'), 2000)
+    this.ersterLauf.unref()
   }
 
   stop(): void {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    if (this.ersterLauf) clearTimeout(this.ersterLauf)
+    this.ersterLauf = null
+    this.gestoppt = true
+  }
+
+  /**
+   * Wartet auf einen laufenden (und den folgenden) Lauf, höchstens `maxMs`
+   * (Herunterfahren: erst danach die Datenbank schließen).
+   */
+  async idle(maxMs = 10_000): Promise<void> {
+    const warten = Promise.all([this.laeuft, this.folge].filter(Boolean)).then(
+      () => undefined,
+      () => undefined
+    )
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([
+      warten,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, maxMs)
+      }),
+    ])
+    if (timer) clearTimeout(timer)
   }
 
   /**
@@ -110,8 +134,11 @@ export class ExternSync {
    * `scan` höchstens alle 10 s. → Ergebnis des Laufs, der die Anfrage abdeckt.
    */
   jetzt(
-    grund: 'takt' | 'start' | 'bedarf' | 'scan' = 'bedarf'
+    grund: 'takt' | 'start' | 'bedarf' | 'scan' | 'eingang' = 'bedarf'
   ): Promise<LaufErgebnis> {
+    if (this.gestoppt) {
+      return Promise.resolve({ ok: false, fehler: 'gestoppt', zaehler: {} })
+    }
     if (
       grund === 'scan' &&
       this.now().getTime() - this.letzterStart < SCAN_MIN_ABSTAND_MS

@@ -304,7 +304,9 @@ export async function startServer(
   const close = (deadlineMs = SHUTDOWN_DEADLINE_MS) => {
     if (!closing) {
       // Der Abgleich zuerst: kein neuer Lauf, während die Anfragen auslaufen
-      ;(app.locals['externSyncStop'] as (() => void) | undefined)?.()
+      const syncIdle = (
+        app.locals['externSyncStop'] as (() => Promise<void>) | undefined
+      )?.()
       closing = new Promise<void>((resolve) => {
         // Keep-alive sockets would hold server.close() open; drop idle ones
         // now and cut the rest after the deadline (systemd sends SIGKILL
@@ -341,6 +343,7 @@ export async function startServer(
           if (beitraegeTimer) clearInterval(beitraegeTimer)
           return zeiterfassung.idle()
         })
+        .then(() => syncIdle)
         .then(() => sequelize.close())
         .then(() => undefined)
     }

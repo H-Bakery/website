@@ -153,7 +153,8 @@ export function erstelleVmTransport(opts: VmTransportOptions): MedienTransport {
   const prefix = `${core.SYNC_PFAD}`
   return async (req) => {
     if (!req.pfad.startsWith(`${prefix}/`)) throw ungueltigeAntwort()
-    client.erwarteteInstanz = (await opts.instanz?.()) ?? undefined
+    // je Aufruf übergeben, nicht am gemeinsamen Client gesetzt (parallele Uploads)
+    const instanz = (await opts.instanz?.()) ?? undefined
     try {
       const a = await client.anfrage(
         req.methode,
@@ -163,6 +164,7 @@ export function erstelleVmTransport(opts: VmTransportOptions): MedienTransport {
           raw: req.json === undefined ? req.body ?? undefined : undefined,
           timeoutMs: req.timeoutMs,
           signal: req.signal,
+          instanz,
         }
       )
       return { status: a.status, json: a.body }

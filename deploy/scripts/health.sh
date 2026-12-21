@@ -160,7 +160,7 @@ check_hq_token() {
 # zu prüfen. Sonst muss `extern-sync.ok` frisch sein; die Meldung nennt nur den
 # ersten Satz aus `extern-sync.fehler` (feste Sätze der API, keine Werte).
 check_extern_sync() {
-  case "$(printf '%s' "${EXTERN_SYNC:-}" | tr '[:upper:]' '[:lower:]')" in
+  case "$(printf '%s' "${EXTERN_SYNC:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" in
   an | 1 | true | on | yes) ;;
   *)
     log "Abgleich-Prüfung übersprungen (EXTERN_SYNC nicht an)"
