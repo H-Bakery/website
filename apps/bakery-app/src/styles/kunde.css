@@ -695,3 +695,22 @@ details :is(p, button) {
     font-size: var(--s);
   }
 }
+
+/* Vorschau-Hinweis (noch nicht in Betrieb), ganz oben auf jeder Seite */
+.vorschau {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 20px;
+  background: var(--hb-hinweis-grund);
+  color: var(--hb-hinweis);
+  border-bottom: 1px solid #e9c98a;
+  font-size: var(--s);
+  line-height: 1.4;
+  text-align: center;
+}
+.vorschau strong {
+  font-weight: 700;
+}

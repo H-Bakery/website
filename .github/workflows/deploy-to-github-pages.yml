@@ -207,6 +207,9 @@ jobs:
           NX_DAEMON: 'false'
           NODE_ENV: production
           EXTERN_API_URL: ${{ vars.EXTERN_API_URL }}
+          # Erst mit KUNDENAPP_START=an verschwindet der Hinweis
+          # „Vorschau – noch nicht in Betrieb“ oben in der Kunden-App.
+          KUNDENAPP_START: ${{ vars.KUNDENAPP_START }}
         run: |
           set -euo pipefail
           if [ -z "${EXTERN_API_URL:-}" ]; then

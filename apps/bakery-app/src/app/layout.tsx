@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
 
 import { ServiceWorker } from '../components/ServiceWorker'
+import { Vorschau } from '../components/Vorschau'
 import { kundenCsp } from '../lib/csp'
 
 import '../styles/kunde.css'
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <ServiceWorker />
+        <Vorschau />
         {children}
       </body>
     </html>
