@@ -1,1 +1,0 @@
-(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[177],{6427:(e,r,s)=>{"use strict";s.d(r,{ServiceWorker:()=>c});var n=s(7620),u=s(5511);function c(){return(0,n.useEffect)(()=>{(0,u.Lz)("/app")},[]),null}},7806:(e,r,s)=>{Promise.resolve().then(s.bind(s,6427))}},e=>{e.O(0,[511,587,968,358],()=>e(e.s=7806)),_N_E=e.O()}]);
