@@ -13,6 +13,8 @@ import * as path from 'path'
 import * as zlib from 'zlib'
 
 import { facturxXmp, renderInvoicePdf } from '../../src/services/invoice-pdf'
+import { sellerNameParts } from '../../src/services/pdf-kit'
+import { currentSeller } from '../../src/services/invoice-seller'
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const core = require('../../src/services/invoice.core')
@@ -174,5 +176,33 @@ describe('Rechnungs-PDF (PDF/A-3 + Factur-X)', () => {
     })
     save('rechnung-storniert', cancelled.pdf, cancelled.xml)
     expect(cancelled.pdf.length).toBeGreaterThan(1000)
+  })
+})
+
+describe('Verkäufername auf der Rechnung (Umstellung auf GbR, 21.12.2026)', () => {
+  it('neue Rechnung: GbR-Name, Gesellschafter in der Zeile darunter', () => {
+    const seller = currentSeller({})
+    expect(seller.name).toBe('Bäckerei Heusser GbR')
+    expect(sellerNameParts(seller)).toEqual({
+      short: 'Bäckerei Heusser GbR',
+      owner: 'Gesellschafter: Karl-Heinz Heusser und Sebastian Heußer',
+    })
+  })
+
+  it('früher ausgestellte Rechnung (gespeicherter Verkäufer): alter Name bleibt', () => {
+    const old = { name: 'Bäckerei Heusser, Inh. Max Beispiel' }
+    expect(sellerNameParts(old as never)).toEqual({
+      short: 'Bäckerei Heusser',
+      owner: 'Inh. Max Beispiel',
+    })
+  })
+
+  it('die XML trägt nur den Namen der GbR (BT-27)', async () => {
+    const seller = { ...fixture.SELLER, name: 'Bäckerei Heusser GbR' }
+    const xml = core.buildCiiXml({
+      ...fixture.paidInvoice(),
+      seller,
+    }) as string
+    expect(xml).toContain('<ram:Name>Bäckerei Heusser GbR</ram:Name>')
   })
 })

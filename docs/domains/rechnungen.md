@@ -102,7 +102,7 @@ API-Details (Endpunkte, Fehlercodes, Tabellen, PDF-Aufbau, Prüfung):
   Bruchteilen von Cent wird nicht gerundet: die App nennt das Produkt und legt keinen Entwurf an.
 - **Verkäuferangaben aus einer Quelle.** Name, Anschrift, USt-IdNr., Telefon und E-Mail kommen aus
   den Impressumsangaben (`LEGAL` in `libs/shared/utils/src/lib/legal.ts`, von der API einzeln als
-  `@bakery/shared/legal` eingebunden; dieselbe Quelle wie Impressum und Preisliste) - nie abgetippt. Auf der Rechnung steht „Bäckerei …, Inh. …“.
+  `@bakery/shared/legal` eingebunden; dieselbe Quelle wie Impressum und Preisliste) - nie abgetippt. Seit 21.12.2026 steht auf der Rechnung „Bäckerei Heusser GbR“ mit der Zeile „Gesellschafter: …“ (XML-Name BT-27: nur der GbR-Name). Ausgestellte Rechnungen behalten den Verkäufer, mit dem sie ausgestellt wurden (Snapshot in `invoices.seller`); Rechnungen vor dem 21.12.2026 zeigen weiter „Bäckerei Heusser, Inh. …“.
 - **Die Bankverbindung steht nicht im Repo.** IBAN, BIC und Kontoinhaber kommen aus der Umgebung der
   Box (`INVOICE_IBAN`, `INVOICE_BIC`, `INVOICE_ACCOUNT_HOLDER`; `docs/runbook.md` §3.6). Fehlt etwas
   oder ist die IBAN ungültig, wird eine Rechnung per Überweisung **nicht ausgestellt** (409 `bank_not_configured`, deutsche

@@ -18,7 +18,7 @@ export interface Seller {
 }
 
 export const SELLER: Seller = {
-  name: LEGAL.companyName,
+  name: LEGAL.legalName,
   street: LEGAL.address.street,
   postalCode: LEGAL.address.postalCode,
   city: LEGAL.address.city,
