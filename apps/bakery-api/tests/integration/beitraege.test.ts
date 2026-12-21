@@ -1537,8 +1537,9 @@ describe('Anlässe', () => {
       'UPDATE beitrag_anlaesse SET created_at = :at WHERE id = :id',
       {
         replacements: {
+          // NOW, nicht Date.now(): der Dienst rechnet mit der festen Testzeit
           at:
-            new Date(Date.now() - 8 * 86400000)
+            new Date(NOW.getTime() - 8 * 86400000)
               .toISOString()
               .replace('T', ' ')
               .replace('Z', '') + ' +00:00',
