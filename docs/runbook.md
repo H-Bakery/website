@@ -1255,9 +1255,10 @@ prüft sshd, nftables und Caddy.
 8. Optional: in der **Hetzner-Cloud-Firewall** Port 22 auf eigene Adressen beschränken (zusätzlich zu
    nftables auf der VM).
 
-**Nächster Schritt (eigener PR):** die kleine öffentliche App der VM (`reverse_proxy 127.0.0.1:<Port>`
+**Nächster Schritt (TASK-111):** die kleine öffentliche App der VM (`reverse_proxy 127.0.0.1:5010`
 an der markierten Stelle im Caddyfile, eigene Datenbank) und der von der Box ausgelöste Abgleich
-(nur ausgehendes HTTPS; die VM erreicht die Box nie). Das Design folgt dort.
+(nur ausgehendes HTTPS; die VM erreicht die Box nie). Design:
+[konzepte/oeffentlicher-server-vm.md](konzepte/oeffentlicher-server-vm.md).
 
 **Alternativen (nicht gewählt):**
 

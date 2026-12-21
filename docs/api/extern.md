@@ -4,6 +4,11 @@ Der schmale, öffentliche Teil der API für das Partnerportal ([TASK-106](../../
 Kunden-App (TASK-105). Betrieb, Tunnel und Notaus: [runbook.md §7.1](../runbook.md). Entscheidung zum
 Weg: [fernzugriff-fahrer.md](../fernzugriff-fahrer.md) (Weg B).
 
+> **Umzug geplant (TASK-111):** Die öffentliche API zieht auf die eigene App der Hetzner-VM. Pfade,
+> Felder und Fehlercodes bleiben gleich; die Box gleicht nur noch ausgehend ab. Bis zum Umbau
+> beschreibt diese Seite die (nie eingeschaltete) Fassung in der Box-API. Design:
+> [konzepte/oeffentlicher-server-vm.md](../konzepte/oeffentlicher-server-vm.md).
+
 ## Grundsätze
 
 - **Getrennt von der Verwaltung.** Eigener Router, vor dem globalen Guard von `app.ts` eingehängt. Er
