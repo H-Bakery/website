@@ -90,12 +90,12 @@ Dateien: `apps/bakery-api/src/services/extern-sync.core.js` (neu) + Typen (`exte
 
 Fertig, wenn:
 
-- [ ] Prüffunktionen weisen jede Feldverletzung ab (Tabellentests), `version()` ist unabhängig von der
+- [x] Prüffunktionen weisen jede Feldverletzung ab (Tabellentests), `version()` ist unabhängig von der
       Reihenfolge der Schlüssel, Signatur-Text hat feste Testvektoren
-- [ ] `composeStand` ergibt für dieselben Daten dasselbe wie das heutige `KundenkarteService.stand()`
+- [x] `composeStand` ergibt für dieselben Daten dasselbe wie das heutige `KundenkarteService.stand()`
       (Vergleichstest mit der Box-DB im Test)
-- [ ] `validateAppOrder`: alle bisherigen Tests grün; neue Tests für Codes und Betriebsart `eingang`
-- [ ] `docs/api/extern-sync.md` beschreibt jeden Endpunkt mit Beispiel (synthetische Daten)
+- [x] `validateAppOrder`: alle bisherigen Tests grün; neue Tests für Codes und Betriebsart `eingang`
+- [x] `docs/api/extern-sync.md` beschreibt jeden Endpunkt mit Beispiel (synthetische Daten)
 
 ### T2 - App der VM
 
@@ -157,6 +157,12 @@ Dateien: `services/extern-sync/**` (neu), Migration `migrations/2027…-extern-s
   Instanz löschen, Karten neu registrieren, Telegram-Hinweis). Register höchstens einmal je Stunde.
 - Karten abholen und hochschicken (§4.5): Kandidaten, Hash-Vergleich mit `extern_sync_gesendet`,
   Vollabgleich 03:15, Register, Deckel.
+- **Zeilen vor dem Senden prüfen (Review T1):** jede Zeile mit `pruefeKartenZeile`/`pruefeStatusZeile`/
+  `pruefeRegisterZeile`, Snapshot-Einträge mit `pruefeProdukt`/`pruefeStempelregel`/`pruefeGutschein` vor
+  der `version`; kaputte Zeilen auslassen und melden, nie die ganze Anfrage blockieren. Rückfrage-Text
+  schon bei der Eingabe und vor dem Senden mit `validateRueckfrage` prüfen (Links, `\r`, Formatzeichen;
+  `eingang.service` erlaubt heute Links in `appRueckfrage`). Schlüssel nur über `ladeSchluessel`,
+  Antworten mit `pruefeAntwort`, frische Nonce je Anfrage.
 - Bestellungen: `ingestVonVm` ersetzt `ingestApp` (§4.6), hart/weich, Sicherheitsdeckel 100,
   `vm_bestellung = <instanz>:<uid>`. `appOrderDto()` wird aus `appOrdersOf` ausgelagert. Status
   hochschicken mit `kartennummer` + `bestellId`; Kandidaten über `eingang_entries.updated_at` und

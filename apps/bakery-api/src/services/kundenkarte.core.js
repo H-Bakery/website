@@ -355,19 +355,31 @@ function isRealDate(value) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value
 }
 
-function cleanText(value, max) {
+/**
+ * C1-Steuerzeichen, Formatzeichen (Bidi, Null-Breite, weiches Trennzeichen,
+ * Tag-Zeichen …, aber nicht U+200D) und Zeilen-/Absatztrenner: sie drehen in der
+ * Verwaltung Texte um oder verstecken sie (nur Betriebsart `eingang`).
+ */
+const INVISIBLE_CHARS =
+  // alle Formatzeichen (außer U+200D, dem Verbinder in Emoji-Folgen), Zeilen-
+  // und Absatztrenner, C1-Steuerzeichen
+  /(?!\u200d)[\p{Cf}\p{Zl}\p{Zp}\u0080-\u009f]/gu
+
+function cleanText(value, max, stripInvisible = false) {
   if (typeof value !== 'string') return null
   // Steuerzeichen raus, Leerraum zusammen
   // eslint-disable-next-line no-control-regex
-  const text = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
+  let text = value.replace(/[\u0000-\u001f\u007f]+/g, ' ')
+  if (stripInvisible) text = text.replace(INVISIBLE_CHARS, '')
+  text = text.trim()
   if (text.length === 0 || text.length > max) return null
   return text
 }
 
-function optionalText(value, max) {
+function optionalText(value, max, stripInvisible = false) {
   if (value === undefined || value === null || value === '')
     return { ok: true, value: null }
-  const text = cleanText(value, max)
+  const text = cleanText(value, max, stripInvisible)
   return text === null ? { ok: false } : { ok: true, value: text }
 }
 
@@ -502,41 +514,134 @@ function minutesOf(time) {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
 }
 
+/** `produktId` auf der Box, wenn der Artikel nicht (mehr) im Katalog steht. */
+const PRODUCT_ID = /^[A-Za-z0-9_-]{1,64}$/
+
+/**
+ * Fehlercodes von `validateAppOrder` (`code` in jedem Fehler und Problem).
+ * **hart** = Form falsch, die Bestellung ist nicht lesbar; **weich** = die Lage
+ * hat sich geändert, ein Mensch entscheidet (nur in der Betriebsart `eingang`).
+ */
+const APP_ORDER_CODES = Object.freeze({
+  hart: Object.freeze([
+    'bestell_id',
+    'positionen_leer',
+    'positionen_zu_viele',
+    'positionen_typ',
+    'produkt_id',
+    'menge',
+    'menge_summe',
+    'abholtag_ungueltig',
+    'abholzeit_ungueltig',
+    'name',
+    'telefon',
+    'anmerkung',
+    // nur außerhalb der Betriebsart `eingang` hart:
+    'produkt_unbekannt',
+    'abholtag_vergangenheit',
+    'abholtag_zu_weit',
+    'tag_geschlossen',
+    'abholzeit_ausserhalb',
+    'vorlauf',
+  ]),
+  weich: Object.freeze([
+    'produkt_unbekannt',
+    'abholtag_vergangenheit',
+    'abholtag_zu_weit',
+    'tag_geschlossen',
+    'abholzeit_ausserhalb',
+    'vorlauf',
+  ]),
+})
+
 /**
  * Bestellung aus der Kunden-App prüfen (TASK-105). Sie landet danach im
  * Eingang der Verwaltung und zählt erst nach „Übernehmen“.
  *
  * `ctx`: `products` (`[{ id, name, price }]` aus dem freigegebenen hq-Stand),
  * `today` / `nowTime` in Berlin, `hoursOn(date)` → `{ opens, closes }` | `null`.
- * → `{ ok: true, order }` | `{ ok: false, field, message }`
+ * → `{ ok: true, order }` | `{ ok: false, field, code, message }`
+ *
+ * **Betriebsart `eingang`** (`ctx.betriebsart === 'eingang'`, die Box beim
+ * Abholen von der VM, TASK-111 §4.6):
+ * - **Weiche** Probleme (Artikel nicht im Katalog, Vergangenheit, zu weit
+ *   voraus, Tag geschlossen, Zeit außerhalb der Öffnungszeit, Vorlauf) brechen
+ *   nicht ab: sie stehen in `probleme: [{ code, field, message }]`, der Artikel
+ *   heißt dann „Artikel <produktId> (nicht im Sortiment)“ (Preis `null`).
+ * - **Harte** Fehler (Form) brechen wie sonst ab.
+ * - `cleanText` entfernt zusätzlich C1-, Bidi- und Null-Breite-Zeichen aus
+ *   Name und Anmerkung.
+ * → `{ ok: true, order, probleme }` | `{ ok: false, field, code, message }`
  */
 function validateAppOrder(input, ctx) {
+  const eingang = ctx.betriebsart === 'eingang'
   const body =
     input && typeof input === 'object' && !Array.isArray(input) ? input : {}
-  const bad = (field, message) => ({ ok: false, field, message })
+  const bad = (field, message, code) => ({ ok: false, field, code, message })
+  const probleme = []
+  const soft = (field, message, code) => {
+    probleme.push({ code, field, message })
+  }
   const clientId = typeof body.bestellId === 'string' ? body.bestellId : ''
   if (!CLIENT_ID.test(clientId))
-    return bad('bestellId', 'Die Bestellung hat keine gültige Kennung.')
+    return bad(
+      'bestellId',
+      'Die Bestellung hat keine gültige Kennung.',
+      'bestell_id'
+    )
 
   if (!Array.isArray(body.positionen) || body.positionen.length === 0) {
-    return bad('positionen', 'Der Warenkorb ist leer.')
+    return bad('positionen', 'Der Warenkorb ist leer.', 'positionen_leer')
   }
   if (body.positionen.length > APP_ORDER_MAX_ITEMS) {
     return bad(
       'positionen',
-      `Höchstens ${APP_ORDER_MAX_ITEMS} Positionen je Bestellung.`
+      `Höchstens ${APP_ORDER_MAX_ITEMS} Positionen je Bestellung.`,
+      'positionen_zu_viele'
     )
   }
   const byId = new Map((ctx.products || []).map((p) => [String(p.id), p]))
   const merged = new Map()
   for (const raw of body.positionen) {
     const item = raw && typeof raw === 'object' ? raw : {}
-    const product = byId.get(String(item.produktId))
-    if (!product) {
+    if (eingang && (!raw || typeof raw !== 'object' || Array.isArray(raw))) {
       return bad(
         'positionen',
-        'Ein Artikel ist nicht (mehr) bestellbar. Bitte den Warenkorb prüfen.'
+        'Eine Position ist nicht lesbar.',
+        'positionen_typ'
       )
+    }
+    let product = byId.get(String(item.produktId))
+    if (!product) {
+      if (!eingang) {
+        return bad(
+          'positionen',
+          'Ein Artikel ist nicht (mehr) bestellbar. Bitte den Warenkorb prüfen.',
+          'produkt_unbekannt'
+        )
+      }
+      if (
+        typeof item.produktId !== 'string' ||
+        !PRODUCT_ID.test(item.produktId)
+      ) {
+        return bad(
+          'positionen',
+          'Eine Position hat keine gültige Artikelkennung.',
+          'produkt_id'
+        )
+      }
+      product = {
+        id: item.produktId,
+        name: `Artikel ${item.produktId} (nicht im Sortiment)`,
+        price: null,
+      }
+      if (!probleme.some((p) => p.code === 'produkt_unbekannt')) {
+        soft(
+          'positionen',
+          'Mindestens ein Artikel steht nicht (mehr) im Sortiment.',
+          'produkt_unbekannt'
+        )
+      }
     }
     const quantity = Number(item.menge)
     if (
@@ -546,65 +651,87 @@ function validateAppOrder(input, ctx) {
     ) {
       return bad(
         'positionen',
-        `Bitte je Artikel 1 bis ${APP_ORDER_MAX_QTY} Stück.`
+        `Bitte je Artikel 1 bis ${APP_ORDER_MAX_QTY} Stück.`,
+        'menge'
       )
     }
     const total = (merged.get(product.id)?.quantity ?? 0) + quantity
     if (total > APP_ORDER_MAX_QTY) {
       return bad(
         'positionen',
-        `Bitte je Artikel höchstens ${APP_ORDER_MAX_QTY} Stück.`
+        `Bitte je Artikel höchstens ${APP_ORDER_MAX_QTY} Stück.`,
+        'menge_summe'
       )
     }
     merged.set(product.id, { product, quantity: total })
   }
 
   const date = typeof body.abholtag === 'string' ? body.abholtag : ''
-  if (!isRealDate(date)) return bad('abholtag', 'Bitte einen Abholtag wählen.')
-  if (date < ctx.today)
-    return bad('abholtag', 'Der Abholtag liegt in der Vergangenheit.')
-  if (date > addDays(ctx.today, APP_ORDER_MAX_DAYS)) {
-    return bad(
-      'abholtag',
-      `Vorbestellen geht höchstens ${APP_ORDER_MAX_DAYS} Tage im Voraus.`
-    )
-  }
-  const hours = ctx.hoursOn(date)
-  if (!hours)
-    return bad('abholtag', 'An diesem Tag ist die Bäckerei geschlossen.')
+  if (!isRealDate(date))
+    return bad('abholtag', 'Bitte einen Abholtag wählen.', 'abholtag_ungueltig')
   const time = typeof body.abholzeit === 'string' ? body.abholzeit : ''
-  if (!TIME.test(time)) return bad('abholzeit', 'Bitte eine Abholzeit wählen.')
-  if (time < hours.opens || time >= hours.closes) {
+  if (eingang && !TIME.test(time)) {
     return bad(
       'abholzeit',
-      `Abholung an diesem Tag von ${hours.opens} bis ${hours.closes} Uhr.`
+      'Bitte eine Abholzeit wählen.',
+      'abholzeit_ungueltig'
     )
   }
-  if (
-    date === ctx.today &&
-    minutesOf(time) < minutesOf(ctx.nowTime) + APP_ORDER_LEAD_MINUTES
-  ) {
-    return bad(
-      'abholzeit',
-      `Für heute brauchen wir ${APP_ORDER_LEAD_MINUTES} Minuten Vorlauf.`
-    )
+  if (date < ctx.today) {
+    const message = 'Der Abholtag liegt in der Vergangenheit.'
+    if (!eingang) return bad('abholtag', message, 'abholtag_vergangenheit')
+    soft('abholtag', message, 'abholtag_vergangenheit')
+  } else {
+    if (date > addDays(ctx.today, APP_ORDER_MAX_DAYS)) {
+      const message = `Vorbestellen geht höchstens ${APP_ORDER_MAX_DAYS} Tage im Voraus.`
+      if (!eingang) return bad('abholtag', message, 'abholtag_zu_weit')
+      soft('abholtag', message, 'abholtag_zu_weit')
+    }
+    const hours = ctx.hoursOn(date)
+    if (!hours) {
+      const message = 'An diesem Tag ist die Bäckerei geschlossen.'
+      if (!eingang) return bad('abholtag', message, 'tag_geschlossen')
+      soft('abholtag', message, 'tag_geschlossen')
+    } else {
+      if (!TIME.test(time))
+        return bad(
+          'abholzeit',
+          'Bitte eine Abholzeit wählen.',
+          'abholzeit_ungueltig'
+        )
+      if (time < hours.opens || time >= hours.closes) {
+        const message = `Abholung an diesem Tag von ${hours.opens} bis ${hours.closes} Uhr.`
+        if (!eingang) return bad('abholzeit', message, 'abholzeit_ausserhalb')
+        soft('abholzeit', message, 'abholzeit_ausserhalb')
+      } else if (
+        date === ctx.today &&
+        minutesOf(time) < minutesOf(ctx.nowTime) + APP_ORDER_LEAD_MINUTES
+      ) {
+        const message = `Für heute brauchen wir ${APP_ORDER_LEAD_MINUTES} Minuten Vorlauf.`
+        if (!eingang) return bad('abholzeit', message, 'vorlauf')
+        soft('abholzeit', message, 'vorlauf')
+      }
+    }
   }
 
-  const name = cleanText(body.name, 80)
-  if (!name || name.length < 2) return bad('name', 'Bitte Ihren Namen angeben.')
+  const name = cleanText(body.name, 80, eingang)
+  if (!name || name.length < 2)
+    return bad('name', 'Bitte Ihren Namen angeben.', 'name')
   const phoneRaw = typeof body.telefon === 'string' ? body.telefon.trim() : ''
   const digits = phoneRaw.replace(/\D/g, '')
   if (!/^\+?[0-9 ()/-]{6,24}$/.test(phoneRaw) || digits.length < 6) {
     return bad(
       'telefon',
-      'Bitte eine Telefonnummer angeben, unter der wir Sie erreichen.'
+      'Bitte eine Telefonnummer angeben, unter der wir Sie erreichen.',
+      'telefon'
     )
   }
-  const note = optionalText(body.anmerkung, 300)
+  const note = optionalText(body.anmerkung, 300, eingang)
   if (!note.ok)
     return bad(
       'anmerkung',
-      'Die Anmerkung ist zu lang (höchstens 300 Zeichen).'
+      'Die Anmerkung ist zu lang (höchstens 300 Zeichen).',
+      'anmerkung'
     )
 
   const items = [...merged.values()].map(({ product, quantity }) => ({
@@ -619,7 +746,7 @@ function validateAppOrder(input, ctx) {
         items.reduce((sum, i) => sum + i.price * i.quantity, 0) * 100
       ) / 100
     : null
-  return {
+  const result = {
     ok: true,
     order: {
       clientId,
@@ -632,6 +759,171 @@ function validateAppOrder(input, ctx) {
       estimate,
     },
   }
+  if (eingang) result.probleme = probleme
+  return result
+}
+
+// ------------------------------------------- Stand ohne Datenbank (TASK-111)
+
+/** Karten, die mit diesem Buchstaben beginnen, gibt die Box aus (Stufe 2). */
+const BOX_CARD_PREFIX = 'Z'
+
+/**
+ * Wer hat die Karte ausgegeben? `Z…` = die Box (Theke), alles andere die VM.
+ * Die VM zieht nie `Z…`, so gibt es keine Doppelvergabe. Ungültige Nummern → `null`.
+ */
+function kartenHerkunft(cardNumber) {
+  const plain = normalizeCardNumber(cardNumber)
+  if (!plain) return null
+  return plain.startsWith(BOX_CARD_PREFIX) ? 'box' : 'vm'
+}
+
+const BERLIN_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Berlin',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+/** `YYYY-MM-DD` in Berlin zu einem Zeitpunkt (`Date` oder ISO-Text). */
+function berlinDay(at) {
+  return BERLIN_DAY.format(at instanceof Date ? at : new Date(at))
+}
+
+function isoOf(at) {
+  return (at instanceof Date ? at : new Date(at)).toISOString()
+}
+
+/**
+ * Der Zustand einer Karte für die VM, aus den Daten der Box (dieselbe
+ * Rechnung wie früher `KundenkarteService.stand()`).
+ *
+ * - `regeln`: die **aktiven** Stempelregeln (`{ id, name, … }`), aufsteigend nach `id`
+ * - `gutscheine`: die aktiven, noch nicht abgelaufenen (`{ id, titel }`)
+ * - `buchungen`: alle Buchungen der Karte, **neueste zuerst**
+ *   (`{ art, anzahl, regelId, gutscheinId, createdAt, storniertAt }`)
+ * → `{ stempel: [{ regelId, stand }], eingeloest: [{ gutscheinId, am }],
+ *      verlauf: [{ art, anzahl, am, text }] }` (Verlauf: die letzten 10)
+ */
+function zustandAusBuchungen(regeln, gutscheine, buchungen) {
+  const rules = regeln || []
+  const vouchers = Array.isArray(gutscheine) ? gutscheine : []
+  const list = buchungen || []
+  const stempel = rules.map((r) => ({
+    regelId: r.id,
+    stand: cardBalance(list.filter((b) => b && b.regelId === r.id)),
+  }))
+  const redeemed = new Map()
+  for (const b of list) {
+    if (b && b.art === 'gutschein' && !b.storniertAt && b.gutscheinId) {
+      redeemed.set(b.gutscheinId, berlinDay(b.createdAt))
+    }
+  }
+  const eingeloest = [...redeemed].map(([gutscheinId, am]) => ({
+    gutscheinId,
+    am,
+  }))
+  const regelName = new Map(rules.map((r) => [r.id, r.name]))
+  const gutscheinName = new Map(vouchers.map((g) => [g.id, g.titel]))
+  const verlauf = list
+    .filter((b) => b && !b.storniertAt)
+    .slice(0, 10)
+    .map((b) => ({
+      art: b.art,
+      anzahl: b.anzahl,
+      am: isoOf(b.createdAt),
+      text:
+        b.art === 'stempel'
+          ? `${b.anzahl} Stempel`
+          : b.art === 'praemie'
+          ? `Prämie eingelöst${
+              b.regelId && regelName.has(b.regelId)
+                ? ` (${regelName.get(b.regelId)})`
+                : ''
+            }`
+          : `Gutschein eingelöst${
+              b.gutscheinId && gutscheinName.has(b.gutscheinId)
+                ? `: ${gutscheinName.get(b.gutscheinId)}`
+                : ''
+            }`,
+    }))
+  return { stempel, eingeloest, verlauf }
+}
+
+/**
+ * Die Ansicht der App aus dem Snapshot `kundenkarte` der Box und dem Zustand
+ * der Karte - genau das heutige `KundenStandDto` von `GET /kunde/karte`
+ * **ohne** `kartennummer` und `qrSchluessel` (die kennt nur die VM); `stand` ist
+ * dabei.
+ *
+ * - `snapshot`: `{ regeln: [{ id, name, beschreibung, stempelZiel, tageslimit,
+ *   praemie }], gutscheine: [{ id, titel, wert, bedingung, gueltigVon, gueltigBis }] }`
+ * - `zustand`: Ergebnis von `zustandAusBuchungen` (Regeln ohne Eintrag: Stand 0)
+ * - `heute`: `YYYY-MM-DD` in Berlin; abgelaufene Gutscheine fallen weg
+ * - `optionen.erstelltAt` (**Pflicht**) / `optionen.bestaetigtAt`: `stand` ist der
+ *   Zeitpunkt der letzten Bestätigung der Box, sonst `erstelltAt` der Karte -
+ *   **nie `null`, nie `undefined`** (die App rechnet `new Date(stand)`); fehlt
+ *   `erstelltAt` (und `bestaetigtAt`), wirft die Funktion.
+ */
+function composeStand(snapshot, zustand, heute, optionen) {
+  const created = optionen && optionen.erstelltAt
+  if (!created || Number.isNaN(new Date(created).getTime()))
+    throw new TypeError('optionen.erstelltAt ist Pflicht (stand ist nie leer)')
+  const confirmed = optionen.bestaetigtAt
+  const time = new Date(
+    confirmed && !Number.isNaN(new Date(confirmed).getTime())
+      ? confirmed
+      : created
+  )
+  const standAt = time.toISOString()
+  const snap = snapshot || {}
+  const state = zustand || {}
+  const balance = new Map(
+    (state.stempel || []).map((s) => [s.regelId, s.stand])
+  )
+  const redeemed = new Map(
+    (state.eingeloest || []).map((e) => [e.gutscheinId, e.am])
+  )
+  const karten = [...(snap.regeln || [])]
+    .sort((a, b) => a.id - b.id)
+    .map((r) => {
+      const stand = balance.get(r.id) ?? 0
+      return {
+        regelId: r.id,
+        name: r.name,
+        beschreibung: r.beschreibung ?? null,
+        stempelZiel: r.stempelZiel,
+        tageslimit: r.tageslimit,
+        praemie: r.praemie,
+        stand,
+        praemieBereit: stand >= r.stempelZiel,
+      }
+    })
+  const gutscheine = (snap.gutscheine || [])
+    .filter((g) => g.gueltigBis >= heute)
+    .sort((a, b) =>
+      a.gueltigBis < b.gueltigBis
+        ? -1
+        : a.gueltigBis > b.gueltigBis
+        ? 1
+        : a.id - b.id
+    )
+    .map((g) => ({
+      id: g.id,
+      titel: g.titel,
+      wert: g.wert,
+      bedingung: g.bedingung ?? null,
+      gueltigVon: g.gueltigVon ?? null,
+      gueltigBis: g.gueltigBis,
+      eingeloestAm: redeemed.get(g.id) ?? null,
+    }))
+  const out = {
+    karten,
+    gutscheine,
+    verlauf: [...(state.verlauf || [])],
+    stand: standAt,
+  }
+  return out
 }
 
 /** Was die App zu einer Bestellung anzeigt (aus dem Stand im Eingang). */
@@ -651,6 +943,12 @@ module.exports = {
   addDays,
   validateAppOrder,
   appOrderStatus,
+  APP_ORDER_CODES,
+  BOX_CARD_PREFIX,
+  kartenHerkunft,
+  berlinDay,
+  zustandAusBuchungen,
+  composeStand,
   ALPHABET,
   CARD_LENGTH,
   CODE_STEP_SECONDS,
