@@ -1,6 +1,6 @@
 /**
- * TASK-102: Instagram-/Facebook-Adapter, Graph-Fehler, Token-Prüfung und die
- * signierten Medien-Links - gegen eine Attrappe der Graph API (`fetch`
+ * TASK-102: Instagram-/Facebook-Adapter, Graph-Fehler, Token-Prüfung (Medien über
+ * die VM: TASK-111 T5, `externMedien.test.ts`) - gegen eine Attrappe der Graph API (`fetch`
  * eingespritzt, nie Netz, nie ein echtes Token).
  */
 import * as fs from 'fs'
@@ -11,7 +11,6 @@ import {
   createInstagramAdapter,
 } from '../../src/services/beitraege-meta.adapter'
 import { MetaKanaele } from '../../src/services/beitraege-kanaele'
-import { ExternMedien } from '../../src/services/extern-medien'
 import {
   ChannelError,
   GRAPH_VERSION,
@@ -101,14 +100,15 @@ const input = (
   kanal: 'instagram',
   text: 'Frisch: Brot des Tages',
   medien,
+  medienUrls: medienUrls(...medien.map((m) => m.id)),
   inhaltsHash: HASH,
   ...extra,
 })
-const extern = new ExternMedien({
-  secret: 'x'.repeat(40),
-  basisUrl: 'https://beispiel.test',
-  now: () => NOW,
-})
+const URL_BASIS = 'https://beispiel.test/api/extern/medien'
+const medienUrls = (...ids: number[]) =>
+  Object.fromEntries(ids.map((id) => [id, `${URL_BASIS}/${tok(id)}`]))
+/** Ein 43-stelliges Token aus der Medien-ID (synthetisch). */
+const tok = (id: number) => `T${String(id).padStart(42, 'x')}`
 const noSleep = { pollMs: 0, sleep: async () => undefined }
 
 describe('Konfiguration', () => {
@@ -203,10 +203,9 @@ describe('GraphClient', () => {
 function mkIg(
   f: ReturnType<typeof fake>,
   config: ReturnType<typeof setup>['config'],
-  opts: Record<string, unknown> = {},
-  ex: Pick<ExternMedien, 'oeffentlicheMedienUrl'> = extern
+  opts: Record<string, unknown> = {}
 ) {
-  return createInstagramAdapter(new GraphClient(config, f.fetch), ex, {
+  return createInstagramAdapter(new GraphClient(config, f.fetch), {
     ...noSleep,
     ...opts,
   })
@@ -249,13 +248,8 @@ describe('Instagram', () => {
     })
     const form = new URLSearchParams(f.calls[0].body as string)
     expect(form.get('caption')).toBe('Frisch: Brot des Tages')
-    const token = form.get('image_url')!.split('/').pop()!
-    // C1: Link gehört zu genau diesem Beitrag und der Feed-Variante
-    expect(extern.verify(token)).toEqual({
-      medienId: 3,
-      beitragId: 7,
-      variante: 'feed',
-    })
+    // die URL ist die, die der Dienst vor dem Adapter von der VM bekommen hat
+    expect(form.get('image_url')).toBe(`${URL_BASIS}/${tok(3)}`)
     expect(JSON.stringify(f.calls.map((c) => c.url))).not.toContain(
       SECRET_TOKEN
     )
@@ -279,9 +273,7 @@ describe('Instagram', () => {
     const s = new URLSearchParams(f.calls[0].body as string)
     expect(s.get('media_type')).toBe('STORIES')
     expect(s.get('caption')).toBeNull()
-    expect(extern.verify(s.get('image_url')!.split('/').pop()!)).toMatchObject({
-      variante: 'story',
-    })
+    expect(s.get('image_url')).toBe(`${URL_BASIS}/${tok(5)}`)
   })
 
   it('C3: Story mit mehr als einem Medium wird abgelehnt', async () => {
@@ -342,8 +334,10 @@ describe('Instagram', () => {
   it('ohne öffentlichen Zugang: „öffentlicher Zugang fehlt“, nichts wird gepostet', async () => {
     const { config } = setup()
     const f = fake({})
-    const a = mkIg(f, config, {}, new ExternMedien({ basisUrl: '' }))
-    const err = await a.publish(input([bild(1)])).catch((e) => e)
+    const a = mkIg(f, config)
+    const err = await a
+      .publish(input([bild(1)], { medienUrls: undefined }))
+      .catch((e) => e)
     expect(err.userMessage).toMatch(/Öffentlicher Zugang fehlt/)
     expect(f.calls).toHaveLength(0)
   })
@@ -356,8 +350,7 @@ describe('Instagram', () => {
     })
     await expect(
       createInstagramAdapter(
-        new GraphClient(loadMetaConfig({}), f.fetch),
-        extern
+        new GraphClient(loadMetaConfig({}), f.fetch)
       ).publish(input([bild(1)]))
     ).rejects.toMatchObject({ kind: 'konfiguration' })
     // B1/B2: Umwandlung scheitert -> Fehler vor jeder Anfrage
@@ -540,11 +533,9 @@ describe('Facebook', () => {
   const mkFb = (
     f: ReturnType<typeof fake>,
     config: ReturnType<typeof setup>['config'],
-    ex: Pick<ExternMedien, 'oeffentlicheMedienUrl'> = new ExternMedien({
-      basisUrl: '',
-    })
+    _unused?: undefined
   ) =>
-    createFacebookAdapter(new GraphClient(config, f.fetch), ex, {
+    createFacebookAdapter(new GraphClient(config, f.fetch), {
       clock: () => 1_000_000,
     })
 
@@ -591,29 +582,17 @@ describe('Facebook', () => {
     expect((f.calls[0].body as FormData).get('source')).toBeTruthy()
   })
 
-  it('B3: Video bevorzugt per file_url (signierter Link) an graph-video, sonst Upload mit langem Zeitlimit', async () => {
+  it('B3: Video geht als Datei-Upload an graph-video (nicht über die VM) mit langem Zeitlimit', async () => {
     const { config, dir } = setup()
     const mp4 = path.join(dir, '4.mp4')
     fs.writeFileSync(mp4, Buffer.from('mp4'))
-    const f = fake({
-      'POST 5555/videos': { id: 'v1' },
-      'GET v1': { permalink_url: '/5555/videos/1' },
-    })
-    const a = mkFb(f, config, extern)
-    await a.publish(input([{ ...video(4), pfad: mp4 }]))
-    expect(f.calls[0].url).toMatch(/^https:\/\/graph-video\.facebook\.com\//)
-    const form = new URLSearchParams(f.calls[0].body as string)
-    expect(
-      extern.verify(form.get('file_url')!.split('/').pop()!)
-    ).toMatchObject({ medienId: 4, beitragId: 7, variante: 'original' })
-    expect(form.get('description')).toBe('Frisch: Brot des Tages')
-    // Fallback ohne öffentlichen Zugang: Upload
     const g = fake({ 'POST 5555/videos': { id: 'v2' } })
     const b = mkFb(g, config)
     const job = input([{ ...video(4), pfad: mp4 }])
     await b.publish(job)
     expect(g.calls[0].url).toMatch(/graph-video/)
     expect((g.calls[0].body as FormData).get('source')).toBeTruthy()
+    expect((g.calls[0].body as FormData).get('file_url')).toBeNull()
     expect(b.timeoutMs!(job)).toBeGreaterThan(5 * 60 * 1000)
     expect(b.timeoutMs!(input([], {}))).toBeUndefined()
   })
@@ -623,11 +602,9 @@ describe('Facebook', () => {
     const failing: FetchLike = async () => {
       throw new Error('Netz weg')
     }
-    const err = await createFacebookAdapter(
-      new GraphClient(config, failing),
-      new ExternMedien({ basisUrl: '' }),
-      { clock: () => 1_000_000 }
-    )
+    const err = await createFacebookAdapter(new GraphClient(config, failing), {
+      clock: () => 1_000_000,
+    })
       .publish(input([]))
       .catch((e) => e)
     expect(err.kind).toBe('netz')
@@ -693,7 +670,6 @@ describe('Facebook', () => {
     })
     const err = await createFacebookAdapter(
       new GraphClient(config, fetchImpl),
-      new ExternMedien({ basisUrl: '' }),
       { clock: () => 1_000_000 }
     )
       .publish(input([]))
@@ -723,11 +699,10 @@ describe('Facebook', () => {
       t += 20000
       return f.fetch(url, init)
     }
-    const err = await createFacebookAdapter(
-      new GraphClient(config, slow),
-      new ExternMedien({ basisUrl: '' }),
-      { clock: () => t, budgetMs: 40000 }
-    )
+    const err = await createFacebookAdapter(new GraphClient(config, slow), {
+      clock: () => t,
+      budgetMs: 40000,
+    })
       .publish(
         input([], { fortsetzen: { unsicher: true, seit: 1, hash: HASH } })
       )
@@ -919,108 +894,89 @@ describe('Zustand der Kanäle / Token-Prüfung', () => {
   })
 })
 
-describe('Signierte Medien-Links', () => {
-  const make = (now = NOW, secret = 's'.repeat(40)) =>
-    new ExternMedien({
-      secret,
-      basisUrl: 'https://beispiel.test/',
-      now: () => now,
+describe('Datei abgeholt (TASK-111 T5)', () => {
+  it('Instagram: Meldung direkt nach FINISHED, vor media_publish', async () => {
+    const { config } = setup()
+    const order: string[] = []
+    const f = fake({
+      'POST 1789/media': { id: '101' },
+      'GET 101': [{ status_code: 'IN_PROGRESS' }, { status_code: 'FINISHED' }],
+      'POST 1789/media_publish': { id: '99' },
+      'GET 99': {},
     })
-  const link = { beitragId: 7, variante: 'feed' as const }
-
-  it('URL mit Token; Token gilt für genau diese Datei, diesen Beitrag und eine Stunde', () => {
-    const e = make()
-    const url = e.oeffentlicheMedienUrl(12, link)!
-    expect(url).toMatch(
-      /^https:\/\/beispiel\.test\/api\/extern\/medien\/[\w-]+\.[\w-]+$/
-    )
-    const token = url.split('/').pop()!
-    expect(e.verify(token)).toEqual({
-      medienId: 12,
-      beitragId: 7,
-      variante: 'feed',
-    })
-    expect(
-      make(new Date(NOW.getTime() + 3599_000)).verify(token)
-    ).not.toBeNull()
-    expect(make(new Date(NOW.getTime() + 3601_000)).verify(token)).toBeNull()
-  })
-
-  it('manipulierte, fremd signierte und zweckfremde Token werden abgelehnt', () => {
-    const e = make()
-    const token = e.token({ medienId: 12, beitragId: 7, variante: 'feed' })
-    const [payload, sig] = token.split('.')
-    const forge = (o: object) =>
-      Buffer.from(JSON.stringify(o)).toString('base64url')
-    expect(
-      e.verify(
-        `${forge({
-          z: 'medium',
-          m: 13,
-          b: 7,
-          v: 'feed',
-          e: 9999999999,
-        })}.${sig}`
-      )
-    ).toBeNull()
-    expect(e.verify(`${payload}.${sig.slice(1)}x`)).toBeNull()
-    expect(e.verify('murks')).toBeNull()
-    expect(e.verify(`${payload}.${sig}.x`)).toBeNull()
-    expect(make(NOW, 'z'.repeat(40)).verify(token)).toBeNull()
-  })
-
-  it('ohne (oder mit unsicherer) Basis-URL kein Link', () => {
-    expect(
-      new ExternMedien({
-        secret: 's'.repeat(40),
-        basisUrl: '',
-      }).oeffentlicheMedienUrl(1, link)
-    ).toBeNull()
-    expect(
-      new ExternMedien({
-        secret: 's'.repeat(40),
-        basisUrl: 'http://x.test',
-      }).oeffentlicheMedienUrl(1, link)
-    ).toBeNull()
-    expect(
-      new ExternMedien({
-        secret: 's'.repeat(40),
-        basisUrl: 'https://x.test/pfad',
-      }).verfuegbar
-    ).toBe(false)
-  })
-
-  it('B8: ohne oder mit zu kurzem Geheimnis keine Links und laute Warnung', () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const none = new ExternMedien({ secret: '', basisUrl: 'https://x.test' })
-    expect(none.oeffentlicheMedienUrl(1, link)).toBeNull()
-    expect(none.problem).toMatch(/EXTERN_MEDIEN_SECRET/)
-    const short = new ExternMedien({
-      secret: 'kurz',
-      basisUrl: 'https://x.test',
-    })
-    expect(short.problem).toMatch(/kürzer als 32/)
-    expect(warn).toHaveBeenCalledTimes(2)
-    // ohne Basis-URL: nichts zu warnen (Funktion aus)
-    warn.mockClear()
-    new ExternMedien({ secret: '', basisUrl: '' })
-    expect(warn).not.toHaveBeenCalled()
-    warn.mockRestore()
-  })
-
-  it('B8: das Geheimnis kann aus einer Datei kommen (EXTERN_MEDIEN_SECRET_FILE)', () => {
-    const { dir } = setup()
-    const file = path.join(dir, 'extern-secret')
-    fs.writeFileSync(file, `${'q'.repeat(40)}\n`, { mode: 0o640 })
-    const old = process.env['EXTERN_MEDIEN_SECRET_FILE']
-    process.env['EXTERN_MEDIEN_SECRET_FILE'] = file
-    try {
-      const e = new ExternMedien({ basisUrl: 'https://x.test' })
-      expect(e.verfuegbar).toBe(true)
-      expect(e.oeffentlicheMedienUrl(1, link)).toMatch(/^https:\/\/x\.test\//)
-    } finally {
-      if (old === undefined) delete process.env['EXTERN_MEDIEN_SECRET_FILE']
-      else process.env['EXTERN_MEDIEN_SECRET_FILE'] = old
+    const spy: FetchLike = async (url, init) => {
+      if (url.includes('media_publish')) order.push('media_publish')
+      return f.fetch(url, init)
     }
+    const abgeholt = jest.fn(async (id: number) => {
+      order.push(`abgeholt:${id}`)
+    })
+    await createInstagramAdapter(new GraphClient(config, spy), noSleep).publish(
+      input([bild(3)], { dateiAbgeholt: abgeholt })
+    )
+    expect(order).toEqual(['abgeholt:3', 'media_publish'])
+  })
+
+  it('Instagram: nichts abgeholt, solange der Container nicht FINISHED ist', async () => {
+    const { config } = setup()
+    const f = fake({
+      'POST 1789/media': { id: '101' },
+      'GET 101': { status_code: 'IN_PROGRESS' },
+    })
+    let t = 0
+    const abgeholt = jest.fn(async () => undefined)
+    const a = mkIg(f, config, {
+      budgetMs: 8000,
+      pollMs: 5000,
+      clock: () => t,
+      sleep: async (ms: number) => {
+        t += ms
+      },
+    })
+    await a
+      .publish(input([bild(3)], { dateiAbgeholt: abgeholt }))
+      .catch(() => undefined)
+    expect(abgeholt).not.toHaveBeenCalled()
+  })
+
+  it('Instagram: ein Fehler der Meldung stoppt das Veröffentlichen nicht', async () => {
+    const { config } = setup()
+    const f = fake({
+      'POST 1789/media': { id: '101' },
+      'GET 101': { status_code: 'FINISHED' },
+      'POST 1789/media_publish': { id: '99' },
+      'GET 99': { permalink: 'https://www.instagram.com/p/x/' },
+    })
+    const out = await mkIg(f, config).publish(
+      input([bild(3)], {
+        dateiAbgeholt: async () => {
+          throw new Error('VM weg')
+        },
+      })
+    )
+    expect(out.link).toBe('https://www.instagram.com/p/x/')
+  })
+
+  it('Facebook meldet nie „abgeholt“: Video und Foto gehen direkt als Datei', async () => {
+    const { config, dir } = setup()
+    const mp4 = path.join(dir, '4.mp4')
+    fs.writeFileSync(mp4, Buffer.from('mp4'))
+    const f = fake({
+      'POST 5555/videos': { id: 'v1' },
+      'GET v1': { permalink_url: '/5555/videos/1' },
+    })
+    const abgeholt = jest.fn(async () => undefined)
+    await createFacebookAdapter(new GraphClient(config, f.fetch)).publish(
+      input([{ ...video(4), pfad: mp4 }], { dateiAbgeholt: abgeholt })
+    )
+    expect(abgeholt).not.toHaveBeenCalled()
+    const g = fake({ 'POST 5555/photos': { id: 'p' } })
+    const jpg = path.join(dir, '3.jpg')
+    fs.writeFileSync(jpg, Buffer.from([0xff, 0xd8, 0xff]))
+    const ab2 = jest.fn(async () => undefined)
+    await createFacebookAdapter(new GraphClient(config, g.fetch)).publish(
+      input([{ ...bild(3), pfad: jpg }], { dateiAbgeholt: ab2 })
+    )
+    expect(ab2).not.toHaveBeenCalled()
   })
 })

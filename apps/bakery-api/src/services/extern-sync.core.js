@@ -79,6 +79,7 @@ const MEDIEN_MAX_TEILE = 64
 const MEDIEN_TYPEN = Object.freeze({
   'image/jpeg': 8 * MiB,
   'video/mp4': 100 * MiB,
+  'video/quicktime': 100 * MiB,
 })
 /** Rückfrage-Text im Status-Push (§9: keine Links, nie länger). */
 const RUECKFRAGE_MAX_ZEICHEN = 500
@@ -1369,7 +1370,7 @@ function pruefeMedienUrl(url, basis) {
   return { ok: true, value: url }
 }
 
-/** Magic Bytes (§6): JPEG `FF D8 FF`, MP4 `ftyp` ab Byte 4. */
+/** Magic Bytes (§6): JPEG `FF D8 FF`, MP4 `ftyp` ab Byte 4, MOV zusätzlich die Marke `qt  ` ab Byte 8. */
 function passtZuTyp(mime, kopfBytes) {
   const b = kopfBytes
   if (!b || b.length < 12) return false
@@ -1377,6 +1378,17 @@ function passtZuTyp(mime, kopfBytes) {
     return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff
   if (mime === 'video/mp4')
     return b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70
+  if (mime === 'video/quicktime')
+    return (
+      b[4] === 0x66 &&
+      b[5] === 0x74 &&
+      b[6] === 0x79 &&
+      b[7] === 0x70 &&
+      b[8] === 0x71 &&
+      b[9] === 0x74 &&
+      b[10] === 0x20 &&
+      b[11] === 0x20
+    )
   return false
 }
 

@@ -269,29 +269,43 @@ export class BeitraegeService {
   }
 
   /**
-   * Für den Router der öffentlichen Medien-Links (C1): die Datei, aber nur,
-   * wenn das Medium zu genau diesem Beitrag gehört und der Beitrag gerade
-   * veröffentlicht wird oder wurde (geplant, veröffentlicht, fehler).
+   * Veraltet (TASK-111 T5): die Box liefert keine Medien mehr selbst aus, Meta
+   * holt sie von der VM. Bleibt als Stub, bis `app.ts` den Router nicht mehr
+   * einhängt (T3b); antwortet für jeden Link „nicht gefunden“.
    */
-  async externMedienDatei(link: MedienLink): Promise<MedienDatei | null> {
-    const beitrag = await Beitrag.findByPk(link.beitragId)
-    if (
-      !beitrag ||
-      !['geplant', 'veroeffentlicht', 'fehler'].includes(beitrag.status)
-    ) {
-      return null
-    }
-    if (!parseJson<number[]>(beitrag.medien, []).includes(link.medienId)) {
-      return null
-    }
-    const result = await this.mediumFile(link.medienId)
-    if (!result.ok) return null
-    if (link.variante === 'original') return result.data
+  async externMedienDatei(_link: MedienLink): Promise<MedienDatei | null> {
+    return null
+  }
+
+  /**
+   * Die Dateien, die Meta für diesen Kanal von der VM holt (TASK-111 T5, §6):
+   * nur Instagram, alle Medien (Bilder als fertige Feed-/Story-Variante, Video
+   * im Original). Facebook-Videos gehen direkt als Datei-Upload. Ein Instagram-Container, der schon
+   * angelegt ist, braucht keine URL mehr.
+   */
+  private async medienFuerMeta(
+    kanal: string,
+    art: string,
+    rows: BeitragMedium[],
+    fortsetzen: Record<string, unknown> | undefined
+  ): Promise<{ id: number; pfad: string; mime: string }[]> {
+    if (kanal !== 'instagram' || fortsetzen?.['containerId']) return []
     const profil: BildProfil =
-      link.variante === 'story' ? 'instagram-story' : 'instagram-feed'
-    const medium = await BeitragMedium.findByPk(link.medienId)
-    if (!medium || medium.typ !== 'bild') return null
-    return this.abgeleitet(medium.datei, profil)
+      art === 'story' ? 'instagram-story' : 'instagram-feed'
+    const out: { id: number; pfad: string; mime: string }[] = []
+    for (const m of rows) {
+      if (m.typ === 'video') {
+        out.push({
+          id: m.id,
+          pfad: path.join(this.medienDir, m.datei),
+          mime: m.mime,
+        })
+      } else {
+        const bild = await this.abgeleitet(m.datei, profil)
+        out.push({ id: m.id, pfad: bild.path, mime: bild.mime })
+      }
+    }
+    return out
   }
 
   /** Abgeleitetes Bild für einen Kanal (gemerkt unter `abgeleitet/`). */
@@ -2266,8 +2280,28 @@ export class BeitraegeService {
         }
         continue
       }
+      // Dateien dieses Versuchs auf der VM (vor dem Adapter hochgeladen, danach gelöscht).
+      const sitzung = this.meta.extern.sitzung()
       try {
         const hash = hashOf(kanal)
+        const fortsetzen = keepState(previous[kanal], hash)
+          ? previous[kanal].zustand
+          : undefined
+        // Dateien eines früheren Versuchs (Container lief noch): hier löschen, wenn Meta fertig ist.
+        sitzung.uebernehmen(fortsetzen?.['vmMedien'])
+        // Hochladen zählt nicht ins Zeitbudget des Adapters: es läuft davor, mit eigener Frist.
+        let medienUrls: Record<number, string> | undefined
+        if (this.meta.extern.verfuegbar) {
+          const dateien = await this.medienFuerMeta(
+            kanal,
+            row.art,
+            medienRows,
+            fortsetzen
+          )
+          if (dateien.length > 0) {
+            medienUrls = await sitzung.bereitstellen(dateien)
+          }
+        }
         const out = await this.publishWithTimeout(adapter, {
           beitragId: row.id,
           art: row.art,
@@ -2276,15 +2310,20 @@ export class BeitraegeService {
           medien,
           inhaltsHash: hash,
           // Nur Zustand, der zu genau diesem Inhalt gehört (A1).
-          fortsetzen: keepState(previous[kanal], hash)
-            ? previous[kanal].zustand
-            : undefined,
+          fortsetzen,
+          medienUrls,
+          dateiAbgeholt: (id) => sitzung.abgeholt(id),
           // A2: Container-ID sofort ins Kanalergebnis, vor dem Warten auf Meta.
           merke: async (z) => {
+            const vmMedien = sitzung.vmIds()
             ergebnisse[kanal] = {
               ok: false,
               ausstehend: true,
-              zustand: { ...z, hash },
+              zustand: {
+                ...z,
+                hash,
+                ...(Object.keys(vmMedien).length ? { vmMedien } : {}),
+              },
               ...unsicherMarke(z),
               at: at.toISOString(),
             }
@@ -2337,6 +2376,13 @@ export class BeitraegeService {
         } else if (keepState(previous[kanal], hash)) {
           zustand = previous[kanal].zustand
         }
+        if (zustand) {
+          // Dateien, die noch auf der VM liegen: der nächste Versuch löscht sie.
+          const vmMedien = sitzung.vmIds()
+          const rest = { ...zustand }
+          delete rest['vmMedien']
+          zustand = Object.keys(vmMedien).length ? { ...rest, vmMedien } : rest
+        }
         ergebnisse[kanal] = {
           ok: false,
           fehler: timedOut
@@ -2351,6 +2397,20 @@ export class BeitraegeService {
           ...unsicherMarke(zustand),
           at: at.toISOString(),
         }
+      } finally {
+        // Was Meta schon geholt hat, ist gelöscht. Der Rest geht weg - außer ein
+        // Container oder ein unklarer Facebook-Aufruf läuft noch (Meta holt dann
+        // vielleicht gerade); dort entscheidet die Frist von einer Stunde.
+        const z = ergebnisse[kanal]?.zustand as
+          | Record<string, unknown>
+          | undefined
+        const laeuftNoch =
+          !ergebnisse[kanal]?.ok &&
+          !!z &&
+          (!!z['containerId'] ||
+            !!z['unsicher'] ||
+            !!(z['kinder'] as unknown[] | undefined)?.length)
+        if (!laeuftNoch) await sitzung.aufraeumen()
       }
       await persist()
     }

@@ -434,7 +434,7 @@ unlesbaren Zeile `null`).
 ### 8. Medien (Meta)
 
 1. `POST /medien`: `{ "sha256": "<64 hex>", "groesse": 5242880, "mime": "image/jpeg", "teile": 2,
-"zweck": "meta" }`. Erlaubt: `image/jpeg` bis 8 MiB, `video/mp4` bis 100 MiB (`MEDIEN_TYPEN`); `teile`
+"zweck": "meta" }`. Erlaubt: `image/jpeg` bis 8 MiB, `video/mp4` und `video/quicktime` bis 100 MiB (`MEDIEN_TYPEN`); `teile`
    genau `ceil(groesse / 4 MiB)` (jeder Teil 4 MiB, nur der letzte ist kürzer), höchstens 64. Antwort `{ "id": "<22 base64url>" }`, oder mit
    `url` und `gueltigBis`, wenn die Datei schon da ist.
 2. `PUT /medien/:id/teil/:n` (n ab 0): roher Körper `application/octet-stream`, `X-Bakery-Inhalt` = Hash

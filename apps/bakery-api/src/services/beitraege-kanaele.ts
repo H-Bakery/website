@@ -1,6 +1,6 @@
 /**
  * Kanal-Zustand und Verdrahtung der echten Adapter (TASK-102): bündelt
- * Graph-Client, öffentliche Medien-Links und die beiden Meta-Adapter und
+ * Graph-Client, Medien für Meta über die VM und die beiden Meta-Adapter und
  * beantwortet „verbunden / Token läuft ab am … / nicht eingerichtet“ für die
  * Einstellungen und das Hilfskommando `meta-check`.
  */
@@ -89,7 +89,8 @@ export class MetaKanaele {
     for (const file of [
       this.client.cfg.tokenFile,
       this.client.cfg.appSecretFile,
-      process.env['EXTERN_MEDIEN_SECRET_FILE']?.trim() || null,
+      process.env['EXTERN_SYNC_KEY_FILE']?.trim() ||
+        '/etc/bakery/extern-sync.key',
     ]) {
       if (lesbarFuerAndere(file)) {
         console.warn(
@@ -108,8 +109,8 @@ export class MetaKanaele {
   /** Die echten Adapter für Instagram und Facebook. */
   adapters(): AdapterMap {
     return {
-      instagram: createInstagramAdapter(this.client, this.extern, this.options),
-      facebook: createFacebookAdapter(this.client, this.extern, this.options),
+      instagram: createInstagramAdapter(this.client, this.options),
+      facebook: createFacebookAdapter(this.client, this.options),
     }
   }
 

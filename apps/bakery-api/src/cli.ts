@@ -582,7 +582,7 @@ export async function metaCheck(): Promise<number> {
   }
   console.log(
     kanaele.extern.verfuegbar
-      ? 'Öffentlicher Zugang (EXTERN_BASIS_URL + Geheimnis): gesetzt'
+      ? 'Öffentlicher Zugang (EXTERN_BASIS_URL + Weg zur VM): gesetzt'
       : `Öffentlicher Zugang: ${
           kanaele.extern.problem ?? 'EXTERN_BASIS_URL fehlt'
         } - Instagram kann so nicht posten`
