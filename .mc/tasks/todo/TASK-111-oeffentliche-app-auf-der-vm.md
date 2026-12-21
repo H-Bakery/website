@@ -285,9 +285,10 @@ Dateien: Playwright-Suite unter `apps-e2e/`, `docs/api/extern.md`, `docs/apps/ex
 
 Fertig, wenn:
 
-- [ ] Lokal nach §10 „Ende zu Ende“: Karte → bestellen → Verwaltung „Übernehmen“ → App „bestätigt“;
+- [x] Lokal nach §10 „Ende zu Ende“: Karte → bestellen → Verwaltung „Übernehmen“ → App „bestätigt“;
       Box gestoppt → Bestellung für morgen geht, für heute `heute_nicht_online` → Box an → Eintrag kommt
-- [ ] Die Doku beschreibt die API der VM, nicht mehr die der Box
+      (`apps-e2e/`, `npx nx e2e apps-e2e`, CI-Job `test-e2e-extern`, etwa 1,5 min)
+- [x] Die Doku beschreibt die API der VM, nicht mehr die der Box
 
 ## Schritte des Inhabers (nach dem Merge, je mit seinem OK)
 

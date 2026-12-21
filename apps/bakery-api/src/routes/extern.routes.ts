@@ -110,12 +110,47 @@ export interface ExternOptions {
   corsAnyOrigin?: boolean
 }
 
+/** Nur Datum → `null` | `{ opens, closes }` (HH:MM); alles andere fällt weg. */
+function publicAbholtage(
+  raw: Record<string, unknown>
+): Record<string, { opens: string; closes: string } | null> {
+  const out: Record<string, { opens: string; closes: string } | null> = {}
+  for (const [date, v] of Object.entries(raw)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue
+    if (v === null) {
+      out[date] = null
+      continue
+    }
+    const t = v as { opens?: unknown; closes?: unknown }
+    if (
+      t &&
+      typeof t.opens === 'string' &&
+      typeof t.closes === 'string' &&
+      /^\d{2}:\d{2}$/.test(t.opens) &&
+      /^\d{2}:\d{2}$/.test(t.closes)
+    ) {
+      out[date] = { opens: t.opens, closes: t.closes }
+    }
+  }
+  return out
+}
+
+export interface ExternOeffnungszeiten {
+  zeiten: Record<string, unknown>
+  quelle: string
+  /**
+   * Optional (nur die VM): je Datum (heute … +45) die Öffnungszeit samt
+   * Bäckereikalender (Feiertage, Schließtage); `null` = geschlossen.
+   */
+  abholtage?: Record<string, unknown>
+}
+
 export interface ExternOeffentlich {
   sortiment(): unknown[] | null | Promise<unknown[] | null>
   oeffnungszeiten():
-    | { zeiten: Record<string, unknown>; quelle: string }
+    | ExternOeffnungszeiten
     | null
-    | Promise<{ zeiten: Record<string, unknown>; quelle: string } | null>
+    | Promise<ExternOeffnungszeiten | null>
 }
 
 export interface ExternModule {
@@ -499,6 +534,9 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
         data: {
           zeiten: publicCore.publicOpeningHours(hours.zeiten),
           quelle: hours.quelle,
+          ...(hours.abholtage
+            ? { abholtage: publicAbholtage(hours.abholtage) }
+            : {}),
         },
       })
     })

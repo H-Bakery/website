@@ -99,9 +99,12 @@ export function createExtern(
         const z = await snapshot<{
           zeiten: Record<string, unknown>
           quelle: string
+          abholtage?: Record<string, unknown>
         }>(ctx, 'zeiten')
         if (!z) ctx.ereignisse.zaehle('nicht_bereit')
-        return z ? { zeiten: z.zeiten, quelle: z.quelle } : null
+        return z
+          ? { zeiten: z.zeiten, quelle: z.quelle, abholtage: z.abholtage }
+          : null
       },
     },
     kinds: { kunde, partner: partnerNochNicht },

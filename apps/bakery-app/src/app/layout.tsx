@@ -10,9 +10,12 @@ import '../styles/karte.css'
 import '../styles/bestellen.css'
 
 const BASE = process.env['NEXT_PUBLIC_EXTERN_BASE_PATH'] || ''
-/** Wie `lib/api.ts` (ohne den Client im Server-Layout zu laden). */
+/**
+ * Wie `lib/api.ts` (ohne den Client im Server-Layout zu laden). Die Entwicklung
+ * bekommt die lokale VM aus `next.config.js`; der Rückfall hier gilt nur ohne diese.
+ */
 const API_URL =
-  process.env['NEXT_PUBLIC_EXTERN_API_URL'] || 'http://localhost:5000'
+  process.env['NEXT_PUBLIC_EXTERN_API_URL'] || 'https://api.invalid'
 
 export const metadata: Metadata = {
   title: 'Bäckerei Heusser',

@@ -4,24 +4,33 @@ Die Kunden-App (`apps/bakery-app`, auf der Seite unter `/app/`) gibt jeder Kundi
 Registrierung: Stempel sammeln, Rabatt-Gutscheine zeigen, vorbestellen. Gestempelt und eingelöst wird
 nur an der Theke in der Verwaltung („Kundenkarte scannen“).
 
-**Code:** Regeln `apps/bakery-api/src/services/kundenkarte.core.js` (eine Quelle für API, App und
-Tests); Dienst `kundenkarte.service.ts`; Theke und Inhaber `routes/kundenkarten.routes.ts`; Bestellungen über den
-Eingang (`eingang.service.ts`, `source = app`).
+**Code:** Regeln `apps/bakery-api/src/services/kundenkarte.core.js` (eine Quelle für VM, Box, App und
+Tests); Kundenwege auf der VM `src/vm/kunde.store.ts` (Routen `routes/extern-kunde.routes.ts`, API:
+[api/extern.md](../api/extern.md)); Theke und Inhaber auf der Box `kundenkarte.service.ts` und
+`routes/kundenkarten.routes.ts`; Bestellungen landen im Eingang der Box (`eingang.service.ts`,
+`source = app`).
 
-**Seit TASK-111 (T3b)** legt die **VM** Karten an, führt die Anmeldung und nimmt Bestellungen entgegen
-(`src/vm`); die Box hat keine Kundenwege (`/api/extern/kunde/*`) mehr. Karten kommen über den
-Abgleich (`services/extern-sync`) in die Box-Datenbank, mit dem `qr_schluessel` der VM. Die Theke prüft
-damit den Prüfcode; scannt sie eine unbekannte Karte, holt die Box sie sofort ab (höchstens alle 10 s).
-Sperrt der Inhaber eine Karte, stößt die Box den Abgleich an, und die VM beendet danach die Sitzungen.
-Die Abschnitte unten beschreiben das Verhalten der Kundschaft; es gilt unverändert, nur auf der VM. Verwaltung: `app/admin/kundenkarte/` (Theke) und
-`app/admin/kundenkarte/einstellungen/` (Inhaber). Design: `docs/design/kunden-und-partner/`.
+**Wer macht was (seit TASK-111):** die **VM** legt Karten an, führt die Anmeldung und nimmt Bestellungen
+entgegen; die **Box** hat keine Kundenwege (`/api/extern/kunde/*`) mehr und ist Quelle der Wahrheit für
+Buchungen, Stempelkarten, Gutscheine und den Status der Bestellungen. Beide gleichen sich einmal
+pro Minute aus (`services/extern-sync`, Vertrag: [api/extern-sync.md](../api/extern-sync.md)), die
+Box immer ausgehend. Neue Karten und Bestellungen holt die Box ab; den `qr_schluessel`, den die VM
+würfelt, speichert sie mit der Karte. Scannt die Theke eine unbekannte Karte, holt die Box sie sofort
+ab (höchstens alle 10 s). Sperrt der Inhaber eine Karte, stößt die Box den Abgleich an; die VM beendet
+danach die Sitzungen. Nach „Übernehmen“, Rückfrage oder Verwerfen geht der neue Status ebenfalls sofort
+hoch. Steht die Box länger als 15 Minuten still, nimmt die VM für heute nichts mehr an
+(`heute_nicht_online`); alles andere geht weiter und wird nachgeholt. Die Abschnitte unten beschreiben
+das Verhalten der Kundschaft. Verwaltung: `app/admin/kundenkarte/` (Theke) und
+`app/admin/kundenkarte/einstellungen/` (Inhaber). Design: `docs/design/kunden-und-partner/`. Ende-zu-Ende:
+`apps-e2e/` (Box + VM + App).
 
 ## Karte
 
-- **Anlegen** ohne Name, E-Mail oder Passwort: die API vergibt eine Kartennummer (6 Zeichen ohne
-  0/O/1/I, angezeigt `K7Q4-M2`) und ein Geheimnis (32 Zufallsbytes). In der Datenbank steht nur der
+- **Anlegen** ohne Name, E-Mail oder Passwort: die VM vergibt eine Kartennummer (6 Zeichen ohne
+  0/O/1/I, angezeigt `K7Q4-M2`) und ein Geheimnis (32 Zufallsbytes). In der VM-Datenbank steht nur der
   SHA-256 des Geheimnisses; das Handy hält Nummer + Geheimnis im `localStorage` und holt sich damit
-  Sitzungen (`extern_sessions`, Art `kunde`, wie TASK-104).
+  Sitzungen (`extern_sessions` der VM, Art `kunde`). Die Box übernimmt die Karte beim nächsten Abgleich;
+  Kartennummern mit `Z` am Anfang vergibt nur die Box.
 - **Auf ein neues Handy:** „Mehr“ → Link `…/app/#karte=<NR>.<GEHEIMNIS>` (das Fragment geht an keinen
   Server). Wer den Link hat, hat die Karte - die App sagt das. Liegt auf dem Handy schon eine
   **andere** Karte, fragt die App zuerst („Andere Karte öffnen?“, mit „Link der alten Karte sichern“);
@@ -34,8 +43,8 @@ Die Abschnitte unten beschreiben das Verhalten der Kundschaft; es gilt unveränd
 ## QR-Code und Prüfcode (Sicherheit)
 
 - Der QR-Code trägt `HK1:<KARTENNR>:<PRÜFCODE>[:G<gutscheinId>]`. Der Prüfcode ist ein HOTP
-  (HMAC-SHA-256, 6 Ziffern) über die Minute; der Schlüssel je Karte ist aus einem Server-Geheimnis
-  abgeleitet (`EXTERN_JWT_SECRET` bzw. aus `JWT_SECRET`), nie gespeichert, und geht an das Handy
+  (HMAC-SHA-256, 6 Ziffern) über die Minute; der Schlüssel je Karte ist ein Zufallswert, den die VM
+  beim Anlegen würfelt (`qr_schluessel`, die Box speichert ihn mit der Karte) und der an das Handy geht
   (`qrSchluessel`). So zeigt die App den QR-Code **auch offline**; ein Screenshot ist nach etwa einer
   Minute wertlos (Fenster ±1 Minute).
 - **6 Ziffern, nicht 8** (Entscheidung Review #274): der Code wird an der Theke auch abgetippt. Gegen
@@ -54,9 +63,9 @@ Die Abschnitte unten beschreiben das Verhalten der Kundschaft; es gilt unveränd
     Kontos aus der letzten Stunde, Audit `scan_entsperrt`).
   - Zählen, Prüfen und Merken laufen in **einer** Transaktion (SQLite `BEGIN IMMEDIATE`, nacheinander):
     auch gleichzeitige Scans kommen nicht über die Grenzen (40 parallele Fehlversuche → genau 10 geprüft).
-- Die App kann nicht buchen - es gibt unter `/api/extern/kunde` keinen Endpunkt dafür.
-- Wird das Server-Geheimnis gewechselt, ändern sich alle QR-Schlüssel; die App holt den neuen beim
-  nächsten Öffnen mit Netz.
+- Die App kann nicht buchen - es gibt unter `/api/extern/kunde` auf der VM keinen Endpunkt dafür.
+- Hinter dem QR-Schlüssel steht kein Server-Geheimnis mehr: er gehört zur Karte. Eine neue VM-Datenbank
+  (Instanzwechsel) ist eine neue Instanz; die Box registriert ihre Karten dann neu.
 
 ## Stempelkarte
 
@@ -92,11 +101,12 @@ Personendaten).
 
 ## Bestellen aus der App
 
-- Artikel aus dem freigegebenen hq-Stand (`/oeffentlich/sortiment`), höchstens 30 Positionen à 20 Stück;
+- Artikel aus dem freigegebenen hq-Stand (`/oeffentlich/sortiment`, der Snapshot der Box auf der VM), höchstens 30 Positionen à 20 Stück;
   Abholung im Laden an einem offenen Tag (Öffnungszeiten der Verwaltung, sonst Standard; geschlossene
   Tage aus dem Bäckereikalender), bis 14 Tage voraus, heute mit 60 Minuten Vorlauf. Name und Telefon
   sind Pflicht.
-- Die Bestellung landet im **Eingang** (`source = app`, Bestell-Nr. `A-XXXX`, Badge „Kunden-App“),
+- Die Bestellung liegt zuerst auf der **VM**; die Box holt sie beim nächsten Abgleich ab (Name, Telefon
+  und Anmerkung löscht die VM bei der Quittung). Dort landet sie im **Eingang** (`source = app`, Bestell-Nr. `A-XXXX`, Badge „Kunden-App“),
   zählt **nicht** im Backzettel, bis jemand „Übernehmen“ + Speichern drückt (Kanal „Online-Shop“).
   Dieselbe `bestellId` legt nie einen zweiten Eintrag an; die Bestell-Nr. wird bei einer Kollision neu
   gewürfelt.
@@ -104,7 +114,8 @@ Personendaten).
   `zu_viele_offen`), 30 offene App-Bestellungen insgesamt (429 `eingang_voll`, „bitte rufen Sie uns
   an“; Hinweis auf „Heute“ und unter Einstellungen), dazu 10 je Stunde und Karte und 20 je Stunde und
   IP.
-- „Rückfrage in der App“ statt WhatsApp: der Text erscheint in der App mit Anruf-Knopf.
+- „Rückfrage in der App“ statt WhatsApp: der Text geht beim Abgleich auf die VM und erscheint in der
+  App mit Anruf-Knopf.
 - Status in der App: eingegangen → Rückfrage → bestätigt (mit gespeichertem Abholtermin) / nicht
   möglich (verworfen). Anonymisiert wie jeder Eingangs-Eintrag (14/30 Tage); dann löst sich auch die
   Verbindung zur Karte.

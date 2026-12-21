@@ -31,6 +31,7 @@ jobs:
       api: ${{ steps.filter.outputs.api }}
       marketing-video: ${{ steps.filter.outputs.marketing-video }}
       caddy: ${{ steps.filter.outputs.caddy }}
+      extern: ${{ steps.filter.outputs.extern }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -93,6 +94,17 @@ jobs:
             api:
               - 'apps/bakery-api/**'
               - 'libs/shared/**'
+              - 'package-lock.json'
+
+            # Box + VM + Kunden-App zusammen (TASK-111 T6)
+            extern:
+              - 'apps-e2e/**'
+              - 'apps/bakery-api/**'
+              - 'apps/bakery-app/**'
+              - 'libs/shared/**'
+              - 'tools/extern/**'
+              - 'tools/e2e/**'
+              - '.github/workflows/ci.yml'
               - 'package-lock.json'
 
             # Video-Vorlagen (TASK-103): Render-Smoke-Test
@@ -339,6 +351,46 @@ jobs:
         with:
           name: playwright-results-landing
           path: dist/.playwright/apps/bakery-landing-e2e/
+          retention-days: 7
+
+  # E2E: Box-API + VM-App + Kunden-App zusammen (TASK-111 T6, Design §10).
+  # Die Suite startet alles selbst (apps-e2e/src/support/stack.ts): Temp-
+  # Datenbanken, frische Schluessel, freie Ports, synthetischer Katalog.
+  # Laufzeit etwa 1,5 Minuten plus Bundle.
+  test-e2e-extern:
+    needs: [changes, quality]
+    if: needs.changes.outputs.extern == 'true'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04 # Playwright 1.54 has no chromium build for ubuntu-latest (26.04)
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      # Der nx-Target baut Bundle (main.js + vm.js) und PWA-Dateien selbst.
+      - name: Run E2E tests
+        env:
+          NX_ISOLATE_PLUGINS: 'false'
+        run: npx nx e2e apps-e2e
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-extern
+          path: dist/.playwright/apps-e2e/
           retention-days: 7
 
   # E2E tests for the Digitale Baeckerei (3D shop)
@@ -715,6 +767,7 @@ jobs:
         test-e2e-management,
         test-e2e-landing,
         test-e2e-digitale-baeckerei,
+        test-e2e-extern,
         test-marketing-video,
         test-caddy,
         extern-vm-paket,

@@ -3,8 +3,17 @@
   "$schema": "../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
   "sourceRoot": "apps-e2e/src",
-  "tags": [],
-  "implicitDependencies": ["apps"],
-  "// targets": "to see all targets run: nx show project apps-e2e --web",
-  "targets": {}
+  "tags": ["type:e2e"],
+  "implicitDependencies": ["bakery-api", "bakery-app"],
+  "// targets": "Box + VM + Kunden-App zusammen (TASK-111 T6); Doku: docs/development.md",
+  "targets": {
+    "e2e": {
+      "executor": "@nx/playwright:playwright",
+      "dependsOn": ["bakery-api:bundle", "bakery-app:pwa"],
+      "outputs": ["{workspaceRoot}/dist/.playwright/apps-e2e"],
+      "options": {
+        "config": "apps-e2e/playwright.config.ts"
+      }
+    }
+  }
 }

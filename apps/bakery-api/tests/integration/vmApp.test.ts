@@ -75,6 +75,72 @@ describe('öffentliche Lese-Endpunkte', () => {
     expect(z.body.data.zeiten['2']).toEqual({ opens: '06:00', closes: '13:00' })
   })
 
+  it('liefern in den Öffnungszeiten zusätzlich abholtage (Kalender, geschlossene Tage = null)', async () => {
+    await bereit(t)
+    const z = await request(t.server).get(
+      '/api/extern/oeffentlich/oeffnungszeiten'
+    )
+    const { abholtage } = z.body.data
+    const daten = Object.keys(abholtage)
+    expect(daten.length).toBeGreaterThanOrEqual(14)
+    expect(daten.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))).toBe(true)
+    // Montag zu (wie im Snapshot), sonst die Zeit des Tages
+    const montag = daten.find(
+      (d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 1
+    )
+    expect(abholtage[montag as string]).toBeNull()
+    const dienstag = daten.find(
+      (d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 2
+    )
+    expect(abholtage[dienstag as string]).toEqual({
+      opens: '06:00',
+      closes: '13:00',
+    })
+    // die Wochentabelle bleibt unverändert (ältere Clients)
+    expect(z.body.data.zeiten['1']).toBeNull()
+  })
+
+  it('lassen abholtage weg, wenn der gespeicherte Snapshot keins hat, und verwerfen kaputte Einträge', async () => {
+    await bereit(t)
+    const models = t.handle.ctx.models
+    const row = await models.VmSnapshot.findByPk('zeiten')
+    const daten = JSON.parse((row as { datenJson: string }).datenJson)
+    const schreibe = (abholtage: unknown) =>
+      models.VmSnapshot.update(
+        { datenJson: JSON.stringify({ ...daten, abholtage }) },
+        { where: { art: 'zeiten' } }
+      )
+    const hole = async () =>
+      (await request(t.server).get('/api/extern/oeffentlich/oeffnungszeiten'))
+        .body.data
+
+    await models.VmSnapshot.update(
+      {
+        datenJson: JSON.stringify({
+          zeiten: daten.zeiten,
+          quelle: daten.quelle,
+        }),
+      },
+      { where: { art: 'zeiten' } }
+    )
+    const ohne = await hole()
+    expect(ohne).not.toHaveProperty('abholtage')
+    expect(ohne.zeiten['2']).toEqual({ opens: '06:00', closes: '13:00' })
+
+    await schreibe({
+      '2027-03-02': { opens: '06:00', closes: '13:00' },
+      '2027-03-03': null,
+      '2027-03-04': { opens: 'früh', closes: '13:00' },
+      '2027-03-05': { opens: '06:00' },
+      '2027-03-06': 'offen',
+      'kein-datum': { opens: '06:00', closes: '13:00' },
+    })
+    expect((await hole()).abholtage).toEqual({
+      '2027-03-02': { opens: '06:00', closes: '13:00' },
+      '2027-03-03': null,
+    })
+  })
+
   it('setzen keine CORS-Kopfzeilen (das macht Caddy)', async () => {
     await bereit(t)
     const res = await request(t.server)

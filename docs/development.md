@@ -101,6 +101,53 @@ The two imports move the old mock server's JSON stores into SQLite (idempotent);
 
 More in [`api/overview.md`](./api/overview.md).
 
+### Box, VM und Kunden-App zusammen
+
+Die Kunden-App spricht die öffentliche **VM-App** an, nicht die Box (Design:
+[konzepte/oeffentlicher-server-vm.md](./konzepte/oeffentlicher-server-vm.md) §10). Lokal sind das drei
+Prozesse, die sich über Ed25519-Schlüssel und `http://127.0.0.1` abgleichen:
+
+```bash
+# 1. VM (Port 5010): Temp-Ordner mit Datenbank, Medien und frisch erzeugten Schlüsseln, CORS an
+VM_DEV_DIR=/tmp/bakery-vm-dev npx nx run bakery-api:serve-vm        # (BOX_STILL_MIN=1 für Versuche mit „Box still“)
+
+# 2. Box-API mit Abgleich (Port 5000): die Schlüssel liegen in $VM_DEV_DIR
+EXTERN_SYNC=an EXTERN_VM_URL=http://127.0.0.1:5010 EXTERN_VM_UNSICHER_LOKAL=1 \
+EXTERN_BASIS_URL=http://127.0.0.1:5010 \
+EXTERN_SYNC_KEY_FILE=/tmp/bakery-vm-dev/box-sync.key EXTERN_VM_PUBKEY_FILE=/tmp/bakery-vm-dev/vm-sync.pub \
+BOOTSTRAP_ADMIN_USER=inhaber BOOTSTRAP_ADMIN_PASSWORD=… npm run serve:api
+
+# 3. Kunden-App (Port 4224) gegen die VM
+KUNDENAPP_START=an npx nx serve bakery-app
+```
+
+Die Entwicklung der Kunden-App zeigt ohne `NEXT_PUBLIC_EXTERN_API_URL` auf die lokale VM
+`http://127.0.0.1:5010` (`next.config.js`, die Content-Security-Policy folgt derselben Adresse); ein
+Produktions-Build braucht die Adresse ausdrücklich.
+
+- `EXTERN_VM_UNSICHER_LOKAL=1` erlaubt `http://127.0.0.1` für den Abgleich; mit `NODE_ENV=production`
+  verweigert die Box den Start. Der Takt ist eine Minute (`EXTERN_SYNC_INTERVALL_S`, 15 bis 3600);
+  in der Verwaltung stößt „Jetzt abgleichen“ (`POST /api/extern-sync/jetzt`, Inhaber) einen Lauf an.
+- Der Abgleich braucht die Öffnungszeiten und das Sortiment der Box, damit die VM Bestellungen
+  annimmt; vorher antwortet sie `503 nicht_bereit`. Montag ist Ruhetag (`closed_weekdays` in
+  `HQ_FINANCE_DIR/config/targets.json`); die VM lehnt geschlossene Tage mit 400 ab.
+
+**Automatisch:** `npx nx e2e apps-e2e` (Playwright, nur Chromium) baut die Bundles (`bakery-api:bundle`,
+enthält `main.js` und `vm.js`) und die PWA-Dateien, startet Box, VM und Kunden-App selbst
+(`apps-e2e/src/support/stack.ts`: Temp-Datenbanken, Schlüssel zur Laufzeit erzeugt und nie
+eingecheckt, freie Ports, synthetischer Katalog `tools/e2e/hq-products`) und räumt danach auf. Läuft in etwa
+1,5 Minuten.
+
+- **A:** Karte anlegen → für den nächsten offenen Tag bestellen → Abgleich → Eintrag im Eingang der Box →
+  „Übernehmen“ (Vorbestellung mit `inboxId` speichern) → Abgleich → die App zeigt „Bestätigt“.
+- **B:** Box gestoppt. Nach gut einer Minute Stille (`BOX_STILL_MIN=1`, der kleinste erlaubte Wert; das ist
+  die einzige echte Wartezeit) antwortet die VM für heute `409 heute_nicht_online` mit dem deutschen Text,
+  für morgen nimmt sie an; nach dem Neustart der Box kommt der Eintrag an. Ist „heute“ nicht
+  bestellbar (zu spät am Tag, Feiertag), überspringt die Suite diesen Teil.
+- Abgleiche löst die Suite selbst aus (`/api/extern-sync/jetzt`), gewartet wird mit Fristen. In CI läuft
+  der Job `test-e2e-extern`. `next dev` ändert dabei `apps/bakery-app/next-env.d.ts`; die Suite stellt es
+  wieder her.
+
 ### hq paths
 
 | Env var                | Default                                 | Used by                                |
