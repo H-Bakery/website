@@ -117,6 +117,7 @@ const HEX64 = /^[0-9a-f]{64}$/
 const B64URL_43 = /^[A-Za-z0-9_-]{43}$/
 const B64URL_22 = /^[A-Za-z0-9_-]{22}$/
 const B64URL_86 = /^[A-Za-z0-9_-]{86}$/
+const ZEIT_KOPF = /^[1-9]\d{0,11}$/
 const BESTELL_ID = /^[A-Za-z0-9_-]{8,64}$/
 const PRODUKT_ID = /^[A-Za-z0-9_-]{1,64}$/
 const REFERENZ = new RegExp(`^A-[${kundenkarte.ALPHABET}]{4}$`)
@@ -304,7 +305,12 @@ function pruefeWert(d, wert, pfad) {
           )
         const r = pruefeWert(d.item, wert[key], `${pfad}[${key}]`)
         if (!r.ok) return r
-        out[key] = r.value
+        Object.defineProperty(out, key, {
+          value: r.value,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        })
       }
       return { ok: true, value: out }
     }
@@ -335,29 +341,45 @@ const nonce = f.str(22, { min: 22, re: B64URL_22 })
 const tag = f.obj({ opens: zeit, closes: zeit }, { nul: true })
 const zeitOderNull = { ...zeit, nul: true }
 const referenzOderNull = { ...referenz, nul: true }
+const kartennummerOderNull = { ...kartennummer, nul: true }
+const uidOderNull = { ...uid, nul: true }
+
+// eslint-disable-next-line no-control-regex
+const RUECKFRAGE_STEUER = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/
+/** Formatzeichen (LRM, RLM, U+2063, U+061C, U+202E …) und Zeilen-/Absatztrenner. */
+const UNSICHTBAR = /[\p{Cf}\p{Zl}\p{Zp}]/u
 
 /**
- * Rückfrage-Text an die Kundschaft (Status-Push, §9): 1 bis 500 Zeichen, keine
- * Steuerzeichen (Zeilenumbruch erlaubt), **keine Links** - dieselbe Regel wie
- * für Ausgangstexte in `whatsapp-antworten.core.js` (`containsLink`).
- * → `{ ok: true, value }` | Fehler. Der Text wird nicht verändert (nur getrimmt
- * geprüft, nicht gekürzt).
+ * Rückfrage-Text an die Kundschaft (Status-Push, §9): 1 bis 500 Zeichen, nur
+ * `\n` als Zeilenumbruch (kein `\r`), keine Steuer- und Formatzeichen
+ * (`\p{Cf}`, U+2028/2029), **keine Links** - dieselbe Regel wie für
+ * Ausgangstexte in `whatsapp-antworten.core.js` (`containsLink`), zusätzlich
+ * nach NFKC und mit `。｡．` als Punkt.
+ *
+ * → `{ ok: true, value }` mit **unverändertem** Text (sonst passte
+ * `zeilenVersion` der Box nicht zur geprüften Zeile) | Fehler. Die Box prüft
+ * den Text mit dieser Funktion, **bevor** sie die Zeile sendet (und schon bei
+ * der Eingabe der Rückfrage); eine Zeile mit abgelehntem Text sendet sie nicht.
  */
 function validateRueckfrage(text, pfad = 'rueckfrage') {
   if (typeof text !== 'string')
     return fehler(pfad, FEHLER.typ, 'Die Rückfrage ist kein Text.')
-  const plain = text.replace(/\r\n?/g, '\n')
-  if (plain.trim() === '' || codePoints(plain) > RUECKFRAGE_MAX_ZEICHEN)
+  if (text.trim() === '' || codePoints(text) > RUECKFRAGE_MAX_ZEICHEN)
     return fehler(
       pfad,
       FEHLER.laenge,
       `Die Rückfrage braucht 1 bis ${RUECKFRAGE_MAX_ZEICHEN} Zeichen.`
     )
-  if (STEUERZEICHEN_OHNE_UMBRUCH.test(plain))
-    return fehler(pfad, FEHLER.zeichen, 'Die Rückfrage enthält Steuerzeichen.')
-  if (antworten.containsLink(plain))
+  if (RUECKFRAGE_STEUER.test(text) || UNSICHTBAR.test(text))
+    return fehler(
+      pfad,
+      FEHLER.zeichen,
+      'Die Rückfrage enthält unzulässige Zeichen.'
+    )
+  const plain = text.normalize('NFKC').replace(/[\u3002\uff61\uff0e]/g, '.')
+  if (antworten.containsLink(plain) || antworten.containsLink(text))
     return fehler(pfad, FEHLER.link, 'Die Rückfrage enthält einen Link.')
-  return { ok: true, value: plain }
+  return { ok: true, value: text }
 }
 
 // --------------------------------------------------------------- Schemas
@@ -473,14 +495,18 @@ const kartenNeuZeile = f.obj({
   erstelltAm: f.iso(),
 })
 
-/** Eine neue Bestellung der VM (§4.6). */
-const bestellungNeuZeile = f.obj({
+/**
+ * Eine neue Bestellung der VM (§4.6), ohne die Eingabe: sie prüft
+ * `pruefeBestellungenNeu` getrennt, damit eine kaputte Eingabe die Zeile nicht
+ * unlesbar macht.
+ */
+const bestellungNeuRahmen = f.obj({
   uid,
   kartennummer,
   bestellId,
   reference: referenz,
-  eingabe,
   eingegangenAm: f.iso(),
+  eingabe: f.eigen((v) => ({ ok: true, value: v }), { opt: true, nul: true }),
 })
 
 const bestellKennung = { instanz: instanzId, uid, kartennummer, bestellId }
@@ -571,7 +597,11 @@ const SCHEMAS = {
   kartenAnfrage: f.obj({ karten: f.list(kartenZeile) }),
   kartenAntwort: f.obj({
     ergebnisse: f.list(
-      f.obj({ kartennummer, ergebnis: f.enum(['ok', 'unbekannt']) })
+      f.obj({
+        index: f.int(0, MAX_LISTE - 1),
+        kartennummer: kartennummerOderNull,
+        ergebnis: f.enum(['ok', 'unbekannt', 'ungueltig']),
+      })
     ),
   }),
   // PUT /karten/register
@@ -582,8 +612,15 @@ const SCHEMAS = {
   registerAntwort: f.obj({
     ergebnisse: f.list(
       f.obj({
-        kartennummer,
-        ergebnis: f.enum(['angelegt', 'bestaetigt', 'abweichend', 'ersetzt']),
+        index: f.int(0, MAX_LISTE - 1),
+        kartennummer: kartennummerOderNull,
+        ergebnis: f.enum([
+          'angelegt',
+          'bestaetigt',
+          'abweichend',
+          'ersetzt',
+          'ungueltig',
+        ]),
       })
     ),
   }),
@@ -598,8 +635,15 @@ const SCHEMAS = {
   statusAntwort: f.obj({
     ergebnisse: f.list(
       f.obj({
-        uid,
-        ergebnis: f.enum(['ok', 'abweichend', 'unbekannt', 'geloescht']),
+        index: f.int(0, MAX_LISTE - 1),
+        uid: uidOderNull,
+        ergebnis: f.enum([
+          'ok',
+          'abweichend',
+          'unbekannt',
+          'geloescht',
+          'ungueltig',
+        ]),
       })
     ),
   }),
@@ -635,8 +679,13 @@ const SCHEMAS = {
 /** Namen aller Nachrichten (für Tests und Dokumentation). */
 const NACHRICHTEN = Object.freeze(Object.keys(SCHEMAS))
 
-/** Medien anlegen (§6): Größe je Typ, Teile reichen für die Größe. */
+/**
+ * Medien anlegen (§6): Größe je Typ; die Datei geht in Teilen zu je
+ * `MEDIEN_TEIL_MAX_BYTES` (4 MiB, nur der letzte ist kürzer), also genau
+ * `ceil(groesse / 4 MiB)` Teile.
+ */
 function pruefeMedienAnlegen(input, pfad) {
+  const vor = pfad ? `${pfad}.` : ''
   const r = pruefeWert(
     f.obj({
       sha256: hex64,
@@ -652,12 +701,16 @@ function pruefeMedienAnlegen(input, pfad) {
   const v = r.value
   if (v.groesse > MEDIEN_TYPEN[v.mime])
     return fehler(
-      'groesse',
+      `${vor}groesse`,
       FEHLER.bereich,
       'Die Datei ist für diesen Typ zu groß.'
     )
-  if (v.teile < Math.ceil(v.groesse / MEDIEN_TEIL_MAX_BYTES))
-    return fehler('teile', FEHLER.bereich, 'Zu wenige Teile für diese Größe.')
+  if (v.teile !== Math.ceil(v.groesse / MEDIEN_TEIL_MAX_BYTES))
+    return fehler(
+      `${vor}teile`,
+      FEHLER.bereich,
+      'Die Zahl der Teile passt nicht zur Größe.'
+    )
   return r
 }
 
@@ -745,7 +798,7 @@ function signaturText(art, felder) {
   if (art === 'anfrage') {
     const methode = pruefeKopfFeld('methode', x.methode, /^[A-Z]{3,7}$/)
     const pfad = pruefeKopfFeld('pfad', x.pfad, /^\/[\x21-\x7e]*$/)
-    const zeitS = pruefeKopfFeld('zeit', String(x.zeit), /^\d{1,12}$/)
+    const zeitS = pruefeKopfFeld('zeit', String(x.zeit), ZEIT_KOPF)
     const nonceS = pruefeKopfFeld('nonce', x.nonce, B64URL_22)
     const inhalt = pruefeKopfFeld('inhalt', x.inhalt, HEX64)
     return `${SIGNATUR_KENNUNG}\n${methode}\n${pfad}\n${zeitS}\n${nonceS}\n${inhalt}`
@@ -760,15 +813,85 @@ function signaturText(art, felder) {
   throw new Error('art muss „anfrage“ oder „antwort“ sein')
 }
 
-/** Ed25519-Signatur über `text` → base64url (86 Zeichen). `privateKey`: `KeyObject` oder PEM. */
+// Ed25519-Schlüssel aus 32 rohen Bytes (RFC 8410): feste DER-Präfixe.
+const ED25519_PKCS8_PREFIX = Buffer.from(
+  '302e020100300506032b657004220420',
+  'hex'
+)
+const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
+
+/**
+ * Der **eine** Weg zu einem Schlüssel des Abgleichs: PEM (Text oder Bytes)
+ * oder 32 rohe Bytes → `KeyObject`. Wirft, wenn es kein Ed25519-Schlüssel
+ * ist (RSA, EC, … werden nie angenommen).
+ * `art`: `'public'` (prüfen) oder `'private'` (signieren).
+ */
+function ladeSchluessel(material, art) {
+  if (art !== 'public' && art !== 'private')
+    throw new TypeError('art muss „public“ oder „private“ sein')
+  let key
+  try {
+    const raw =
+      (material instanceof Uint8Array || Buffer.isBuffer(material)) &&
+      material.length === 32
+    if (raw) {
+      const bytes = Buffer.from(material)
+      key =
+        art === 'private'
+          ? crypto.createPrivateKey({
+              key: Buffer.concat([ED25519_PKCS8_PREFIX, bytes]),
+              format: 'der',
+              type: 'pkcs8',
+            })
+          : crypto.createPublicKey({
+              key: Buffer.concat([ED25519_SPKI_PREFIX, bytes]),
+              format: 'der',
+              type: 'spki',
+            })
+    } else if (typeof material === 'string' || Buffer.isBuffer(material)) {
+      key =
+        art === 'private'
+          ? crypto.createPrivateKey(material)
+          : crypto.createPublicKey(material)
+    } else {
+      throw new TypeError('Unbekanntes Schlüsselformat')
+    }
+  } catch {
+    throw new TypeError('Kein lesbarer Ed25519-Schlüssel')
+  }
+  if (key.asymmetricKeyType !== 'ed25519')
+    throw new TypeError('Kein Ed25519-Schlüssel')
+  return key
+}
+
+function braucheSchluessel(key, art) {
+  if (
+    !key ||
+    typeof key !== 'object' ||
+    key.type !== art ||
+    key.asymmetricKeyType !== 'ed25519'
+  )
+    throw new TypeError(`Erwartet wird ein Ed25519-Schlüssel (${art})`)
+}
+
+/**
+ * Ed25519-Signatur über `text` → base64url (86 Zeichen). `privateKey` muss ein
+ * `KeyObject` aus `ladeSchluessel(…, 'private')` sein (sonst wirft es).
+ */
 function signiere(privateKey, text) {
+  braucheSchluessel(privateKey, 'private')
   return crypto
     .sign(null, Buffer.from(text, 'utf8'), privateKey)
     .toString('base64url')
 }
 
-/** Prüft eine Signatur; wirft nie (kaputte Schlüssel/Signaturen → `false`). */
+/**
+ * Prüft eine Signatur. `publicKey` muss ein `KeyObject` aus
+ * `ladeSchluessel(…, 'public')` sein (sonst wirft es: das ist ein Fehler im
+ * Aufrufer). Eine kaputte oder falsche Signatur ergibt `false`.
+ */
 function pruefeSignatur(publicKey, text, signatur) {
+  braucheSchluessel(publicKey, 'public')
   try {
     if (typeof signatur !== 'string' || !B64URL_86.test(signatur)) return false
     return crypto.verify(
@@ -785,7 +908,8 @@ function pruefeSignatur(publicKey, text, signatur) {
 /**
  * Liest die Kopfzeilen einer Anfrage der Box (Namen klein, wie Node sie liefert),
  * **bevor** ein Byte des Körpers gelesen wird. Prüft nur das Format.
- * → `{ ok: true, value: { zeit, nonce, inhalt, signatur } }` | `{ ok: false }`
+ * → `{ ok: true, value: { zeit, zeitText, nonce, inhalt, signatur } }` | `{ ok: false }`
+ * (`zeitText` = die Kopfzeile, wie sie im Signatur-Text steht).
  */
 function leseAnfrageKopf(headers) {
   const h = headers || {}
@@ -796,7 +920,7 @@ function leseAnfrageKopf(headers) {
   const signatur = get('x-bakery-signatur')
   if (
     !zeitS ||
-    !/^\d{1,12}$/.test(zeitS) ||
+    !ZEIT_KOPF.test(zeitS) ||
     !nonceS ||
     !B64URL_22.test(nonceS) ||
     !inhalt ||
@@ -808,7 +932,13 @@ function leseAnfrageKopf(headers) {
   }
   return {
     ok: true,
-    value: { zeit: Number(zeitS), nonce: nonceS, inhalt, signatur },
+    value: {
+      zeit: Number(zeitS),
+      zeitText: zeitS,
+      nonce: nonceS,
+      inhalt,
+      signatur,
+    },
   }
 }
 
@@ -823,6 +953,113 @@ function zeitImFenster(zeitSekunden, jetztSekunden) {
 /** Bis wann die VM eine Nonce speichert (Unix-Sekunden). */
 function nonceBehaltenBis(zeitSekunden) {
   return zeitSekunden + NONCE_AUFBEWAHRUNG_S
+}
+
+/**
+ * Prüft eine Anfrage der Box **allein anhand der Kopfzeilen** (vor dem Körper,
+ * §4.2): Format, Signatur gegen **einen** der `schluessel` (`box.pub`, ggf.
+ * `box-neu.pub`; `KeyObject[]` aus `ladeSchluessel`), danach das Zeitfenster.
+ *
+ * - `headers`: Node-Kopfzeilen (klein geschrieben)
+ * - `methode`: `req.method`; `pfad`: der **volle** Pfad mit Query, wie
+ *   empfangen (`/api/sync/v1/…`, Express `req.originalUrl`)
+ * - `jetztS`: Uhr der VM in Unix-Sekunden
+ *
+ * → `{ ok: true, value: { nonce, behaltenBis, zeit, inhalt } }` oder `{ ok: false }`
+ * (ohne Grund: die VM antwortet immer gleich 401). **Die Nonce speichert der
+ * Aufrufer** (doppelt = 401) bis `behaltenBis`; danach liest er den Körper als
+ * Strom und prüft `pruefeKoerperHash(inhalt, hexDesGelesenen)`.
+ * Die Box nimmt für **jede** Anfrage eine frische Nonce, auch bei Wiederholungen.
+ */
+function pruefeAnfrage({ headers, methode, pfad, jetztS, schluessel }) {
+  const kopf = leseAnfrageKopf(headers)
+  if (!kopf.ok) return { ok: false }
+  const k = kopf.value
+  let text
+  try {
+    text = signaturText('anfrage', {
+      methode,
+      pfad,
+      zeit: k.zeitText,
+      nonce: k.nonce,
+      inhalt: k.inhalt,
+    })
+  } catch {
+    return { ok: false }
+  }
+  // alle Schlüssel prüfen (gleich viel Arbeit, egal welcher passt)
+  let echt = false
+  for (const key of schluessel || []) {
+    if (pruefeSignatur(key, text, k.signatur)) echt = true
+  }
+  if (!echt || !zeitImFenster(k.zeit, jetztS)) return { ok: false }
+  return {
+    ok: true,
+    value: {
+      nonce: k.nonce,
+      behaltenBis: nonceBehaltenBis(k.zeit),
+      zeit: k.zeit,
+      inhalt: k.inhalt,
+    },
+  }
+}
+
+/** Passt der gelesene Körper (SHA-256 hex) zu `X-Bakery-Inhalt`? Sonst 400. */
+function pruefeKoerperHash(inhalt, gelesenHex) {
+  return (
+    typeof inhalt === 'string' &&
+    typeof gelesenHex === 'string' &&
+    inhalt.length === gelesenHex.length &&
+    crypto.timingSafeEqual(Buffer.from(inhalt), Buffer.from(gelesenHex))
+  )
+}
+
+/**
+ * Prüft die Antwort der VM auf der Box: Signatur über Nonce **der eigenen
+ * Anfrage**, Status, Instanz und Hash des Körpers.
+ * `instanz` = die zuletzt gesehene (oder `undefined`, wenn noch keine).
+ * → `{ ok: true, value: { instanz, gewechselt } }` (`gewechselt`: gültig
+ * signiert, aber andere Instanz als erwartet → Instanzwechsel, §4.6) oder
+ * `{ ok: false }` (Antwort verwerfen, nichts übernehmen).
+ */
+function pruefeAntwort({
+  headers,
+  status,
+  nonce,
+  bodyBytes,
+  schluessel,
+  instanz,
+}) {
+  const h = headers || {}
+  const inst =
+    typeof h['x-bakery-instanz'] === 'string' ? h['x-bakery-instanz'] : null
+  const sig =
+    typeof h['x-bakery-signatur'] === 'string' ? h['x-bakery-signatur'] : null
+  if (!inst || !B64URL_22.test(inst) || !sig || !B64URL_86.test(sig))
+    return { ok: false }
+  let text
+  try {
+    text = signaturText('antwort', {
+      nonce,
+      status,
+      instanz: inst,
+      inhalt: inhaltHash(bodyBytes),
+    })
+  } catch {
+    return { ok: false }
+  }
+  let echt = false
+  for (const key of schluessel || []) {
+    if (pruefeSignatur(key, text, sig)) echt = true
+  }
+  if (!echt) return { ok: false }
+  return {
+    ok: true,
+    value: {
+      instanz: inst,
+      gewechselt: instanz !== undefined && instanz !== inst,
+    },
+  }
 }
 
 // ------------------------------------------------- Besondere Prüfungen
@@ -849,35 +1086,114 @@ function pruefeSnapshot(art, input) {
   }
 }
 
-/** Zeile `PUT /karten`: `version` muss zur Zeile passen. */
-function pruefeKartenAnfrage(input) {
-  const r = pruefeNachricht('kartenAnfrage', input)
+/** Prüft eine Zeile und ihre `version` (Hash der Zeile ohne `version`). */
+function pruefeZeileMitVersion(schema, zeile) {
+  const r = pruefe(schema, zeile)
   if (!r.ok) return r
-  for (let i = 0; i < r.value.karten.length; i += 1) {
-    if (zeilenVersion(r.value.karten[i]) !== r.value.karten[i].version)
-      return fehler(
-        `karten[${i}].version`,
-        FEHLER.version,
-        'Die Version passt nicht zur Zeile.'
-      )
-  }
+  if (zeilenVersion(r.value) !== r.value.version)
+    return fehler(
+      'version',
+      FEHLER.version,
+      'Die Version passt nicht zur Zeile.'
+    )
   return r
 }
 
-/** Zeile `PUT /bestellungen/status`: `version` muss zur Zeile passen (Löschzeilen haben keine). */
+/**
+ * **Einzelne Karten-Zeile** für `PUT /karten`. Die Box prüft jede Zeile damit,
+ * **bevor** sie sendet (eine kaputte Zeile - z. B. ein Steuerzeichen im Text
+ * des Verlaufs - überspringt sie und meldet es), die VM beim Empfang.
+ */
+function pruefeKartenZeile(zeile) {
+  return pruefeZeileMitVersion(kartenZeile, zeile)
+}
+
+/** **Einzelne Status- oder Löschzeile** für `PUT /bestellungen/status` (siehe `pruefeKartenZeile`). */
+function pruefeStatusZeile(zeile) {
+  if (istObjekt(zeile) && 'geloescht' in zeile)
+    return pruefe(loeschZeile, zeile)
+  return pruefeZeileMitVersion(statusZeile, zeile)
+}
+
+/** **Einzelne Register-Zeile** für `PUT /karten/register`. */
+function pruefeRegisterZeile(zeile) {
+  return pruefe(registerZeile, zeile)
+}
+
+/**
+ * Einzelne Einträge der Snapshots, damit die Box **vor** dem Berechnen der
+ * `version` kaputte Einträge auslässt (und meldet), statt dass die VM den ganzen
+ * Snapshot ablehnt. `pruefeSnapshot` selbst bleibt streng (400).
+ */
+function pruefeProdukt(eintrag) {
+  return pruefe(produkt, eintrag)
+}
+function pruefeStempelregel(eintrag) {
+  return pruefe(stempelregel, eintrag)
+}
+function pruefeGutschein(eintrag) {
+  return pruefe(gutschein, eintrag)
+}
+
+const ZEILE_KENNUNG = { karten: KARTENNUMMER, bestellungen: B64URL_22 }
+
+/**
+ * Anfrage mit Zeilenliste, die **zeilenweise** geprüft wird: ein Fehler in
+ * einer Zeile macht die anderen nicht ungültig. Ein kaputter Rahmen (kein
+ * Objekt, keine Liste, mehr als 200 Zeilen) ist dagegen ein Fehler (400).
+ * → `{ ok: true, value: { gueltig: [{ index, value }], ungueltig: [{ index,
+ * schluessel, field, code }] } }`; `schluessel` = Kartennummer bzw. `uid`, wenn
+ * lesbar, sonst `null`. Die VM antwortet für jede ungültige Zeile mit
+ * `ergebnis: 'ungueltig'` (und `index`).
+ */
+function pruefeZeilenAnfrage(feld, pruefer, kennung, input) {
+  if (!istObjekt(input) || !Array.isArray(input[feld]))
+    return fehler(feld, FEHLER.typ, `Feld „${feld}“ ist keine Liste.`)
+  if (input[feld].length > MAX_LISTE)
+    return fehler(feld, FEHLER.zuViele, `Feld „${feld}“ hat zu viele Einträge.`)
+  const gueltig = []
+  const ungueltig = []
+  input[feld].forEach((roh, index) => {
+    const r = pruefer(roh)
+    if (r.ok) {
+      gueltig.push({ index, value: r.value })
+      return
+    }
+    const key = istObjekt(roh)
+      ? roh[kennung === 'uid' ? 'uid' : 'kartennummer']
+      : null
+    const re =
+      kennung === 'uid' ? ZEILE_KENNUNG.bestellungen : ZEILE_KENNUNG.karten
+    ungueltig.push({
+      index,
+      schluessel: typeof key === 'string' && re.test(key) ? key : null,
+      field: `${feld}[${index}]${r.field ? `.${r.field}` : ''}`,
+      code: r.code,
+    })
+  })
+  return { ok: true, value: { gueltig, ungueltig } }
+}
+
+/** `PUT /karten`, zeilenweise (siehe `pruefeZeilenAnfrage`). */
+function pruefeKartenAnfrage(input) {
+  return pruefeZeilenAnfrage('karten', pruefeKartenZeile, 'karte', input)
+}
+
+/** `PUT /bestellungen/status`, zeilenweise. */
 function pruefeStatusAnfrage(input) {
-  const r = pruefeNachricht('statusAnfrage', input)
+  return pruefeZeilenAnfrage('bestellungen', pruefeStatusZeile, 'uid', input)
+}
+
+/**
+ * `PUT /karten/register`, zeilenweise; `ersetzen` (Standard `false`) gilt für
+ * die ganze Anfrage. → `{ ok: true, value: { ersetzen, gueltig, ungueltig } }`
+ */
+function pruefeRegisterAnfrage(input) {
+  const r = pruefeZeilenAnfrage('karten', pruefeRegisterZeile, 'karte', input)
   if (!r.ok) return r
-  for (let i = 0; i < r.value.bestellungen.length; i += 1) {
-    const z = r.value.bestellungen[i]
-    if (!z.geloescht && zeilenVersion(z) !== z.version)
-      return fehler(
-        `bestellungen[${i}].version`,
-        FEHLER.version,
-        'Die Version passt nicht zur Zeile.'
-      )
-  }
-  return r
+  if (input.ersetzen !== undefined && typeof input.ersetzen !== 'boolean')
+    return fehler('ersetzen', FEHLER.typ, 'Feld „ersetzen“ ist kein Ja/Nein.')
+  return { ok: true, value: { ersetzen: input.ersetzen === true, ...r.value } }
 }
 
 /** Version einer Karten-Zeile für den Push (`{ kartennummer, status, zustand }`). */
@@ -889,11 +1205,12 @@ function kartenVersion(kartennr, status, zustandObj) {
  * Antwort `GET /karten/neu` auf der Box. **Tolerant bei Einzelzeilen:** eine
  * kaputte Zeile (Format, Nummer `Z…`, Zeit in der Zukunft) zählt in `verworfen`
  * und blockiert die anderen nicht. Ein kaputter Rahmen oder mehr als `limit`
- * Zeilen ist ein Fehler. `opt.jetzt` (ms) schaltet die Zeitprüfung ein
- * (`erstelltAm` ≤ jetzt + 5 min).
+ * Zeilen ist ein Fehler. `opt.jetzt` (ms) ist Pflicht (`erstelltAm` ≤ jetzt + 5 min).
  * → `{ ok: true, value: { karten, verworfen } }`
  */
 function pruefeKartenNeu(input, opt = {}) {
+  if (!Number.isFinite(opt.jetzt))
+    throw new TypeError('opt.jetzt (Millisekunden) ist Pflicht')
   const limit = opt.limit || MAX_KARTEN_ABHOLEN
   if (!istObjekt(input) || !Array.isArray(input.karten))
     return fehler('karten', FEHLER.typ, 'Feld „karten“ ist keine Liste.')
@@ -910,9 +1227,8 @@ function pruefeKartenNeu(input, opt = {}) {
     const ok =
       r.ok &&
       kundenkarte.kartenHerkunft(r.value.kartennummer) === 'vm' &&
-      (opt.jetzt === undefined ||
-        Date.parse(r.value.erstelltAm) <=
-          opt.jetzt + EINGEGANGEN_MAX_VORAUS_MIN * 60000)
+      Date.parse(r.value.erstelltAm) <=
+        opt.jetzt + EINGEGANGEN_MAX_VORAUS_MIN * 60000
     if (ok) karten.push(r.value)
     else verworfen += 1
   }
@@ -939,18 +1255,10 @@ function pruefeBestellungenNeu(input, opt = {}) {
       FEHLER.zuViele,
       'Feld „bestellungen“ hat zu viele Einträge.'
     )
-  const rahmen = f.obj({
-    uid,
-    kartennummer,
-    bestellId,
-    reference: referenz,
-    eingegangenAm: f.iso(),
-    eingabe: f.eigen((v) => ({ ok: true, value: v }), { opt: true, nul: true }),
-  })
   const bestellungen = []
   let verworfen = 0
   for (const roh of input.bestellungen) {
-    const r = pruefe(rahmen, roh)
+    const r = pruefe(bestellungNeuRahmen, roh)
     if (!r.ok) {
       verworfen += 1
       continue
@@ -1121,8 +1429,12 @@ module.exports = {
   inhaltHash,
   signaturText,
   signiere,
+  ladeSchluessel,
   pruefeSignatur,
   leseAnfrageKopf,
+  pruefeAnfrage,
+  pruefeKoerperHash,
+  pruefeAntwort,
   zeitImFenster,
   nonceBehaltenBis,
   // Besondere Prüfungen
@@ -1130,6 +1442,13 @@ module.exports = {
   pruefeSnapshot,
   pruefeKartenAnfrage,
   pruefeStatusAnfrage,
+  pruefeRegisterAnfrage,
+  pruefeKartenZeile,
+  pruefeStatusZeile,
+  pruefeRegisterZeile,
+  pruefeProdukt,
+  pruefeStempelregel,
+  pruefeGutschein,
   pruefeKartenNeu,
   pruefeBestellungenNeu,
   begrenzeEingegangenAm,

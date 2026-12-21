@@ -34,12 +34,12 @@ Alle Beispiele sind erfundene Daten.
 
 Jede Anfrage trägt vier Kopfzeilen:
 
-| Kopfzeile           | Inhalt                                                      |
-| ------------------- | ----------------------------------------------------------- |
-| `X-Bakery-Zeit`     | Unix-Sekunden der Box                                       |
-| `X-Bakery-Nonce`    | 16 Byte Zufall, base64url (22 Zeichen)                      |
-| `X-Bakery-Inhalt`   | SHA-256 des Körpers in hex (leerer Körper: Hash von nichts) |
-| `X-Bakery-Signatur` | Ed25519 über den Text unten, base64url (86 Zeichen)         |
+| Kopfzeile           | Inhalt                                                                        |
+| ------------------- | ----------------------------------------------------------------------------- |
+| `X-Bakery-Zeit`     | Unix-Sekunden der Box, `^[1-9]\d{0,11}$` (als Text so signiert, wie gesendet) |
+| `X-Bakery-Nonce`    | 16 Byte Zufall, base64url (22 Zeichen)                                        |
+| `X-Bakery-Inhalt`   | SHA-256 des Körpers in hex (leerer Körper: Hash von nichts)                   |
+| `X-Bakery-Signatur` | Ed25519 über den Text unten, base64url (86 Zeichen)                           |
 
 ```
 BAKERY-SYNC-1
@@ -56,7 +56,21 @@ Beispiel (`signaturText('anfrage', …)`, Zeilen mit `\n` getrennt):
 BAKERY-SYNC-1\nPUT\n/api/sync/v1/karten?x=1\n1798761600\nDDDDDDDDDDDDDDDDDDDDDD\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ```
 
-Die VM prüft **nur anhand der Kopfzeilen**, bevor sie ein Byte des Körpers liest (`leseAnfrageKopf`):
+**Pfad im Signatur-Text:** der volle Pfad mit Query, **wie empfangen** (`/api/sync/v1/…`, in Express
+`req.originalUrl`), nicht der Pfad relativ zu einem Router. **Nonce:** für jede Anfrage eine frische,
+auch bei Wiederholungen derselben Nachricht (sonst lehnt die VM die Wiederholung als Replay ab).
+
+**Schlüssel:** nur über `ladeSchluessel(pem | 32 Rohbytes, 'public'|'private')`. Das liefert ein
+`KeyObject` und wirft, wenn es kein Ed25519 ist (RSA, EC, … werden nie angenommen). `signiere` und
+`pruefeSignatur` verlangen so ein `KeyObject`.
+
+Die VM prüft in **einem** Aufruf `pruefeAnfrage({ headers, methode, pfad, jetztS, schluessel })`
+(`schluessel`: `[box.pub]`, bei einem Schlüsselwechsel `[box.pub, box-neu.pub]`; es genügt einer). Das
+Ergebnis ist `{ ok: true, value: { nonce, behaltenBis, zeit, inhalt } }` oder `{ ok: false }` (immer
+gleich 401, ohne Grund). Die **Nonce speichert der Aufrufer** (doppelt = 401) bis `behaltenBis`; den
+Körper liest er erst danach als Strom und vergleicht dessen SHA-256 mit `inhalt`
+(`pruefeKoerperHash`, Abweichung: 400). Im Einzelnen prüft `pruefeAnfrage` anhand der Kopfzeilen
+(`leseAnfrageKopf`):
 Signatur gegen `box.pub`, Zeit ±300 s (`ZEITFENSTER_S`, `zeitImFenster`), Nonce noch nicht gesehen
 (gespeichert bis `Zeit + 360 s`, `NONCE_AUFBEWAHRUNG_S`, `nonceBehaltenBis`). Danach liest sie den Körper
 als Strom und vergleicht den SHA-256 mit `X-Bakery-Inhalt` (Abweichung: 400). Jeder Fehler der Anmeldung
@@ -69,16 +83,48 @@ antwortet gleich: `401 { "success": false, "error": "unauthorized" }`. Falsche S
 BAKERY-SYNC-1-ANTWORT\n<Nonce der Anfrage>\n<Status>\n<Instanz>\n<SHA-256 des Antwortkörpers>
 ```
 
-(`signaturText('antwort', …)`). Die Box verwirft jede Antwort ohne gültige Signatur. `signiere` und
-`pruefeSignatur` kapseln Ed25519 (`crypto.sign(null, …)`), `inhaltHash` den SHA-256.
+(`signaturText('antwort', …)`). Die Box prüft sie mit
+`pruefeAntwort({ headers, status, nonce, bodyBytes, schluessel, instanz? })` (`nonce` = die der eigenen
+Anfrage, `instanz` = die zuletzt gesehene) und verwirft jede Antwort ohne gültige Signatur
+(`{ ok: false }`). Eine gültig signierte Antwort einer **anderen** Instanz meldet
+`value.gewechselt: true` (Instanzwechsel, Design §4.6). `signiere` und `pruefeSignatur` kapseln Ed25519
+(`crypto.sign(null, …)`), `inhaltHash` den SHA-256.
 
 ## Versionen
 
 `version(obj)` ist der SHA-256 (hex) über kanonisches JSON (Schlüssel sortiert, keine Leerzeichen),
 **unabhängig von der Reihenfolge der Schlüssel**. Gleicher Hash = nichts zu tun. `zeilenVersion(zeile)`
 rechnet sie für eine Zeile ohne ihr Feld `version`; die VM prüft, dass sie stimmt
-(`pruefeKartenAnfrage`, `pruefeStatusAnfrage`, `pruefeSnapshot`). Zahlen müssen endlich sein, Datums-
+(`pruefeKartenAnfrage`, `pruefeStatusAnfrage`, `pruefeSnapshot`). Die Prüfung ändert Texte nie: die
+geprüfte Zeile ist byte-gleich der gesendeten, ihre `zeilenVersion` bleibt gleich. Zahlen müssen endlich sein, Datums-
 Objekte vorher als Text (ISO) in die Nachricht.
+
+## Zeilen kaputt: überspringen statt blockieren
+
+`PUT /karten`, `PUT /karten/register` und `PUT /bestellungen/status` werden **zeilenweise** geprüft.
+Ein Fehler in einer Zeile macht die anderen nicht ungültig:
+
+- Die **Box prüft jede Zeile vor dem Senden** mit `pruefeKartenZeile`, `pruefeStatusZeile`,
+  `pruefeRegisterZeile` (und die Snapshot-Einträge mit `pruefeProdukt`, `pruefeStempelregel`,
+  `pruefeGutschein`, **bevor** sie die `version` des Snapshots berechnet). Eine Zeile oder ein Eintrag mit
+  Fehler wird **nicht gesendet**, die Box meldet es (Alarm) und läuft weiter. Beispiele aus der Praxis:
+  eine Rückfrage mit Link, ein Steuerzeichen (z. B. U+0085) im Namen einer Regel, das über
+  `verlauf[].text` auch in die Kartenzeilen wandert, ein Text mit CRLF.
+- Die **VM** prüft dieselben Zeilen beim Empfang. Ein kaputter Rahmen (kein Objekt, keine Liste, mehr
+  als 200 Zeilen) bleibt `400`. Eine kaputte Zeile beantwortet sie mit `ergebnis: "ungueltig"` für genau
+  diese Zeile (`index` = Stelle in der gesendeten Liste) und verarbeitet die übrigen.
+  `pruefeKartenAnfrage`, `pruefeStatusAnfrage` und `pruefeRegisterAnfrage` liefern dafür
+  `{ gueltig: [{ index, value }], ungueltig: [{ index, schluessel, field, code }] }`.
+- **Snapshots** bleiben ganz oder gar nicht (`400`): ein Snapshot mit kaputtem Eintrag hätte eine
+  `version`, die nicht zu den Daten passt. Darum filtert die Box vorher.
+- **Rückfrage-Text:** die Box muss ihn schon bei der Eingabe und nochmals vor dem Senden mit
+  `validateRueckfrage` prüfen (die Eingabe im Eingang erlaubt heute Links; die Rückfrage-Prüfung nicht).
+
+## Kompatibilität
+
+Die **VM wird vor der Box** ausgeliefert. Neue Felder sind immer optional (`opt`); die VM ignoriert, was sie
+nicht kennt, und eine alte Box sendet keine neuen Felder. Pflichtfelder kommen erst, wenn beide Seiten
+laufen.
 
 ## Endpunkte
 
@@ -300,9 +346,11 @@ Probleme: `produkt_unbekannt`, `abholtag_vergangenheit`, `abholtag_zu_weit`, `ta
 }
 ```
 
-Antwort: `{ "ergebnisse": [ { "kartennummer": "K7Q4M2", "ergebnis": "ok" } ] }` (`unbekannt`, wenn die VM die
-Karte nicht kennt). Die VM setzt die Ansicht der App mit
-`composeStand(snapshotKundenkarte, zustand, heute)` zusammen.
+Antwort: `{ "ergebnisse": [ { "index": 0, "kartennummer": "K7Q4M2", "ergebnis": "ok" } ] }` (`unbekannt`,
+wenn die VM die Karte nicht kennt; `ungueltig` für eine kaputte Zeile, `kartennummer` dann `null`, wenn
+unlesbar). Die VM setzt die Ansicht der App mit
+`composeStand(snapshotKundenkarte, zustand, heute, { erstelltAt, bestaetigtAt })` zusammen (`erstelltAt`
+der Karte ist Pflicht: `stand` ist die letzte Bestätigung der Box, sonst `erstelltAt`, nie leer).
 
 ### 5b. `PUT /karten/register`
 
@@ -322,8 +370,8 @@ Neuaufbau und Karten der Box (`Z…`). Hash und Schlüssel bleiben unverändert,
 }
 ```
 
-Antwort: `{ "ergebnisse": [ { "kartennummer": "ZK7Q4M", "ergebnis": "angelegt" } ] }`
-(`angelegt`, `bestaetigt`, `abweichend`, `ersetzt`).
+Antwort: `{ "ergebnisse": [ { "index": 0, "kartennummer": "ZK7Q4M", "ergebnis": "angelegt" } ] }`
+(`angelegt`, `bestaetigt`, `abweichend`, `ersetzt`, `ungueltig`; mit `index`).
 
 ### 6. Bestellstatus hochschicken
 
@@ -356,14 +404,17 @@ Antwort: `{ "ergebnisse": [ { "kartennummer": "ZK7Q4M", "ergebnis": "angelegt" }
 
 - `status`: `eingegangen`, `rueckfrage`, `bestaetigt`, `abgelehnt`.
 - `bestaetigt`: `{ "abholtag": "2027-03-03", "abholzeit": "09:00" | null, "storniert": false }` oder `null`.
-- **Rückfrage-Text:** 1 bis 500 Zeichen, keine Steuerzeichen (Umbruch erlaubt), **keine Links**
-  (`validateRueckfrage`, dieselbe `containsLink`-Regel wie bei Ausgangstexten in
-  `whatsapp-antworten.core.js`). Die Box prüft ihn vor dem Senden, die VM beim Empfang.
+- **Rückfrage-Text:** 1 bis 500 Zeichen, nur `\n` als Umbruch (kein `\r`), keine Steuer- und
+  Formatzeichen (`\p{Cf}` wie LRM/RLM, U+2063, U+061C, U+202E; U+2028/2029), **keine Links**
+  (`validateRueckfrage`: dieselbe `containsLink`-Regel wie bei Ausgangstexten in
+  `whatsapp-antworten.core.js`, zusätzlich nach NFKC und mit `。｡．` als Punkt). Der Text wird nie
+  verändert. Die Box prüft ihn vor dem Senden, die VM beim Empfang.
 - Die VM übernimmt eine Zeile nur, wenn `instanz` ihre eigene ist und `uid`, `kartennummer` und
   `bestellId` zu **derselben** gespeicherten Bestellung gehören.
 
-Antwort: `{ "ergebnisse": [ { "uid": "AAAAAAAAAAAAAAAAAAAAAA", "ergebnis": "ok" } ] }`
-(`ok`, `abweichend`, `unbekannt`, `geloescht`).
+Antwort: `{ "ergebnisse": [ { "index": 0, "uid": "AAAAAAAAAAAAAAAAAAAAAA", "ergebnis": "ok" } ] }`
+(`ok`, `abweichend`, `unbekannt`, `geloescht`, `ungueltig`; jedes Ergebnis mit `index`, `uid` ist bei einer
+unlesbaren Zeile `null`).
 
 ### 7. Stand-Listen (nächtlicher Vollabgleich)
 
@@ -384,7 +435,7 @@ Antwort: `{ "ergebnisse": [ { "uid": "AAAAAAAAAAAAAAAAAAAAAA", "ergebnis": "ok" 
 
 1. `POST /medien`: `{ "sha256": "<64 hex>", "groesse": 5242880, "mime": "image/jpeg", "teile": 2,
 "zweck": "meta" }`. Erlaubt: `image/jpeg` bis 8 MiB, `video/mp4` bis 100 MiB (`MEDIEN_TYPEN`); `teile`
-   mindestens `ceil(groesse / 4 MiB)`, höchstens 64. Antwort `{ "id": "<22 base64url>" }`, oder mit
+   genau `ceil(groesse / 4 MiB)` (jeder Teil 4 MiB, nur der letzte ist kürzer), höchstens 64. Antwort `{ "id": "<22 base64url>" }`, oder mit
    `url` und `gueltigBis`, wenn die Datei schon da ist.
 2. `PUT /medien/:id/teil/:n` (n ab 0): roher Körper `application/octet-stream`, `X-Bakery-Inhalt` = Hash
    des Teils. Antwort `{ "ok": true }`. Teile dürfen wiederholt werden.

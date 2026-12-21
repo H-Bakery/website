@@ -356,12 +356,14 @@ function isRealDate(value) {
 }
 
 /**
- * C1-Steuerzeichen, Bidi-Steuerzeichen und Zeichen ohne Breite: sie drehen in
- * der Verwaltung Texte um oder verstecken sie (nur Betriebsart `eingang`).
+ * C1-Steuerzeichen, Formatzeichen (Bidi, Null-Breite, weiches Trennzeichen,
+ * Tag-Zeichen …, aber nicht U+200D) und Zeilen-/Absatztrenner: sie drehen in der
+ * Verwaltung Texte um oder verstecken sie (nur Betriebsart `eingang`).
  */
 const INVISIBLE_CHARS =
-  // eslint-disable-next-line no-misleading-character-class
-  /[\u0080-\u009f\u202a-\u202e\u2066-\u2069\u200b-\u200f\u2060\ufeff]/g
+  // alle Formatzeichen (außer U+200D, dem Verbinder in Emoji-Folgen), Zeilen-
+  // und Absatztrenner, C1-Steuerzeichen
+  /(?!\u200d)[\p{Cf}\p{Zl}\p{Zp}\u0080-\u009f]/gu
 
 function cleanText(value, max, stripInvisible = false) {
   if (typeof value !== 'string') return null
@@ -851,18 +853,29 @@ function zustandAusBuchungen(regeln, gutscheine, buchungen) {
 /**
  * Die Ansicht der App aus dem Snapshot `kundenkarte` der Box und dem Zustand
  * der Karte - genau das heutige `KundenStandDto` von `GET /kunde/karte`
- * **ohne** `kartennummer` und `qrSchluessel` (die kennt nur die VM) und ohne
- * `stand`, solange `optionen` fehlt.
+ * **ohne** `kartennummer` und `qrSchluessel` (die kennt nur die VM); `stand` ist
+ * dabei.
  *
  * - `snapshot`: `{ regeln: [{ id, name, beschreibung, stempelZiel, tageslimit,
  *   praemie }], gutscheine: [{ id, titel, wert, bedingung, gueltigVon, gueltigBis }] }`
  * - `zustand`: Ergebnis von `zustandAusBuchungen` (Regeln ohne Eintrag: Stand 0)
  * - `heute`: `YYYY-MM-DD` in Berlin; abgelaufene Gutscheine fallen weg
- * - `optionen.bestaetigtAt` / `optionen.erstelltAt`: setzt `stand` auf den
- *   Zeitpunkt der letzten Bestätigung der Box, sonst `erstelltAt` - **nie `null`**
- *   (die App rechnet `new Date(stand)`).
+ * - `optionen.erstelltAt` (**Pflicht**) / `optionen.bestaetigtAt`: `stand` ist der
+ *   Zeitpunkt der letzten Bestätigung der Box, sonst `erstelltAt` der Karte -
+ *   **nie `null`, nie `undefined`** (die App rechnet `new Date(stand)`); fehlt
+ *   `erstelltAt` (und `bestaetigtAt`), wirft die Funktion.
  */
 function composeStand(snapshot, zustand, heute, optionen) {
+  const created = optionen && optionen.erstelltAt
+  if (!created || Number.isNaN(new Date(created).getTime()))
+    throw new TypeError('optionen.erstelltAt ist Pflicht (stand ist nie leer)')
+  const confirmed = optionen.bestaetigtAt
+  const time = new Date(
+    confirmed && !Number.isNaN(new Date(confirmed).getTime())
+      ? confirmed
+      : created
+  )
+  const standAt = time.toISOString()
   const snap = snapshot || {}
   const state = zustand || {}
   const balance = new Map(
@@ -904,10 +917,11 @@ function composeStand(snapshot, zustand, heute, optionen) {
       gueltigBis: g.gueltigBis,
       eingeloestAm: redeemed.get(g.id) ?? null,
     }))
-  const out = { karten, gutscheine, verlauf: [...(state.verlauf || [])] }
-  if (optionen) {
-    const at = optionen.bestaetigtAt || optionen.erstelltAt
-    out.stand = isoOf(at)
+  const out = {
+    karten,
+    gutscheine,
+    verlauf: [...(state.verlauf || [])],
+    stand: standAt,
   }
   return out
 }

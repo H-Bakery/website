@@ -212,3 +212,121 @@ export interface AppOrderProblem {
   field: string
   message: string
 }
+
+// ------------------------------------------------------------- Antworten
+
+export interface AnfrageErgebnis<E extends string> {
+  /** Stelle in der gesendeten Liste. */
+  index: number
+  kartennummer?: string | null
+  uid?: string | null
+  ergebnis: E
+}
+
+export interface KartenAntwort {
+  ergebnisse: Array<
+    AnfrageErgebnis<'ok' | 'unbekannt' | 'ungueltig'> & {
+      kartennummer: string | null
+    }
+  >
+}
+
+export interface RegisterAntwort {
+  ergebnisse: Array<
+    AnfrageErgebnis<
+      'angelegt' | 'bestaetigt' | 'abweichend' | 'ersetzt' | 'ungueltig'
+    > & { kartennummer: string | null }
+  >
+}
+
+export interface StatusAntwort {
+  ergebnisse: Array<
+    AnfrageErgebnis<
+      'ok' | 'abweichend' | 'unbekannt' | 'geloescht' | 'ungueltig'
+    > & { uid: string | null }
+  >
+}
+
+export interface QuittungAntwort {
+  ok: true
+  anzahl: number
+}
+
+export interface SnapshotAntwort {
+  ok: true
+  version: string
+}
+
+export interface StandAntwort<K extends 'karten' | 'bestellungen'> {
+  art: K
+  eintraege: Array<
+    K extends 'karten'
+      ? { kartennummer: string; version: string }
+      : { uid: string; version: string }
+  >
+  weiter: string | null
+}
+
+export interface MedienAnlegenAntwort {
+  id: string
+  url?: string
+  gueltigBis?: string
+}
+
+export interface MedienFertigAntwort {
+  url: string
+  gueltigBis: string
+}
+
+/** Ergebnis von `pruefeKartenAnfrage`, `pruefeStatusAnfrage`, `pruefeRegisterAnfrage`. */
+export interface ZeilenPruefung<T> {
+  gueltig: Array<{ index: number; value: T }>
+  ungueltig: Array<{
+    index: number
+    schluessel: string | null
+    field: string
+    code: SyncFehler['code']
+  }>
+}
+
+/** Ergebnis von `pruefeAnfrage` (Kopfzeilen der Box). */
+export interface AnfrageGeprueft {
+  nonce: string
+  /** Unix-Sekunden: so lange speichert die VM die Nonce. */
+  behaltenBis: number
+  zeit: number
+  inhalt: string
+}
+
+/** Ergebnis von `pruefeAntwort` (Antwort der VM auf der Box). */
+export interface AntwortGeprueft {
+  instanz: string
+  /** Gültig signiert, aber andere Instanz als erwartet (Instanzwechsel). */
+  gewechselt: boolean
+}
+
+/** Rückgabe von `composeStand` (`KundenStandDto` ohne `kartennummer`, `qrSchluessel`). */
+export interface ComposedStand {
+  karten: Array<{
+    regelId: number
+    name: string
+    beschreibung: string | null
+    stempelZiel: number
+    tageslimit: number
+    praemie: string
+    stand: number
+    praemieBereit: boolean
+  }>
+  gutscheine: Array<{
+    id: number
+    titel: string
+    wert: string
+    bedingung: string | null
+    gueltigVon: string | null
+    gueltigBis: string
+    eingeloestAm: string | null
+  }>
+  verlauf: KartenZustand['verlauf']
+  /** Zeitpunkt der letzten Bestätigung der Box, sonst `erstellt_at`; nie leer. */
+  stand: string
+}

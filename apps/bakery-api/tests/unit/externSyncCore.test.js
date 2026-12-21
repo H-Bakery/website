@@ -152,7 +152,55 @@ describe('Signatur', () => {
     expect(core.pruefeSignatur(other.publicKey, text, sig)).toBe(false)
     expect(core.pruefeSignatur(publicKey, text, SIG)).toBe(false)
     expect(core.pruefeSignatur(publicKey, text, 'kurz')).toBe(false)
-    expect(core.pruefeSignatur('kein Schlüssel', text, sig)).toBe(false)
+    // Schlüssel, die keine Ed25519-KeyObjects sind, werden nie angenommen
+    expect(() => core.pruefeSignatur('kein Schlüssel', text, sig)).toThrow()
+    expect(() =>
+      core.signiere(privateKey.export({ type: 'pkcs8', format: 'pem' }), text)
+    ).toThrow()
+    expect(() => core.signiere(publicKey, text)).toThrow()
+    expect(() => core.pruefeSignatur(privateKey, text, sig)).toThrow()
+  })
+  it('ladeSchluessel: PEM und 32 Rohbytes, nur Ed25519', () => {
+    const pair = crypto.generateKeyPairSync('ed25519')
+    const text = 'hallo'
+    const pubPem = pair.publicKey.export({ type: 'spki', format: 'pem' })
+    const privPem = pair.privateKey.export({ type: 'pkcs8', format: 'pem' })
+    const pub = core.ladeSchluessel(pubPem, 'public')
+    const priv = core.ladeSchluessel(privPem, 'private')
+    expect(core.pruefeSignatur(pub, text, core.signiere(priv, text))).toBe(true)
+    const rawPriv = pair.privateKey
+      .export({ type: 'pkcs8', format: 'der' })
+      .subarray(-32)
+    const rawPub = pair.publicKey
+      .export({ type: 'spki', format: 'der' })
+      .subarray(-32)
+    const priv2 = core.ladeSchluessel(rawPriv, 'private')
+    const pub2 = core.ladeSchluessel(new Uint8Array(rawPub), 'public')
+    expect(core.pruefeSignatur(pub2, text, core.signiere(priv2, text))).toBe(
+      true
+    )
+    expect(core.pruefeSignatur(pub, text, core.signiere(priv2, text))).toBe(
+      true
+    )
+    const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const ec = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    for (const bad of [
+      rsa.publicKey.export({ type: 'spki', format: 'pem' }),
+      ec.publicKey.export({ type: 'spki', format: 'pem' }),
+      Buffer.alloc(31),
+      'kein pem',
+      null,
+      42,
+    ]) {
+      expect(() => core.ladeSchluessel(bad, 'public')).toThrow()
+    }
+    expect(() =>
+      core.ladeSchluessel(
+        rsa.privateKey.export({ type: 'pkcs8', format: 'pem' }),
+        'private'
+      )
+    ).toThrow()
+    expect(() => core.ladeSchluessel(pubPem, 'x')).toThrow()
   })
 })
 
@@ -166,11 +214,20 @@ describe('Kopfzeilen, Zeit, Nonce', () => {
   it('liest gültige Kopfzeilen', () => {
     expect(core.leseAnfrageKopf(kopf)).toEqual({
       ok: true,
-      value: { zeit: 1798761600, nonce: NONCE, inhalt: HASH, signatur: SIG },
+      value: {
+        zeit: 1798761600,
+        zeitText: '1798761600',
+        nonce: NONCE,
+        inhalt: HASH,
+        signatur: SIG,
+      },
     })
   })
   it.each([
     ['x-bakery-zeit', 'gestern'],
+    ['x-bakery-zeit', '0'],
+    ['x-bakery-zeit', '0123'],
+    ['x-bakery-zeit', '1'.repeat(13)],
     ['x-bakery-zeit', undefined],
     ['x-bakery-nonce', 'kurz'],
     ['x-bakery-inhalt', 'Z'.repeat(64)],
@@ -219,6 +276,27 @@ describe('Rückfrage-Text', () => {
     ['Zahl', 5],
   ])('lehnt ab: %s', (_n, text) => {
     expect(core.validateRueckfrage(text).ok).toBe(false)
+  })
+  it.each([
+    ['LRM vor dem Punkt', 'shop\u200e.dev'],
+    ['RLM vor dem Punkt', 'shop\u200f.dev'],
+    ['U+2063', 'shop\u2063.dev'],
+    ['Arabic Letter Mark', 'shop\u061c.dev'],
+    ['U+202E', 'shop\u202e.dev'],
+    ['Zeilentrenner', 'a\u2028b'],
+    ['Absatztrenner', 'a\u2029b'],
+    ['ideographischer Punkt', 'shop。dev und mehr'],
+    ['halber ideographischer Punkt', 'shop｡dev und mehr'],
+    ['Punkt in Vollbreite', 'shop．dev und mehr'],
+    ['www in Vollbreite', 'ｗｗｗ．shop．dev'],
+    ['CR', 'a\rb'],
+    ['CRLF', 'a\r\nb'],
+  ])('lehnt ab: %s', (_n, text) => {
+    expect(core.validateRueckfrage(text).ok).toBe(false)
+  })
+  it('gibt den Text unverändert zurück', () => {
+    const text = '  Passt es?\nBitte melden. '
+    expect(core.validateRueckfrage(text).value).toBe(text)
   })
   it('500 Zeichen gehen, gezählt als Zeichen (Emoji = 1)', () => {
     expect(core.validateRueckfrage('😀'.repeat(500)).ok).toBe(true)
@@ -271,7 +349,10 @@ describe('Schemas: Gültiges geht, unbekannte Felder fallen weg', () => {
     },
     kartenAnfrage: { karten: [kartenZeile()] },
     kartenAntwort: {
-      ergebnisse: [{ kartennummer: 'K7Q4M2', ergebnis: 'unbekannt' }],
+      ergebnisse: [
+        { index: 0, kartennummer: 'K7Q4M2', ergebnis: 'unbekannt' },
+        { index: 1, kartennummer: null, ergebnis: 'ungueltig' },
+      ],
     },
     registerAnfrage: {
       karten: [
@@ -285,7 +366,10 @@ describe('Schemas: Gültiges geht, unbekannte Felder fallen weg', () => {
       ersetzen: true,
     },
     registerAntwort: {
-      ergebnisse: [{ kartennummer: 'ZK7Q4M', ergebnis: 'ersetzt' }],
+      ergebnisse: [
+        { index: 0, kartennummer: 'ZK7Q4M', ergebnis: 'ersetzt' },
+        { index: 1, kartennummer: null, ergebnis: 'ungueltig' },
+      ],
     },
     statusAnfrage: {
       bestellungen: [
@@ -302,7 +386,12 @@ describe('Schemas: Gültiges geht, unbekannte Felder fallen weg', () => {
         { ...kennung, geloescht: true },
       ],
     },
-    statusAntwort: { ergebnisse: [{ uid: UID, ergebnis: 'abweichend' }] },
+    statusAntwort: {
+      ergebnisse: [
+        { index: 0, uid: UID, ergebnis: 'abweichend' },
+        { index: 1, uid: null, ergebnis: 'ungueltig' },
+      ],
+    },
     standKartenAntwort: {
       art: 'karten',
       eintraege: [{ kartennummer: 'K7Q4M2', version: HASH }],
@@ -571,27 +660,153 @@ describe('Schemas: Gültiges geht, unbekannte Felder fallen weg', () => {
   })
 })
 
-describe('PUT /karten und /bestellungen/status: Version muss zur Zeile passen', () => {
-  it('akzeptiert eine richtige Version', () => {
-    expect(core.pruefeKartenAnfrage({ karten: [kartenZeile()] }).ok).toBe(true)
+describe('PUT /karten und /bestellungen/status: zeilenweise, Version muss passen', () => {
+  it('akzeptiert richtige Zeilen', () => {
+    const k = core.pruefeKartenAnfrage({ karten: [kartenZeile()] })
+    expect(k).toMatchObject({ ok: true, value: { ungueltig: [] } })
+    expect(k.value.gueltig).toEqual([{ index: 0, value: kartenZeile() }])
+    const s = core.pruefeStatusAnfrage({
+      bestellungen: [statusZeile(), { ...kennung, geloescht: true }],
+    })
+    expect(s.value.gueltig.map((g) => g.index)).toEqual([0, 1])
+    expect(s.value.ungueltig).toEqual([])
+  })
+  it('eine kaputte Zeile blockiert die anderen nicht (Karten)', () => {
+    const gut = kartenZeile()
+    const falsch = { ...kartenZeile(), version: HASH }
+    const text = {
+      ...kartenZeile().zustand,
+      verlauf: [{ ...zustand.verlauf[0], text: 'Gutschein\u0085 eingelöst' }],
+    }
+    const mitText = { kartennummer: 'M2K7Q4', status: 'aktiv', zustand: text }
+    mitText.version = core.zeilenVersion(mitText)
+    const r = core.pruefeKartenAnfrage({
+      karten: [falsch, gut, mitText, { kartennummer: 'kaputt' }, 5],
+    })
+    expect(r.ok).toBe(true)
+    expect(r.value.gueltig.map((g) => g.index)).toEqual([1])
+    expect(r.value.ungueltig).toEqual([
+      {
+        index: 0,
+        schluessel: 'K7Q4M2',
+        field: 'karten[0].version',
+        code: 'version',
+      },
+      {
+        index: 2,
+        schluessel: 'M2K7Q4',
+        field: 'karten[2].zustand.verlauf[0].text',
+        code: 'zeichen',
+      },
+      {
+        index: 3,
+        schluessel: null,
+        field: 'karten[3].kartennummer',
+        code: 'muster',
+      },
+      { index: 4, schluessel: null, field: 'karten[4]', code: 'typ' },
+    ])
+  })
+  it('eine kaputte Zeile blockiert die anderen nicht (Status)', () => {
+    const r = core.pruefeStatusAnfrage({
+      bestellungen: [
+        { ...statusZeile(), version: HASH },
+        statusZeile({ uid: UID2 }),
+        { ...statusZeile(), rueckfrage: 'Siehe https://x.example' },
+        { ...kennung, geloescht: true },
+      ],
+    })
+    expect(r.value.gueltig.map((g) => g.index)).toEqual([1, 3])
     expect(
-      core.pruefeStatusAnfrage({
-        bestellungen: [statusZeile(), { ...kennung, geloescht: true }],
-      }).ok
+      r.value.ungueltig.map((u) => [u.index, u.schluessel, u.code])
+    ).toEqual([
+      [0, UID, 'version'],
+      [2, UID, 'link'],
+    ])
+  })
+  it('Rahmenfehler und mehr als 200 Zeilen bleiben ein Fehler', () => {
+    for (const bad of [
+      null,
+      {},
+      { karten: 'x' },
+      { karten: Array(201).fill(kartenZeile()) },
+    ]) {
+      expect(core.pruefeKartenAnfrage(bad).ok).toBe(false)
+    }
+    expect(
+      core.pruefeStatusAnfrage({ bestellungen: Array(201).fill({}) }).ok
+    ).toBe(false)
+    expect(
+      core.pruefeKartenAnfrage({ karten: Array(200).fill(kartenZeile()) }).ok
     ).toBe(true)
   })
-  it('lehnt eine falsche Version ab', () => {
-    const z = { ...kartenZeile(), version: HASH }
-    expect(core.pruefeKartenAnfrage({ karten: [z] })).toMatchObject({
-      ok: false,
-      code: 'version',
-      field: 'karten[0].version',
+  it('Register zeilenweise, ersetzen gilt für die Anfrage', () => {
+    const z = {
+      kartennummer: 'ZK7Q4M',
+      geheimnisHash: HASH,
+      qrSchluessel: QR,
+      status: 'aktiv',
+    }
+    const r = core.pruefeRegisterAnfrage({
+      karten: [z, { ...z, qrSchluessel: 'x' }],
+      ersetzen: true,
     })
-    const s = { ...statusZeile(), version: HASH }
-    expect(core.pruefeStatusAnfrage({ bestellungen: [s] })).toMatchObject({
+    expect(r.value).toMatchObject({ ersetzen: true })
+    expect(r.value.gueltig).toHaveLength(1)
+    expect(r.value.ungueltig[0]).toMatchObject({
+      index: 1,
+      schluessel: 'ZK7Q4M',
+      code: 'laenge',
+    })
+    expect(core.pruefeRegisterAnfrage({ karten: [z] }).value.ersetzen).toBe(
+      false
+    )
+    expect(core.pruefeRegisterAnfrage({ karten: [z], ersetzen: 'ja' }).ok).toBe(
+      false
+    )
+  })
+  it('Einzelprüfungen für die Box (Zeilen und Snapshot-Einträge)', () => {
+    expect(core.pruefeKartenZeile(kartenZeile()).ok).toBe(true)
+    expect(
+      core.pruefeKartenZeile({ ...kartenZeile(), version: HASH }).code
+    ).toBe('version')
+    expect(core.pruefeStatusZeile({ ...kennung, geloescht: true }).ok).toBe(
+      true
+    )
+    expect(core.pruefeStatusZeile(statusZeile()).ok).toBe(true)
+    expect(core.pruefeRegisterZeile({}).ok).toBe(false)
+    const regel = {
+      id: 1,
+      name: 'Brotkarte',
+      beschreibung: null,
+      stempelZiel: 10,
+      tageslimit: 2,
+      praemie: 'Brot',
+    }
+    expect(core.pruefeStempelregel(regel).ok).toBe(true)
+    expect(
+      core.pruefeStempelregel({ ...regel, name: 'Karte\u0085' })
+    ).toMatchObject({ ok: false, code: 'zeichen' })
+    expect(
+      core.pruefeGutschein({
+        id: 1,
+        titel: 'T',
+        wert: '5 %',
+        bedingung: null,
+        gueltigVon: null,
+        gueltigBis: '2027-04-30',
+      }).ok
+    ).toBe(true)
+    expect(core.pruefeGutschein({}).ok).toBe(false)
+    expect(core.pruefeProdukt({}).ok).toBe(false)
+  })
+  it('Rückfrage mit CRLF wird abgelehnt, ein gültiger Text bleibt unverändert (Version stimmt)', () => {
+    const z = statusZeile({ rueckfrage: 'Passt es?\nBitte melden.' })
+    expect(core.pruefeStatusZeile(z).value).toEqual(z)
+    const crlf = statusZeile({ rueckfrage: 'Passt es?\r\nBitte melden.' })
+    expect(core.pruefeStatusZeile(crlf)).toMatchObject({
       ok: false,
-      code: 'version',
-      field: 'bestellungen[0].version',
+      code: 'zeichen',
     })
   })
   it('kartenVersion = zeilenVersion einer Zeile ohne version', () => {
@@ -599,6 +814,144 @@ describe('PUT /karten und /bestellungen/status: Version muss zur Zeile passen', 
     expect(core.kartenVersion(z.kartennummer, z.status, z.zustand)).toBe(
       z.version
     )
+  })
+})
+
+describe('pruefeAnfrage / pruefeAntwort (Kopfzeilen, Schlüssel, Zeit)', () => {
+  const box = crypto.generateKeyPairSync('ed25519')
+  const boxNeu = crypto.generateKeyPairSync('ed25519')
+  const vm = crypto.generateKeyPairSync('ed25519')
+  const pub = (k) =>
+    core.ladeSchluessel(
+      k.publicKey.export({ type: 'spki', format: 'pem' }),
+      'public'
+    )
+  const priv = (k) =>
+    core.ladeSchluessel(
+      k.privateKey.export({ type: 'pkcs8', format: 'pem' }),
+      'private'
+    )
+  const JETZT = 1798761600
+  const body = Buffer.from('{"karten":[]}')
+  function anfrage(extra = {}, key = box) {
+    const f = {
+      methode: 'PUT',
+      pfad: '/api/sync/v1/karten?x=1',
+      zeit: JETZT,
+      nonce: NONCE,
+      inhalt: core.inhaltHash(body),
+      ...extra,
+    }
+    const sig = core.signiere(priv(key), core.signaturText('anfrage', f))
+    return {
+      headers: {
+        'x-bakery-zeit': String(f.zeit),
+        'x-bakery-nonce': f.nonce,
+        'x-bakery-inhalt': f.inhalt,
+        'x-bakery-signatur': sig,
+      },
+      methode: 'PUT',
+      pfad: '/api/sync/v1/karten?x=1',
+      jetztS: JETZT,
+      schluessel: [pub(box)],
+    }
+  }
+  it('nimmt eine echte Anfrage an und nennt die Aufbewahrung der Nonce', () => {
+    expect(core.pruefeAnfrage(anfrage())).toEqual({
+      ok: true,
+      value: {
+        nonce: NONCE,
+        behaltenBis: JETZT + 360,
+        zeit: JETZT,
+        inhalt: core.inhaltHash(body),
+      },
+    })
+  })
+  it('box-neu.pub: es genügt einer der Schlüssel', () => {
+    const a = anfrage({}, boxNeu)
+    expect(core.pruefeAnfrage(a).ok).toBe(false)
+    expect(
+      core.pruefeAnfrage({ ...a, schluessel: [pub(box), pub(boxNeu)] }).ok
+    ).toBe(true)
+  })
+  it.each([
+    ['anderer Pfad', { pfad: '/api/sync/v1/karten?x=2' }],
+    ['andere Methode', { methode: 'POST' }],
+    ['Zeit zu alt', { jetztS: JETZT + 301 }],
+    ['Zeit zu neu', { jetztS: JETZT - 301 }],
+    ['ohne Schlüssel', { schluessel: [] }],
+    ['Pfad mit Zeilenumbruch', { pfad: '/a\nb' }],
+  ])('lehnt ab: %s', (_n, extra) => {
+    expect(core.pruefeAnfrage({ ...anfrage(), ...extra }).ok).toBe(false)
+  })
+  it('Fenstergrenze und kaputte Kopfzeilen, ohne Grund zu nennen', () => {
+    expect(core.pruefeAnfrage({ ...anfrage(), jetztS: JETZT + 300 }).ok).toBe(
+      true
+    )
+    const a = anfrage()
+    a.headers['x-bakery-signatur'] = SIG
+    expect(core.pruefeAnfrage(a)).toEqual({ ok: false })
+    expect(core.pruefeAnfrage({ ...anfrage(), headers: {} })).toEqual({
+      ok: false,
+    })
+  })
+  it('Körper-Hash gegen X-Bakery-Inhalt', () => {
+    expect(
+      core.pruefeKoerperHash(core.inhaltHash(body), core.inhaltHash(body))
+    ).toBe(true)
+    expect(
+      core.pruefeKoerperHash(core.inhaltHash(body), core.inhaltHash('x'))
+    ).toBe(false)
+    expect(core.pruefeKoerperHash(core.inhaltHash(body), 'kurz')).toBe(false)
+  })
+  const antwortBody = Buffer.from('{"ok":true,"version":"x"}')
+  function antwort(extra = {}) {
+    const f = {
+      nonce: NONCE,
+      status: 200,
+      instanz: INSTANZ,
+      inhalt: core.inhaltHash(antwortBody),
+      ...extra,
+    }
+    return {
+      headers: {
+        'x-bakery-instanz': f.instanz,
+        'x-bakery-signatur': core.signiere(
+          priv(vm),
+          core.signaturText('antwort', f)
+        ),
+      },
+      status: 200,
+      nonce: NONCE,
+      bodyBytes: antwortBody,
+      schluessel: [pub(vm)],
+    }
+  }
+  it('Antwort: gültig, gleiche Instanz, Instanzwechsel gemeldet', () => {
+    expect(core.pruefeAntwort({ ...antwort(), instanz: INSTANZ })).toEqual({
+      ok: true,
+      value: { instanz: INSTANZ, gewechselt: false },
+    })
+    expect(
+      core.pruefeAntwort({ ...antwort(), instanz: UID }).value.gewechselt
+    ).toBe(true)
+    expect(core.pruefeAntwort(antwort()).value.gewechselt).toBe(false)
+  })
+  it.each([
+    ['anderer Körper', { bodyBytes: Buffer.from('{}') }],
+    ['andere Nonce (Antwort auf andere Anfrage)', { nonce: UID }],
+    ['anderer Status', { status: 500 }],
+    ['falscher Schlüssel', { schluessel: [pub(box)] }],
+    ['keine Kopfzeilen', { headers: {} }],
+  ])('Antwort lehnt ab: %s', (_n, extra) => {
+    expect(core.pruefeAntwort({ ...antwort(), ...extra })).toEqual({
+      ok: false,
+    })
+  })
+  it('die Instanz im Kopf ist signiert: ausgetauscht → ungültig', () => {
+    const a = antwort()
+    a.headers['x-bakery-instanz'] = UID
+    expect(core.pruefeAntwort(a).ok).toBe(false)
   })
 })
 
@@ -786,19 +1139,18 @@ describe('Karten und Bestellungen abholen (tolerant bei Einzelzeilen)', () => {
     ])
     expect(r.value.verworfen).toBe(3)
   })
-  it('ohne jetzt keine Zeitprüfung; Fremdfelder fallen weg', () => {
-    const r = core.pruefeKartenNeu({
-      karten: [neu({ erstelltAm: '2099-01-01T00:00:00.000Z', x: 1 })],
-    })
+  it('jetzt ist Pflicht; Fremdfelder fallen weg', () => {
+    expect(() => core.pruefeKartenNeu({ karten: [neu()] })).toThrow()
+    const r = core.pruefeKartenNeu({ karten: [neu({ x: 1 })] }, { jetzt })
     expect(r.value.karten).toHaveLength(1)
     expect(r.value.karten[0]).not.toHaveProperty('x')
   })
   it('zu viele Zeilen oder kaputter Rahmen sind ein Fehler', () => {
-    expect(core.pruefeKartenNeu({ karten: Array(201).fill(neu()) }).ok).toBe(
-      false
-    )
-    expect(core.pruefeKartenNeu({ karten: 'x' }).ok).toBe(false)
-    expect(core.pruefeKartenNeu(null).ok).toBe(false)
+    expect(
+      core.pruefeKartenNeu({ karten: Array(201).fill(neu()) }, { jetzt }).ok
+    ).toBe(false)
+    expect(core.pruefeKartenNeu({ karten: 'x' }, { jetzt }).ok).toBe(false)
+    expect(core.pruefeKartenNeu(null, { jetzt }).ok).toBe(false)
   })
 
   const eingabe = {
@@ -966,6 +1318,14 @@ describe('Abfragen, Medien', () => {
         teile: 26,
       }).ok
     ).toBe(false)
+    // zu viele Teile (mehr als ceil(groesse / 4 MiB)) gehen nicht
+    expect(
+      core.pruefeNachricht('medienAnlegenAnfrage', {
+        ...base,
+        groesse: 1000,
+        teile: 64,
+      })
+    ).toMatchObject({ ok: false, field: 'teile' })
     expect(
       core.pruefeNachricht('medienAnlegenAnfrage', {
         ...base,

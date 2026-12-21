@@ -230,7 +230,11 @@ describe('composeStand gleicht dem Stand der Box', () => {
           karten: [{ ...zeile, version: sync.zeilenVersion(zeile) }],
         }).ok
       ).toBe(true)
-      const vm = core.composeStand(snapPruef.value.daten, zustand, today())
+      const vm = core.composeStand(snapPruef.value.daten, zustand, today(), {
+        erstelltAt: kunde!.createdAt,
+      })
+      expect(typeof vm.stand).toBe('string')
+      delete vm.stand
       const {
         kartennummer: _k,
         qrSchluessel: _q,
@@ -253,21 +257,5 @@ describe('composeStand gleicht dem Stand der Box', () => {
     offsetMs = 3 * 86400_000
     const b = await check()
     expect(b.gutscheine.length).toBe(1)
-  })
-
-  it('stand ist nie null: ohne Bestätigung der Box gilt erstellt_at', () => {
-    const z = { stempel: [], eingeloest: [], verlauf: [] }
-    const snap = { regeln: [], gutscheine: [] }
-    const erstellt = new Date('2027-03-01T08:00:00.000Z')
-    expect(
-      core.composeStand(snap, z, '2027-03-02', { erstelltAt: erstellt }).stand
-    ).toBe('2027-03-01T08:00:00.000Z')
-    expect(
-      core.composeStand(snap, z, '2027-03-02', {
-        erstelltAt: erstellt,
-        bestaetigtAt: '2027-03-01T09:30:00.000Z',
-      }).stand
-    ).toBe('2027-03-01T09:30:00.000Z')
-    expect(core.composeStand(snap, z, '2027-03-02')).not.toHaveProperty('stand')
   })
 })

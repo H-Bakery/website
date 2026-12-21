@@ -464,6 +464,7 @@ describe('zustandAusBuchungen und composeStand (TASK-111)', () => {
     ])
   })
   const snapshot = { regeln: [...regeln].reverse(), gutscheine }
+  const ERSTELLT = { erstelltAt: '2027-03-01T08:00:00.000Z' }
   it('composeStand: Prämie bereit, Reihenfolge, abgelaufene Gutscheine fallen weg', () => {
     const zustand = {
       stempel: [{ regelId: 1, stand: 3 }],
@@ -477,7 +478,7 @@ describe('zustandAusBuchungen und composeStand (TASK-111)', () => {
         },
       ],
     }
-    const stand = core.composeStand(snapshot, zustand, '2027-03-04')
+    const stand = core.composeStand(snapshot, zustand, '2027-03-04', ERSTELLT)
     expect(stand.karten).toEqual([
       {
         regelId: 1,
@@ -517,18 +518,32 @@ describe('zustandAusBuchungen und composeStand (TASK-111)', () => {
     expect(stand.verlauf).toEqual(zustand.verlauf)
     // am letzten Gültigkeitstag gilt der Gutschein noch, danach nicht
     expect(
-      core.composeStand(snapshot, zustand, '2027-03-05').gutscheine
+      core.composeStand(snapshot, zustand, '2027-03-05', ERSTELLT).gutscheine
     ).toHaveLength(2)
     expect(
-      core.composeStand(snapshot, zustand, '2027-03-06').gutscheine
+      core.composeStand(snapshot, zustand, '2027-03-06', ERSTELLT).gutscheine
     ).toHaveLength(0)
     expect(stand).not.toHaveProperty('kartennummer')
     expect(stand).not.toHaveProperty('qrSchluessel')
-    expect(stand).not.toHaveProperty('stand')
+    expect(stand.stand).toBe('2027-03-01T08:00:00.000Z')
   })
   it('composeStand: leere Eingaben und Stand nie null', () => {
-    const leer = core.composeStand({}, {}, '2027-03-04')
-    expect(leer).toEqual({ karten: [], gutscheine: [], verlauf: [] })
+    const leer = core.composeStand({}, {}, '2027-03-04', ERSTELLT)
+    expect(leer).toEqual({
+      karten: [],
+      gutscheine: [],
+      verlauf: [],
+      stand: '2027-03-01T08:00:00.000Z',
+    })
+    // ohne erstelltAt gibt es kein stand: Fehler statt undefined/null
+    for (const bad of [
+      undefined,
+      {},
+      { bestaetigtAt: '2027-03-01T09:00:00Z' },
+      { erstelltAt: 'kaputt' },
+    ]) {
+      expect(() => core.composeStand({}, {}, '2027-03-04', bad)).toThrow()
+    }
     const mit = core.composeStand({}, {}, '2027-03-04', {
       erstelltAt: '2027-03-01T08:00:00.000Z',
       bestaetigtAt: null,
@@ -714,5 +729,40 @@ describe('validateAppOrder: Codes und Betriebsart eingang (TASK-111)', () => {
   it('Standard lässt diese Zeichen unverändert (Verhalten für die VM bleibt gleich)', () => {
     const r = core.validateAppOrder({ ...base, name: 'Er\u200bika' }, ctx)
     expect(r.order.name).toBe('Er\u200bika')
+  })
+})
+
+describe('Eingang: unsichtbare Zeichen (Review)', () => {
+  const ctx = {
+    products: [{ id: 'kornbrot-500g', name: 'Kornbrot 500g', price: 2.5 }],
+    today: '2027-03-02',
+    nowTime: '08:00',
+    hoursOn: () => ({ opens: '06:00', closes: '13:00' }),
+    betriebsart: 'eingang',
+  }
+  const order = (extra) => ({
+    bestellId: 'abcdefgh12',
+    positionen: [{ produktId: 'kornbrot-500g', menge: 1 }],
+    abholtag: '2027-03-03',
+    abholzeit: '09:00',
+    name: 'Erika Beispielfrau',
+    telefon: '+49 151 0000 0000',
+    ...extra,
+  })
+  it('entfernt U+061C, U+2028/2029, U+00AD und Tag-Zeichen, lässt U+200D (Emoji-Folgen)', () => {
+    const r = core.validateAppOrder(
+      order({
+        name: 'Er\u061cika\u2028 Bei\u00adspiel\u2029',
+        anmerkung: 'Danke\u{e0041}\u{e007f}',
+      }),
+      ctx
+    )
+    expect(r.order.name).toBe('Erika Beispiel')
+    expect(r.order.note).toBe('Danke')
+    const familie = '👨\u200d👩\u200d👧'
+    expect(
+      core.validateAppOrder(order({ anmerkung: `Gruß ${familie}` }), ctx).order
+        .note
+    ).toBe(`Gruß ${familie}`)
   })
 })
