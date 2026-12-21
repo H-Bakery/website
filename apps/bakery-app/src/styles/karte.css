@@ -1,0 +1,450 @@
+.start .foto {
+  padding: 20px 0 84px;
+}
+.start .stapel {
+  position: relative;
+  margin-top: -62px;
+}
+.nummer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--s);
+  letter-spacing: 0.075em;
+  font-weight: 600;
+  color: var(--hb-tuete-hell);
+  margin-top: 7px;
+}
+.nummer .zeichen {
+  width: 21px;
+}
+.kartenblock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.papier {
+  filter: drop-shadow(0 10px 10px #2a181229);
+}
+.abriss {
+  mask: linear-gradient(black 0 0) top/100% calc(100% - 6px) no-repeat,
+    conic-gradient(
+        from -45deg at bottom,
+        transparent,
+        #000 1deg 89deg,
+        transparent 90deg
+      )
+      bottom/14px 7px repeat-x;
+  border-radius: 20px 20px 0 0;
+}
+.stempelkarte {
+  padding: 20px var(--rand) 24px;
+  color: var(--hb-kruste);
+  background-color: var(--hb-tuete);
+  background-image: url('./papier.svg'),
+    linear-gradient(105deg, #f4e6cc98, transparent 62%),
+    linear-gradient(to top, #d4b88a55, transparent 30%);
+  background-blend-mode: multiply, normal, normal;
+}
+.stempelkarte h2 {
+  font-size: clamp(1.375rem, 6.1vw, 1.875rem);
+}
+.zaehler {
+  padding: 5px 12px;
+  border-radius: 24px;
+  background: #fdf9f1ad;
+  font-size: var(--s);
+  font-variant-numeric: tabular-nums;
+}
+.felder {
+  display: grid;
+  gap: 12px clamp(6px, 2.4vw, 16px);
+  margin: 18px auto;
+  justify-items: center;
+}
+.feld {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: min(100%, 72px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-weight: 600;
+  color: #6e4a40;
+  line-height: 1;
+  font-size: 1rem;
+}
+.feld.frei {
+  border: 1.6px dashed #87624a;
+  background: #fff2;
+}
+.feld.voll {
+  color: #6b2a22;
+}
+.abdruck {
+  width: 108%;
+  height: 108%;
+  position: absolute;
+  transform: rotate(var(--dreh));
+  opacity: 0.94;
+  mix-blend-mode: multiply;
+}
+.feld.ziel {
+  color: var(--hb-kruste);
+  border-width: 2px;
+}
+.feld.ziel .zeichen {
+  width: 50%;
+  height: 50%;
+}
+.bereit .ziel {
+  background: var(--hb-aprikose);
+}
+.praemie {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px dashed #875e459c;
+  padding-top: 14px;
+  font-size: var(--s);
+  line-height: 1.3;
+}
+.praemie > .zeichen {
+  width: 30px;
+  height: 30px;
+  stroke-width: 1.55;
+}
+.praemie strong {
+  display: block;
+  font-size: 1.125rem;
+  margin-top: 2px;
+}
+.bereit .praemie > .zeichen {
+  padding: 6px;
+  border-radius: 50%;
+  color: var(--hb-aprikose);
+  background: var(--hb-kruste);
+  width: 38px;
+  height: 38px;
+}
+.beschreibung {
+  display: flex;
+  gap: 10px;
+  font-size: var(--s);
+  color: var(--hb-text-2);
+  align-items: flex-start;
+}
+.beschreibung .zeichen {
+  color: var(--hb-rinde);
+}
+.aktionen {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.aktionen .link {
+  text-decoration: none;
+}
+.verlauf {
+  margin-top: 8px;
+}
+.verlauf h2 {
+  margin-bottom: 14px;
+}
+.verlauf li {
+  display: flex;
+  padding-block: 12px;
+  gap: 16px;
+  border-top: 1px solid var(--hb-linie);
+}
+.verlauf time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--hb-text-2);
+}
+@container (min-width: 58rem) {
+  .start .foto {
+    padding-top: 32px;
+    padding-bottom: 96px;
+  }
+  .start .stapel {
+    margin-top: -72px;
+  }
+  .stempelkarte {
+    padding: 24px 32px 28px;
+  }
+  .felder {
+    margin-block: 20px;
+    gap: 14px;
+  }
+}
+@media (max-width: 21rem) {
+  .felder {
+    gap: 8px 4px;
+  }
+  .feld {
+    font-size: 0.875rem;
+  }
+  .stempelkarte {
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .feld.neu .abdruck {
+    animation: stempeln 560ms cubic-bezier(0.34, 1.4, 0.5, 1) both;
+  }
+  .bereit .praemie > .zeichen {
+    animation: siegel 420ms var(--sanft);
+  }
+}
+@keyframes stempeln {
+  0% {
+    transform: scale(1.55) rotate(-23deg);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(0.92) rotate(var(--dreh));
+    opacity: 1;
+  }
+}
+@keyframes siegel {
+  from {
+    transform: rotate(-25deg) scale(0.8);
+  }
+}
+
+.gutschein {
+  --akzent: var(--hb-himbeere-tief);
+  --breite: clamp(88px, 25vw, 132px);
+  position: relative;
+  display: grid;
+  align-items: center;
+  grid-template-columns: var(--breite) 1fr auto;
+  width: 100%;
+  text-align: left;
+  background: white;
+  border-radius: 16px;
+  box-shadow: var(--schatten);
+  line-height: 1.3;
+}
+.gutschein::before,
+.gutschein::after {
+  content: '';
+  position: absolute;
+  left: var(--breite);
+  top: 0;
+  width: 18px;
+  height: 9px;
+  border-radius: 0 0 12px 12px;
+  transform: translateX(-50%);
+  background: var(--hb-mehl);
+}
+.gutschein::after {
+  top: auto;
+  bottom: 0;
+  border-radius: 12px 12px 0 0;
+}
+.wert {
+  background: var(--akzent);
+  color: white;
+  display: grid;
+  align-items: center;
+  text-align: center;
+  padding: 16px 6px;
+  align-self: stretch;
+  border-radius: 16px 0 0 16px;
+  font: 400 clamp(1.5rem, 5vw, 2rem) / 1.15 var(--display);
+  letter-spacing: -0.03em;
+  border-right: 2px dashed #ffffffab;
+}
+.ticket-text {
+  padding: 20px 6px 20px 15px;
+  display: grid;
+  gap: 5px;
+}
+.frist {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  color: var(--akzent);
+  font-weight: 600;
+  font-size: var(--xs);
+}
+.frist .zeichen {
+  width: 16px;
+  height: 16px;
+}
+.gutschein > .zeichen {
+  margin-right: 8px;
+  color: var(--akzent);
+}
+.gutschein:disabled {
+  --akzent: var(--hb-text-2);
+}
+.siegel {
+  box-shadow: inset 0 0 0 2px var(--hb-tuete);
+}
+@container (max-width: 20.9rem) {
+  .gutschein {
+    grid-template-columns: 1fr auto;
+  }
+  .wert {
+    grid-column: 1/-1;
+    border-radius: 16px 16px 0 0;
+    border: none;
+    border-bottom: 2px dashed #ffffffab;
+  }
+  .gutschein::after,
+  .gutschein::before {
+    display: none;
+  }
+}
+body:has(.vollbild[open]) {
+  overflow: hidden;
+}
+.vollbild {
+  margin: 0;
+  border: 0;
+  padding: 16px var(--rand) 32px;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--hb-mehl);
+  color: var(--hb-text);
+  text-align: center;
+}
+.vollbild.rabatt {
+  background: var(--hb-himbeere-hell);
+}
+.scan {
+  max-width: 392px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.zu {
+  align-self: flex-end;
+  font-size: var(--s);
+  padding: 10px 16px;
+  border-radius: 40px;
+  margin-bottom: clamp(0px, 3vh, 28px);
+}
+.zu .zeichen {
+  width: 19px;
+  height: 19px;
+}
+.scan h2 {
+  font-size: 2rem;
+}
+.rabatt h2 {
+  color: var(--hb-himbeere-tief);
+}
+.scan-papier {
+  background: white;
+  border-radius: 22px;
+  box-shadow: var(--schatten);
+  width: 100%;
+  margin-block: 12px;
+}
+.qr-rahmen {
+  overflow: hidden;
+  border-radius: 22px 22px 0 0;
+}
+.qr-rahmen svg {
+  display: block;
+  width: min(100%, 360px);
+  height: auto;
+  margin: auto;
+}
+.pruefcode {
+  border-top: 2px dashed var(--hb-linie);
+  padding: 18px 8px;
+  display: grid;
+  gap: 5px;
+}
+.pruefcode strong {
+  font: 700 2.25rem/1.2 var(--ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--hb-kruste);
+  letter-spacing: 0.09em;
+}
+.kartennr strong {
+  letter-spacing: 0.08em;
+  margin-left: 4px;
+}
+@media (max-height: 700px) {
+  .qr-rahmen svg {
+    max-width: 42vh;
+  }
+  .zu {
+    margin-bottom: 0;
+  }
+  .scan {
+    gap: 6px;
+  }
+  .pruefcode {
+    padding-block: 10px;
+  }
+}
+
+@media (max-height: 630px) and (max-width: 430px) {
+  .start .foto {
+    padding-block: 12px 72px;
+  }
+  .foto .marke {
+    margin-bottom: 10px;
+    width: 94px;
+  }
+  .start .foto h1 {
+    font-size: 1.875rem;
+  }
+  .nummer {
+    margin-top: 3px;
+  }
+  .stempelkarte {
+    padding-block: 14px 18px;
+  }
+  .felder {
+    margin-block: 12px;
+    row-gap: 8px;
+  }
+  .praemie {
+    padding-top: 10px;
+  }
+  .kartenblock {
+    gap: 12px;
+  }
+}
+@container (max-width:19.99rem) {
+  .verlauf li {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .praemie > .zeichen {
+    display: none;
+  }
+  .pruefcode strong {
+    font-size: 1.75rem;
+  }
+  .feld {
+    font-size: 0.875rem;
+  }
+}
+@container (min-width:22rem) {
+  .praemie::after {
+    content: '';
+    margin: -12px calc(-1 * var(--rand)) -24px auto;
+    align-self: stretch;
+    width: clamp(84px, 24vw, 132px);
+    opacity: 0.52;
+    background: url('./aehren.svg') right bottom/contain no-repeat;
+  }
+}

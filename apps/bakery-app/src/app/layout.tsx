@@ -4,6 +4,10 @@ import type { ReactNode } from 'react'
 import { ServiceWorker } from '../components/ServiceWorker'
 import { kundenCsp } from '../lib/csp'
 
+import '../styles/kunde.css'
+import '../styles/karte.css'
+import '../styles/bestellen.css'
+
 const BASE = process.env['NEXT_PUBLIC_EXTERN_BASE_PATH'] || ''
 /** Wie `lib/api.ts` (ohne den Client im Server-Layout zu laden). */
 const API_URL =
@@ -21,7 +25,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#5a2e2a',
+  themeColor: '#2a1812',
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {

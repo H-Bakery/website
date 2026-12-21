@@ -9,7 +9,7 @@
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
-        "command": "node tools/extern/write-pwa.mjs --out apps/bakery-app/public --name \"Bäckerei Heusser\" --short Heusser --base /app --letter A"
+        "command": "node tools/extern/write-pwa.mjs --out apps/bakery-app/public --name \"Bäckerei Heusser\" --short Heusser --base /app --letter A && node apps/bakery-app/scripts/pwa-marke.mjs"
       },
       "metadata": {
         "description": "Writes manifest.webmanifest, sw.js, offline.html and icon.svg into public/ (git-ignored). EXTERN_BASE_PATH overrides the default base path /app."
@@ -22,7 +22,7 @@
       "outputs": ["{projectRoot}/out"],
       "options": {
         "cwd": "apps/bakery-app",
-        "command": "npx next build --webpack"
+        "command": "npx next build --webpack && node scripts/pwa-export.mjs"
       },
       "metadata": {
         "description": "Static export to apps/bakery-app/out (webpack). EXTERN_BASE_PATH=/app builds for the Pages subpath; NEXT_PUBLIC_EXTERN_API_URL is the API address. Never cached: the output depends on environment variables Nx does not hash."

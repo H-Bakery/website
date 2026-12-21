@@ -1,13 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
-import {
-  errorMessage,
-  StateView,
-  useAsync,
-  useOnline,
-} from '@bakery/shared/extern-client'
+import { errorMessage, useOnline } from '@bakery/shared/extern-client'
 
 import {
   anmelden,
@@ -17,28 +12,33 @@ import {
   Gutschein,
   karteAnlegen,
   ladeKarte,
-  oeffnungszeitenLaden,
-  speichereKarte,
   Stand,
   standLaden,
-  tagLang,
-  uebertragenLink,
 } from '../lib/kunde'
-import { kundeStyles } from '../styles/kunde'
 import { Bestellen } from './Bestellen'
 import { Bestellungen } from './Bestellungen'
+import { Gutscheine, GutscheinKarte } from './Gutscheine'
+import { Mehr } from './Mehr'
+import { Marke, Zeichen } from './Zeichen'
 import { KarteErsetzen } from './KarteErsetzen'
 import { QrVollbild } from './QrVollbild'
 import { Stempelkarte } from './Stempelkarte'
 
-type Seite = 'karte' | 'gutscheine' | 'bestellen' | 'bestellungen' | 'mehr'
-const SEITEN: Seite[] = [
-  'karte',
-  'gutscheine',
-  'bestellen',
-  'bestellungen',
-  'mehr',
-]
+const NAVIGATION = {
+  karte: 'Karte',
+  gutscheine: 'Gutscheine',
+  bestellen: 'Bestellen',
+  bestellungen: 'Abholung',
+  mehr: 'Mehr',
+}
+type Seite = keyof typeof NAVIGATION
+const SEITEN = Object.keys(NAVIGATION) as Seite[]
+const TITEL = {
+  ...NAVIGATION,
+  karte: 'Meine Karte',
+  bestellungen: 'Bestellungen',
+  bestellen: 'Vorbestellen',
+}
 
 function seiteAusHash(hash: string): Seite {
   const s = hash.replace(/^#\/?/, '') as Seite
@@ -63,6 +63,7 @@ export function KundenApp() {
   const mitLinkAnmelden = useCallback(
     (link: { kartennummer: string; geheimnis: string }) => {
       setBereit(false)
+      setFehler(null)
       anmelden(link.kartennummer, link.geheimnis)
         .then((k) => setKarte(k))
         .catch((e) => {
@@ -107,15 +108,16 @@ export function KundenApp() {
 
   if (!bereit) {
     return (
-      <div className="hb-app">
-        <style>{kundeStyles}</style>
+      <div className="spalte">
+        <p className="laden" role="status">
+          Ihre Karte wird geladen …
+        </p>
       </div>
     )
   }
   if (ersetzen) {
     return (
       <div className="hb-app">
-        <style>{kundeStyles}</style>
         <KarteErsetzen
           alt={ersetzen.alt}
           neuNummer={ersetzen.neu.kartennummer}
@@ -131,9 +133,8 @@ export function KundenApp() {
   }
   return (
     <div className="hb-app">
-      <style>{kundeStyles}</style>
       {fehler && karte ? (
-        <p className="fehler" role="alert" style={{ margin: 16 }}>
+        <p className="fehler spalte" role="alert">
           {fehler}
         </p>
       ) : null}
@@ -160,16 +161,24 @@ function OfflineHinweis({
 }) {
   if (online) return null
   return (
-    <p className="offline" role="status">
-      Sie sind offline. Karte und QR-Code funktionieren trotzdem
-      {stand
-        ? ` (Stand ${new Date(stand).toLocaleString('de-DE', {
-            dateStyle: 'short',
-            timeStyle: 'short',
-          })})`
-        : ''}
-      .
-    </p>
+    <div className="hinweis offline" role="status">
+      <Zeichen name="offline" />
+      <p>
+        <strong>Sie sind offline.</strong> Sie können den QR-Code trotzdem
+        zeigen.
+        {stand && (
+          <span>
+            Stand vom{' '}
+            {new Date(stand).toLocaleString('de-DE', {
+              dateStyle: 'short',
+              timeStyle: 'short',
+              timeZone: 'Europe/Berlin',
+            })}{' '}
+            Uhr
+          </span>
+        )}
+      </p>
+    </div>
   )
 }
 
@@ -198,52 +207,63 @@ function Willkommen({
     }
   }
   return (
-    <>
-      <header className="kopf">
-        <div className="marke">Bäckerei Heusser</div>
-        <h1>Ihre Karte für die Bäckerei</h1>
-        <p>Stempel sammeln, Gutscheine nutzen, vorbestellen.</p>
+    <main className="willkommen">
+      <header className="foto">
+        <div className="spalte">
+          <Marke />
+          <h1>
+            Herzlich
+            <br />
+            willkommen!
+          </h1>
+        </div>
       </header>
-      <div className="willkommen">
-        <Stempelkarte
-          karte={{
-            regelId: 0,
-            name: 'Tagesbrot-Karte',
-            beschreibung: null,
-            stempelZiel: 10,
-            tageslimit: 2,
-            praemie: '1 Tagesbrot gratis',
-            stand: 3,
-            praemieBereit: false,
-          }}
-        />
+      <div className="spalte stapel">
+        <h2>Ihre digitale Kundenkarte</h2>
         <ul className="vorteile">
-          <li>Ohne Anmeldung, ohne E-Mail, ohne Passwort.</li>
           <li>
-            Ihre Karte liegt auf diesem Handy - der QR-Code geht auch ohne Netz.
+            <Zeichen name="qr" />
+            Zeigen Sie an der Theke Ihren QR-Code und sammeln Sie Stempel. Das
+            geht auch offline.
           </li>
-          <li>Stempel gibt es an der Theke: einfach die Karte zeigen.</li>
+          <li>
+            <Zeichen name="gutscheine" />
+            Lösen Sie Ihre Gutscheine beim Einkauf ein.
+          </li>
+          <li>
+            <Zeichen name="bestellen" />
+            Bestellen Sie vor und holen Sie Ihre Auswahl bei uns ab.
+          </li>
         </ul>
-        <OfflineHinweis online={online} />
-        {meldung ? (
+        <p>
+          Ihre Karte bleibt auf diesem Gerät. Sie brauchen weder E-Mail-Adresse
+          noch Passwort.
+        </p>
+        {!online && (
+          <p className="hinweis" role="status">
+            Zum Anlegen Ihrer Karte brauchen Sie eine Internetverbindung.
+          </p>
+        )}
+        {meldung && (
           <p className="fehler" role="alert">
             {meldung}
           </p>
-        ) : null}
+        )}
         <button
           type="button"
           className="knopf gross"
           onClick={anlegen}
           disabled={laeuft || !online}
         >
-          {laeuft ? 'Karte wird angelegt …' : 'Karte anlegen'}
+          {laeuft ? 'Karte wird angelegt …' : 'Karte anlegen'}{' '}
+          <Zeichen name="weiter" />
         </button>
         <p className="neben">
-          Sie haben schon eine Karte auf einem anderen Handy? Öffnen Sie dort
-          „Mehr“ → „Karte auf ein neues Handy“.
+          <strong>Schon eine Karte?</strong> Öffnen Sie auf Ihrem bisherigen
+          Handy „Mehr“ und wählen Sie „Karte auf ein neues Handy“.
         </p>
       </div>
-    </>
+    </main>
   )
 }
 
@@ -261,8 +281,8 @@ function MitKarte({
   online: boolean
 }) {
   const [stand, setStand] = useState<Stand | null>(karte.stand)
-  const [laden, setLaden] = useState<string | null>(null)
-  const [neu, setNeu] = useState(0)
+  const [ladefehler, setLadefehler] = useState<string | null>(null)
+  const [neu, setNeu] = useState<Record<number, number>>({})
   const [qr, setQr] = useState<{ gutschein: Gutschein | null } | null>(null)
   const [bestellt, setBestellt] = useState<string | null>(null)
 
@@ -270,13 +290,16 @@ function MitKarte({
     try {
       const vorher = ladeKarte()?.stand
       const frisch = await standLaden()
-      const alt = vorher?.karten[0]?.stand ?? 0
-      const jetzt = frisch.karten[0]?.stand ?? 0
-      setNeu(jetzt > alt ? jetzt - alt : 0)
+      const zuwachs: Record<number, number> = {}
+      for (const k of frisch.karten) {
+        const alt = vorher?.karten.find((a) => a.regelId === k.regelId)
+        if (alt && alt.stand < k.stand) zuwachs[k.regelId] = k.stand - alt.stand
+      }
+      setNeu(zuwachs)
       setStand(frisch)
-      setLaden(null)
+      setLadefehler(null)
     } catch (e) {
-      setLaden(errorMessage(e))
+      setLadefehler(errorMessage(e))
     }
   }, [])
 
@@ -299,409 +322,218 @@ function MitKarte({
     if (navigator.onLine) void aktualisieren()
   }, [aktualisieren])
 
-  const titel: Record<Seite, string> = {
-    karte: 'Guten Tag!',
-    gutscheine: 'Gutscheine',
-    bestellen: 'Vorbestellen',
-    bestellungen: 'Bestellungen',
-    mehr: 'Mehr',
-  }
+  const inhalt = useRef<HTMLElement>(null)
+  useEffect(() => {
+    // Nur bei einem Seitenwechsel den Fokus umsetzen.
+    inhalt.current?.focus({ preventScroll: true })
+    document.documentElement.scrollTop = 0
+    setQr(null)
+    if (seite !== 'karte') setNeu({})
+    if (seite !== 'bestellungen') setBestellt(null)
+  }, [seite])
 
+  const start = seite === 'karte'
   return (
-    <>
-      <header
-        className={`kopf${
-          seite === 'karte' && stand?.karten.length ? '' : ' flach'
-        }`}
-      >
-        <div className="marke">Bäckerei Heusser</div>
-        <h1>{titel[seite]}</h1>
-        {seite === 'karte' ? (
-          <p>Karte {core.formatCardNumber(karte.kartennummer)}</p>
-        ) : null}
+    <div className="rahmen">
+      <header className="mast">
+        <Marke />
       </header>
-      <OfflineHinweis online={online} stand={stand?.stand} />
       <main
-        className={`inhalt${
-          seite === 'karte' && stand?.karten.length ? '' : ' oben'
-        }`}
+        className={start ? 'start' : 'unterseite'}
+        tabIndex={-1}
+        ref={inhalt}
+        aria-label={TITEL[seite]}
       >
-        {seite === 'karte' ? (
-          <Start
-            stand={stand}
-            neu={neu}
-            fehler={laden}
-            zeigen={(gutschein) => setQr({ gutschein })}
-          />
-        ) : null}
-        {seite === 'gutscheine' ? (
-          <Gutscheine stand={stand} zeigen={(g) => setQr({ gutschein: g })} />
-        ) : null}
-        {seite === 'bestellen' ? (
-          <Bestellen
-            online={online}
-            onFertig={(ref) => {
-              setBestellt(ref)
-              window.location.hash = '#/bestellungen'
-            }}
-          />
-        ) : null}
-        {seite === 'bestellungen' ? <Bestellungen neu={bestellt} /> : null}
-        {seite === 'mehr' ? <Mehr karte={karte} setKarte={setKarte} /> : null}
+        <div key={seite} className="seite">
+          {start ? (
+            <header className="foto">
+              <div className="spalte">
+                <Marke />
+                <h1>{TITEL.karte}</h1>
+                <p className="nummer">
+                  <Zeichen name="karte" />
+                  <span className="sr">Kartennummer</span>
+                  {core.formatCardNumber(karte.kartennummer)}
+                </p>
+              </div>
+            </header>
+          ) : (
+            <div className="spalte seitenkopf">
+              <Marke />
+              {seite !== 'bestellen' && <h1>{TITEL[seite]}</h1>}
+            </div>
+          )}
+          <div className="spalte stapel">
+            <OfflineHinweis online={online} stand={stand?.stand} />
+            {(start || seite === 'gutscheine') && (
+              <>
+                {online && ladefehler && (
+                  <div role="alert" className="fehler">
+                    {stand && (
+                      <p>
+                        Der gespeicherte Stand konnte nicht aktualisiert werden.
+                      </p>
+                    )}
+                    <p>{ladefehler}</p>
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => {
+                        setLadefehler(null)
+                        void aktualisieren()
+                      }}
+                    >
+                      Erneut versuchen
+                    </button>
+                  </div>
+                )}
+                {!stand &&
+                  (online ? (
+                    !ladefehler && (
+                      <p role="status" className="laden">
+                        Kartenstand wird geladen …
+                      </p>
+                    )
+                  ) : (
+                    <p>
+                      Auf diesem Gerät ist noch kein Kartenstand gespeichert.
+                      Sobald Sie wieder online sind, laden wir ihn für Sie.
+                    </p>
+                  ))}
+              </>
+            )}
+            {start && (
+              <Start
+                stand={stand}
+                neu={neu}
+                zeigen={(gutschein) => setQr({ gutschein })}
+              />
+            )}
+            {seite === 'gutscheine' && stand && (
+              <Gutscheine
+                liste={stand.gutscheine}
+                zeigen={(gutschein) => setQr({ gutschein })}
+              />
+            )}
+            {seite === 'bestellen' && (
+              <Bestellen
+                online={online}
+                onFertig={(ref) => {
+                  setBestellt(ref)
+                  window.location.hash = '#/bestellungen'
+                }}
+              />
+            )}
+            {seite === 'bestellungen' && <Bestellungen neu={bestellt} />}
+            {seite === 'mehr' && <Mehr karte={karte} setKarte={setKarte} />}
+          </div>
+        </div>
       </main>
-      <Leiste seite={seite} />
-      {qr ? (
+      <nav className="leiste" aria-label="Hauptnavigation">
+        {SEITEN.map((s) => (
+          <a
+            key={s}
+            href={`#/${s}`}
+            aria-current={seite === s ? 'page' : undefined}
+          >
+            <Zeichen name={s} />
+            {NAVIGATION[s]}
+          </a>
+        ))}
+      </nav>
+      {qr && (
         <QrVollbild
           kartennummer={karte.kartennummer}
           qrSchluessel={stand?.qrSchluessel ?? karte.qrSchluessel}
           gutschein={qr.gutschein}
           onClose={schliessen}
         />
-      ) : null}
-    </>
+      )}
+    </div>
   )
 }
 
 function Start({
   stand,
   neu,
-  fehler,
   zeigen,
 }: {
   stand: Stand | null
-  neu: number
-  fehler: string | null
+  neu: Record<number, number>
   zeigen: (g: Gutschein | null) => void
 }) {
   const offen = stand?.gutscheine.filter((g) => !g.eingeloestAm) ?? []
+  const qr = (
+    <button
+      className="knopf gross zeigen"
+      type="button"
+      onClick={() => zeigen(null)}
+    >
+      <Zeichen name="qr" />
+      Karte an der Theke zeigen
+    </button>
+  )
   return (
     <>
-      {stand && stand.karten.length > 0 ? (
-        stand.karten.map((k) => (
-          <Stempelkarte key={k.regelId} karte={k} neu={neu} aktion={null} />
+      {stand?.karten.length ? (
+        stand.karten.map((karte, i) => (
+          <section key={karte.regelId} className="kartenblock">
+            <Stempelkarte karte={karte} neu={neu[karte.regelId] ?? 0} />
+            {i === 0 && qr}
+            {karte.beschreibung && (
+              <p className="beschreibung">
+                <Zeichen name="brot" />
+                {karte.beschreibung}
+              </p>
+            )}
+          </section>
         ))
-      ) : stand ? (
-        <div className="blatt">
-          <h2>Die Stempelkarte kommt bald</h2>
-          <p className="neben">
-            Die Bäckerei richtet die Stempelkarte gerade ein. Ihre Karte
-            funktioniert schon: Gutscheine und Vorbestellen gehen.
-          </p>
-        </div>
-      ) : null}
-      {stand?.karten[0]?.beschreibung ? (
-        <p className="tagesbrot">{stand.karten[0].beschreibung}</p>
-      ) : null}
-      {fehler && !stand ? (
-        <p className="fehler" role="alert">
-          {fehler}
-        </p>
-      ) : null}
-      <button
-        type="button"
-        className="knopf gross"
-        onClick={() => zeigen(null)}
-      >
-        Karte an der Theke zeigen
-      </button>
-      {offen.length > 0 ? (
+      ) : (
         <>
-          <h2 className="abschnitt-titel">Aktionen</h2>
-          {offen.slice(0, 2).map((g) => (
-            <GutscheinKarte
-              key={g.id}
-              gutschein={g}
-              onClick={() => zeigen(g)}
-            />
-          ))}
+          {stand && (
+            <section className="blatt">
+              <h2>Ihre Kundenkarte</h2>
+              <p>
+                Zurzeit gibt es keine Stempelaktion. Sie können weiterhin
+                vorbestellen und Gutscheine nutzen.
+              </p>
+            </section>
+          )}
+          {qr}
         </>
-      ) : null}
-      {stand && stand.verlauf.length > 0 ? (
-        <section className="blatt">
-          <h2>Zuletzt</h2>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
+      )}
+      {offen.length > 0 && (
+        <section className="aktionen">
+          <div className="zeile">
+            <h2>Ihre Gutscheine</h2>
+            <a href="#/gutscheine" className="link">
+              Alle ansehen <Zeichen name="rechts" />
+            </a>
+          </div>
+          {offen.slice(0, 2).map((g) => (
+            <GutscheinKarte key={g.id} gutschein={g} zeigen={zeigen} />
+          ))}
+        </section>
+      )}
+      {stand && stand.verlauf.length > 0 && (
+        <section className="verlauf">
+          <h2>Zuletzt auf Ihrer Karte</h2>
+          <ul>
             {stand.verlauf.slice(0, 5).map((v, i) => (
               <li key={i}>
-                {new Date(v.am).toLocaleDateString('de-DE', {
-                  day: '2-digit',
-                  month: '2-digit',
-                })}
-                : {v.text}
+                <time dateTime={v.am}>
+                  {new Date(v.am).toLocaleDateString('de-DE', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    timeZone: 'Europe/Berlin',
+                  })}
+                </time>
+                {v.text}
               </li>
             ))}
           </ul>
         </section>
-      ) : null}
+      )}
     </>
-  )
-}
-
-function GutscheinKarte({
-  gutschein,
-  onClick,
-}: {
-  gutschein: Gutschein
-  onClick?: () => void
-}) {
-  const eingeloest = Boolean(gutschein.eingeloestAm)
-  return (
-    <button
-      type="button"
-      className={`gutschein${eingeloest ? ' eingeloest' : ''}`}
-      onClick={eingeloest ? undefined : onClick}
-      aria-disabled={eingeloest}
-    >
-      <span className="wert">{gutschein.wert}</span>
-      <span className="text">
-        <strong>{gutschein.titel}</strong>
-        {gutschein.bedingung ? (
-          <span className="neben">{gutschein.bedingung}</span>
-        ) : null}
-        <span className="neben">
-          gültig bis {tagLang(gutschein.gueltigBis)}
-        </span>
-        {eingeloest ? (
-          <span className="stempel-eingeloest">Eingelöst</span>
-        ) : null}
-      </span>
-    </button>
-  )
-}
-
-function Gutscheine({
-  stand,
-  zeigen,
-}: {
-  stand: Stand | null
-  zeigen: (g: Gutschein) => void
-}) {
-  const liste = stand?.gutscheine ?? []
-  if (liste.length === 0) {
-    return (
-      <p className="neben">
-        Gerade gibt es keine Gutscheine. Neue Aktionen erscheinen hier
-        automatisch.
-      </p>
-    )
-  }
-  return (
-    <>
-      <p className="neben">
-        Tippen Sie auf einen Gutschein und zeigen Sie ihn an der Kasse, bevor
-        bezahlt wird. Jeder Gutschein gilt einmal.
-      </p>
-      {liste.map((g) => (
-        <GutscheinKarte key={g.id} gutschein={g} onClick={() => zeigen(g)} />
-      ))}
-    </>
-  )
-}
-
-const WOCHENTAGE = [
-  'Montag',
-  'Dienstag',
-  'Mittwoch',
-  'Donnerstag',
-  'Freitag',
-  'Samstag',
-  'Sonntag',
-]
-
-function Mehr({
-  karte,
-  setKarte,
-}: {
-  karte: GespeicherteKarte
-  setKarte: (k: GespeicherteKarte | null) => void
-}) {
-  const [zeigeLink, setZeigeLink] = useState(false)
-  const [kopiert, setKopiert] = useState(false)
-  const link =
-    typeof window === 'undefined'
-      ? ''
-      : uebertragenLink(
-          karte,
-          `${window.location.origin}${window.location.pathname}`
-        )
-  const zeiten = useAsync(() => oeffnungszeitenLaden(), [])
-  return (
-    <>
-      <section className="blatt">
-        <h2>Öffnungszeiten</h2>
-        <StateView state={zeiten}>
-          {(z) => (
-            <ul style={{ margin: 0, paddingLeft: 18 }}>
-              {WOCHENTAGE.map((name, i) => {
-                const tag = z[String(i + 1)]
-                return (
-                  <li key={name}>
-                    {name}:{' '}
-                    {tag ? `${tag.opens} bis ${tag.closes} Uhr` : 'Ruhetag'}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </StateView>
-      </section>
-      <section className="blatt">
-        <h2>Karte auf ein neues Handy</h2>
-        <p className="neben">
-          Mit diesem Link öffnen Sie Ihre Karte auf einem anderen Handy -
-          Stempel und Gutscheine bleiben erhalten. Geben Sie den Link nicht
-          weiter: wer ihn hat, kann Ihre Karte nutzen.
-        </p>
-        {zeigeLink ? (
-          <>
-            <p
-              style={{
-                wordBreak: 'break-all',
-                fontSize: 'var(--fs-s)',
-                marginTop: 10,
-              }}
-            >
-              {link}
-            </p>
-            <button
-              type="button"
-              className="knopf hell klein"
-              style={{ marginTop: 10 }}
-              onClick={() => {
-                void navigator.clipboard
-                  ?.writeText(link)
-                  .then(() => setKopiert(true))
-              }}
-            >
-              {kopiert ? 'Kopiert' : 'Link kopieren'}
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            className="knopf hell klein"
-            style={{ marginTop: 10 }}
-            onClick={() => setZeigeLink(true)}
-          >
-            Link anzeigen
-          </button>
-        )}
-      </section>
-      <section className="blatt">
-        <h2>App auf den Startbildschirm</h2>
-        <p className="neben">
-          iPhone: in Safari auf „Teilen“ und dann „Zum Home-Bildschirm“.
-          Android: im Browser-Menü „App installieren“ oder „Zum Startbildschirm
-          hinzufügen“.
-        </p>
-      </section>
-      <section className="blatt">
-        <h2>Ihre Daten</h2>
-        <p className="neben">
-          Ihre Karte hat keine Namen und keine E-Mail. Name und Telefon geben
-          Sie nur beim Vorbestellen an; wir löschen sie nach der Abholung.
-          Kartennummer: {core.formatCardNumber(karte.kartennummer)}
-        </p>
-        <button
-          type="button"
-          className="link"
-          onClick={() => {
-            if (
-              window.confirm(
-                'Karte von diesem Handy entfernen? Ohne den Link zum Übertragen ist sie danach verloren.'
-              )
-            ) {
-              speichereKarte(null)
-              setKarte(null)
-            }
-          }}
-        >
-          Karte von diesem Handy entfernen
-        </button>
-      </section>
-    </>
-  )
-}
-
-const ICONS: Record<Seite, JSX.Element> = {
-  karte: (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-    >
-      <rect x="3" y="5" width="18" height="14" rx="3" />
-      <circle cx="8.5" cy="12" r="1.8" />
-      <circle cx="13" cy="12" r="1.8" />
-      <circle cx="17.5" cy="12" r="1.8" strokeDasharray="2 1.5" />
-    </svg>
-  ),
-  gutscheine: (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-    >
-      <path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 0 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z" />
-      <path d="M9 9l6 6M9.5 15h0M14.5 9h0" strokeLinecap="round" />
-    </svg>
-  ),
-  bestellen: (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-    >
-      <path d="M5 8h14l-1.5 12h-11z" strokeLinejoin="round" />
-      <path d="M9 8V6a3 3 0 0 1 6 0v2" />
-    </svg>
-  ),
-  bestellungen: (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      aria-hidden="true"
-    >
-      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" strokeLinejoin="round" />
-      <path d="M9 8h6M9 12h6" strokeLinecap="round" />
-    </svg>
-  ),
-  mehr: (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <circle cx="5" cy="12" r="2" />
-      <circle cx="12" cy="12" r="2" />
-      <circle cx="19" cy="12" r="2" />
-    </svg>
-  ),
-}
-
-function Leiste({ seite }: { seite: Seite }) {
-  const eintraege: Array<[Seite, string]> = [
-    ['karte', 'Karte'],
-    ['gutscheine', 'Gutscheine'],
-    ['bestellen', 'Bestellen'],
-    ['bestellungen', 'Bestellungen'],
-    ['mehr', 'Mehr'],
-  ]
-  return (
-    <nav className="leiste" aria-label="Hauptnavigation">
-      {eintraege.map(([s, label]) => (
-        <a
-          key={s}
-          href={`#/${s}`}
-          aria-current={seite === s ? 'page' : undefined}
-        >
-          {ICONS[s]}
-          {label}
-        </a>
-      ))}
-    </nav>
   )
 }

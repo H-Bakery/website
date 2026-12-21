@@ -262,3 +262,290 @@ it('ein fremder Link im schon offenen Tab fragt ebenfalls zuerst', async () => {
   ).toBeVisible()
   expect(mockClient.post).not.toHaveBeenCalled()
 })
+
+it('erfindet beim ersten Start weder Stempel noch eine Prämie', async () => {
+  render(<Home />)
+  expect(
+    await screen.findByRole('button', { name: 'Karte anlegen' })
+  ).toBeEnabled()
+  expect(
+    screen.queryByText(/Stempel für|gratis|Tagesbrot/)
+  ).not.toBeInTheDocument()
+  expect(mockClient.post).not.toHaveBeenCalled()
+})
+
+it('zeigt den letzten Stand bei einem Fehler und lädt die volle Karte auf Wunsch nach', async () => {
+  karteAufHandy()
+  mockClient.get
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({
+      data: {
+        ...stand,
+        karten: [{ ...stand.karten[0], stand: 10, praemieBereit: true }],
+      },
+    })
+  render(<Home />)
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'gespeicherte Stand'
+  )
+  expect(screen.getByText('3 von 10')).toBeVisible()
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Erneut versuchen' })
+  )
+  expect(await screen.findByText('10 von 10')).toBeVisible()
+  expect(screen.getByText(/Karte voll/)).toHaveTextContent('1 Tagesbrot gratis')
+  expect(
+    screen.getByRole('listitem', { name: 'Feld 10, Prämie, gestempelt' })
+  ).toBeVisible()
+})
+
+it('schließt den QR-Code per Escape und gibt den Fokus an den Auslöser zurück', async () => {
+  karteAufHandy()
+  render(<Home />)
+  const zeigen = await screen.findByRole('button', {
+    name: 'Karte an der Theke zeigen',
+  })
+  await userEvent.click(zeigen)
+  expect(screen.getByRole('button', { name: 'Schließen' })).toHaveFocus()
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(zeigen).toHaveFocus()
+})
+
+it('unterscheidet beim Laden der Gutscheine einen fehlenden Stand von einer leeren Liste', async () => {
+  karteAufHandy()
+  const key = 'bakery-kunde-karte'
+  window.localStorage.setItem(
+    key,
+    JSON.stringify({
+      ...JSON.parse(window.localStorage.getItem(key) ?? '{}'),
+      stand: null,
+    })
+  )
+  window.history.replaceState(null, '', '/#/gutscheine')
+  mockClient.get.mockResolvedValueOnce({ data: { ...stand, gutscheine: [] } })
+  render(<Home />)
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'Kartenstand wird geladen'
+  )
+  expect(screen.queryByText('Gerade keine Gutscheine')).not.toBeInTheDocument()
+  expect(await screen.findByText('Gerade keine Gutscheine')).toBeVisible()
+  expect(
+    screen.getByRole('link', { name: 'Zur Stempelkarte' })
+  ).toHaveAttribute('href', '#/karte')
+})
+
+it('zeigt einen eingelösten Gutschein ohne Möglichkeit zum erneuten Öffnen', async () => {
+  karteAufHandy()
+  window.history.replaceState(null, '', '/#/gutscheine')
+  mockClient.get.mockResolvedValueOnce({
+    data: {
+      ...stand,
+      gutscheine: [{ ...stand.gutscheine[0], eingeloestAm: stand.stand }],
+    },
+  })
+  render(<Home />)
+  expect(
+    await screen.findByRole('button', { name: /Eingelöst/ })
+  ).toBeDisabled()
+})
+
+it('stellt die nächste bestätigte Abholung vor Wünsche und stornierte Termine', async () => {
+  karteAufHandy()
+  window.history.replaceState(null, '', '/#/bestellungen')
+  const basis = {
+    positionen: [],
+    abholtag: '2099-01-01',
+    abholzeit: '10:00',
+    summe: null,
+    rueckfrage: null,
+    status: 'bestaetigt',
+    eingegangenAm: stand.stand,
+  }
+  const termin = {
+    abholtag: '2099-02-01',
+    abholzeit: '11:00',
+    storniert: false,
+  }
+  mockClient.get.mockImplementation(async (path: string) => ({
+    data:
+      path === '/kunde/karte'
+        ? stand
+        : [
+            {
+              ...basis,
+              id: 1,
+              reference: 'A-TEST',
+              status: 'eingegangen',
+              bestaetigt: null,
+            },
+            {
+              ...basis,
+              id: 2,
+              reference: 'A-ABCD',
+              bestaetigt: { ...termin, storniert: true },
+            },
+            {
+              ...basis,
+              id: 3,
+              reference: 'A-EFGH',
+              bestaetigt: { ...termin, abholzeit: '12:00' },
+            },
+            { ...basis, id: 4, reference: 'A-DEMO', bestaetigt: termin },
+          ],
+  }))
+  render(<Home />)
+  const [erste] = await screen.findAllByRole('article')
+  expect(erste).toHaveTextContent('A-DEMO')
+  expect(erste).toHaveTextContent('Nächste Abholung')
+  expect(erste).toHaveTextContent('11:00 Uhr')
+  expect(screen.getByText('Storniert')).toBeVisible()
+})
+
+describe('Vorbestellung', () => {
+  const produkt = {
+    id: 'demo1',
+    name: 'Testbrot',
+    category: 'brot',
+    price: 2.55,
+    short_description: '',
+    allergens: null,
+    vegan: null,
+    image: null,
+  }
+  function oeffnen(produkte: import('../lib/kunde').Produkt[]) {
+    karteAufHandy()
+    window.history.replaceState(null, '', '/#/bestellen')
+    const zeiten = Object.fromEntries(
+      [1, 2, 3, 4, 5, 6, 7].map((i) => [i, { opens: '08:30', closes: '12:30' }])
+    )
+    mockClient.get.mockImplementation(async (path: string) => {
+      if (path === '/oeffentlich/sortiment') return { data: produkte }
+      if (path === '/oeffentlich/oeffnungszeiten') return { data: { zeiten } }
+      if (path === '/kunde/bestellungen') return { data: [] }
+      return { data: stand }
+    })
+    render(<Home />)
+  }
+  it('zeigt ein leeres Sortiment ohne Warenkorb', async () => {
+    oeffnen([])
+    expect(
+      await screen.findByText('Zurzeit ist das Sortiment leer')
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: /Zum Warenkorb/ })
+    ).not.toBeInTheDocument()
+  })
+  it('behält den Warenkorb beim Suchen und wechselt nach dem letzten Entfernen zum Sortiment', async () => {
+    oeffnen([produkt])
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Testbrot: eins mehr' })
+    )
+    await userEvent.type(screen.getByRole('searchbox'), 'zzz')
+    expect(screen.getByText('Keine passenden Artikel')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: /Zum Warenkorb/ }))
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Testbrot: eins weniger' })
+    )
+    expect(screen.getByRole('heading', { name: 'Vorbestellen' })).toHaveFocus()
+    expect(
+      screen.queryByRole('button', { name: /Zum Warenkorb/ })
+    ).not.toBeInTheDocument()
+  })
+  it('prüft vor dem Senden, übernimmt Korrekturen und behält bei einem Fehler die Bestellkennung', async () => {
+    oeffnen([{ ...produkt, price: null }])
+    mockClient.post
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ data: { id: 42, reference: 'A-TEST' } })
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Testbrot: eins mehr' })
+    )
+    await userEvent.click(screen.getByRole('button', { name: /Zum Warenkorb/ }))
+    const pruefen = screen.getByRole('button', { name: 'Bestellung prüfen' })
+    await userEvent.click(pruefen)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Abholzeit')
+    const tag = screen.getByRole<HTMLSelectElement>('combobox', {
+      name: 'Abholtag',
+    })
+    const datum = tag.options[2].value
+    await userEvent.selectOptions(tag, datum)
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Uhrzeit' }),
+      '10:30'
+    )
+    await userEvent.type(screen.getByLabelText('Name'), 'Mika Muster')
+    await userEvent.type(
+      screen.getByLabelText('Telefon für Rückfragen'),
+      '0000 000000'
+    )
+    await userEvent.type(screen.getByLabelText(/Anmerkung/), '  Testhinweis  ')
+    await userEvent.click(pruefen)
+    expect(
+      screen.getByRole('heading', { name: 'Zusammenfassung' })
+    ).toHaveFocus()
+    expect(screen.getByText('Gesamt').parentElement).toHaveTextContent(
+      'Preis offen'
+    )
+    expect(screen.getByText('10:30 Uhr')).toBeVisible()
+    expect(mockClient.post).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Warenkorb' }))
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Testbrot: eins mehr' })
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Bestellung prüfen' })
+    )
+    expect(screen.getByText('2×')).toBeVisible()
+    expect(screen.getByText('Kontakt').nextElementSibling).toHaveTextContent(
+      'Mika Muster'
+    )
+    const senden = screen.getByRole('button', { name: 'Bestellung senden' })
+    await userEvent.click(senden)
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(mockClient.post).toHaveBeenCalledWith('/kunde/bestellungen', {
+      bestellId: expect.any(String),
+      positionen: [{ produktId: 'demo1', menge: 2 }],
+      name: 'Mika Muster',
+      telefon: '0000 000000',
+      abholtag: datum,
+      abholzeit: '10:30',
+      anmerkung: 'Testhinweis',
+    })
+    await userEvent.click(senden)
+    expect(mockClient.post.mock.calls[1]).toEqual(mockClient.post.mock.calls[0])
+    expect(
+      await screen.findByText(/Ihre Bestellung A-TEST ist eingegangen/)
+    ).toBeVisible()
+    expect(window.location.hash).toBe('#/bestellungen')
+    expect(
+      JSON.parse(window.localStorage.getItem('bakery-kunde-karte') ?? '{}')
+        .kontakt
+    ).toEqual({ name: 'Mika Muster', telefon: '0000 000000' })
+  })
+})
+
+it('lässt die Karte nach Abbruch des Entfernens auf dem Gerät', async () => {
+  karteAufHandy()
+  window.history.replaceState(null, '', '/#/mehr')
+  mockClient.get.mockImplementation(async (path: string) => ({
+    data: path === '/kunde/karte' ? stand : { zeiten: {} },
+  }))
+  const nachfrage = jest.spyOn(window, 'confirm').mockReturnValue(false)
+  try {
+    render(<Home />)
+    await userEvent.click(await screen.findByText('Ihre Daten und Karte'))
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Karte von diesem Handy entfernen' })
+    )
+    expect(nachfrage).toHaveBeenCalledTimes(1)
+    expect(
+      JSON.parse(window.localStorage.getItem('bakery-kunde-karte') ?? '{}')
+        .kartennummer
+    ).toBe('K7Q4M2')
+    expect(
+      screen.queryByRole('button', { name: 'Karte anlegen' })
+    ).not.toBeInTheDocument()
+  } finally {
+    nachfrage.mockRestore()
+  }
+})
