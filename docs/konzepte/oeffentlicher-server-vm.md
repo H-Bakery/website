@@ -218,16 +218,11 @@ Paketnamen und die Herkunft für `unattended-upgrades` unterscheiden sich).
 2. **`deploy/extern-vm/vm-deploy.sh`** (Mac des Inhabers):
    - `gh run download` holt das Paket und die Prüfsumme und vergleicht beide;
    - SSH mit dem eigenen Hetzner-Schlüssel und der `known_hosts`-Datei aus `vm-check.sh`;
-   - `scp` in den Release-Ordner, dann auf der VM `bakery-extern-installieren <datei> <sha256>`:
-     1. Prüfsumme prüfen, nach `/opt/bakery-extern/releases/<sha>` entpacken (root, nur lesbar);
-     2. Dienst **stoppen**, dann als Dienstbenutzer `VACUUM INTO '/var/lib/bakery-extern/vor-deploy.db'`
-        (konsistent auch mit WAL; eine Dateikopie während WAL wäre es nicht);
-     3. Migrationen **nur als Dienstbenutzer** (`runuser -u bakery-extern -- node …/vm.js
---migrieren`), nie als root, sonst gehören `-wal`/`-shm` root und der Dienst startet nicht;
-     4. `current`-Link umstellen, Dienst starten, `/gesund` abwarten;
-     5. grün → `vor-deploy.db` **sofort löschen** (sie enthält Personendaten, die sonst länger als nach §7
-        liegen blieben); rot → Dienst stoppen, `vor-deploy.db` zurückspielen, voriges Release, starten,
-        dann die Kopie löschen.
+   - `scp` in den Release-Ordner, dann auf der VM `bakery-extern-installieren <datei> <sha256>`: 1. Prüfsumme prüfen, nach `/opt/bakery-extern/releases/<sha>` entpacken (root, nur lesbar); 2. Dienst **stoppen**, dann als Dienstbenutzer `VACUUM INTO '/var/lib/bakery-extern/vor-deploy.db'`
+     (konsistent auch mit WAL; eine Dateikopie während WAL wäre es nicht); 3. Migrationen **nur als Dienstbenutzer** (`runuser -u bakery-extern -- node …/vm.js
+--migrieren`), nie als root, sonst gehören `-wal`/`-shm` root und der Dienst startet nicht; 4. `current`-Link umstellen, Dienst starten, `/gesund` abwarten; 5. grün → `vor-deploy.db` **sofort löschen** (sie enthält Personendaten, die sonst länger als nach §7
+     liegen blieben); rot → Dienst stoppen, `vor-deploy.db` zurückspielen, voriges Release, starten,
+     dann die Kopie löschen.
    - `--rollback` von Hand (nur Code, ohne DB-Wechsel); 3 Releases bleiben.
 3. **`deploy/extern-vm/vm-einrichten.sh`** (einmalig, idempotent, per SSH vom Mac):
    - Node-Quelle und `nodejs`, Benutzer `bakery-extern` (nologin), Ordner, systemd-Unit, journald-Drop-in;
