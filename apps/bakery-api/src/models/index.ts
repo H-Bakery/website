@@ -99,6 +99,7 @@ import { default as KundenStempelregel } from './KundenStempelregel'
 import { default as KundenGutschein } from './KundenGutschein'
 import { default as KundenBuchung } from './KundenBuchung'
 import { default as KundenScanFehler } from './KundenScanFehler'
+import { default as ExternSyncGesendet } from './ExternSyncGesendet'
 
 // Sequelize instance - set during initializeModels
 let _sequelize: Sequelize | undefined
@@ -173,6 +174,7 @@ export {
   KundenGutschein,
   KundenBuchung,
   KundenScanFehler,
+  ExternSyncGesendet,
 }
 
 /** The models `initializeModels()` sets up, in dependency order. */
@@ -236,6 +238,7 @@ export const PILOT_MODELS = [
   KundenGutschein,
   KundenBuchung,
   KundenScanFehler,
+  ExternSyncGesendet,
 ] as const
 
 export async function initializeModels(seq: Sequelize): Promise<void> {

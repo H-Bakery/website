@@ -212,13 +212,16 @@ fi
 # Passwort sind für bakery absichtlich unlesbar - sie öffnen das Backup selbst
 # und gehören in den Passwort-Safe, nicht ins Backup. Ebenso nie ins Backup:
 # der Schlüssel der GitHub-App und das daraus erzeugte Token (Q3) - das Token
-# gilt eine Stunde und entsteht nach einer Wiederherstellung neu.
+# gilt eine Stunde und entsteht nach einer Wiederherstellung neu. Ebenso der private
+# Schlüssel des Abgleichs mit der VM (TASK-111, extern-sync.key): nach einer Wiederherstellung
+# erzeugt install.sh --extern-sync-neu einen neuen, die VM lernt den öffentlichen Teil.
 for f in "$BAKERY_ETC"/*; do
   [ -f "$f" ] || continue
-  case "$(basename "$f")" in restic-password | ops.env | github-app.pem | hq-token) continue ;; esac
+  case "$(basename "$f")" in restic-password | ops.env | github-app.pem | hq-token | extern-sync.key | extern-sync.key.alt | extern-sync.key.neu) continue ;; esac
   [ "$f" != "${RESTIC_PASSWORD_FILE:-}" ] || continue
   [ "$f" != "${HQ_GITHUB_TOKEN_FILE:-}" ] || continue
   [ "$f" != "${GH_APP_KEY:-}" ] || continue
+  [ "$f" != "${EXTERN_SYNC_KEY_FILE:-}" ] || continue
   if [ -r "$f" ]; then
     paths+=("$f")
   else

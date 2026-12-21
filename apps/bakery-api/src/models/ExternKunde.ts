@@ -25,6 +25,8 @@ export class ExternKunde extends Model<
   /** SHA-256 (hex) des Karten-Geheimnisses. */
   declare geheimnisHash: string
   declare status: CreationOptional<KundeStatus>
+  /** TASK-111: Schlüssel des Prüfcodes dieser Karte (43 Zeichen base64url). */
+  declare qrSchluessel: CreationOptional<string | null>
   declare createdAt: CreationOptional<Date>
   declare updatedAt: CreationOptional<Date>
 
@@ -39,6 +41,7 @@ export class ExternKunde extends Model<
           allowNull: false,
           defaultValue: 'aktiv',
         },
+        qrSchluessel: { type: DataTypes.STRING(64), allowNull: true },
         createdAt: DataTypes.DATE,
         updatedAt: DataTypes.DATE,
       },

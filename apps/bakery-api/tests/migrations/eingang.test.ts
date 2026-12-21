@@ -60,6 +60,8 @@ describe('Migration WhatsApp-Eingang', () => {
         'source',
         'status',
         'updated_at',
+        // TASK-111 T3a (Migration 20271110)
+        'vm_bestellung',
       ])
       const before = await tables(sequelize)
       await migration.up(qi, Sequelize)

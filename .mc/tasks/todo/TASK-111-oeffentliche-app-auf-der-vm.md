@@ -172,16 +172,16 @@ Dateien: `services/extern-sync/**` (neu), Migration `migrations/2027…-extern-s
 
 Fertig, wenn:
 
-- [ ] Integrationstest mit echtem `createVmApp()` (T2 liefert ihn; bis dahin eine Attrappe nach dem
-      T1-Vertrag): Karte abholen; Bestellung → Eingang → Übernehmen → Status; Rückfrage; Verwerfen
-- [ ] **Instanzwechsel:** VM-DB löschen → neue Instanz → kein alter Status geht hoch, Karten werden neu
+- [x] Integrationstest mit echtem `createVmApp()` (T2 liefert ihn; bis dahin eine Attrappe nach dem
+      T1-Vertrag, `tests/helpers/fakeVmSync.ts` - gegen `createVmApp()` tauschen, sobald T2 auf main liegt): Karte abholen; Bestellung → Eingang → Übernehmen → Status; Rückfrage; Verwerfen
+- [x] **Instanzwechsel:** VM-DB löschen → neue Instanz → kein alter Status geht hoch, Karten werden neu
       registriert; eine neue Bestellung mit derselben VM-`id` wie eine alte bekommt nie deren Status
-- [ ] Verlorene Quittung erzeugt keinen zweiten Eintrag. Eine harte ungültige Bestellung landet nicht
+- [x] Verlorene Quittung erzeugt keinen zweiten Eintrag. Eine harte ungültige Bestellung landet nicht
       im Eingang, eine weiche mit `attention`. Eine falsche Antwortsignatur übernimmt nichts
-- [ ] Die Deckel (500/2000 Karten, 100 offene, Register 1/h) greifen, ohne Werte im Log
-- [ ] `backup.sh` sichert `extern-sync.key` nicht (Test)
-- [ ] `EXTERN_SYNC` aus: keine einzige ausgehende Anfrage
-- [ ] Migration up/down nach TASK-107, Baseline-Test aktualisiert
+- [x] Die Deckel (500/2000 Karten, 100 offene, Register 1/h) greifen, ohne Werte im Log
+- [x] `backup.sh` sichert `extern-sync.key` nicht (Test)
+- [x] `EXTERN_SYNC` aus: keine einzige ausgehende Anfrage
+- [x] Migration up/down nach TASK-107, Baseline-Test aktualisiert
 
 ### T3b - Box: Theke, Umbau, Anzeige
 

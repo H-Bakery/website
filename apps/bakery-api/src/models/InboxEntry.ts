@@ -60,6 +60,8 @@ export class InboxEntry extends Model<
   declare externKundeId: CreationOptional<number | null>
   /** TASK-105: Rückfrage der Bäckerei, die die App zeigt (Personendaten-nah). */
   declare appRueckfrage: CreationOptional<string | null>
+  /** TASK-111: `<instanz>:<uid>` einer Bestellung von der VM (eindeutig). */
+  declare vmBestellung: CreationOptional<string | null>
   declare createdAt: CreationOptional<Date>
   declare updatedAt: CreationOptional<Date>
 
@@ -102,6 +104,7 @@ export class InboxEntry extends Model<
         handledReason: { type: DataTypes.STRING(32), allowNull: true },
         externKundeId: { type: DataTypes.INTEGER, allowNull: true },
         appRueckfrage: { type: DataTypes.TEXT, allowNull: true },
+        vmBestellung: { type: DataTypes.STRING(64), allowNull: true },
         createdAt: DataTypes.DATE,
         updatedAt: DataTypes.DATE,
       },

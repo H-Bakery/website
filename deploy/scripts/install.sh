@@ -29,7 +29,16 @@
 #                                                    root; die API kommt nicht heran)
 #   /etc/bakery/github-app.pem                       root:root 0600 (nur hq-token.sh)
 #   /etc/bakery/hq-token                             root:bakery 0640 (App-Token, 1 h gültig)
-#   /etc/bakery/extern-medien-secret                 root:bakery 0640 (Signier-Geheimnis der Medien-Links, TASK-102)
+#   /etc/bakery/extern-sync.key                      root:bakery 0640 (privater Ed25519-Schlüssel der Box für den
+#                                                    Abgleich mit der VM, TASK-111; nie im Backup, nie anzeigen)
+#   /etc/bakery/extern-sync.pub                      root:bakery 0644 (öffentlicher Teil, gehört in die VM-Einrichtung)
+#   --extern-sync-neu                                Rotation, Schritt 1: neues Schlüsselpaar als extern-sync.key.neu
+#                                                    (root:bakery 0640), gibt nur dessen öffentlichen Teil aus. Den
+#                                                    trägt man in der VM als zweiten Schlüssel der Box ein; bis dahin
+#                                                    bleibt der aktive Schlüssel unverändert
+#   --extern-sync-wechseln                           Rotation, Schritt 2 (erst wenn die VM beide kennt): der aktive
+#                                                    Schlüssel wird zu extern-sync.key.alt, .neu wird aktiv;
+#                                                    danach bakery-api neu starten
 #
 # Exit-Codes: 0 ok · 1 Prüfung fehlgeschlagen (--check) · 2 falsche Umgebung
 set -euo pipefail
@@ -60,8 +69,10 @@ while [ $# -gt 0 ]; do
   --apt) use_apt=1 ;;
   --units-only) mode="units" ;;
   --check) mode="check" ;;
+  --extern-sync-neu) mode="sync-key-neu" ;;
+  --extern-sync-wechseln) mode="sync-key-wechseln" ;;
   -h | --help)
-    sed -n '2,33p' "$SCRIPT_DIR/install.sh"
+    sed -n '2,43p' "$SCRIPT_DIR/install.sh"
     exit 0
     ;;
   *) die 2 "unbekanntes Argument: $1" ;;
@@ -323,15 +334,6 @@ ensure_env() {
     sed -i "s/^JWT_SECRET=\$/JWT_SECRET=$secret/" "$real"
     log "JWT_SECRET erzeugt"
   fi
-  # TASK-102: Signier-Geheimnis der öffentlichen Medien-Links (Instagram holt Medien
-  # über /api/extern/medien/<Token>). Datei root:bakery 0640, in bakery.env als
-  # EXTERN_MEDIEN_SECRET_FILE eingetragen (ohne Geheimnis gibt es keine Links).
-  if [ ! -f "$BAKERY_ETC/extern-medien-secret" ]; then
-    (umask 0027 && openssl rand -hex 32 >"$BAKERY_ETC/extern-medien-secret")
-    chown root:"$APP_USER" "$BAKERY_ETC/extern-medien-secret"
-    chmod 0640 "$BAKERY_ETC/extern-medien-secret"
-    log "$BAKERY_ETC/extern-medien-secret erzeugt (EXTERN_MEDIEN_SECRET_FILE in bakery.env eintragen)"
-  fi
   if [ ! -f "$BAKERY_ETC/restic-password" ]; then
     (umask 0077 && openssl rand -base64 32 >"$BAKERY_ETC/restic-password")
     log "$BAKERY_ETC/restic-password erzeugt - ZUSÄTZLICH im Passwort-Safe des Inhabers ablegen, sonst ist das Off-site-Backup wertlos"
@@ -511,6 +513,56 @@ ensure_hq_write_clone() {
   fi
 }
 
+# TASK-111: Schlüsselpaar der Box für den Abgleich mit der VM (Ed25519). Der private
+# Teil verlässt die Box nie; nur öffentliche Teile werden ausgegeben. Ein vorhandener
+# Schlüssel wird nie überschrieben. Rotation in zwei Schritten (Design §4.2):
+#   1. --extern-sync-neu: extern-sync.key.neu erzeugen, nur den öffentlichen Teil zeigen
+#   2. --extern-sync-wechseln: erst wenn die VM beide Schlüssel kennt
+ensure_extern_sync_key() {
+  local key="$BAKERY_ETC/extern-sync.key" pub="$BAKERY_ETC/extern-sync.pub"
+  if [ -f "$key" ]; then
+    if [ ! -f "$pub" ]; then
+      (umask 0022 && openssl pkey -in "$key" -pubout >"$pub")
+      chown root:"$APP_USER" "$pub"
+    fi
+    return 0
+  fi
+  (umask 0037 && openssl genpkey -algorithm ed25519 -out "$key")
+  chown root:"$APP_USER" "$key"
+  chmod 0640 "$key"
+  (umask 0022 && openssl pkey -in "$key" -pubout >"$pub")
+  chown root:"$APP_USER" "$pub"
+  chmod 0644 "$pub"
+  log "$key erzeugt (EXTERN_SYNC_KEY_FILE; privat, nie ins Backup). Öffentlicher Teil für die VM:"
+  cat "$pub" >&2
+}
+
+extern_sync_key_neu() {
+  local neu="$BAKERY_ETC/extern-sync.key.neu"
+  [ -f "$BAKERY_ETC/extern-sync.key" ] || die 2 "kein aktiver Schlüssel (erst install.sh ohne Argument)"
+  [ ! -f "$neu" ] || die 2 "$neu liegt schon da - erst --extern-sync-wechseln oder die Datei bewusst löschen"
+  (umask 0037 && openssl genpkey -algorithm ed25519 -out "$neu")
+  chown root:"$APP_USER" "$neu"
+  chmod 0640 "$neu"
+  log "Neuer Schlüssel angelegt (noch nicht aktiv). Öffentlicher Teil für die VM:"
+  openssl pkey -in "$neu" -pubout >&2
+  log "Als zweiten Schlüssel der Box in der VM eintragen; danach: install.sh --extern-sync-wechseln"
+}
+
+extern_sync_key_wechseln() {
+  local key="$BAKERY_ETC/extern-sync.key" neu="$BAKERY_ETC/extern-sync.key.neu" pub="$BAKERY_ETC/extern-sync.pub"
+  [ -f "$neu" ] || die 2 "$neu fehlt (erst --extern-sync-neu)"
+  [ ! -f "$key" ] || mv -f "$key" "$key.alt"
+  [ ! -f "$key.alt" ] || { chmod 0600 "$key.alt"; chown root:root "$key.alt"; }
+  mv -f "$neu" "$key"
+  chown root:"$APP_USER" "$key"
+  chmod 0640 "$key"
+  (umask 0022 && openssl pkey -in "$key" -pubout >"$pub")
+  chown root:"$APP_USER" "$pub"
+  chmod 0644 "$pub"
+  log "Neuer Schlüssel ist aktiv (der alte liegt als extern-sync.key.alt). bakery-api neu starten: systemctl restart bakery-api"
+}
+
 # --- Ablauf ---
 
 case "$mode" in
@@ -518,6 +570,12 @@ units)
   [ "$(id -u)" -eq 0 ] || die 2 "--units-only braucht root"
   install_units
   log "Skripte und Units aktualisiert"
+  exit 0
+  ;;
+sync-key-neu | sync-key-wechseln)
+  [ "$(id -u)" -eq 0 ] || die 2 "--extern-sync-neu/-wechseln braucht root"
+  [ -d "$BAKERY_ETC" ] || die 2 "$BAKERY_ETC fehlt (erst install.sh ohne Argument)"
+  if [ "$mode" = "sync-key-neu" ]; then extern_sync_key_neu; else extern_sync_key_wechseln; fi
   exit 0
   ;;
 check)
@@ -547,6 +605,7 @@ check_timezone
 ensure_user
 ensure_dirs
 ensure_env
+ensure_extern_sync_key
 load_env_files
 ensure_github_app
 ensure_code_repo
