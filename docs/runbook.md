@@ -414,9 +414,8 @@ Ohne die folgenden Schritte meldet jeder Beitrag in diesen Kanälen „nicht ein
    `IG_USER_ID=…`, `FB_PAGE_ID=…`, `META_APP_ID=…`, `META_APP_SECRET_FILE=/etc/bakery/meta-app-secret`.
    **App-ID und -Geheimnis sind Pflicht:** nur damit kann die API per `debug_token` Ablauf, Rechte und die
    Seite prüfen; ohne sie bleibt „verbunden (Ablauf unbekannt)“. Für Instagram außerdem
-   `EXTERN_BASIS_URL=https://…` (öffentlicher Tunnel von TASK-104, der `GET /api/extern/medien/*`
-   durchlässt) und `EXTERN_MEDIEN_SECRET_FILE=/etc/bakery/extern-medien-secret` (`install.sh` erzeugt die
-   Datei, root:bakery 640; ohne Geheimnis gibt es keine Links, die API warnt beim Start). Alle Dateien
+   `EXTERN_BASIS_URL=https://…` (öffentliche Adresse der VM; die Medien-Links stellt die VM aus,
+   ein Signier-Geheimnis für Medien gibt es nicht mehr). Alle Dateien
    dürfen für andere nicht lesbar sein (sonst warnt die API beim Start). `sudo systemctl restart bakery-api`.
 5. _Prüfen_ (Inhaber-Probe): `sudo -u bakery node /opt/bakery/dist/apps/bakery-api/bundle/cli.js meta-check`
    (mit der Umgebung der API) oder Beiträge → Einstellungen. Erwartet: Token gültig, alle Rechte,
@@ -1242,8 +1241,8 @@ Zeitlimits (Header 10 s, Körper 30 s, Leerlauf 2 min), HSTS, **Admin-API nur al
 `127.0.0.1:2019` umkonfigurieren), Zertifikate **nur von Let's Encrypt**. `relay-selbsttest` prüft sshd,
 nftables, Caddy, den Socket und dass `127.0.0.1:2019` auch für den Dienstbenutzer zu ist.
 
-Körpergrenzen (nur im jeweiligen `handle`, nie site-weit): `/api/extern/*` 64 KB, `/api/sync/v1/*` 1 MB,
-`/api/sync/v1/medien/<id>/teil/<n>` 5 MB. CORS setzt nur Caddy und nur für `/api/extern/*` (auch in den
+Körpergrenzen (nur im jeweiligen `handle`, nie site-weit): `/api/extern/*` 64 KB, `/api/sync/v1/*` 1 MiB,
+`/api/sync/v1/medien/<id>/teil/<n>` 5 MiB (Grenzen als `1MiB`/`5MiB`, Caddys `MB` wäre 10^6). CORS setzt nur Caddy und nur für `/api/extern/*` (auch in den
 Fehlerantworten 413/503); `/api/sync/*` bekommt nie CORS, und was die App an `Access-Control-*` setzt, wird entfernt.
 Ist die App nicht da (502/503/504), antwortet Caddy `503 Gerade nicht erreichbar.` mit `Retry-After: 60`.
 
@@ -1288,16 +1287,34 @@ dem eigenen Hetzner-Schlüssel (`VM_KEY`) und der geprüften `known_hosts`.
    journald-Begrenzung (200 MB, 14 Tage), die neue Caddyfile (Caddy wird dabei **neu gestartet**, nicht nur
    neu geladen, weil der Admin-Socket neu ist); erzeugt **auf der VM** das JWT-Geheimnis und das Schlüsselpaar
    der VM. Ausgabe: nur der **öffentliche** Schlüssel der VM. Den auf der Box nach `/etc/bakery/extern-vm.pub` legen.
-   **Vorher einmal prüfen:** der NodeSource-Fingerabdruck in `deploy/extern-vm/node-installieren.sh` stammt vom
-   ausgelieferten Schlüssel und ist noch **nicht** gegen den Schlüssel auf der Box verglichen (Befehl im Kopf der
-   Datei); bei Abweichung bricht die Installation ab, bevor etwas installiert wird.
-3. **Paket einspielen** (Mac): im CI-Lauf von `main` (Job `extern-vm-paket`, Artefakt `bakery-extern-paket`) die
-   Lauf-ID nehmen: `VM_KEY=… bash deploy/extern-vm/vm-deploy.sh <vm-ipv4> --run <lauf-id>`. Das Skript holt das
-   Paket mit `gh run download`, vergleicht die Prüfsumme (bei Abweichung Abbruch, nichts geht zur VM), kopiert es und
-   lässt `bakery-extern-installieren` laufen: Dienst stoppen, Sicherungskopie `VACUUM INTO vor-deploy.db`
-   (als Dienstbenutzer), Migration **nur als Dienstbenutzer**, starten, `/gesund` abwarten. **Grün:** die Kopie wird
-   sofort gelöscht (sie enthält Personendaten). **Rot:** Kopie zurückspielen, voriges Release starten, Kopie löschen
-   (Exit 5). Drei Releases bleiben. Von Hand: `… --paket <datei> [--sums <SHA256SUMS>]`.
+   Der NodeSource-Fingerabdruck in `deploy/extern-vm/node-installieren.sh` wurde am 2026-12-21 vom Inhaber gegen den
+   Schlüssel geprüft, der schon auf der Box liegt. Installiert wird nicht die heruntergeladene Datei, sondern nur
+   ein Schlüssel: Import in einen temporären Schlüsselbund, genau **ein** Hauptschlüssel mit diesem Fingerabdruck,
+   Export genau dieses Schlüssels. Bei Abweichung bricht die Installation ab, bevor etwas installiert wird (ebenso
+   der Caddy-Schlüssel in `cloud-init.yaml`).
+3. **Paket einspielen** (Mac): die Lauf-ID des CI-Laufs von `main` finden:
+   `gh run list -w CI -b main -e push --limit 5` (Job `extern-vm-paket`, Artefakt `bakery-extern-paket`).
+   **Artefakte verfallen nach 30 Tagen.** Ist der Lauf älter (z. B. beim Neuaufbau), erst
+   `gh workflow run ci.yml --ref main` starten und den neuen Lauf abwarten. Dann
+   `VM_KEY=… bash deploy/extern-vm/vm-deploy.sh <vm-ipv4> --run <lauf-id>`. Das Skript prüft **vorher**:
+
+   - der Lauf ist grün, vom Ereignis `push` (oder `workflow_dispatch`), Workflow `CI`, aus `H-Bakery/website`
+     selbst (kein Fork, kein Pull Request) und von `main`;
+   - das Paket gehört zu genau dem Commit des Laufs (`bakery-extern-<sha>`);
+   - die Prüfsumme stimmt (bei Abweichung Abbruch, nichts geht zur VM);
+   - `gh attestation verify` bestätigt, dass das Paket vom Workflow `.github/workflows/ci.yml` dieses Repos gebaut
+     wurde (Herkunftsnachweis `actions/attest-build-provenance`, nur Pushes auf `main` schreiben ihn). Ohne gültigen
+     Nachweis Abbruch; nur im Notfall `--ohne-attestierung`.
+
+   Dann kopiert es das Paket und lässt `bakery-extern-installieren` in einer **eigenen systemd-Einheit**
+   (`systemd-run --wait --pipe`) laufen, die einen Abbruch der SSH-Verbindung überlebt: Dienst stoppen (Einheit
+   inaktiv und Port frei prüfen), Sicherungskopie `VACUUM INTO vor-deploy.db` (als Dienstbenutzer), Migration
+   **nur als Dienstbenutzer** (eigene Einheit ohne Netz, Dateisystem nur lesbar außer dem Datenordner), starten
+   (`reset-failed` vorher), prüfen, dass wirklich ein **neuer Prozess** läuft, `/gesund` abwarten. **Grün:** die
+   Kopie wird sofort gelöscht (sie enthält Personendaten). **Rot** (auch bei Signal oder Verbindungsabbruch mitten im
+   Lauf): Kopie zurückspielen, voriges Release starten, Kopie löschen (Exit 5). Protokoll auf der VM:
+   `/var/log/bakery-extern-deploy.log`. Drei Releases bleiben. Von Hand: `… --paket <datei> [--sums <SHA256SUMS>]`.
+
 4. **Zurück auf das vorige Release** (nur Code, die Datenbank bleibt): `bash deploy/extern-vm/vm-deploy.sh <vm-ipv4> --rollback`.
 5. **Box umstellen** (Box): `bakery.env` mit `EXTERN_SYNC=an`, `EXTERN_VM_URL` und `EXTERN_BASIS_URL`
    (beide `https://api.xn--bckerei-heusser-0kb.de`), API neu starten, `HEALTH_CHECKS` um `extern-sync` ergänzen
@@ -1316,7 +1333,8 @@ dem eigenen Hetzner-Schlüssel (`VM_KEY`) und der geprüften `known_hosts`.
 Design §2.6). Die Kundschaft merkt eine automatische Neuanmeldung und den Verlust der Bestellungen, die die Box
 noch nicht abgeholt hatte (bei laufender Box höchstens eine Minute).
 
-1. Neue VM wie oben mit `cloud-init.yaml` anlegen, Hostschlüssel in der Konsole prüfen, `vm-check.sh` laufen lassen.
+1. Neue VM wie oben mit `cloud-init.yaml` anlegen, Hostschlüssel in der Konsole prüfen, `vm-check.sh` laufen lassen
+   (und **nach dem DNS-Schritt 5 noch einmal**: erst dann erreicht es die Adresse und prüft das Zertifikat).
    **Bei einer Übernahme zuerst** `extern-vm.pub` und `extern-vm-neu.pub` auf der Box **löschen** (der alte
    Schlüssel der VM darf keine Antwort mehr beglaubigen) und `bash deploy/extern-vm/vm-einrichten.sh` nur mit einem
    **neuen** Schlüssel der Box aufrufen: `install.sh --extern-sync-neu`, neuen öffentlichen Schlüssel als `box.pub` übergeben.
@@ -1324,7 +1342,8 @@ noch nicht abgeholt hatte (bei laufender Box höchstens eine Minute).
    neue leere Datenbank mit neuer **Instanz** (entsteht beim ersten Start der App). Den neuen öffentlichen Schlüssel
    der VM auf der Box als `/etc/bakery/extern-vm-neu.pub` ablegen (die Box nimmt beide an). Läuft der Abgleich,
    `extern-vm-neu.pub` → `extern-vm.pub` umbenennen (nach einer Übernahme: den alten Schlüssel **sofort** entfernen).
-3. `vm-deploy.sh <vm-ipv4> --run <lauf-id>` spielt das Paket ein.
+3. `vm-deploy.sh <vm-ipv4> --run <lauf-id>` spielt das Paket ein (Lauf-ID und Ablauf der Artefakte: Schritt 3 oben,
+   `gh run list -w CI -b main -e push`; ältere Läufe haben kein Artefakt mehr, dann `gh workflow run ci.yml --ref main`).
 4. Die Box sieht in `hallo` die neue Instanz und eine leere DB (`vollabgleichNoetig`): sie sendet Snapshots, alle
    Karten (Register) und Kartenstände neu und verwirft offene Bestellstatus der alten Instanz.
 5. **DNS** bei STRATO auf die neue Adresse (A; AAAA, sobald es einen gibt).
@@ -1389,13 +1408,12 @@ Gelegenheit ist auch das `abort` für Fremdadressen auf `handle @outside { abort
 
 **Schalter (Standard aus).** In `/etc/bakery/bakery.env` (Vorlage `deploy/bakery.env.example`):
 
-| Variable               | Bedeutung                                                                                                                                                                                                                                                               |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EXTERN_API`           | `an` schaltet `/api/extern/*` ein und startet den Listener auf `EXTERN_PORT`. Alles andere (auch leer): die API antwortet dort 404.                                                                                                                                     |
-| `EXTERN_PORT`          | Port des extern-Listeners, Standard `5001`, nur auf 127.0.0.1. Muss zum Caddy-Block passen und sich von `PORT` unterscheiden.                                                                                                                                           |
-| `EXTERN_CORS_ORIGINS`  | Komma-getrennt, genau die Pages-Origins **in Punycode**, ohne Pfad und ohne `/` am Ende: `https://xn--bckerei-heusser-0kb.de` (und `https://www.xn--bckerei-heusser-0kb.de`, falls `www` benutzt wird). Browser senden die Punycode-Form.                               |
-| `EXTERN_MEDIEN_SECRET` | Optional, mind. 32 Zeichen, in allen Prozessen gleich: Signatur der Medien-Links `/api/extern/medien/<token>` (1 h gültig; Token aus `[A-Za-z0-9_-]` und genau einem `.`; nur GET/HEAD, 60 Aufrufe je Minute und IP, Token nie im Protokoll). Ohne: keine Medien-Links. |
-| `EXTERN_JWT_SECRET`    | Optional, mind. 32 Zeichen, **anders als `JWT_SECRET`**. Ohne: wird aus `JWT_SECRET` abgeleitet (anderer Schlüssel).                                                                                                                                                    |
+| Variable              | Bedeutung                                                                                                                                                                                                                                 |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EXTERN_API`          | `an` schaltet `/api/extern/*` ein und startet den Listener auf `EXTERN_PORT`. Alles andere (auch leer): die API antwortet dort 404.                                                                                                       |
+| `EXTERN_PORT`         | Port des extern-Listeners, Standard `5001`, nur auf 127.0.0.1. Muss zum Caddy-Block passen und sich von `PORT` unterscheiden.                                                                                                             |
+| `EXTERN_CORS_ORIGINS` | Komma-getrennt, genau die Pages-Origins **in Punycode**, ohne Pfad und ohne `/` am Ende: `https://xn--bckerei-heusser-0kb.de` (und `https://www.xn--bckerei-heusser-0kb.de`, falls `www` benutzt wird). Browser senden die Punycode-Form. |
+| `EXTERN_JWT_SECRET`   | Optional, mind. 32 Zeichen, **anders als `JWT_SECRET`**. Ohne: wird aus `JWT_SECRET` abgeleitet (anderer Schlüssel).                                                                                                                      |
 
 Nach einer Änderung `sudo systemctl restart bakery-api`. Auf der Seite braucht der Build die
 Repository-Variable **`EXTERN_API_URL`** (GitHub → Settings → Secrets and variables → Actions →

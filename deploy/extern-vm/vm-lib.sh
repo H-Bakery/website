@@ -20,13 +20,13 @@ vm_pruefe_aufruf() { # VM_HOST
   [ -n "$VM_KEY" ] && [ -f "$VM_KEY" ] || vm_fail "VM_KEY zeigt nicht auf deinen privaten SSH-Schlüssel für Hetzner"
   VM_KNOWN_HOSTS="${VM_KNOWN_HOSTS:-$HOME/.config/bakery-vm/known_hosts}"
   [ -s "$VM_KNOWN_HOSTS" ] || vm_fail "$VM_KNOWN_HOSTS fehlt. Erst deploy/relay/vm-check.sh laufen lassen (es prüft den Hostschlüssel gegen die Konsole und legt die Datei an)."
-  grep -q "^$vm ssh-ed25519 " "$VM_KNOWN_HOSTS" || vm_fail "$VM_KNOWN_HOSTS enthält keinen Schlüssel für $vm (vm-check.sh für diese VM laufen lassen)"
+  grep -q "^${vm//./\\.} ssh-ed25519 " "$VM_KNOWN_HOSTS" || vm_fail "$VM_KNOWN_HOSTS enthält keinen Schlüssel für $vm (vm-check.sh für diese VM laufen lassen)"
   VM_USER="${VM_USER:-root}"
   VM_SSH="${VM_SSH:-ssh}"
   VM_SCP="${VM_SCP:-scp}"
   VM_SSH_OPTS=(-i "$VM_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10
     -o UserKnownHostsFile="$VM_KNOWN_HOSTS" -o StrictHostKeyChecking=yes -o ForwardAgent=no
-    -o ForwardX11=no -o ClearAllForwardings=yes)
+    -o ForwardX11=no -o ClearAllForwardings=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 }
 
 vm_ssh() { # VM BEFEHL... (stdin wird durchgereicht)

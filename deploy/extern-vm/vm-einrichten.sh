@@ -41,7 +41,7 @@ bereitstellen() {
   repo="$(cd "$HIER/../.." && pwd)"
   vm_ssh "$VM" 'rm -rf /root/extern-vm-einrichten && install -d -m 0700 /root/extern-vm-einrichten'
   # Alles Nötige in einem Strom (kein scp-Zwischenschritt): Skripte, Unit, Drop-in, Caddyfile.
-  COPYFILE_DISABLE=1 tar -cf - -C "$HIER" einrichten-auf-vm.sh node-installieren.sh bakery-extern-installieren bakery-extern.service journald-bakery-extern.conf \
+  COPYFILE_DISABLE=1 tar -cf - -C "$HIER" einrichten-auf-vm.sh node-installieren.sh bakery-extern-installieren relay-selbsttest bakery-extern.service journald-bakery-extern.conf \
     -C "$repo/deploy/relay" Caddyfile |
     vm_ssh "$VM" 'tar -xf - -C /root/extern-vm-einrichten --no-same-owner'
 }

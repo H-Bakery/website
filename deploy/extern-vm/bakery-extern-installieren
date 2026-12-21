@@ -1,6 +1,13 @@
 #!/bin/bash
+# shellcheck disable=SC2329 # Funktionen, die nur über trap/ende aufgerufen werden
 # bakery-extern-installieren - spielt ein Paket der VM-App ein (TASK-111, Design §2.2).
-# Läuft AUF DER VM als root; vm-deploy.sh (Mac des Inhabers) ruft es per SSH auf.
+# Läuft AUF DER VM als root; vm-deploy.sh (Mac des Inhabers) ruft es per SSH auf, und zwar über
+# `systemd-run --wait --pipe`: der Lauf gehört dann einer eigenen systemd-Einheit und überlebt
+# einen Abbruch der SSH-Verbindung. Zusätzlich: SIGPIPE wird ignoriert, jede Ausgabe darf
+# scheitern (sie geht auch in $LOGFILE), und ein EXIT-Trap stellt bei jedem Ende mitten im
+# Deploy (Signal, set -e) den vorigen Stand wieder her und löscht die Kopie. SIGKILL lässt sich
+# nicht abfangen; dann bleibt der Dienst gestoppt und vor-deploy.db liegt noch da -
+# `bakery-extern-installieren --rollback` bzw. ein neuer Deploy räumt das auf.
 #
 #   bakery-extern-installieren <bakery-extern-<sha>-linux-x64.tar.gz> <sha256 der Datei>
 #   bakery-extern-installieren --rollback        # zurück auf das vorige Release (nur Code)
@@ -10,8 +17,9 @@
 #      (root, für den Dienst nur lesbar). Bis hierhin läuft der alte Dienst weiter.
 #   2. Dienst STOPPEN, dann als Dienstbenutzer `VACUUM INTO vor-deploy.db` (konsistent auch mit
 #      WAL; eine Dateikopie während WAL wäre es nicht).
-#   3. Migrationen NUR als Dienstbenutzer (`vm.js --migrieren`), nie als root: sonst gehören
-#      -wal/-shm root und der Dienst startet nicht.
+#   3. Migrationen NUR als Dienstbenutzer (`vm.js --migrieren`, in einer eigenen systemd-Einheit mit
+#      User=bakery-extern, ohne Netz, Dateisystem nur lesbar außer dem Datenordner), nie als
+#      root: sonst gehören -wal/-shm root und der Dienst startet nicht.
 #   4. `current` umstellen, Dienst starten, /gesund abwarten.
 #   5. grün -> vor-deploy.db SOFORT löschen (sie enthält Personendaten und läge sonst länger
 #      als nach §7 erlaubt). rot -> Dienst stoppen, vor-deploy.db zurückspielen, voriges
@@ -24,6 +32,8 @@
 # umlenken. Eine SSH-Sitzung reicht keine Umgebung durch (sshd AcceptEnv: nur LANG/LC_*).
 set -euo pipefail
 umask 077
+# Bricht die SSH-Verbindung ab, bekäme ein schreibender Prozess SIGPIPE und stürbe mitten im Deploy.
+trap '' PIPE
 
 OPT="${BAKERY_EXTERN_OPT:-/opt/bakery-extern}"
 VAR="${BAKERY_EXTERN_VAR:-/var/lib/bakery-extern}"
@@ -39,6 +49,9 @@ RUNUSER="${BAKERY_EXTERN_RUNUSER:-runuser}"
 SQLITE3="${BAKERY_EXTERN_SQLITE3:-sqlite3}"
 NODE="${BAKERY_EXTERN_NODE:-/usr/bin/node}"
 CURL="${BAKERY_EXTERN_CURL:-curl}"
+SYSTEMD_RUN="${BAKERY_EXTERN_SYSTEMD_RUN:-systemd-run}"
+PORT="${BAKERY_EXTERN_PORT:-5010}"
+LOGFILE="${BAKERY_EXTERN_LOG:-/var/log/bakery-extern-deploy.log}"
 KEEP=3
 
 DB="$VAR/extern.db"
@@ -47,13 +60,41 @@ RELEASES="$OPT/releases"
 CURRENT="$OPT/current"
 PREVIOUS="$OPT/previous"
 
-say() { printf '%s\n' "$*"; }
-die() { printf 'FEHLER: %s\n' "$*" >&2; exit "${2:-1}"; }
+# Ausgaben dürfen nie scheitern (geschlossene Pipe, volle Platte); sie gehen auch in die Logdatei.
+say() { printf '%s\n' "$*" || true; printf '%s %s\n' "$(date +%FT%T)" "$*" >>"$LOGFILE" 2>/dev/null || true; }
+warn() { printf '%s\n' "$*" >&2 || true; printf '%s %s\n' "$(date +%FT%T)" "$*" >>"$LOGFILE" 2>/dev/null || true; }
+die() { warn "FEHLER: $*"; exit "${2:-1}"; }
 
 [ "${BAKERY_EXTERN_NICHT_ROOT:-0}" = 1 ] || [ "$(id -u)" -eq 0 ] || die "nur als root (sudo)" 2
 
-service_start() { "$SYSTEMCTL" start "$UNIT"; }
-service_stop() { "$SYSTEMCTL" stop "$UNIT"; }
+port_frei() { ! (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; }
+
+service_start() {
+  "$SYSTEMCTL" reset-failed "$UNIT" 2>/dev/null || true
+  "$SYSTEMCTL" start "$UNIT"
+}
+
+# Stoppt und prüft: Einheit inaktiv UND der Port frei (sonst startete das neue Release gegen ein Altlast-Programm).
+service_stop() {
+  local i
+  "$SYSTEMCTL" stop "$UNIT" || true
+  for ((i = 1; i <= 20; i++)); do
+    if ! "$SYSTEMCTL" is-active --quiet "$UNIT" 2>/dev/null && port_frei; then return 0; fi
+    sleep 0.5
+  done
+  return 1
+}
+
+main_pid() { "$SYSTEMCTL" show -p MainPID --value "$UNIT" 2>/dev/null || echo 0; }
+mono_jetzt() { if [ -r /proc/uptime ]; then awk '{ printf "%d", $1 * 1000000 }' /proc/uptime; else echo 0; fi; }
+
+# Läuft jetzt wirklich der NEUE Prozess? (Neuer MainPID, Start nach Beginn des Deploys.)
+neu_gestartet() {
+  local pid ts
+  pid="$(main_pid)"
+  ts="$("$SYSTEMCTL" show -p ActiveEnterTimestampMonotonic --value "$UNIT" 2>/dev/null || echo 0)"
+  [[ "$pid" =~ ^[0-9]+$ ]] && [ "$pid" -gt 0 ] && [ "$pid" != "$ALT_PID" ] && [[ "$ts" =~ ^[0-9]+$ ]] && [ "$ts" -ge "$START_MONO" ]
+}
 
 gesund() {
   local i body
@@ -95,44 +136,64 @@ kopie_loeschen() {
   fi
 }
 
-db_zurueck() { # spielt vor-deploy.db zurück (Dienst muss gestoppt sein)
+db_zurueck() { # spielt vor-deploy.db zurück (Dienst muss gestoppt sein); bei Fehler bleibt die Kopie liegen
   if [ -f "$KOPIE" ]; then
     rm -f "$DB" "$DB-wal" "$DB-shm"
-    "$RUNUSER" -u "$SVC_USER" -- mv "$KOPIE" "$DB"
-    say "Datenbank vom Stand vor dem Deploy zurückgespielt"
+    if "$RUNUSER" -u "$SVC_USER" -- mv "$KOPIE" "$DB"; then
+      say "Datenbank vom Stand vor dem Deploy zurückgespielt"
+    else
+      warn "ACHTUNG: Zurückspielen fehlgeschlagen - $KOPIE bleibt als einzige Sicherung liegen"
+      return 1
+    fi
+  elif [ "$DB_NEU" = 1 ]; then
+    # Allererste Einrichtung scheitert: die halb migrierte neue Datenbank wegwerfen.
+    rm -f "$DB" "$DB-wal" "$DB-shm"
+    say "neue (halb migrierte) Datenbank gelöscht"
   fi
 }
 
 PHASE=0 # 0 = nichts angefasst, 1 = Dienst gestoppt (Rückweg nötig), 2 = fertig
 ALT_CURRENT=""
 ALT_PREVIOUS=""
+ALT_PID=0
+START_MONO=0
+DB_NEU=0
 
 zuruecksetzen() {
+  PHASE=2 # nur einmal
   say "ROT: stelle den vorigen Stand wieder her"
   service_stop || true
-  db_zurueck
+  db_ok=1
+  db_zurueck || db_ok=0
   if [ -n "$ALT_CURRENT" ] && [ -d "$RELEASES/$ALT_CURRENT" ]; then
     link_setzen "$CURRENT" "$RELEASES/$ALT_CURRENT"
     if [ -n "$ALT_PREVIOUS" ] && [ -d "$RELEASES/$ALT_PREVIOUS" ]; then link_setzen "$PREVIOUS" "$RELEASES/$ALT_PREVIOUS"; else rm -f "$PREVIOUS"; fi
     if service_start && gesund; then
       say "voriges Release $ALT_CURRENT läuft wieder"
     else
-      say "ACHTUNG: auch das vorige Release ist nicht gesund (journalctl -u $UNIT)" >&2
+      warn "ACHTUNG: auch das vorige Release ist nicht gesund (journalctl -u $UNIT)"
     fi
   else
-    say "ACHTUNG: es gab kein voriges Release; der Dienst bleibt gestoppt" >&2
+    warn "ACHTUNG: es gab kein voriges Release; der Dienst bleibt gestoppt"
   fi
-  kopie_loeschen
-  PHASE=2
+  if [ "$db_ok" = 1 ]; then kopie_loeschen; fi
 }
 
+# Jedes Ende mitten im Deploy (Signal, Fehler unter set -e, SIGPIPE-Folgen) führt hierher.
 # shellcheck disable=SC2329 # über trap aufgerufen
-abbruch() { # SIGINT/SIGTERM/SIGHUP (z. B. SSH-Verbindung weg)
-  trap - INT TERM HUP
-  if [ "$PHASE" -eq 1 ]; then zuruecksetzen; fi
-  exit 130
+ende() {
+  local rc=$?
+  trap - EXIT INT TERM HUP
+  if [ "$PHASE" = 1 ]; then
+    warn "Abbruch mitten im Deploy (Exit $rc)"
+    zuruecksetzen || true
+    [ "$rc" -ne 0 ] || rc=5
+  fi
+  exit "$rc"
 }
-trap abbruch INT TERM HUP
+trap ende EXIT
+trap 'exit 130' INT HUP
+trap 'exit 143' TERM
 
 aufraeumen_releases() {
   local cur prev n=0 d name
@@ -171,7 +232,7 @@ if [ "${1:-}" = "--rollback" ]; then
   cur="$(link_ziel "$CURRENT")"
   [ -n "$prev" ] && [ -d "$RELEASES/$prev" ] || die "kein voriges Release vorhanden" 2
   say "Rollback: $cur -> $prev (nur Code, Datenbank bleibt wie sie ist)"
-  service_stop || true
+  service_stop || warn "ACHTUNG: Dienst ist nicht sauber gestoppt"
   link_setzen "$CURRENT" "$RELEASES/$prev"
   if [ -n "$cur" ] && [ -d "$RELEASES/$cur" ]; then link_setzen "$PREVIOUS" "$RELEASES/$cur"; fi
   service_start || true
@@ -203,9 +264,14 @@ if printf '%s\n' "$liste" | grep -Eq '^[^-d]'; then die "Paket enthält Links od
 if tar -tzf "$PAKET" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then die "Paket enthält unsichere Pfade - abgebrochen" 3; fi
 
 install -d -m 0755 "$OPT" "$RELEASES"
-if [ -d "$RELEASES/$REL" ]; then
-  say "Release $REL ist schon entpackt - wird verwendet"
+if [ -d "$RELEASES/$REL" ] && [ "$(cat "$RELEASES/$REL/.paket-sha256" 2>/dev/null || true)" = "$SOLL" ]; then
+  say "Release $REL ist schon entpackt (gleiche Prüfsumme) - wird verwendet"
 else
+  if [ -d "$RELEASES/$REL" ]; then
+    [ "$REL" != "$(link_ziel "$CURRENT")" ] && [ "$REL" != "$(link_ziel "$PREVIOUS")" ] || die "Release $REL ist aktiv oder vorig und weicht vom Paket ab - abgebrochen" 3
+    rm -rf "${RELEASES:?}/$REL"
+    say "Release $REL weicht vom Paket ab - wird neu entpackt"
+  fi
   tmp="$RELEASES/.neu-$REL"
   rm -rf "$tmp"
   mkdir -m 0755 "$tmp"
@@ -213,6 +279,7 @@ else
   for f in vm.js migrations-vm node_modules/sqlite3 VERSION; do
     [ -e "$tmp/$f" ] || { rm -rf "$tmp"; die "Paket unvollständig: $f fehlt" 3; }
   done
+  printf '%s\n' "$SOLL" >"$tmp/.paket-sha256"
   chown -R root:root "$tmp" 2>/dev/null || true
   chmod -R go-w,a+rX "$tmp"
   mv "$tmp" "$RELEASES/$REL"
@@ -223,29 +290,43 @@ env_args
 ALT_CURRENT="$(link_ziel "$CURRENT")"
 ALT_PREVIOUS="$(link_ziel "$PREVIOUS")"
 
-# --- ab hier steht der Dienst; jeder Fehler führt zurück ----------------------
+# --- ab hier steht der Dienst; jeder Fehler und jedes Signal führt über den EXIT-Trap zurück ---
+START_MONO="$(mono_jetzt)"
+ALT_PID="$(main_pid)"
+[ -f "$DB" ] || DB_NEU=1
 PHASE=1
-service_stop || true
+service_stop || { warn "FEHLER: der Dienst lässt sich nicht stoppen (Einheit aktiv oder Port $PORT belegt)"; exit 5; }
 
 if [ -f "$DB" ]; then
   kopie_loeschen
   # shellcheck disable=SC2016 # die Anführungszeichen gehören dem inneren sh
-  if ! "$RUNUSER" -u "$SVC_USER" -- sh -c 'umask 077; exec "$1" "$2" "VACUUM INTO '"'"'$3'"'"'"' _ "$SQLITE3" "$DB" "$KOPIE" 2>&1; then
-    say "FEHLER: Sicherungskopie (VACUUM INTO) fehlgeschlagen - nichts geändert, alter Dienst startet wieder" >&2
+  if ! "$RUNUSER" -u "$SVC_USER" -- sh -c 'umask 077; exec "$1" "$2" "VACUUM INTO '"'"'$3'"'"'"' _ "$SQLITE3" "$DB" "$KOPIE" >/dev/null 2>&1; then
+    warn "FEHLER: Sicherungskopie (VACUUM INTO) fehlgeschlagen - nichts geändert, alter Dienst startet wieder"
     kopie_loeschen
-    service_start || true
     PHASE=2
+    service_start || true
     exit 4
   fi
-  [ -s "$KOPIE" ] || { say "FEHLER: Sicherungskopie ist leer" >&2; kopie_loeschen; service_start || true; PHASE=2; exit 4; }
+  if [ ! -s "$KOPIE" ]; then
+    warn "FEHLER: Sicherungskopie ist leer"
+    kopie_loeschen
+    PHASE=2
+    service_start || true
+    exit 4
+  fi
   say "Sicherungskopie vor dem Deploy angelegt"
 else
   say "noch keine Datenbank - erste Einrichtung, keine Kopie nötig"
 fi
 
-if ! "$RUNUSER" -u "$SVC_USER" -- env -i PATH=/usr/bin:/bin HOME=/nonexistent ${ENVARGS[@]+"${ENVARGS[@]}"} "$NODE" "$RELEASES/$REL/vm.js" --migrieren; then
-  say "FEHLER: Migration fehlgeschlagen" >&2
-  zuruecksetzen
+# Migration als Dienstbenutzer in einer eigenen Einheit: kein Netz, Dateisystem nur lesbar außer dem
+# Datenordner. Die Einstellungen kommen aus env (keine Geheimnisse; die gibt es nur per LoadCredential).
+MIG=(--unit=bakery-extern-migrieren --wait --pipe --collect --quiet
+  -p "User=$SVC_USER" -p IPAddressDeny=any -p ProtectSystem=strict "-p" "ReadWritePaths=$VAR"
+  -p ProtectHome=yes -p PrivateTmp=yes -p PrivateDevices=yes -p NoNewPrivileges=yes -p UMask=0077)
+for kv in ${ENVARGS[@]+"${ENVARGS[@]}"}; do MIG+=("--setenv=$kv"); done
+if ! "$SYSTEMD_RUN" "${MIG[@]}" -- "$NODE" "$RELEASES/$REL/vm.js" --migrieren; then
+  warn "FEHLER: Migration fehlgeschlagen"
   exit 5
 fi
 say "Migration ok"
@@ -254,15 +335,14 @@ link_setzen "$CURRENT" "$RELEASES/$REL"
 if [ -n "$ALT_CURRENT" ] && [ "$ALT_CURRENT" != "$REL" ]; then
   link_setzen "$PREVIOUS" "$RELEASES/$ALT_CURRENT"
 fi
-if service_start && gesund; then
+if service_start && neu_gestartet && gesund; then
   kopie_loeschen
   PHASE=2
   touch "$RELEASES/$REL" # Änderungszeit = Zeitpunkt des Einspielens (für das Aufräumen)
-  say "grün: $REL läuft, Sicherungskopie gelöscht"
+  say "grün: $REL läuft (neuer Prozess), Sicherungskopie gelöscht"
   aufraeumen_releases
   exit 0
 fi
 
-say "FEHLER: /gesund wird nicht grün (journalctl -u $UNIT)" >&2
-zuruecksetzen
+warn "FEHLER: das neue Release wird nicht gesund (neuer Prozess? /gesund? journalctl -u $UNIT)"
 exit 5

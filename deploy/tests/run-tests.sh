@@ -445,7 +445,7 @@ for (const s of srv) {
   if (s.idle_timeout !== 120e9) bad.push("idle " + s.idle_timeout)
 }
 const txt = JSON.stringify(c)
-for (const n of [64000, 1000000, 5000000]) if (!txt.includes("\"max_size\":" + n)) bad.push("request_body max_size " + n + " fehlt")
+for (const n of [64000, 1048576, 5242880]) if (!txt.includes("\"max_size\":" + n)) bad.push("request_body max_size " + n + " fehlt")
 // Auf Ebene der Site (oberste Routen im Host-Block) weder request_body noch CORS
 const host = srv.flatMap((s) => s.routes).find((r) => JSON.stringify(r.match || []).includes("api.example.test"))
 const oben = host.handle[0].routes.flatMap((r) => r.handle)
@@ -457,7 +457,7 @@ if (dials.length !== 3 || dials.some((d) => d !== "127.0.0.1:5010")) bad.push("U
 if (txt.includes("2019")) bad.push("Port 2019 kommt in der Konfiguration vor")
 if (bad.length) { console.error(bad.join("; ")); process.exit(1) }'
   }
-  check "VM-Caddyfile (geladene Konfiguration): admin.listen = Unix-Socket 0600, genau ein ACME-Aussteller (Let's Encrypt), Zeitlimits, Körper 64 KB/1 MB/5 MB, kein CORS/request_body auf Site-Ebene, nur Upstream 127.0.0.1:5010" relay_adapted
+  check "VM-Caddyfile (geladene Konfiguration): admin.listen = Unix-Socket 0600, genau ein ACME-Aussteller (Let's Encrypt), Zeitlimits, Körper 64 KB/1 MiB/5 MiB, kein CORS/request_body auf Site-Ebene, nur Upstream 127.0.0.1:5010" relay_adapted
 
   # Echter Caddy mit lokalem Zertifikat auf Test-Ports; RELAY_HOST=localhost; Attrappe als App der VM.
   RP_HTTP=$((BASE + 30)); RP_HTTPS=$((BASE + 31)); RP_BACK=$((BASE + 32))
@@ -557,7 +557,7 @@ if (bad.length) { console.error(bad.join("; ")); process.exit(1) }'
     head -c 900000 /dev/zero >"$TEST_TMP/kb900.bin"
     head -c 2000000 /dev/zero >"$TEST_TMP/mb2.bin"
     head -c 4900000 /dev/zero >"$TEST_TMP/mb49.bin"
-    head -c 5200000 /dev/zero >"$TEST_TMP/mb52.bin"
+    head -c 5300000 /dev/zero >"$TEST_TMP/mb52.bin"
     code="$(rcode -X POST --data-binary @"$TEST_TMP/gross.bin" -H "Origin: $APP_ORIGIN" "$R/api/extern/auth/login")"
     if [ "$code" = 413 ]; then ok "VM: /api/extern Körper 100 KB -> 413 (Grenze 64 KB)"; else nok "VM: /api/extern Körper 100 KB -> 413 (war $code)"; fi
     h="$(rhead -X POST --data-binary @"$TEST_TMP/gross.bin" -H "Origin: $APP_ORIGIN" "$R/api/extern/auth/login")"
@@ -647,9 +647,11 @@ check "Einrichtung: env-Vorgaben nach Design §2.3 (PORT 5010, Pfade, BOX_STILL_
 check "Einrichtung: JWT-Geheimnis = 64 Byte als base64url-Text (86 Zeichen), 0600; Schlüsselpaar auf der VM erzeugt" sh -c "grep -q 'head -c 64 /dev/urandom' '$EV/einrichten-auf-vm.sh' && grep -q \"tr '+/' '-_'\" '$EV/einrichten-auf-vm.sh' && grep -q 'openssl genpkey -algorithm ed25519' '$EV/einrichten-auf-vm.sh'"
 check "Einrichtung: der private Schlüssel der VM wird nie ausgegeben (nur 'openssl pkey … -pubout')" sh -c "! grep -E 'cat .*vm-sync(-neu)?\.key|echo .*PRIVATE' '$EV/einrichten-auf-vm.sh' && grep -q 'pkey -in \"\$1\" -pubout' '$EV/einrichten-auf-vm.sh'"
 check "Einrichtung: lehnt private Schlüssel als Argument ab (Mac und VM)" sh -c "grep -q \"grep -q 'PRIVATE'\" '$EV/vm-einrichten.sh' && grep -q \"grep -q 'PRIVATE'\" '$EV/einrichten-auf-vm.sh'"
-check "node-installieren.sh: NodeSource-Schlüssel mit festem Fingerabdruck, Abbruch bei Abweichung, kein trusted=yes/--insecure" sh -c "grep -Eq '^NODESOURCE_KEY_FPR=\"[0-9A-F]{40}\"\$' '$EV/node-installieren.sh' && grep -Fq 'exit 1' '$EV/node-installieren.sh' && grep -Fq 'signed-by=/etc/apt/keyrings/nodesource.asc' '$EV/node-installieren.sh' && grep -Fq 'nodistro main' '$EV/node-installieren.sh' && ! grep -Eq 'curl .*(--insecure| -k )|trusted=yes|apt-key|allow-insecure' '$EV/node-installieren.sh'"
+check "node-installieren.sh: NodeSource-Schlüssel mit festem Fingerabdruck, Abbruch bei Abweichung, kein trusted=yes/--insecure" sh -c "grep -Eq '^NODESOURCE_KEY_FPR=\"[0-9A-F]{40}\"\$' '$EV/node-installieren.sh' && grep -Fq 'exit 1' '$EV/node-installieren.sh' && grep -Fq 'signed-by=/etc/apt/keyrings/nodesource.gpg' '$EV/node-installieren.sh' && grep -Fq -e '--export \"\$NODESOURCE_KEY_FPR\"' '$EV/node-installieren.sh' && grep -Fq '\"\$n\" != 1' '$EV/node-installieren.sh' && grep -Fq 'nodistro main' '$EV/node-installieren.sh' && ! grep -Eq 'curl .*(--insecure| -k )|trusted=yes|apt-key|allow-insecure' '$EV/node-installieren.sh'"
 check "Mac-Skripte: nur SSH zur VM, strenge Hostschlüssel-Prüfung, nie die Box (kein connect.sh/bakery.env/robot0/Tailscale)" sh -c "grep -q 'StrictHostKeyChecking=yes' '$EV/vm-lib.sh' && ! grep -Eq 'StrictHostKeyChecking=(no|accept-new)' '$EV'/*.sh && ! grep -Eqi 'connect\.sh|bakery\.env|robot0|tailscale|192\.168\.|\.ts\.net' '$EV'/vm-*.sh '$EV/einrichten-auf-vm.sh'"
-check "bakery-extern-installieren: Node, VACUUM und Umzug nur über runuser (Dienstbenutzer), nie als root; nichts aus dem Netz" sh -c "! grep -Eq '^[[:space:]]*(\"\\\$NODE\"|\"\\\$SQLITE3\"|node |sqlite3 )' '$EV/bakery-extern-installieren' && grep -q 'RUNUSER\" -u \"\$SVC_USER\" -- env -i' '$EV/bakery-extern-installieren' && ! grep -Eq 'wget|npm |https://' '$EV/bakery-extern-installieren'"
+check "bakery-extern-installieren: VACUUM über runuser, Migration in eigener Einheit als Dienstbenutzer ohne Netz, nie als root; nichts aus dem Netz" sh -c "! grep -Eq '^[[:space:]]*(\"\\\$NODE\"|\"\\\$SQLITE3\"|node |sqlite3 )' '$EV/bakery-extern-installieren' && grep -q 'RUNUSER\" -u \"\$SVC_USER\" -- sh -c' '$EV/bakery-extern-installieren' && grep -Fq 'p \"User=\$SVC_USER\" -p IPAddressDeny=any -p ProtectSystem=strict' '$EV/bakery-extern-installieren' && ! grep -Eq 'wget|npm |https://' '$EV/bakery-extern-installieren'"
+check "bakery-extern-installieren: SIGPIPE ignoriert, EXIT-Trap, reset-failed, Port-/Einheiten-Prüfung nach dem Stoppen" sh -c "grep -Fq \"trap '' PIPE\" '$EV/bakery-extern-installieren' && grep -Fq 'trap ende EXIT' '$EV/bakery-extern-installieren' && grep -Fq 'reset-failed' '$EV/bakery-extern-installieren' && grep -Fq 'port_frei' '$EV/bakery-extern-installieren'"
+check "vm-deploy.sh: Installer läuft in einer eigenen systemd-Einheit (überlebt einen SSH-Abbruch); SSH mit ServerAlive" sh -c "grep -Fq 'systemd-run --unit=bakery-extern-deploy --wait --pipe' '$EV/vm-deploy.sh' && grep -Fq 'ServerAliveInterval=15' '$EV/vm-lib.sh'"
 check "Skripte der VM: keine Schlüssel, ts.net-Namen oder fremden IP-Adressen" sh -c "! grep -Eq 'PRIVATE KEY|ssh-(ed25519|rsa|ecdsa) AAAA|\\.ts\\.net' '$EV'/* && test -z \"\$(grep -Eoh '[0-9]{1,3}(\\.[0-9]{1,3}){3}' '$EV'/* | grep -vx '127\\.0\\.0\\.1')\""
 
 if ! command -v sqlite3 >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
@@ -665,8 +667,21 @@ else
   cat >"$SB/bin/systemctl" <<SC
 #!/bin/bash
 echo "systemctl \$*" >>"$SB/log"
-case "\$1" in start) touch "$SB/running" ;; stop) rm -f "$SB/running" ;; esac
+case "\$1" in
+  start) touch "$SB/running"; [ -e "$SB/gleicher-pid" ] || echo \$((\$(cat "$SB/pid" 2>/dev/null || echo 100) + 1)) >"$SB/pid" ;;
+  stop) rm -f "$SB/running" ;;
+  is-active) [ -e "$SB/running" ] && exit 0 || exit 3 ;;
+  show) case "\$*" in *MainPID*) if [ -e "$SB/running" ]; then cat "$SB/pid" 2>/dev/null || echo 100; else echo 0; fi ;; *) echo 99999999999999 ;; esac ;;
+esac
 exit 0
+SC
+  cat >"$SB/bin/systemd-run" <<SC
+#!/bin/bash
+# Attrappe: systemd-run [Optionen] -- BEFEHL...  -> führt BEFEHL aus; --setenv=K=V gelten für ihn
+echo "systemd-run \$*" >>"$SB/log"
+envs=()
+while [ "\$#" -gt 0 ]; do case "\$1" in --setenv=*) envs+=("\${1#--setenv=}"); shift ;; --) shift; break ;; *) shift ;; esac; done
+exec env "\${envs[@]}" "\$@"
 SC
   cat >"$SB/bin/runuser" <<SC
 #!/bin/bash
@@ -700,9 +715,10 @@ cp "\$1" "\${2#*:}"
 SC
   cat >"$SB/bin/gh" <<SC
 #!/bin/bash
-# Attrappe: gh run view <id> ... / gh run download <id> ... -D <dir>
+# Attrappe: gh api (Lauf-Daten aus gh-view), gh attestation verify, gh run download <id> ... -D <dir>
 echo "gh \$*" >>"$SB/ssh.log"
-if [ "\$2" = view ]; then cat "$SB/gh-view"; exit 0; fi
+if [ "\$1" = api ]; then cat "$SB/gh-view"; exit 0; fi
+if [ "\$1" = attestation ]; then [ ! -e "$SB/att-rot" ] || exit 1; exit 0; fi
 dir=""; while [ "\$#" -gt 0 ]; do [ "\$1" = -D ] && dir="\$2"; shift; done
 mkdir -p "\$dir"; cp "$SB/dl/run"/* "\$dir"/
 SC
@@ -717,9 +733,10 @@ SC
   export BAKERY_EXTERN_OPT="$SB/opt" BAKERY_EXTERN_VAR="$SB/var" BAKERY_EXTERN_ETC="$SB/etc" BAKERY_EXTERN_USER="$(id -un)" \
     BAKERY_EXTERN_HEALTH_URL="http://127.0.0.1:$P_VMGESUND/gesund" BAKERY_EXTERN_HEALTH_TRIES=4 BAKERY_EXTERN_HEALTH_SLEEP=0.2 \
     BAKERY_EXTERN_LOCK="$SB/lock" BAKERY_EXTERN_SYSTEMCTL="$SB/bin/systemctl" BAKERY_EXTERN_RUNUSER="$SB/bin/runuser" \
-    BAKERY_EXTERN_SQLITE3="$(command -v sqlite3)" BAKERY_EXTERN_NODE="$SB/bin/node" BAKERY_EXTERN_NICHT_ROOT=1
+    BAKERY_EXTERN_SQLITE3="$(command -v sqlite3)" BAKERY_EXTERN_NODE="$SB/bin/node" BAKERY_EXTERN_NICHT_ROOT=1 \
+    BAKERY_EXTERN_SYSTEMD_RUN="$SB/bin/systemd-run" BAKERY_EXTERN_PORT=$((BASE + 41)) BAKERY_EXTERN_LOG="$SB/deploy.log"
   export VM_KEY="$SB/key" VM_KNOWN_HOSTS="$SB/known_hosts" VM_SSH="$SB/bin/ssh" VM_SCP="$SB/bin/scp" GH="$SB/bin/gh" \
-    VM_INSTALLER="$EV/bakery-extern-installieren" VM_UPLOAD_DIR="$SB/up"
+    VM_INSTALLER="$EV/bakery-extern-installieren" VM_UPLOAD_DIR="$SB/up" VM_RUN_PREFIX=""
   echo key >"$SB/key"
   echo "127.0.0.1 ssh-ed25519 AAAAattrappe" >"$SB/known_hosts"
 
@@ -785,10 +802,11 @@ PY
   check "Grüner Deploy: Reihenfolge Stop -> VACUUM INTO (Dienstbenutzer) -> Migration (Dienstbenutzer) -> Start" sh -c "
     s=\$(grep -n '^systemctl stop' '$SB/log' | head -1 | cut -d: -f1)
     v=\$(grep -n \"^runuser:$(id -un):sh -c umask 077\" '$SB/log' | head -1 | cut -d: -f1)
-    m=\$(grep -n \"^runuser:$(id -un):env -i\" '$SB/log' | head -1 | cut -d: -f1)
+    m=\$(grep -n '^systemd-run .*--migrieren' '$SB/log' | head -1 | cut -d: -f1)
     a=\$(grep -n '^systemctl start' '$SB/log' | tail -1 | cut -d: -f1)
     test -n \"\$s\" && test -n \"\$v\" && test -n \"\$m\" && test -n \"\$a\" && test \$s -lt \$v && test \$v -lt \$m && test \$m -lt \$a"
-  check "Grüner Deploy: die Migration bekam die Einstellungen aus env (nicht die Geheimnisse)" sh -c "grep -q 'FAKE_DB=' '$SB/log' && ! grep -q 'jwt-secret' '$SB/log'"
+  check "Grüner Deploy: die Migration bekam die Einstellungen aus env (nicht die Geheimnisse), läuft ohne Netz, Dateisystem nur lesbar" sh -c "grep -q 'FAKE_DB=' '$SB/log' && ! grep -q 'jwt-secret' '$SB/log' && grep -q 'systemd-run .*User=$(id -un) -p IPAddressDeny=any -p ProtectSystem=strict -p ReadWritePaths=$SB/var' '$SB/log'"
+check "Grüner Deploy: vor dem Start reset-failed, Stopp geprüft" sh -c "grep -q '^systemctl reset-failed' '$SB/log' && grep -q '^systemctl is-active' '$SB/log'"
   check "Grüner Deploy: das hochgeladene Paket ist von der VM entfernt" sh -c "test -z \"\$(ls '$SB/up')\""
 
   # 4. rote /gesund: Kopie und voriges Release zurück
@@ -818,13 +836,71 @@ PY
   # 8. --run: Lauf grün + main -> Paket aus 'gh run download'
   mkpaket 9999999 GRUEN
   mkdir -p "$SB/dl/run"; cp "$SB/dl/9999999"/* "$SB/dl/run"/
-  echo "success main" >"$SB/gh-view"
+  gh_view() { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${1:-success}" "${2:-main}" "${3:-push}" "${4:-CI}" "${5:-9999999abcdef0123456789abcdef0123456789a}" "${6:-H-Bakery/website}" "${7:-.github/workflows/ci.yml}" >"$SB/gh-view"; }
+  gh_view
   expect 0 "vm-deploy --run <id> (Lauf grün, main) -> Exit 0" bash "$EV/vm-deploy.sh" 127.0.0.1 --run 12345
   check "--run: 9999999 ist aktiv" test "$(cur)" = 9999999
-  echo "failure main" >"$SB/gh-view"
+  gh_view failure
   expect 1 "vm-deploy --run: Lauf nicht grün -> Abbruch" bash "$EV/vm-deploy.sh" 127.0.0.1 --run 12345
-  echo "success feat/x" >"$SB/gh-view"
+  gh_view success feat/x
   expect 1 "vm-deploy --run: Lauf nicht von main -> Abbruch" bash "$EV/vm-deploy.sh" 127.0.0.1 --run 12345
+  gh_view success main pull_request
+  expect 1 "vm-deploy --run: Lauf von einem Pull Request -> Abbruch" bash "$EV/vm-deploy.sh" 127.0.0.1 --run 12345
+  gh_view success main push CI 9999999abcdef0123456789abcdef0123456789a someone/website
+  expect 1 "vm-deploy --run: Lauf aus einem Fork -> Abbruch" bash "$EV/vm-deploy.sh" 127.0.0.1 --run 12345
+  gh_view success main push Deploy
+  expect 1 "vm-deploy --run: anderer Workflow -> Abbruch" bash "$EV/vm-deploy.sh" 127.0.0.1 --run 12345
+  gh_view success main push CI 1234567abcdef0123456789abcdef0123456789a
+  expect 1 "vm-deploy --run: Paket gehört nicht zum Commit des Laufs -> Abbruch" bash "$EV/vm-deploy.sh" 127.0.0.1 --run 12345
+  check "vm-deploy --run: Meldung nennt den Commit" log_has "gehört nicht zum Commit"
+  gh_view
+  : >"$SB/att-rot"
+  n0="$(grep -c '^ssh\|^scp' "$SB/ssh.log" || true)"
+  expect 1 "vm-deploy --run: Attestierung schlägt fehl -> Abbruch" bash "$EV/vm-deploy.sh" 127.0.0.1 --run 12345
+  check "vm-deploy --run: bei Attestierungsfehler nichts zur VM geschickt" test "$(grep -c '^ssh\|^scp' "$SB/ssh.log" || true)" = "$n0"
+  rm -f "$SB/att-rot"
+  check "vm-deploy --run: gh attestation verify mit --repo und --signer-workflow" grep -q 'attestation verify .* --repo H-Bakery/website --signer-workflow H-Bakery/website/.github/workflows/ci.yml' "$SB/ssh.log"
+
+  # 9. Abbrüche mitten im Deploy (SSH weg, SIGPIPE, Signal): Dienst läuft wieder, keine Kopie liegt herum
+  mkpaket 0a0a0a0 GRUEN
+  : >"$SB/log"
+  # Migration, die den Installer mit SIGPIPE-artigem Ende / TERM trifft: der Aufrufer schließt die Ausgabe.
+  cat >"$SB/bin/systemd-run-kill" <<SC
+#!/bin/bash
+echo "systemd-run-kill \$*" >>"$SB/log"
+kill -TERM "\$PPID"
+sleep 1
+exit 0
+SC
+  chmod +x "$SB/bin/systemd-run-kill"
+  : >"$SB/term.log"
+  BAKERY_EXTERN_SYSTEMD_RUN="$SB/bin/systemd-run-kill" "$EV/bakery-extern-installieren" "$(pkg 0a0a0a0)" "$(sha256sum "$(pkg 0a0a0a0)" 2>/dev/null | awk '{print $1}' || shasum -a 256 "$(pkg 0a0a0a0)" | awk '{print $1}')" >"$SB/term.log" 2>&1
+  rc9=$?
+  check "TERM in PHASE 1: Exit <> 0, vorheriges Release läuft wieder, Dienst läuft, keine Kopie" sh -c "test $rc9 -ne 0 && test \"\$(basename \"\$(readlink '$SB/opt/current')\")\" = 9999999 && test -e '$SB/running' && test ! -e '$SB/var/vor-deploy.db'"
+  # Ausgabe-Pipe geschlossen (SSH weg): SIGPIPE darf den Installer nicht töten
+  mkpaket 0b0b0b0 GRUEN
+  sum9="$(cd "$SB/dl/0b0b0b0" && awk '{print $1}' SHA256SUMS)"
+  rc9=0
+  ( "$EV/bakery-extern-installieren" "$(pkg 0b0b0b0)" "$sum9" 2>&1 | head -c 1 >/dev/null ) || true
+  check "Pipe nach dem ersten Byte geschlossen (SIGPIPE): Deploy läuft trotzdem fertig, current -> 0b0b0b0, Dienst läuft, keine Kopie" sh -c "test \"\$(basename \"\$(readlink '$SB/opt/current')\")\" = 0b0b0b0 && test -e '$SB/running' && test ! -e '$SB/var/vor-deploy.db'"
+  # unerwarteter Fehler (set -e) nach dem Stopp: EXIT-Trap stellt zurück
+  mkpaket 0c0c0c0 GRUEN
+  sum9="$(cd "$SB/dl/0c0c0c0" && awk '{print $1}' SHA256SUMS)"
+  BAKERY_EXTERN_LOG=/nonexistent/dir/x.log "$EV/bakery-extern-installieren" "$(pkg 0c0c0c0)" "$sum9" >/dev/null 2>&1 || true
+  check "Log-Datei nicht schreibbar: Ausgaben scheitern nie, Deploy trotzdem grün" sh -c "test \"\$(basename \"\$(readlink '$SB/opt/current')\")\" = 0c0c0c0 && test -e '$SB/running'"
+  # neuer Prozess läuft nicht (gleicher MainPID): rot -> zurück
+  mkpaket 0d0d0d0 GRUEN
+  sum9="$(cd "$SB/dl/0d0d0d0" && awk '{print $1}' SHA256SUMS)"
+  : >"$SB/gleicher-pid"
+  expect 5 "Dienst startet nicht neu (gleicher MainPID) -> Exit 5" "$EV/bakery-extern-installieren" "$(pkg 0d0d0d0)" "$sum9"
+  rm -f "$SB/gleicher-pid"
+  check "gleicher MainPID: vorheriges Release wieder aktiv, keine Kopie" sh -c "test \"\$(basename \"\$(readlink '$SB/opt/current')\")\" = 0c0c0c0 && test ! -e '$SB/var/vor-deploy.db'"
+  # wiederverwendetes Release mit anderem Inhalt wird neu entpackt
+  mkpaket 0e0e0e0 GRUEN
+  sum9="$(cd "$SB/dl/0e0e0e0" && awk '{print $1}' SHA256SUMS)"
+  mkdir -p "$SB/opt/releases/0e0e0e0" && echo falsch >"$SB/opt/releases/0e0e0e0/vm.js"
+  expect 0 "Release-Ordner mit fremdem Inhalt -> neu entpackt, Deploy grün" "$EV/bakery-extern-installieren" "$(pkg 0e0e0e0)" "$sum9"
+  check "Wiederverwendung: Inhalt stammt aus dem Paket" sh -c "grep -q GRUEN '$SB/opt/releases/0e0e0e0/vm.js'"
   expect 1 "vm-deploy: unbekannter Host (nicht in known_hosts) -> Abbruch" env VM_KNOWN_HOSTS="$SB/leer" bash "$EV/vm-deploy.sh" 127.0.0.1 --rollback
   unset BAKERY_EXTERN_OPT BAKERY_EXTERN_VAR BAKERY_EXTERN_ETC BAKERY_EXTERN_USER BAKERY_EXTERN_HEALTH_URL BAKERY_EXTERN_HEALTH_TRIES BAKERY_EXTERN_HEALTH_SLEEP \
     BAKERY_EXTERN_LOCK BAKERY_EXTERN_SYSTEMCTL BAKERY_EXTERN_RUNUSER BAKERY_EXTERN_SQLITE3 BAKERY_EXTERN_NODE BAKERY_EXTERN_NICHT_ROOT \
@@ -1470,12 +1546,13 @@ for (const x of d.write_files) fs.writeFileSync('$TEST_TMP/ci-' + x.path.replace
   check "cloud-init: eingebettetes Caddyfile = deploy/relay/Caddyfile" cmp -s "$TEST_TMP/ci-_usr_local_share_relay_Caddyfile" "$REPO_ROOT/deploy/relay/Caddyfile"
   check "cloud-init: Caddy-Drop-in setzt RELAY_HOST" grep -qx 'Environment=RELAY_HOST=api.xn--bckerei-heusser-0kb.de' "$TEST_TMP/ci-_etc_systemd_system_caddy.service.d_relay.conf"
   check "cloud-init: eingebettete Skripte haben gültige Bash-Syntax" sh -c "bash -n '$CI_INST' && bash -n '$CI_SELF'"
+  check "cloud-init: relay-selbsttest ist byte-gleich zu deploy/extern-vm/relay-selbsttest (vm-einrichten.sh bringt ihn auf ältere VMs)" cmp -s "$CI_SELF" "$REPO_ROOT/deploy/extern-vm/relay-selbsttest"
   check "cloud-init: Caddy-Drop-in legt /run/caddy für den Admin-Socket an (RuntimeDirectory=caddy, 0700)" sh -c "grep -qx 'RuntimeDirectory=caddy' '$TEST_TMP/ci-_etc_systemd_system_caddy.service.d_relay.conf' && grep -qx 'RuntimeDirectoryMode=0700' '$TEST_TMP/ci-_etc_systemd_system_caddy.service.d_relay.conf'"
   check "cloud-init: Selbsttest prüft Admin-Socket 0600 und dass 127.0.0.1:2019 zu ist (auch für den Dienstbenutzer)" sh -c "grep -Fq '600 caddy' '$CI_SELF' && grep -Fq '127.0.0.1/2019' '$CI_SELF' && grep -Fq 'runuser -u \"\$svc\"' '$CI_SELF'"
   check "cloud-init: Pakete sqlite3 und openssl für die App der VM" sh -c "node -e \"const d=JSON.parse(require('fs').readFileSync('$CI_LOAD','utf8'));process.exit(['sqlite3','openssl'].every((p)=>d.packages.includes(p))?0:1)\""
   caddy_key_pinned() {
     grep -Eq '^CADDY_KEY_FPR="65760C51EDEA2017CEA2CA15155B6D79CA56EA34"$' "$CI_INST" && grep -Fq 'exit 1' "$CI_INST" &&
-      grep -Fq 'signed-by=/etc/apt/keyrings/caddy-stable.asc' "$CI_INST" &&
+      grep -Fq 'signed-by=/etc/apt/keyrings/caddy-stable.gpg' "$CI_INST" && grep -Fq 'gpg --homedir "$gnupghome" --batch --export "$CADDY_KEY_FPR"' "$CI_INST" && grep -Fq '"$n" != 1' "$CI_INST" &&
       ! grep -Eq 'curl .*(--insecure| -k )|trusted=yes|apt-key|allow-insecure' "$CI_INST"
   }
   check "cloud-init: Caddy-Schlüssel mit festem Fingerabdruck 6576…EA34, Abbruch bei Abweichung, kein --insecure/trusted=yes" caddy_key_pinned

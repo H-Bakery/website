@@ -28,7 +28,7 @@ fail() { echo "✗ $*"; exit 1; }
 
 echo "== Host-Schlüssel der VM"
 KH=$(mktemp); trap 'rm -f "$KH"' EXIT
-ssh-keyscan -T 10 -t ed25519 "$VM" 2>/dev/null | grep -E "^$VM ssh-ed25519 " > "$KH" || true
+ssh-keyscan -T 10 -t ed25519 "$VM" 2>/dev/null | grep -E "^${VM//./\\.} ssh-ed25519 " > "$KH" || true
 [ -s "$KH" ] || fail "VM antwortet nicht auf Port 22 (läuft sie? cloud-init fertig?)"
 FP=$(ssh-keygen -lf "$KH" | awk '{print $2}')
 [ "$FP" = "$FP_CONSOLE" ] || fail "Schlüssel $FP passt NICHT zur Konsole ($FP_CONSOLE) - nicht einloggen, prüfen"
@@ -36,7 +36,7 @@ echo "✓ $FP = Konsole"
 # Geprüften Hostschlüssel für vm-einrichten.sh/vm-deploy.sh festhalten (nur nach dem Vergleich oben).
 KNOWN="${VM_KNOWN_HOSTS:-$HOME/.config/bakery-vm/known_hosts}"
 mkdir -p "$(dirname "$KNOWN")" && chmod 700 "$(dirname "$KNOWN")"
-{ grep -v "^$VM " "$KNOWN" 2>/dev/null || true; cat "$KH"; } > "$KNOWN.neu" && chmod 600 "$KNOWN.neu" && mv "$KNOWN.neu" "$KNOWN"
+{ grep -v "^${VM//./\\.} " "$KNOWN" 2>/dev/null || true; cat "$KH"; } > "$KNOWN.neu" && chmod 600 "$KNOWN.neu" && mv "$KNOWN.neu" "$KNOWN"
 echo "  geprüfter Hostschlüssel gespeichert: $KNOWN"
 VMSSH=(ssh -i "$VM_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10
        -o UserKnownHostsFile="$KH" -o StrictHostKeyChecking=yes "root@$VM")

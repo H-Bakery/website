@@ -68,6 +68,7 @@ case "$modus" in
     # shellcheck disable=SC1091
     say "== System: $(. /etc/os-release && echo "${PRETTY_NAME:-?}") ($(uname -m))"
     case "$(uname -m)" in x86_64 | aarch64) ;; *) die "unbekannte Architektur $(uname -m)" ;; esac
+    DEBIAN_FRONTEND=noninteractive apt-get update >&2
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl gnupg openssl sqlite3 >&2
 
     say "== Node 22 (NodeSource, fester Schlüssel)"
@@ -131,6 +132,9 @@ ENV
       say "journald-Drop-in installiert"
     fi
     install -m 0755 -o root -g root "$HIER/bakery-extern-installieren" /usr/local/sbin/bakery-extern-installieren
+    # Der Selbsttest ist dieselbe Datei wie in cloud-init.yaml (ein Test vergleicht beide); so bekommt
+    # auch eine VM, deren cloud-init älter ist, die neuen Prüfungen (Admin-Socket, Port 2019).
+    install -m 0755 -o root -g root "$HIER/relay-selbsttest" /usr/local/sbin/relay-selbsttest
     systemctl daemon-reload
     systemctl enable bakery-extern >&2
 

@@ -5,7 +5,7 @@
 #
 #   Browser / Box -> https://{$RELAY_HOST}  (Let's Encrypt, Caddy auf der VM)
 #     /api/extern/*   -> App der VM auf 127.0.0.1:5010, mit CORS (nur hier, nur Caddy), Körper <= 64 KB
-#     /api/sync/v1/*  -> dieselbe App, OHNE CORS, Körper <= 1 MB (Medien-Teile 5 MB)
+#     /api/sync/v1/*  -> dieselbe App, OHNE CORS, Körper <= 1 MiB (Medien-Teile 5 MiB)
 #     alles andere    -> 404 "Nicht gefunden." (auch /gesund: das gibt es nur auf Loopback)
 #     App nicht da    -> 503 "Gerade nicht erreichbar." mit Retry-After 60
 #
@@ -45,6 +45,8 @@
 
 	# Langsame Verbindungen (Slowloris) nach kurzer Zeit trennen.
 	servers {
+		# Anfragen, deren Host nicht zum TLS-Server-Namen (SNI) passt, werden abgewiesen.
+		strict_sni_host on
 		timeouts {
 			read_header 10s
 			read_body 30s
@@ -64,11 +66,11 @@
 	}
 }
 
-# Zur App der VM. Die App sieht nur die Adresse des Gegenübers (X-Forwarded-For wird ersetzt,
-# nie angehängt) und liefert nie CORS: was sie dennoch setzt, wird entfernt.
+# Zur App der VM. Caddy vertraut keinem Proxy davor und ersetzt X-Forwarded-For darum von selbst
+# durch die Adresse des Gegenübers (der Test sendet einen falschen Wert und prüft das). Die App
+# liefert nie CORS: was sie dennoch setzt, wird entfernt.
 (zur_app) {
 	reverse_proxy 127.0.0.1:5010 {
-		header_up X-Forwarded-For {remote_host}
 		header_down -Access-Control-Allow-Origin
 		header_down -Access-Control-Allow-Credentials
 		header_down -Access-Control-Allow-Methods
@@ -114,14 +116,14 @@ http://:80 {
 	# eigenen `handle`, nie auf Site-Ebene. Kein CORS.
 	handle @sync_teil {
 		request_body {
-			max_size 5MB
+			max_size 5MiB
 		}
 		import zur_app
 	}
 
 	handle @sync {
 		request_body {
-			max_size 1MB
+			max_size 1MiB
 		}
 		import zur_app
 	}

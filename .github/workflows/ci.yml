@@ -637,6 +637,11 @@ jobs:
   extern-vm-paket:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
+    # Nur dieser Job darf Attestierungen schreiben (Herkunftsnachweis des Pakets, geprüft von vm-deploy.sh).
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v4
 
@@ -661,9 +666,15 @@ jobs:
         if: steps.vm.outputs.da == 'true'
         run: npm ci
 
-      - name: Bündel bauen
+      # Die Binärdatei von sqlite3 wird hier aus dem Quelltext gebaut (Compiler und Python hat der
+      # Runner), nicht als fertige Datei von einem fremden Server geladen.
+      - name: sqlite3 aus dem Quelltext bauen
         if: steps.vm.outputs.da == 'true'
-        run: npx nx run bakery-api:bundle
+        run: npm rebuild sqlite3 --build-from-source
+
+      - name: Bündel bauen (ohne Nx-Cache)
+        if: steps.vm.outputs.da == 'true'
+        run: npx nx run bakery-api:bundle --skip-nx-cache
 
       - name: Paket bauen
         if: steps.vm.outputs.da == 'true'
@@ -675,6 +686,13 @@ jobs:
       - name: Rauchtest (leeres Netz, nur Loopback)
         if: steps.vm.outputs.da == 'true'
         run: bash deploy/extern-vm/paket-rauchtest.sh "$RUNNER_TEMP/paket/bakery-extern-${GITHUB_SHA:0:12}-linux-x64.tar.gz" --ohne-netz
+
+      # Herkunftsnachweis: vm-deploy.sh prüft ihn mit `gh attestation verify` gegen diesen Workflow.
+      - name: Herkunft bestätigen (Attestierung)
+        if: steps.vm.outputs.da == 'true' && github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ runner.temp }}/paket/bakery-extern-*-linux-x64.tar.gz
 
       - name: Paket hochladen
         if: steps.vm.outputs.da == 'true'
