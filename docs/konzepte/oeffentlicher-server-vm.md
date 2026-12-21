@@ -10,7 +10,7 @@ Wo dieses Dokument etwas annimmt, das nicht im Code geprüft werden konnte, steh
 ## Worum es geht
 
 Kunden-App (`/app/`) und Partnerportal (`/partner/`) liegen statisch auf GitHub Pages und brauchen
-eine API unter `https://api.baeckerei-heusser.de/api/extern/*`. Die Box (Pi beim Inhaber zu Hause,
+eine API unter `https://api.bäckerei-heusser.de/api/extern/*` (Punycode `api.xn--bckerei-heusser-0kb.de`). Die Box (Pi beim Inhaber zu Hause,
 hinter NAT) darf aus dem Internet **nicht** erreichbar sein, auch nicht über einen Tunnel. Darum läuft
 auf der Hetzner-VM eine **kleine eigene App mit eigenen Daten**. Die Box bleibt die Quelle der Wahrheit
 und ruft die VM **nur ausgehend per HTTPS** auf:
@@ -159,8 +159,7 @@ weiter. Bedeutung im Detail:
   bleiben eine Umsetzung. `node:sqlite` hätte keinen Sequelize-Dialekt. WAL und `busy_timeout` wie
   `src/db/database.ts`.
 - **Bündel:** esbuild bündelt für `vm.js` auch die reinen JS-Pakete (express, express-rate-limit,
-  sequelize, jsonwebtoken). Nur `sqlite3` bleibt extern; Sequelize bekommt `dialectModule:
-require('sqlite3')`. **Annahme:** Sequelize lässt sich so bündeln; die übrigen Dialekte werden als
+  sequelize, jsonwebtoken). Nur `sqlite3` bleibt extern; Sequelize bekommt `dialectModule: require('sqlite3')`. **Annahme:** Sequelize lässt sich so bündeln; die übrigen Dialekte werden als
   `external` markiert. Das prüft der erste Bauschritt (T2), sonst bleiben die Pakete extern wie beim
   Box-Bündel.
 
@@ -201,7 +200,7 @@ require('sqlite3')`. **Annahme:** Sequelize lässt sich so bündeln; die übrige
 | `/etc/bakery-extern/vm-sync.key`     | privater Ed25519-Schlüssel der VM für Antwortsignaturen (root:root 600, `LoadCredential`) |
 | `/etc/bakery-extern/box.pub`         | öffentlicher Ed25519-Schlüssel der Box; optional `box-neu.pub` für einen Wechsel (§4.2)   |
 
-`env`: `PORT=5010`, `DB_PATH`, `MEDIEN_DIR`, `EXTERN_BASIS_URL=https://api.baeckerei-heusser.de`,
+`env`: `PORT=5010`, `DB_PATH`, `MEDIEN_DIR`, `EXTERN_BASIS_URL=https://api.xn--bckerei-heusser-0kb.de`,
 `MEDIEN_MAX_MB=2048`, `BOX_STILL_MIN=15`, `SNAPSHOT_MAX_ALTER_TAGE=7`, `PARTNER=aus`.
 
 `bakery-extern.service`:
@@ -324,8 +323,7 @@ Die Caddyfile in `deploy/relay/` wird so geändert (sie bleibt in `cloud-init.ya
 - **Keine Sperre je Karte beim Anmelden:** das Geheimnis hat 256 Bit, Raten ist aussichtslos. Eine
   Sperre je Kartennummer würde nur Fremden erlauben, eine Karte auszusperren (die Review-Lehre aus dem
   Partner-Login: verzögern, nie sperren).
-- **Karte sperren** geschieht nur auf der Box (Inhaber). Der nächste Abgleich schickt `status:
-gesperrt` hoch. Die VM setzt den Status, beendet alle Sitzungen der Karte (`revokeAccountSessions`)
+- **Karte sperren** geschieht nur auf der Box (Inhaber). Der nächste Abgleich schickt `status: gesperrt` hoch. Die VM setzt den Status, beendet alle Sitzungen der Karte (`revokeAccountSessions`)
   und lehnt Anmeldungen ab (401 `invalid_credentials`, wie heute). Jede Anfrage prüft das Konto
   (`isActive`), also wirkt die Sperre sofort nach dem Push. Verzögerung: höchstens ein Takt (≤ 1 min),
   bei Box offline entsprechend länger.
@@ -336,7 +334,7 @@ gesperrt` hoch. Die VM setzt den Status, beendet alle Sitzungen der Karte (`revo
 
 ### 4.1 Grundsätze
 
-- **Nur die Box ruft.** Endpunkte unter `https://api.baeckerei-heusser.de/api/sync/v1/*`. Sie sind
+- **Nur die Box ruft.** Endpunkte unter `https://api.xn--bckerei-heusser-0kb.de/api/sync/v1/*`. Sie sind
   öffentlich erreichbar (die Box kommt aus dem Internet, ihre IP wechselt), aber ohne CORS und ohne
   gültige Signatur nutzlos.
 - **Die Box gewinnt immer.** Was die Box schickt, überschreibt die VM. Was die VM liefert, prüft die
@@ -469,8 +467,7 @@ wiederholbar.
 ```
 
 - Die Box rechnet `stand` (`cardBalance`), `eingeloest` und die letzten 10 `verlauf`-Zeilen mit Text
-  wie heute in `stand()`. Die VM setzt daraus mit `composeStand(kundenkarte-Snapshot, zustand,
-heute)` die bekannte Antwort von `GET /kunde/karte` zusammen (`praemieBereit`, Gutscheine nach
+  wie heute in `stand()`. Die VM setzt daraus mit `composeStand(kundenkarte-Snapshot, zustand, heute)` die bekannte Antwort von `GET /kunde/karte` zusammen (`praemieBereit`, Gutscheine nach
   Datum gefiltert).
 - Unbekannte Kartennummer → Ergebnis `unbekannt` für diese Zeile (nur nach einem Neuaufbau möglich,
   dann folgt `register`).
@@ -530,8 +527,7 @@ Ablauf auf der Box (`eingang.service.ingestVonVm`, ersetzt `ingestApp`):
 **Status (Box → VM).** Für jeden App-Eintrag rechnet die Box die Sicht der App:
 
 - mit der heutigen Logik aus `appOrdersOf`, ausgelagert in eine Funktion `appOrderDto(entry, preorder)`;
-- `status` eingegangen/rueckfrage/bestaetigt/abgelehnt, `rueckfrage`, `bestaetigt {abholtag, abholzeit,
-storniert}`, `reference`;
+- `status` eingegangen/rueckfrage/bestaetigt/abgelehnt, `rueckfrage`, `bestaetigt {abholtag, abholzeit, storniert}`, `reference`;
 - sie schickt `PUT /bestellungen/status` `[{ vmId, …, version }]`.
 
 Kandidaten wie bei Karten: geänderte Einträge (`updated_at`) und Vorbestellungen mit `inboxId`-Bezug,
@@ -641,8 +637,7 @@ VM.
 **Ablauf und Löschen:**
 
 - Ein Link gilt 24 h (Meta holt Videos teils verzögert ab).
-- Ist der Beitrag fertig (veröffentlicht oder endgültig fehlgeschlagen), schickt die Box `DELETE
-/api/sync/v1/medien/:id`.
+- Ist der Beitrag fertig (veröffentlicht oder endgültig fehlgeschlagen), schickt die Box `DELETE /api/sync/v1/medien/:id`.
 - Das Aufräumen auf der VM löscht abgelaufene Dateien und Teile, die älter als 2 h sind.
 
 **Änderung auf der Box:**
@@ -709,15 +704,15 @@ Für den Entwurf in PR #278 (er nennt Hetzner schon; die Speicherung muss er jet
 
 `src/services/extern-sync/` (in `app.ts` gestartet, wenn `EXTERN_SYNC=an`):
 
-| Variable                   | Vorgabe                       | Bedeutung                                                     |
-| -------------------------- | ----------------------------- | ------------------------------------------------------------- |
-| `EXTERN_SYNC`              | aus                           | `an` startet den Takt                                         |
-| `EXTERN_VM_URL`            | -                             | `https://api.baeckerei-heusser.de` (nur https, ohne Pfad)     |
-| `EXTERN_SYNC_INTERVALL_S`  | 60                            | 15–3600                                                       |
-| `EXTERN_SYNC_KEY_FILE`     | `/etc/bakery/extern-sync.key` | privater Ed25519-Schlüssel der Box (von `install.sh` erzeugt) |
-| `EXTERN_VM_PUBKEY_FILE`    | `/etc/bakery/extern-vm.pub`   | öffentlicher Schlüssel der VM                                 |
-| `EXTERN_BASIS_URL`         | -                             | Präfix-Prüfung der Medien-URL (§6)                            |
-| `EXTERN_VM_UNSICHER_LOKAL` | -                             | nur Entwicklung: `http://127.0.0.1:<port>` erlaubt            |
+| Variable                   | Vorgabe                       | Bedeutung                                                       |
+| -------------------------- | ----------------------------- | --------------------------------------------------------------- |
+| `EXTERN_SYNC`              | aus                           | `an` startet den Takt                                           |
+| `EXTERN_VM_URL`            | -                             | `https://api.xn--bckerei-heusser-0kb.de` (nur https, ohne Pfad) |
+| `EXTERN_SYNC_INTERVALL_S`  | 60                            | 15–3600                                                         |
+| `EXTERN_SYNC_KEY_FILE`     | `/etc/bakery/extern-sync.key` | privater Ed25519-Schlüssel der Box (von `install.sh` erzeugt)   |
+| `EXTERN_VM_PUBKEY_FILE`    | `/etc/bakery/extern-vm.pub`   | öffentlicher Schlüssel der VM                                   |
+| `EXTERN_BASIS_URL`         | -                             | Präfix-Prüfung der Medien-URL (§6)                              |
+| `EXTERN_VM_UNSICHER_LOKAL` | -                             | nur Entwicklung: `http://127.0.0.1:<port>` erlaubt              |
 
 Fehlt etwas oder ist es ungültig, startet der Dienst nicht. Es gibt eine Warnung ohne Werte, und
 `health.sh` meldet „OFFEN“. `env.ts` bekommt die Prüfungen wie bei `ZEITERFASSUNG_*`.
@@ -768,7 +763,7 @@ Die Prüfung an der Theke (`scan`) nimmt den Schlüssel aus `qr_schluessel` stat
 | … mit QR-Schlüsseln                                      | kann gültige QR-Codes fremder Karten zeigen und an der Theke Prämie/Gutschein einlösen                                                                                                                                          | braucht dafür persönliche Anwesenheit; geringer Wert. Abhilfe: Schlüsselwechsel aller Karten (Box würfelt neu, `register` mit `ersetzen: true`; die App holt den neuen Schlüssel beim nächsten Öffnen mit Netz)                                                                                                                                                                                                                                                                   |
 | **Signaturschlüssel der Box gestohlen** (Box übernommen) | dann ist die Box selbst verloren - deutlich schlimmer als dieser Pfad                                                                                                                                                           | Schlüssel nur auf der Box (640, root:bakery); Wechsel über `box-neu.pub`                                                                                                                                                                                                                                                                                                                                                                                                          |
 | **Daten auf der VM-Platte gestohlen** (Backup, Snapshot) | Kartenhashes, QR-Schlüssel, offene Bestellungen                                                                                                                                                                                 | kein Backup/Snapshot (§2.5); kein Geheimnis, mit dem man die Box spielen könnte (nur öffentlicher Schlüssel)                                                                                                                                                                                                                                                                                                                                                                      |
-| **DNS bei STRATO oder Zertifikat fehlausgestellt**       | ein Betrüger mit gültigem Zertifikat für `api.baeckerei-heusser.de` kann Kundschaft auf eine falsche API lenken und mitlesen, was die Box hochschickt (Kartenstände, Status, Rückfragen)                                        | Antwortsignatur: die Box nimmt von ihm keine Karten/Bestellungen an. Gegen das Mitlesen: **CAA-Eintrag** bei STRATO nur für Let's Encrypt mit `accounturi` des Caddy-Kontos, 2FA bei STRATO (Inhaber). Der Rest bleibt Restrisiko (dieselbe Lage wie bei jeder Webseite)                                                                                                                                                                                                          |
+| **DNS bei STRATO oder Zertifikat fehlausgestellt**       | ein Betrüger mit gültigem Zertifikat für `api.xn--bckerei-heusser-0kb.de` kann Kundschaft auf eine falsche API lenken und mitlesen, was die Box hochschickt (Kartenstände, Status, Rückfragen)                                  | Antwortsignatur: die Box nimmt von ihm keine Karten/Bestellungen an. Gegen das Mitlesen: **CAA-Eintrag** bei STRATO nur für Let's Encrypt mit `accounturi` des Caddy-Kontos, 2FA bei STRATO (Inhaber). Der Rest bleibt Restrisiko (dieselbe Lage wie bei jeder Webseite)                                                                                                                                                                                                          |
 | **Wiederholung (Replay)**                                | eine mitgeschnittene Anfrage der Box erneut senden                                                                                                                                                                              | TLS; Zeitfenster ±5 min; Nonce 10 min gespeichert; Abgleich-Aufrufe sind ohnehin idempotent                                                                                                                                                                                                                                                                                                                                                                                       |
 | **Uhren laufen auseinander**                             | Signaturen ungültig (Abgleich steht), Daten falsch datiert                                                                                                                                                                      | beide Seiten mit NTP (`systemd-timesyncd`); `hallo` liefert die Uhrzeit der VM, die Box warnt ab 60 s Abweichung; Datumsregeln der Box nutzen `eingegangenAm` nur innerhalb der Grenzen aus §4.6                                                                                                                                                                                                                                                                                  |
 | **Box lange offline**                                    | Bestellungen warten, Kundschaft sieht „eingegangen“                                                                                                                                                                             | Deckel 30 offene; heute-Bestellungen nach 15 min abgelehnt (§5.3); Sortiment älter als 7 Tage = keine Bestellungen; Löschung 3 Tage nach Abholtag                                                                                                                                                                                                                                                                                                                                 |

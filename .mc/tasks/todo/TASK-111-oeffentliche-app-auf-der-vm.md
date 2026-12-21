@@ -221,11 +221,11 @@ Fertig, wenn:
 2. Mac: `bash deploy/extern-vm/vm-einrichten.sh <vm> <öffentlicher Schlüssel der Box>`. Den
    ausgegebenen öffentlichen Schlüssel der VM auf der Box nach `/etc/bakery/extern-vm.pub` legen.
 3. Mac: `bash deploy/extern-vm/vm-deploy.sh --run <CI-Lauf>` (Paket aus CI).
-4. Box: in `bakery.env` `EXTERN_SYNC=an`, `EXTERN_VM_URL=https://api.baeckerei-heusser.de` eintragen,
+4. Box: in `bakery.env` `EXTERN_SYNC=an`, `EXTERN_VM_URL=https://api.xn--bckerei-heusser-0kb.de` eintragen,
    API neu starten. In der Verwaltung prüfen, dass die Kachel „Online-Bestellungen“ einen Abgleich
    zeigt. `HEALTH_CHECKS` um `extern-sync` ergänzen.
 5. Prüfen: `SELECT COUNT(*) FROM kunden_karten` auf der Box war vor dem Rollout 0 (Annahme §3.1).
-6. GitHub: Repository-Variable `EXTERN_API_URL=https://api.baeckerei-heusser.de` setzen, Pages-Workflow
+6. GitHub: Repository-Variable `EXTERN_API_URL=https://api.xn--bckerei-heusser-0kb.de` setzen, Pages-Workflow
    neu laufen lassen (Apps und CSP bekommen die Adresse zur Bauzeit).
 7. Testbestellung von einem fremden Handy: Karte anlegen, bestellen, an der Theke übernehmen, Status in
    der App.
