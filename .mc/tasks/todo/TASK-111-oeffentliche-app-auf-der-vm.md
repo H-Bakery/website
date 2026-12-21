@@ -263,11 +263,11 @@ Dateien: `services/extern-medien.ts`, `services/beitraege.service.ts`,
 
 Fertig, wenn:
 
-- [ ] Instagram-Bild, -Story und Facebook-Video bekommen URLs der VM (Adapter-Tests mit Attrappe)
-- [ ] Upload-Zeit zählt nicht ins Adapter-Budget von 90 s
-- [ ] `DELETE` kommt direkt nach `FINISHED` bzw. Video-ID (Test mit Attrappe), nicht erst nach dem
+- [x] Instagram-Bild, -Story und Facebook-Video bekommen URLs der VM (Adapter-Tests mit Attrappe)
+- [x] Upload-Zeit zählt nicht ins Adapter-Budget von 90 s
+- [x] `DELETE` kommt direkt nach `FINISHED` bzw. Video-ID (Test mit Attrappe), nicht erst nach dem
       Veröffentlichen
-- [ ] Abbruch mitten im Upload wird beim nächsten Versuch fortgesetzt
+- [x] Abbruch mitten im Upload wird beim nächsten Versuch fortgesetzt
 
 ### T6 - Ende zu Ende und Doku (zuletzt)
 

@@ -1,7 +1,8 @@
 /**
  * TASK-102 auf der echten API (Graph API als Attrappe): Zustand der Kanäle
  * (nur Inhaber), Veröffentlichen auf Instagram/Facebook mit verständlichem
- * Fehler bei abgelaufenem Token, Tagesgrenze, öffentlicher Medien-Link.
+ * Fehler bei abgelaufenem Token, Tagesgrenze, Medien für Meta über die VM
+ * (TASK-111 T5, VM als Attrappe).
  */
 import * as fs from 'fs'
 import * as path from 'path'
@@ -9,10 +10,6 @@ import * as path from 'path'
 import request from 'supertest'
 import sharp from 'sharp'
 
-import {
-  createExternApp,
-  type ExternModule,
-} from '../../src/routes/extern.routes'
 import { ExternMedien } from '../../src/services/extern-medien'
 import { MetaKanaele } from '../../src/services/beitraege-kanaele'
 import {
@@ -22,6 +19,7 @@ import {
 } from '../../src/services/meta/graph'
 import { bearer, sessionFor } from '../helpers/auth'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
+import { createFakeVm } from '../helpers/fakeVm'
 import { makeProductsDir, removeTempDirs, tempDir } from '../helpers/hqProducts'
 
 const TOKEN = 'test-agent-token-0123456789abcdef-xyz'
@@ -30,6 +28,23 @@ let NOW = new Date('2026-12-15T10:00:00.000Z')
 
 let api: TestApp
 let calls: string[] = []
+let igBodies: URLSearchParams[] = []
+/** Zeit der Adapter in Tests mit Zeitbudget (`null` = echte Uhr). */
+let fakeClock: number | null = null
+/** Störung der VM-Aufrufe (wirft = Netzfehler). */
+let vmStoerung: ((methode: string) => void) | null = null
+let containerStatus = 'FINISHED'
+let fbBodies: URLSearchParams[] = []
+/** Die VM als Attrappe; ihre Aufrufe landen in `calls`, damit die Reihenfolge zu Meta sichtbar ist. */
+const vm = createFakeVm({
+  basis: 'https://beispiel.test',
+  now: () => NOW,
+  log: { push: (x: string) => calls.push(x) } as string[],
+  // Jeder Aufruf zur VM „dauert“ 200 s (Upload mit 3 Aufrufen = 10 min)
+  nachAufruf: (req) => {
+    if (fakeClock !== null && req.methode !== 'DELETE') fakeClock += 200_000
+  },
+})
 let tokenExpired = false
 let limits: { tageslimit: number }
 const tokens: Record<string, Record<string, string>> = {}
@@ -65,8 +80,18 @@ const fetchFake: FetchLike = async (url, init) => {
   if (p === '5555_1') {
     return ok({ permalink_url: 'https://www.facebook.com/5555/posts/1' })
   }
-  if (p === '1789/media') return ok({ id: 'c1' })
-  if (p === 'c1') return ok({ status_code: 'FINISHED' })
+  if (p === '1789/media') {
+    igBodies.push(new URLSearchParams(String(init?.body ?? '')))
+    return ok({ id: '1701' })
+  }
+  if (p === '5555/videos') {
+    fbBodies.push(new URLSearchParams(String(init?.body ?? '')))
+    return ok({ id: 'v1' })
+  }
+  if (p === 'v1') {
+    return ok({ permalink_url: 'https://www.facebook.com/5555/videos/1' })
+  }
+  if (p === '1701') return ok({ status_code: containerStatus })
   if (p === '1789/media_publish') return ok({ id: 'm1' })
   if (p === 'm1') return ok({ permalink: 'https://www.instagram.com/p/test/' })
   if (p === '5555/feed') return ok({ id: '5555_1' })
@@ -100,12 +125,19 @@ beforeAll(async () => {
     config: meta.client.cfg,
     fetch: fetchFake,
     now: () => NOW,
-    pollMs: 0,
-    sleep: async () => undefined,
+    pollMs: 1000,
+    clock: () => fakeClock ?? Date.now(),
+    sleep: async (ms: number) => {
+      if (fakeClock !== null) fakeClock += ms
+    },
     extern: new ExternMedien({
-      secret: 'k'.repeat(40),
       basisUrl: 'https://beispiel.test',
+      transport: (r) => {
+        vmStoerung?.(r.methode)
+        return vm.transport(r)
+      },
       now: () => NOW,
+      sleep: async () => undefined,
     }),
   })
   api = await createTestApp({
@@ -290,114 +322,253 @@ describe('Veröffentlichen', () => {
   })
 })
 
-describe('Öffentlicher Medien-Link und Bilder für Instagram', () => {
-  const e = () =>
-    new ExternMedien({
-      secret: 'k'.repeat(40),
-      basisUrl: 'https://beispiel.test',
-      now: () => NOW,
+function mp4(seconds = 12): Buffer {
+  const ftyp = Buffer.concat([
+    Buffer.from([0, 0, 0, 16]),
+    Buffer.from('ftypisom', 'latin1'),
+    Buffer.alloc(4),
+  ])
+  const body = Buffer.alloc(100)
+  body.writeUInt32BE(1000, 12)
+  body.writeUInt32BE(Math.round(seconds * 1000), 16)
+  const mvhd = Buffer.concat([
+    Buffer.from([0, 0, 0, 0]),
+    Buffer.from('mvhd', 'latin1'),
+    body,
+  ])
+  mvhd.writeUInt32BE(mvhd.length, 0)
+  const moov = Buffer.concat([
+    Buffer.from([0, 0, 0, 0]),
+    Buffer.from('moov', 'latin1'),
+    mvhd,
+  ])
+  moov.writeUInt32BE(moov.length, 0)
+  return Buffer.concat([ftyp, moov])
+}
+
+async function uploadVideo(): Promise<{ id: number }> {
+  const res = await request(api.app)
+    .post('/api/beitraege/medien')
+    .set(tokens['verkauf'])
+    .set('Content-Type', 'video/mp4')
+    .send(mp4())
+  expect(res.status).toBe(201)
+  return res.body.data.medium
+}
+
+async function draft(
+  medien: number[],
+  art = 'sonstiges',
+  kanaele = ['instagram']
+) {
+  const d = await request(api.app)
+    .post('/api/beitraege/agent/entwuerfe')
+    .set(agent())
+    .send({
+      art,
+      texte: Object.fromEntries(kanaele.map((k) => [k, 'Text'])),
+      kanaele,
+      medien,
     })
-  const get = (token: string) =>
-    request(api.app).get(`/api/extern/medien/${token}`)
-  const tokenFor = (
-    medienId: number,
-    beitragId: number,
-    variante: 'original' | 'feed' | 'story'
-  ) => e().token({ medienId, beitragId, variante })
-  async function draft(medien: number[], art = 'sonstiges') {
-    const d = await request(api.app)
-      .post('/api/beitraege/agent/entwuerfe')
-      .set(agent())
-      .send({
-        art,
-        texte: { instagram: 'Text' },
-        kanaele: ['instagram'],
-        medien,
-      })
-    expect(d.status).toBe(201)
-    return d.body.data.id as number
-  }
+  expect(d.status).toBe(201)
+  return d.body.data.id as number
+}
 
-  it('C1: nur für das Medium dieses Beitrags, solange der Beitrag veröffentlicht wird oder wurde', async () => {
-    const m = await upload()
-    const other = await upload()
-    const id = await draft([m.id])
-    // Entwurf: noch nicht öffentlich
-    expect((await get(tokenFor(m.id, id, 'original'))).status).toBe(404)
-    await request(api.app)
-      .post(`/api/beitraege/${id}/freigeben`)
-      .set(tokens['inhaber'])
-    await runJob()
-    const ok = await get(tokenFor(m.id, id, 'original'))
-    expect(ok.status).toBe(200)
-    expect(ok.headers['content-type']).toMatch(/image\/jpeg/)
-    expect(ok.headers['x-content-type-options']).toBe('nosniff')
-    // fremdes Medium, fremder Beitrag, kaputter und abgelaufener Token
-    expect((await get(tokenFor(other.id, id, 'original'))).status).toBe(404)
-    expect((await get(tokenFor(m.id, id + 999, 'original'))).status).toBe(404)
-    expect((await get('murks')).status).toBe(404)
-    const late = new ExternMedien({
-      secret: 'k'.repeat(40),
-      basisUrl: 'https://beispiel.test',
-      now: () => new Date(NOW.getTime() - 2 * 3600 * 1000),
-    }).token({ medienId: m.id, beitragId: id, variante: 'original' })
-    expect((await get(late)).status).toBe(404)
+async function freigeben(id: number) {
+  await request(api.app)
+    .post(`/api/beitraege/${id}/freigeben`)
+    .set(tokens['inhaber'])
+  await runJob()
+  return (
+    await request(api.app).get(`/api/beitraege/${id}`).set(tokens['verkauf'])
+  ).body.data
+}
+
+describe('Medien über die VM und Bilder für Instagram (TASK-111 T5)', () => {
+  beforeEach(() => {
+    limits.tageslimit = 50
+    calls = []
+    igBodies = []
+    fbBodies = []
+    vm.verlauf.length = 0
+    vm.aufrufe.length = 0
   })
 
-  it('TASK-104: der Medien-Link läuft über den Extern-Router und den eigenen Listener (:5001-App)', async () => {
+  it('Instagram-Bild: Upload der Feed-Variante vor dem Container, DELETE direkt nach FINISHED, vor media_publish', async () => {
     const m = await upload()
     const id = await draft([m.id])
-    await request(api.app)
-      .post(`/api/beitraege/${id}/freigeben`)
-      .set(tokens['inhaber'])
-    await runJob()
-    const url = e().oeffentlicheMedienUrl(m.id, {
-      beitragId: id,
-      variante: 'feed',
-    })!
-    expect(url).toMatch(/^https:\/\/beispiel\.test\/api\/extern\/medien\//)
-    const token = url.split('/').pop()!
-    const externApp = createExternApp(api.app.locals['extern'] as ExternModule)
-    const ok = await request(externApp).get(`/api/extern/medien/${token}`)
-    expect(ok.status).toBe(200)
-    expect(ok.headers['content-type']).toMatch(/image\/jpeg/)
-    expect(
-      (await request(externApp).get('/api/extern/medien/murks')).status
-    ).toBe(404)
-    // nur lesen: POST wird abgewiesen, und auf dem Listener gibt es nichts anderes als /api/extern
-    expect(
-      (await request(externApp).post(`/api/extern/medien/${token}`)).status
-    ).toBe(405)
-    expect((await request(externApp).get('/api/beitraege')).status).toBe(404)
+    // Entwurf und Freigabe laden nichts hoch: erst das Veröffentlichen
+    expect(vm.aufrufe).toHaveLength(0)
+    const beitrag = await freigeben(id)
+    expect(beitrag.ergebnisse.instagram.ok).toBe(true)
+    const vmCalls = calls.filter((c) => c.startsWith('VM'))
+    expect(vmCalls).toEqual([
+      'VM anlegen',
+      'VM teil 0',
+      'VM fertig',
+      'VM löschen',
+    ])
+    const reihenfolge = calls.filter((c) =>
+      /^(VM |POST 1789\/media|GET 1701)/.test(c)
+    )
+    expect(reihenfolge).toEqual([
+      'VM anlegen',
+      'VM teil 0',
+      'VM fertig',
+      'POST 1789/media',
+      'GET 1701',
+      'VM löschen',
+      'POST 1789/media_publish',
+    ])
+    expect(calls.indexOf('VM löschen')).toBeLessThan(
+      calls.indexOf('POST 1789/media_publish')
+    )
+    // Meta bekommt die URL der VM, nie eine Adresse der Box
+    expect(igBodies[0].get('image_url')).toBe(vm.verlauf[0].url)
+    expect(vm.verlauf[0].url).toMatch(
+      /^https:\/\/beispiel\.test\/api\/extern\/medien\/[A-Za-z0-9_-]{43}$/
+    )
+    expect(vm.dateien.size).toBe(0)
   })
 
-  it('B1/B2: Feed-Bild: sRGB-JPEG, höchstens 1440 px, Seitenverhältnis 4:5 bis 1,91:1 (aufgefüllt, nicht beschnitten); Story 9:16', async () => {
+  it('B1/B2: hochgeladen wird die fertige Variante (Feed: höchstens 1440 px, 4:5 bis 1,91:1, sRGB; Story 1080x1920), das Original bleibt', async () => {
     const wide = await upload(2400, 400) // 6:1
     const tall = await upload(600, 1800) // 1:3
     const id = await draft([wide.id, tall.id])
-    await request(api.app)
-      .post(`/api/beitraege/${id}/freigeben`)
-      .set(tokens['inhaber'])
-    await runJob()
-    const feedWide = await get(tokenFor(wide.id, id, 'feed'))
-    expect(feedWide.status).toBe(200)
-    const m1 = await sharp(feedWide.body).metadata()
+    await freigeben(id)
+    expect(vm.verlauf).toHaveLength(2)
+    const m1 = await sharp(vm.verlauf[0].bytes).metadata()
     expect(m1.format).toBe('jpeg')
     expect(m1.width).toBeLessThanOrEqual(1440)
     expect((m1.width as number) / (m1.height as number)).toBeLessThanOrEqual(
       1.915
     )
     expect(m1.space).toBe('srgb')
-    const feedTall = await get(tokenFor(tall.id, id, 'feed'))
-    const m2 = await sharp(feedTall.body).metadata()
+    const m2 = await sharp(vm.verlauf[1].bytes).metadata()
     expect((m2.width as number) / (m2.height as number)).toBeGreaterThanOrEqual(
       0.795
     )
-    const story = await get(tokenFor(tall.id, id, 'story'))
-    const m3 = await sharp(story.body).metadata()
+    // Story: eigene Variante
+    vm.verlauf.length = 0
+    const s = await draft([tall.id], 'story')
+    await freigeben(s)
+    const m3 = await sharp(vm.verlauf[0].bytes).metadata()
     expect([m3.width, m3.height]).toEqual([1080, 1920])
-    // Das Original bleibt unverändert
-    const original = await get(tokenFor(wide.id, id, 'original'))
-    expect((await sharp(original.body).metadata()).width).toBe(1600)
+  })
+
+  it('Facebook-Video: URL der VM als file_url, DELETE gleich nach der Video-ID', async () => {
+    const v = await uploadVideo()
+    const id = await draft([v.id], 'sonstiges', ['facebook'])
+    const beitrag = await freigeben(id)
+    expect(beitrag.ergebnisse.facebook.ok).toBe(true)
+    expect(fbBodies[0].get('file_url')).toBe(vm.verlauf[0].url)
+    expect(vm.verlauf[0].mime).toBe('video/mp4')
+    expect(calls.filter((c) => c.startsWith('VM'))).toEqual([
+      'VM anlegen',
+      'VM teil 0',
+      'VM fertig',
+      'VM löschen',
+    ])
+    expect(calls.indexOf('POST 5555/videos')).toBeLessThan(
+      calls.indexOf('VM löschen')
+    )
+    expect(vm.dateien.size).toBe(0)
+  })
+
+  it('Facebook-Foto geht als Datei an Meta, die VM wird nicht angefasst', async () => {
+    const m = await upload()
+    const id = await draft([m.id], 'sonstiges', ['facebook'])
+    await freigeben(id)
+    expect(vm.aufrufe).toHaveLength(0)
+  })
+
+  it('Fehler vor Meta (VM antwortet nicht): Beitrag „fehler“ mit festem Text, nichts bei Meta, nichts auf der VM', async () => {
+    const m = await upload()
+    const id = await draft([m.id])
+    vmStoerung = (methode) => {
+      if (methode === 'PUT') throw new Error('Netz')
+    }
+    try {
+      const beitrag = await freigeben(id)
+      expect(beitrag.status).toBe('fehler')
+      expect(beitrag.ergebnisse.instagram.fehler).toMatch(/öffentliche Server/)
+      expect(calls).not.toContain('POST 1789/media')
+      // höchstens ein angefangener Upload ohne Link (die VM räumt ihn nach einer Stunde auf)
+      expect([...vm.dateien.values()].some((d) => d.url)).toBe(false)
+    } finally {
+      vmStoerung = null
+    }
+  })
+
+  it('Upload-Zeit zählt nicht ins Zeitbudget des Adapters (90 s): 10 Minuten Upload, trotzdem veröffentlicht', async () => {
+    const m = await upload()
+    const id = await draft([m.id])
+    fakeClock = 0
+    try {
+      const beitrag = await freigeben(id)
+      expect(JSON.stringify(beitrag.ergebnisse.instagram)).toContain(
+        '"ok":true'
+      )
+      // mindestens zwei Aufrufe zur VM zu je 200 s: weit über den 90 s des Adapters
+      expect(fakeClock).toBeGreaterThanOrEqual(400_000)
+      expect(calls).toContain('POST 1789/media_publish')
+    } finally {
+      fakeClock = null
+    }
+  })
+
+  it('Container noch nicht FINISHED: die Datei bleibt (Meta holt sie vielleicht noch); die Wiederholung lädt nicht neu hoch und löscht nach FINISHED', async () => {
+    const m = await upload()
+    const id = await draft([m.id])
+    containerStatus = 'IN_PROGRESS'
+    fakeClock = 0
+    try {
+      const erster = await freigeben(id)
+      expect(erster.status).toBe('fehler')
+      expect(erster.ergebnisse.instagram.zustand.containerId).toBe('1701')
+      expect(calls).not.toContain('VM löschen')
+      expect(vm.dateien.size).toBe(1)
+      containerStatus = 'FINISHED'
+      calls.length = 0
+      const retry = await request(api.app)
+        .post(`/api/beitraege/${id}/erneut`)
+        .set(tokens['inhaber'])
+      expect(retry.status).toBe(200)
+      await runJob()
+      const zweiter = (
+        await request(api.app)
+          .get(`/api/beitraege/${id}`)
+          .set(tokens['verkauf'])
+      ).body.data
+      expect(JSON.stringify(zweiter.ergebnisse.instagram)).toContain(
+        '"ok":true'
+      )
+      // der Container ist angelegt: keine neue Datei, kein neuer Container
+      expect(calls).not.toContain('VM anlegen')
+      expect(calls).not.toContain('POST 1789/media')
+      expect(calls).toContain('POST 1789/media_publish')
+    } finally {
+      containerStatus = 'FINISHED'
+      fakeClock = null
+    }
+  })
+
+  it('Container nicht verarbeitbar (ERROR): endgültiger Fehler, die Datei wird sofort gelöscht', async () => {
+    const m = await upload()
+    const id = await draft([m.id])
+    containerStatus = 'ERROR'
+    try {
+      const beitrag = await freigeben(id)
+      expect(beitrag.status).toBe('fehler')
+      expect(calls).toContain('VM löschen')
+      expect(vm.dateien.size).toBe(0)
+    } finally {
+      containerStatus = 'FINISHED'
+    }
+  })
+
+  it('Der alte Medien-Link der Box gibt es nicht mehr: /api/extern/medien/<token> antwortet 404', async () => {
+    const res = await request(api.app).get('/api/extern/medien/irgendwas.abc')
+    expect(res.status).toBe(404)
   })
 })

@@ -2029,7 +2029,6 @@ describe('Veraltete Beiträge, Zeitlimit, Neuversuch, Aufräumen', () => {
         whatsapp: { publish: async () => ({}) },
         facebook: createFacebookAdapter(
           new GraphClient(config, fetchFake as any),
-          undefined,
           {}
         ),
       }
@@ -2111,7 +2110,6 @@ describe('Veraltete Beiträge, Zeitlimit, Neuversuch, Aufräumen', () => {
       }
       h.adapter = createFacebookAdapter(
         new GraphClient(config, fetchFake as any),
-        undefined,
         {}
       )
       return h

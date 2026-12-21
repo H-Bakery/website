@@ -6,7 +6,7 @@ WhatsApp bleibt **halbautomatisch** („Für WhatsApp-Status teilen“, von Hand
 
 Code (alles unter `apps/bakery-api/src/services/`): `meta/graph.ts` (Client, Fehlertexte,
 Token-Prüfung), `beitraege-meta.adapter.ts` (Instagram, Facebook), `beitraege-bild.ts` (Bilder
-ableiten), `beitraege-kanaele.ts` (Zustand, Verdrahtung), `extern-medien.ts` (Medien-Links).
+ableiten), `beitraege-kanaele.ts` (Zustand, Verdrahtung), `extern-medien.ts` (Medien für Meta über die VM).
 
 ## Kanäle und Einstellungen
 
@@ -30,8 +30,8 @@ warnt beim Start laut, wenn eine dieser Dateien für andere lesbar ist.
 | `IG_USER_ID`                          | ID des Instagram-Business-Kontos                                                                                                                                                 |
 | `FB_PAGE_ID`                          | ID der Facebook-Seite                                                                                                                                                            |
 | `META_APP_ID`, `META_APP_SECRET_FILE` | **im Runbook Pflicht**: `debug_token` läuft mit dem App-Token. Ohne beides bleibt nur `GET /me` („verbunden, Ablauf unbekannt“); Rechte und Ablauf lassen sich dann nicht prüfen |
-| `EXTERN_BASIS_URL`                    | öffentliche `https://`-Basis ohne Pfad (für Instagram, s. u.)                                                                                                                    |
-| `EXTERN_MEDIEN_SECRET_FILE`           | Datei mit dem Signier-Geheimnis der Medien-Links (mind. 32 Zeichen); `install.sh` erzeugt `/etc/bakery/extern-medien-secret`. `EXTERN_MEDIEN_SECRET` (direkt) geht auch          |
+| `EXTERN_BASIS_URL`                    | öffentliche `https://`-Basis der VM ohne Pfad: die Medien-URL muss mit `<EXTERN_BASIS_URL>/api/extern/medien/` beginnen (s. u.)                                                  |
+| `EXTERN_SYNC`, `EXTERN_VM_URL`, …     | Weg zur VM (TASK-111): Medien gehen nur bei `EXTERN_SYNC=an` hoch, signiert mit `extern-sync.key`; Schlüsselnamen und Pflichtfelder in [extern-sync.md](./extern-sync.md)        |
 | `BEITRAEGE_TAGESLIMIT`                | höchstens so viele Beiträge je Kanal in 24 Stunden (Standard 6, höchstens 50)                                                                                                    |
 
 Die Graph-API-Version ist die Konstante `GRAPH_VERSION` in `meta/graph.ts` (jetzt `v27.0`).
@@ -85,8 +85,8 @@ Container, „erneut“ macht weiter).
 
 **Facebook-Seite:** Text `POST /<FB_PAGE_ID>/feed`, Foto `/photos` (Datei-Upload, abgeleitetes Bild),
 mehrere Bilder unveröffentlicht hochladen und mit `attached_media` in einen `/feed`-Beitrag. Video an
-`graph-video.facebook.com/<FB_PAGE_ID>/videos`, bevorzugt mit `file_url` (dem signierten Medien-Link,
-wenn der öffentliche Zugang eingerichtet ist), sonst als Datei-Upload mit längerem Zeitlimit. Den Link
+`graph-video.facebook.com/<FB_PAGE_ID>/videos`, bevorzugt mit `file_url` (der URL der VM,
+wenn der Weg zur VM eingerichtet ist), sonst als Datei-Upload mit längerem Zeitlimit. Den Link
 fragt der Adapter per `permalink_url` ab (kein Raten). Art „Story“ wird als normaler Beitrag gepostet.
 **Unklarer Ausgang:** schlägt die Anfrage nach dem Senden mit Netzfehler oder Zeitlimit fehl, steht im
 Zustand `unsicher` (mit Startzeit); vor einem erneuten Versuch prüft der Adapter
@@ -122,28 +122,54 @@ Der Beitrag steht dann auf `fehler`; nach Korrektur „erneut“. Hilfskommando:
 der API) prüft Token, Rechte, Konten und öffentlichen Zugang und zeigt das Ablaufdatum. Exit 0 = alles
 gut, 2 = nicht verbunden oder Ablauf in unter 14 Tagen.
 
-## Öffentliche Medien-URL (Instagram, Facebook-Video)
+## Medien für Meta über die VM (TASK-111 T5)
 
-Instagram holt Medien selbst von einer öffentlichen URL.
-`ExternMedien.oeffentlicheMedienUrl(medienId, { beitragId, variante })` liefert
-`<EXTERN_BASIS_URL>/api/extern/medien/<token>`; `token` =
-`base64url({z:'medium', m: Medien-ID, b: Beitrags-ID, v: original|feed|story, e: Ablauf}) + '.' + HMAC-SHA256`.
-Gültig 1 Stunde, für genau diese Datei **und diesen Beitrag**. Beim Ausliefern prüft der Dienst zusätzlich,
-dass das Medium zu diesem Beitrag gehört und der Beitrag `geplant`, `veröffentlicht` oder `fehler` ist
-(ein Entwurf ist nie öffentlich); `feed` und `story` liefern das abgeleitete Bild. Fälschung, Ablauf,
-fremdes Medium oder fehlende Datei antworten gleich mit 404.
+Instagram und das Facebook-Video holen die Datei von einer öffentlichen URL. Die Box hat keine
+öffentliche Adresse, also liegt die Datei kurz auf der VM (Design:
+[konzepte/oeffentlicher-server-vm.md](../konzepte/oeffentlicher-server-vm.md) §6, Endpunkte:
+[extern-sync.md](./extern-sync.md) Abschnitt 8). Die Box schickt nur ausgehend.
 
-**Geheimnis (B8):** ohne gültiges Geheimnis (mind. 32 Zeichen) und mit gesetzter `EXTERN_BASIS_URL` gibt es
-keine Links; die API warnt beim Start laut, der Instagram-Adapter meldet „öffentlicher Zugang fehlt“ und
-postet nichts. Ohne `EXTERN_BASIS_URL` ist die Funktion aus (keine Warnung).
+**Ablauf je Kanal, im Schritt „Veröffentlichen“ (nicht bei der Freigabe)** - `beitraege.service.ts`,
+`publishOne`:
 
-**Integration mit TASK-104 (#268, gemergt):** `app.ts` reicht den Router als Option `medien` an
-`createExternModule`; er hängt dort vor dem Token-Guard und den Kontoart-Routern (nur GET/HEAD, eigenes Rate-Limit 60 je Minute und IP,
-das Token landet nicht im Zugriffsprotokoll). Damit läuft er im Hauptprozess unter `/api/extern/medien/<token>` **und** auf dem
-eigenen Listener `127.0.0.1:EXTERN_PORT` (:5001), den der Tunnel erreicht. Die Caddy-Positivliste (`deploy/caddy/Caddyfile`, Block „extern“)
-lässt `/api/extern/medien/<token>` bereits durch (Token-Zeichen `A-Za-z0-9._~-`). Voraussetzungen: `EXTERN_API=an`, `EXTERN_BASIS_URL` =
-öffentlicher Hostname des Tunnels (ohne Pfad) und `EXTERN_MEDIEN_SECRET_FILE`; ohne `EXTERN_API=an` antwortet der ganze Pfad 404. Test:
-`tests/integration/beitraegeKanaele.test.ts` („TASK-104 …“) ruft den Link über `createExternApp` ab.
+1. `medienFuerMeta` bestimmt die Dateien: Instagram alle Medien (Bilder als **fertige** Feed- oder
+   Story-Variante, Video im Original), Facebook nur das Video (Fotos gehen weiter als Datei-Upload).
+   Hat ein Instagram-Container schon eine ID (Wiederholung), braucht es keine Datei mehr.
+2. `MedienSitzung.bereitstellen` lädt sie hoch (`extern-medien.ts`): Typ (`image/jpeg` bis 8 MiB,
+   `video/mp4` bis 100 MiB), Größe und Magic Bytes prüft die Box vorher; dann `POST /medien`, `PUT
+/medien/:id/teil/:n` (Teile zu 4 MiB, bis zu 3 Versuche je Teil), `POST /medien/:id/fertig`.
+   Gleicher SHA-256 liegt nur einmal auf der VM. Die URL prüft die Box mit `pruefeMedienUrl` (Präfix
+   `EXTERN_BASIS_URL`, Token genau 43 Zeichen) und gegen ihre eigene Uhr (nicht abgelaufen, höchstens
+   `MEDIEN_TTL_MIN` + 5 min). Die Box nimmt nur Antworten mit gültiger Signatur der VM an.
+3. Der Adapter bekommt `medienUrls` (Medien-ID → URL) und lädt nichts selbst hoch. **Der Upload zählt
+   nicht ins Zeitbudget des Adapters (90 s):** er läuft davor, mit eigener Gesamtfrist von 5 Minuten
+   (Lease des Jobs: 10 Minuten). Zeitlimits: Teil 60 s, übrige Aufrufe 20 s.
+4. **`DELETE`, sobald Meta die Datei hat:** Instagram, wenn der Container `FINISHED` meldet (vor
+   `media_publish`; beim Karussell je Kind); Facebook-Video, wenn die Video-ID zurück ist (Annahme: Facebook
+   hat die Datei dann geholt, sonst gilt die Frist von einer Stunde). Der Adapter ruft dafür
+   `input.dateiAbgeholt(mediumId)`; die Löschung läuft im Hintergrund und kostet kein Budget. Dieselbe Datei
+   (gleicher SHA-256, z. B. zweimal dasselbe Bild) wird erst gelöscht, wenn alle Verwendungen abgeholt sind.
+5. **Ende des Versuchs:** was noch liegt, wird gelöscht (Fehler vor Meta, endgültig abgelehnt, Erfolg) -
+   **außer** ein Container oder ein unklarer Facebook-Aufruf läuft noch; dort holt Meta vielleicht noch,
+   und die Frist von einer Stunde räumt auf. Ein fehlgeschlagenes `DELETE` ist nie ein Fehler des Beitrags.
+
+**Abbruch mitten im Upload:** die Box merkt je SHA-256 die VM-ID und den nächsten Teil (im Speicher). Der
+nächste Versuch setzt dort fort; kennt die VM den Upload nicht mehr (404), beginnt er einmal von vorn.
+Nach einem Neustart der API beginnt der Upload von vorn (Teile dürfen wiederholt werden).
+
+**Aus:** ohne `EXTERN_SYNC=an` (oder ohne `EXTERN_VM_URL`/`EXTERN_BASIS_URL`/Schlüssel) gibt es keine
+einzige ausgehende Anfrage; der Instagram-Adapter meldet „Öffentlicher Zugang fehlt“ und postet nichts, das
+Facebook-Video geht als Datei-Upload. Fehlertexte sind fest und enthalten nie Text der VM, URL oder Token;
+das Log nennt nur den Fehlertyp.
+
+**Entfallen:** `EXTERN_MEDIEN_SECRET(_FILE)`, die signierten Box-Links und der Router unter
+`/api/extern/medien/<token>` (die Box liefert keine Medien mehr aus; `app.ts` hängt einen leeren Router
+ein, bis T3b ihn entfernt - jeder Link antwortet 404). Die VM liefert die Datei aus (`GET|HEAD
+/api/extern/medien/<token>`, Token 32 Byte Zufall, höchstens 1 h).
+
+Tests: `tests/unit/externMedien.test.ts` (Upload, Prüfungen, Fortsetzen, Löschen, signierter Transport),
+`tests/unit/beitraegeMeta.test.ts` („Datei abgeholt“), `tests/integration/beitraegeKanaele.test.ts`
+(Reihenfolge Upload → Container → `FINISHED` → `DELETE` → `media_publish`, Zeitbudget, Wiederholung).
 
 ## WhatsApp-Status vollautomatisch (nicht gebaut)
 

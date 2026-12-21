@@ -4,11 +4,10 @@
  *
  * Instagram (Content Publishing): Container anlegen → Status abfragen bis
  * `FINISHED` → `media_publish`. Meta holt die Medien selbst von einer
- * öffentlichen URL (`ExternMedien.oeffentlicheMedienUrl`, je Beitrag
- * signiert); ohne öffentlichen Zugang wird nichts gepostet. Bilder werden vorher
+ * öffentlichen URL auf der VM (`input.medienUrls`, vom Dienst vor dem Adapter
+ * hochgeladen, TASK-111 T5); ohne öffentlichen Zugang wird nichts gepostet. Bilder werden vorher
  * zugeschnitten/umgewandelt (`beitraege-bild.ts`). Facebook: Text über
- * `/feed`, Foto als Datei-Upload, Video bevorzugt per `file_url` (signierter
- * Link), sonst Upload an `graph-video`.
+ * `/feed`, Foto als Datei-Upload, Video bevorzugt per `file_url` (URL der VM), sonst Upload an `graph-video`.
  *
  * Zeit: ein Versuch arbeitet höchstens `ADAPTER_BUDGET_MS`; was bis dahin
  * angelegt ist (Container-ID), steht über `merke` sofort im Kanalergebnis.
@@ -22,7 +21,6 @@ import type {
   PublishInput,
   PublishOutput,
 } from './beitraege-adapter'
-import type { ExternMedien, MedienVariante } from './extern-medien'
 import {
   ADAPTER_BUDGET_MS,
   ChannelError,
@@ -81,7 +79,6 @@ function readInstagram(raw: Record<string, unknown>): InstagramZustand {
 
 export function createInstagramAdapter(
   client: GraphClient,
-  extern: Pick<ExternMedien, 'oeffentlicheMedienUrl'>,
   options: MetaAdapterOptions = {}
 ): ChannelAdapter {
   const sleep = options.sleep ?? defaultSleep
@@ -118,20 +115,23 @@ export function createInstagramAdapter(
         p: string,
         params: Record<string, string | number | undefined> = {}
       ) => client.call<T>(method, p, params, { signal })
-      const variante = (m: Medium): MedienVariante =>
-        mediaTypeOf(m) === 'video' ? 'original' : story ? 'story' : 'feed'
       const urlOf = (m: Medium): string => {
-        const url = extern.oeffentlicheMedienUrl(m.id, {
-          beitragId: input.beitragId,
-          variante: variante(m),
-        })
+        const url = input.medienUrls?.[m.id]
         if (!url) {
           throw new ChannelError(
-            'Öffentlicher Zugang fehlt (EXTERN_BASIS_URL oder EXTERN_MEDIEN_SECRET ist nicht gesetzt) - Instagram kann die Medien nicht abrufen.',
+            'Öffentlicher Zugang fehlt (EXTERN_SYNC, EXTERN_VM_URL oder EXTERN_BASIS_URL ist nicht eingerichtet) - Instagram kann die Medien nicht abrufen.',
             'konfiguration'
           )
         }
         return url
+      }
+      /** Meta hat die Datei: der Dienst löscht sie auf der VM (Fehler dort sind egal). */
+      const abgeholt = async (m: Medium) => {
+        try {
+          await input.dateiAbgeholt?.(m.id)
+        } catch {
+          // Der Link läuft nach höchstens einer Stunde von selbst ab.
+        }
       }
       const deadline = clock() + budgetMs
       const zustand = readInstagram(ownState(input))
@@ -222,7 +222,10 @@ export function createInstagramAdapter(
               zustand.kinder.push(child.id)
               await input.merke?.(snapshot())
             }
-            for (const id of zustand.kinder) await waitFinished(id)
+            for (const [i, id] of zustand.kinder.entries()) {
+              await waitFinished(id)
+              if (input.medien[i]) await abgeholt(input.medien[i])
+            }
             stopped()
             const c = await call<{ id: string }>('POST', `${igId}/media`, {
               media_type: 'CAROUSEL',
@@ -251,7 +254,10 @@ export function createInstagramAdapter(
           await input.merke?.(snapshot())
         }
         const containerId = zustand.containerId
-        if ((await waitFinished(containerId)) === 'PUBLISHED') {
+        const fertig = await waitFinished(containerId)
+        // Meta hat alles geholt (vor `media_publish`): die Dateien sofort von der VM nehmen.
+        for (const m of input.medien) await abgeholt(m)
+        if (fertig === 'PUBLISHED') {
           // Schon veröffentlicht (frühere Antwort ging verloren): nicht noch einmal.
           return {}
         }
@@ -332,9 +338,6 @@ function fbLink(raw: unknown): string | undefined {
 
 export function createFacebookAdapter(
   client: GraphClient,
-  extern: Pick<ExternMedien, 'oeffentlicheMedienUrl'> = {
-    oeffentlicheMedienUrl: () => null,
-  },
   options: Pick<MetaAdapterOptions, 'clock' | 'budgetMs'> = {}
 ): ChannelAdapter {
   const clock = options.clock ?? Date.now
@@ -485,10 +488,7 @@ export function createFacebookAdapter(
         if (!fs.existsSync(m.pfad)) {
           throw new ChannelError('Die Mediendatei fehlt.', 'medium')
         }
-        const url = extern.oeffentlicheMedienUrl(m.id, {
-          beitragId: input.beitragId,
-          variante: 'original',
-        })
+        const url = input.medienUrls?.[m.id]
         const out = await senden(() =>
           url
             ? call<{ id: string }>(
@@ -508,6 +508,14 @@ export function createFacebookAdapter(
                 }
               )
         )
+        // Video-ID zurück: Facebook hat die Datei (Annahme, Design §6; sonst reicht die Stunde).
+        if (url) {
+          try {
+            await input.dateiAbgeholt?.(m.id)
+          } catch {
+            // egal
+          }
+        }
         const link = await linkOf(out.id)
         return link ? { link } : {}
       }

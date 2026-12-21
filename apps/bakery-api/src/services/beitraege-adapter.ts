@@ -29,6 +29,16 @@ export interface PublishInput {
    * so geht eine angelegte Container-ID auch bei Absturz oder Zeitlimit nicht verloren.
    */
   merke?: (zustand: Record<string, unknown>) => Promise<void>
+  /**
+   * Öffentliche URLs der Dateien auf der VM (`Medien-ID → URL`, TASK-111 T5), die
+   * der Dienst **vor** dem Adapter hochgeladen hat. Der Adapter lädt nichts selbst hoch.
+   */
+  medienUrls?: Record<number, string>
+  /**
+   * Meldet, dass Meta die Datei hat (Instagram: Container `FINISHED`; Facebook-
+   * Video: Video-ID zurück). Der Dienst löscht sie dann auf der VM. Wirft nie.
+   */
+  dateiAbgeholt?: (mediumId: number) => Promise<void>
   /** Wird beim Zeitlimit des Jobs ausgelöst; der Adapter hört dann auf (auch laufende Anfragen). */
   signal?: AbortSignal
   /** Abgeleitetes Bild für den Kanal (sRGB-JPEG, Maße, Größe); wirft `ChannelError`, wenn es nicht geht. */
