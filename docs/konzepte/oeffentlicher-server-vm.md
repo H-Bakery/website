@@ -31,21 +31,22 @@ VM    ──  ✗  ──>   Box                                         gibt es
 
 ## Entscheidungen auf einen Blick
 
-| Thema            | Entscheidung                                                                                                                                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Code             | **Kein neues Nx-Projekt:** zweiter Einstieg `apps/bakery-api/src/vm/main.ts` → Bündel `vm.js`. Die öffentliche API gibt es nur einmal (geteilte Router, Auth, `*.core.js`); eine Prüfung im Build hält Box-Code aus dem Bündel |
-| Vertrag der Apps | **Unverändert:** dieselben Pfade, Felder und Fehlercodes. Kleine Bedeutungsänderungen sind in §1.3 aufgeführt                                                                                                                  |
-| Laufzeit         | Node 22 LTS wie auf der Box (NodeSource, Schlüssel-Fingerabdruck fest), Sequelize + `sqlite3` wie auf der Box; das Paket wird in CI für linux-x64 gebaut und per Prüfsumme vom Mac aus eingespielt                             |
-| Daten auf der VM | eigene SQLite-DB, **kein Backup**: alles außer noch nicht abgeholten Einträgen kann die Box neu hochschicken                                                                                                                   |
-| Karten           | Neue Karten entstehen auf der VM. Den **QR-Schlüssel würfelt die VM je Karte** (es gibt kein gemeinsames Geheimnis mit der Box). Nummern mit `Z` am Anfang bleiben der Box vorbehalten                                         |
-| Sitzungen        | eigenes JWT-Geheimnis der VM; Sperren auf der Box wirkt spätestens nach einem Abgleich                                                                                                                                         |
-| Abgleich-Schutz  | **Ed25519-Signatur** jeder Anfrage der Box (die VM kennt nur den öffentlichen Schlüssel), Zeit ±5 min, Einmal-Nonce; jede Antwort der VM ist ebenfalls signiert (die Box kennt den öffentlichen Schlüssel der VM fest)         |
-| Takt             | jede Minute (`EXTERN_SYNC_INTERVALL_S`, 15–3600 s), dazu sofort bei Bedarf                                                                                                                                                     |
-| Vertrauen        | Alles von der VM ist **unsicher**. Die Box prüft es mit denselben Regeln noch einmal. Eine kompromittierte VM kann höchstens geprüfte Einträge in den Eingang und leere Karten anlegen, beides gedeckelt                       |
-| CORS             | **nur in Caddy** (exakter Origin), die App setzt keine CORS-Kopfzeilen                                                                                                                                                         |
-| Medien für Meta  | Die Box lädt vor dem Veröffentlichen in Teilen zu 4 MiB hoch. Die VM gibt einen zufälligen Link aus, der 24 h gilt                                                                                                             |
-| Partnerportal    | bis Stufe 3 antwortet die VM `503 noch_nicht_verfuegbar`; Stufe 3 nur als Optionen (§12)                                                                                                                                       |
-| KI               | nichts davon auf der VM                                                                                                                                                                                                        |
+| Thema                  | Entscheidung                                                                                                                                                                                                                                                           |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Code                   | **Kein neues Nx-Projekt:** zweiter Einstieg `apps/bakery-api/src/vm/main.ts` → Bündel `vm.js`. Die öffentliche API gibt es nur einmal (geteilte Router, Auth, `*.core.js`); eine Prüfung im Build hält Box-Code aus dem Bündel                                         |
+| Vertrag der Apps       | **Unverändert:** dieselben Pfade, Felder und Fehlercodes. Kleine Bedeutungsänderungen sind in §1.3 aufgeführt                                                                                                                                                          |
+| Laufzeit               | VM: Ubuntu 26.04 LTS (x86_64). Node 22 LTS wie auf der Box (NodeSource `nodistro`, Schlüssel-Fingerabdruck fest; läuft auch auf Debian 13), Sequelize + `sqlite3` wie auf der Box; das Paket wird in CI für linux-x64 gebaut und per Prüfsumme vom Mac aus eingespielt |
+| Daten auf der VM       | eigene SQLite-DB, **kein Backup**: alles außer noch nicht abgeholten Einträgen kann die Box neu hochschicken                                                                                                                                                           |
+| Karten                 | Neue Karten entstehen auf der VM. Den **QR-Schlüssel würfelt die VM je Karte** (es gibt kein gemeinsames Geheimnis mit der Box). Nummern mit `Z` am Anfang bleiben der Box vorbehalten                                                                                 |
+| Sitzungen              | eigenes JWT-Geheimnis der VM; Sperren auf der Box wirkt spätestens nach einem Abgleich                                                                                                                                                                                 |
+| Abgleich-Schutz        | **Ed25519-Signatur** jeder Anfrage der Box (die VM kennt nur den öffentlichen Schlüssel), Zeit ±5 min, Einmal-Nonce; jede Antwort der VM ist ebenfalls signiert (die Box kennt den öffentlichen Schlüssel der VM fest) und nennt die **Instanz** der VM-Datenbank      |
+| Schlüssel über Systeme | Karten: Kartennummer. Bestellungen: `(instanz, uid)` mit 128 Bit Zufall je Bestellung - nie eine fortlaufende ID der VM (§4.6)                                                                                                                                         |
+| Takt                   | jede Minute (`EXTERN_SYNC_INTERVALL_S`, 15–3600 s), dazu sofort bei Bedarf                                                                                                                                                                                             |
+| Vertrauen              | Alles von der VM ist **unsicher**. Die Box prüft es mit denselben Regeln noch einmal. Eine kompromittierte VM kann höchstens geprüfte Einträge in den Eingang und leere Karten anlegen, beides gedeckelt                                                               |
+| CORS                   | **nur in Caddy** (exakter Origin), die App setzt keine CORS-Kopfzeilen                                                                                                                                                                                                 |
+| Medien für Meta        | Die Box lädt unmittelbar vor dem Anlegen des Meta-Containers in Teilen zu 4 MiB hoch. Die VM gibt einen zufälligen Link aus, der höchstens 1 h gilt; die Box löscht ihn, sobald Meta die Datei hat                                                                     |
+| Partnerportal          | bis Stufe 3 antwortet die VM `503 noch_nicht_verfuegbar`; Stufe 3 nur als Optionen (§12)                                                                                                                                                                               |
+| KI                     | nichts davon auf der VM                                                                                                                                                                                                                                                |
 
 ## Stufen
 
@@ -82,20 +83,43 @@ apps/bakery-api/
 
 `build.mjs` baut zusätzlich `dist/apps/bakery-api/bundle/vm.js`. **Prüfung im Build:** Aus der
 esbuild-Metadatei wird gelesen, welche Quelldateien in `vm.js` stecken. Jede Datei außerhalb einer
-Positivliste bricht den Build ab: `src/vm/**`, die geteilten Router und Dienste aus 1.2, die nötigen
-`*.core.js`, `utils/http-error.ts`, die Modelle `ExternSession`/`ExternRefreshToken`. So gelangt weder
-Code noch ein Konfigurationsname der Box auf die VM (hq, Meta-Token, Bank, Whisper, Verwaltung).
+Positivliste bricht den Build ab. So gelangt weder Code noch ein Konfigurationsname der Box auf die VM
+(hq, Meta-Token, Bank, Whisper, Verwaltung). Die Positivliste:
+
+- `src/vm/**`, `routes/extern.routes.ts`, `routes/extern-kunde.routes.ts`,
+  `services/extern-auth.service.ts`;
+- `auth/middleware.ts` (`asyncHandler`, `bearerToken`, `loginRateLimit`) mit seinen reinen
+  Typ-Importen (`auth/types.ts`), `services/auth-crypto.core.js`;
+- die nötigen `*.core.js` (`extern-public`, `kundenkarte`, `whatsapp-antworten`, `opening-hours`,
+  `extern-sync`);
+- `utils/http-error.ts`, `utils/result.ts` (neu, §1.2);
+- die Modelldateien `models/ExternSession.ts` und `models/ExternRefreshToken.ts` - **nicht**
+  `models/index.ts`.
+
+**Heute ziehen die geteilten Dateien mehr nach (im Code geprüft), das muss T2 lösen:**
+
+- `extern.routes.ts` importiert `AppSetting` aus `../models` und `audit`/`auditQuietly` aus
+  `../auth/audit`; `audit.ts` importiert `AuditLog` aus `../models`, also alle Modelle. Lösung: der
+  Router bekommt einen **Audit-Port** (`audit(aktion, art, id, daten)`) und die Öffnungszeiten als
+  Lieferanten (§1.2). Die Box reicht `auth/audit` durch, die VM schreibt in ihre Ereignistabelle
+  (ohne Personendaten).
+- `extern-auth.service.ts` holt `getSequelize` und die Modelle aus `../models`. Lösung: die
+  Sequelize-Instanz und die beiden Modelle werden **übergeben** (`createExternAuth({ sequelize,
+models })`).
+- `kunden-app.routes.ts` importiert `isFailure`/`Result` aus `preorders.service`. Lösung: beides
+  zieht nach `utils/result.ts`; `preorders.service.ts` exportiert es von dort weiter (kein Bruch für
+  andere Importe).
 
 ### 1.2 Was geteilt wird (eine Umsetzung)
 
-| Datei                                          | Heute                                           | Künftig                                                                                                                                                            |
-| ---------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `routes/extern.routes.ts` `createExternModule` | liest Öffnungszeiten selbst aus `AppSetting`    | bekommt `oeffentlich: { sortiment(), oeffnungszeiten() }` als Lieferanten (async); Kontoarten wie bisher. Die Box braucht ihn nur noch für `partner` (bis Stufe 3) |
-| `services/extern-auth.service.ts`              | importiert `../models` (alle Modelle)           | importiert nur `ExternSession`, `ExternRefreshToken` und die Sequelize-Instanz. Sonst unverändert (15 min / 14 Tage, Rotation, Wiederverwendung)                   |
-| `routes/kunden-app.routes.ts`                  | Kontoart `kunde` + Theke/Inhaber in einer Datei | **geteilt:** `routes/extern-kunde.routes.ts` (nur die Kontoart, gegen einen Port `KundeStore`) und `routes/kundenkarten.routes.ts` (Theke + Inhaber, nur Box)      |
-| `services/kundenkarte.core.js`                 | Kartennummer, HOTP, `validateAppOrder`          | dazu `composeStand()` (Ansicht der Karte aus Regeln + Kartenzustand), `kartenHerkunft()` (`Z…` = Box), Fehlercodes in `validateAppOrder` (siehe §4.6)              |
-| `services/extern-public.core.js`               | Positivliste Produkt/Öffnungszeiten             | unverändert, zusätzlich auf der VM beim Empfang des Snapshots angewendet (doppelte Positivliste)                                                                   |
-| `services/whatsapp-antworten.core.js`          | `berlinParts`, `normalizeOpeningHours`          | unverändert genutzt                                                                                                                                                |
+| Datei                                          | Heute                                                                                                      | Künftig                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `routes/extern.routes.ts` `createExternModule` | liest Öffnungszeiten selbst aus `AppSetting`, schreibt Audit über `auth/audit`                             | bekommt `oeffentlich: { sortiment(), oeffnungszeiten() }` als Lieferanten (async) und einen Audit-Port; Kontoarten wie bisher. Die neuen Optionen sind **abwärtskompatibel** (fehlen sie, gilt das heutige Verhalten), damit T2 `app.ts` nicht anfassen muss. Die Box braucht den Router nur noch für `partner` (bis Stufe 3)    |
+| `services/extern-auth.service.ts`              | importiert `../models` (alle Modelle)                                                                      | bekommt Sequelize-Instanz und die zwei Modelle übergeben (Vorgabe für die Box: wie heute). Sonst unverändert (15 min / 14 Tage, Rotation, Wiederverwendung)                                                                                                                                                                      |
+| `routes/kunden-app.routes.ts`                  | Kontoart `kunde` + Theke/Inhaber in einer Datei; der `KundenkarteService` entsteht **nur** in `kind(auth)` | **geteilt:** `routes/extern-kunde.routes.ts` (nur die Kontoart, gegen einen Port `KundeStore`, T2) und `routes/kundenkarten.routes.ts` (Theke + Inhaber, nur Box, T3b). Die Box baut den `KundenkarteService` künftig **selbst** in `app.ts` (ohne `ExternAuthService`); sonst antwortet `/api/kundenkarten` mit 503 `not_ready` |
+| `services/kundenkarte.core.js`                 | Kartennummer, HOTP, `validateAppOrder`                                                                     | dazu `composeStand()` (Ansicht der Karte aus Regeln + Kartenzustand), `kartenHerkunft()` (`Z…` = Box), Fehlercodes in `validateAppOrder` (siehe §4.6)                                                                                                                                                                            |
+| `services/extern-public.core.js`               | Positivliste Produkt/Öffnungszeiten                                                                        | unverändert, zusätzlich auf der VM beim Empfang des Snapshots angewendet (doppelte Positivliste)                                                                                                                                                                                                                                 |
+| `services/whatsapp-antworten.core.js`          | `berlinParts`, `normalizeOpeningHours`                                                                     | unverändert genutzt                                                                                                                                                                                                                                                                                                              |
 
 `KundeStore` (Port, in `extern-kunde.routes.ts` definiert):
 
@@ -122,7 +146,9 @@ einzige Umsetzung des Ports ist `src/vm/kunde.store.ts`.
 weiter. Bedeutung im Detail:
 
 - `GET /kunde/karte` → `stand` ist der Zeitpunkt, zu dem die Box den Kartenstand zuletzt bestätigt
-  hat (bisher: „jetzt“). Die App zeigt ihn nur im Offline-Hinweis; so ist er ehrlicher.
+  hat (bisher: „jetzt“). Die App zeigt ihn nur im Offline-Hinweis; so ist er ehrlicher. Hat die Box
+  die Karte noch nie bestätigt, ist `stand` = `erstellt_at` der Karte, **nie** `null` (die App rechnet
+  `new Date(stand)`).
 - `POST /kunde/bestellungen` → `id` ist die Nummer der Bestellung **auf der VM**. `reference` (`A-XXXX`)
   würfelt die VM. Ist die Nummer im Eingang der Box schon vergeben (selten, 32⁴), vergibt die Box eine
   neue und schickt sie mit dem Status hoch. Die App zeigt dann die neue Nummer.
@@ -138,6 +164,11 @@ weiter. Bedeutung im Detail:
   - auf der Box: die Kontoart `kunde`, `/oeffentlich/*` und der Medien-Router unter `/api/extern`;
   - `KundenkarteService.register/login/stand`. Die Ansicht rechnet jetzt `composeStand` auf der VM aus
     dem Zustand, den die Box schickt.
+- **Bleibt, aber anders gebaut:** der `KundenkarteService` der Theke. Heute hängt er an
+  `kind(auth)` (`kunden-app.routes.ts`) und braucht den `ExternAuthService` nur für
+  `karteStatus → revokeAccountSessions`. Künftig baut ihn `app.ts` direkt; `karteStatus` stößt statt
+  des Widerrufs einen sofortigen Abgleich an (die VM beendet die Sitzungen, §3.3), `scan` nimmt den
+  Schlüssel aus `qr_schluessel` statt aus `qrKey(kunde.id)`.
 - `EXTERN_API`, Listener `:5001` und der Caddy-Block `:8081` auf der Box: bleiben vorerst (nur
   Partner, aus). Mit Stufe 3 werden sie entfernt oder umgewidmet.
 
@@ -147,13 +178,24 @@ weiter. Bedeutung im Detail:
 
 ### 2.1 Node und Datenbank
 
+Die VM läuft mit **Ubuntu 26.04 LTS (x86_64)**; cloud-init, nftables, Caddy und
+`unattended-upgrades` laufen dort ohne Abweichung. Alles hier soll auch auf Debian 13 gehen (nur die
+Paketnamen und die Herkunft für `unattended-upgrades` unterscheiden sich).
+
 - **Node 22 LTS aus NodeSource**, dieselbe Hauptversion wie auf der Box (runbook §3.3).
+  - Quelle `deb [signed-by=…] https://deb.nodesource.com/node_22.x nodistro main`. `nodistro` ist
+    unabhängig von Debian/Ubuntu-Version, darum geht dieselbe Zeile auf Ubuntu 26.04 und Debian 13.
+    **Annahme:** NodeSource liefert für Ubuntu 26.04 (glibc ≥ 2.41) passende Pakete; T4 prüft das auf
+    der VM, bevor es Node installiert.
   - Eingerichtet wie Caddy in `cloud-init.yaml`: Schlüssel mit festem Fingerabdruck, sonst Abbruch.
-    Die Quelle steht in `unattended-upgrades`, damit Sicherheitsupdates von selbst kommen.
+    Die Quelle steht in `unattended-upgrades` (`Origins-Pattern` für `deb.nodesource.com`), damit
+    Sicherheitsupdates von selbst kommen.
   - **Annahme:** Fingerabdruck des NodeSource-Schlüssels ist noch nicht ermittelt. Ihn gegen den auf der
     Box installierten Schlüssel prüfen.
   - Node 22 bekommt nur bis 30.04.2027 Updates: Box und VM gemeinsam auf Node 24 heben (eigener Task).
-- Debians `nodejs` 20 kommt nicht in Frage (ohne Sicherheitsupdates seit 04/2026).
+- Ubuntus eigenes `nodejs` wäre eine Alternative, wenn es in `main` liegt (Sicherheitsupdates von
+  Canonical) und dieselbe Hauptversion wie die Box hat. **Annahme, nicht geprüft.** Vorgabe bleibt
+  NodeSource, weil Box und VM so dieselbe Quelle haben. Debians `nodejs` 20 kommt nicht in Frage.
 - Ein Tarball von nodejs.org mit Prüfsumme bekäme keine automatischen Updates.
 - **SQLite über Sequelize + `sqlite3`** wie auf der Box: `extern-auth.service.ts` und die Modelle
   bleiben eine Umsetzung. `node:sqlite` hätte keinen Sequelize-Dialekt. WAL und `busy_timeout` wie
@@ -171,34 +213,45 @@ weiter. Bedeutung im Detail:
      (in CI gebaut, nichts wird auf der VM heruntergeladen), `VERSION`, `SHA256SUMS`;
    - Rauchtest im Job: `vm.js` mit Temp-DB starten, `/gesund` 200, `/api/extern/oeffentlich/sortiment`
      → 503 `nicht_bereit`, signiertes `hallo` mit Testschlüssel → 200.
-   - glibc des Runners (2.39) ≤ Debian 13 (2.41), also laufen die gebauten Binärdateien.
+   - glibc des Runners (2.39) ≤ Debian 13 (2.41) und Ubuntu 26.04 (neuer; **Annahme**, nicht
+     geprüft), also laufen die gebauten Binärdateien.
 2. **`deploy/extern-vm/vm-deploy.sh`** (Mac des Inhabers):
    - `gh run download` holt das Paket und die Prüfsumme und vergleicht beide;
    - SSH mit dem eigenen Hetzner-Schlüssel und der `known_hosts`-Datei aus `vm-check.sh`;
    - `scp` in den Release-Ordner, dann auf der VM `bakery-extern-installieren <datei> <sha256>`:
-     Prüfsumme prüfen, nach `/opt/bakery-extern/releases/<sha>` entpacken, Migrationen laufen lassen
-     (vorher Kopie der DB-Datei), `current`-Link umstellen, Dienst neu starten, `/gesund` abwarten;
-     schlägt etwas fehl, zurück auf das vorige Release. `--rollback` von Hand; 3 Releases bleiben.
+     1. Prüfsumme prüfen, nach `/opt/bakery-extern/releases/<sha>` entpacken (root, nur lesbar);
+     2. Dienst **stoppen**, dann als Dienstbenutzer `VACUUM INTO '/var/lib/bakery-extern/vor-deploy.db'`
+        (konsistent auch mit WAL; eine Dateikopie während WAL wäre es nicht);
+     3. Migrationen **nur als Dienstbenutzer** (`runuser -u bakery-extern -- node …/vm.js
+--migrieren`), nie als root, sonst gehören `-wal`/`-shm` root und der Dienst startet nicht;
+     4. `current`-Link umstellen, Dienst starten, `/gesund` abwarten;
+     5. grün → `vor-deploy.db` **sofort löschen** (sie enthält Personendaten, die sonst länger als nach §7
+        liegen blieben); rot → Dienst stoppen, `vor-deploy.db` zurückspielen, voriges Release, starten,
+        dann die Kopie löschen.
+   - `--rollback` von Hand (nur Code, ohne DB-Wechsel); 3 Releases bleiben.
 3. **`deploy/extern-vm/vm-einrichten.sh`** (einmalig, idempotent, per SSH vom Mac):
    - Node-Quelle und `nodejs`, Benutzer `bakery-extern` (nologin), Ordner, systemd-Unit, journald-Drop-in;
    - erzeugt auf der VM das eigene JWT-Geheimnis und das Schlüsselpaar der VM. Den öffentlichen
      Schlüssel gibt es aus; er kommt auf die Box;
-   - nimmt den öffentlichen Schlüssel der Box als Argument entgegen (kein Geheimnis);
-   - installiert die neue Caddyfile. `cloud-init.yaml` bekommt dieselben Schritte für einen Neuaufbau
+   - nimmt den öffentlichen Schlüssel der Box als Argument entgegen (kein Geheimnis). `cloud-init.yaml`
+     kann ihn nicht mitbringen (es ist öffentlich im Repo und kennt die Box nicht), darum bleibt dieser
+     Schritt auch beim Neuaufbau ein Aufruf vom Mac (§2.6);
+   - installiert die neue Caddyfile. `cloud-init.yaml` bekommt die übrigen Schritte für einen Neuaufbau
      (Caddyfile weiter Byte für Byte eingebettet, Test vergleicht).
 
 ### 2.3 Pfade, Benutzer, Unit
 
-| Pfad                                 | Inhalt                                                                                    |
-| ------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `/opt/bakery-extern/releases/<sha>/` | Paket (root, nur lesbar für den Dienst)                                                   |
-| `/opt/bakery-extern/current`         | Link auf das laufende Release                                                             |
-| `/var/lib/bakery-extern/extern.db`   | Datenbank (700, `bakery-extern`)                                                          |
-| `/var/lib/bakery-extern/medien/`     | Medien-Dateien und Teile im Aufbau                                                        |
-| `/etc/bakery-extern/env`             | nicht geheime Einstellungen (root:root 644)                                               |
-| `/etc/bakery-extern/jwt-secret`      | JWT-Geheimnis der VM, 64 Byte zufällig (root:root 600, per `LoadCredential`)              |
-| `/etc/bakery-extern/vm-sync.key`     | privater Ed25519-Schlüssel der VM für Antwortsignaturen (root:root 600, `LoadCredential`) |
-| `/etc/bakery-extern/box.pub`         | öffentlicher Ed25519-Schlüssel der Box; optional `box-neu.pub` für einen Wechsel (§4.2)   |
+| Pfad                                             | Inhalt                                                                                                                                                                              |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/opt/bakery-extern/releases/<sha>/`             | Paket (root, nur lesbar für den Dienst)                                                                                                                                             |
+| `/opt/bakery-extern/current`                     | Link auf das laufende Release                                                                                                                                                       |
+| `/var/lib/bakery-extern/extern.db`               | Datenbank (700, `bakery-extern`)                                                                                                                                                    |
+| `/var/lib/bakery-extern/medien/`                 | Medien-Dateien und Teile im Aufbau                                                                                                                                                  |
+| `/etc/bakery-extern/env`                         | nicht geheime Einstellungen (root:root 644)                                                                                                                                         |
+| `/etc/bakery-extern/jwt-secret`                  | JWT-Geheimnis der VM: 64 Byte Zufall **als base64url-Text** (86 Zeichen; `externSecret()` verlangt Text ≥ 32 Zeichen, rohe Bytes wären kaputt), root:root 600, per `LoadCredential` |
+| `/etc/bakery-extern/vm-sync.key`                 | privater Ed25519-Schlüssel der VM für Antwortsignaturen (root:root 600, `LoadCredential`)                                                                                           |
+| `/etc/bakery-extern/box.pub`                     | öffentlicher Ed25519-Schlüssel der Box                                                                                                                                              |
+| `/etc/bakery-extern/box-neu.pub` + `box-neu.bis` | optional, nur für einen Schlüsselwechsel (§4.2): gilt bis zum Datum in `box-neu.bis` (höchstens 14 Tage), danach ignoriert die VM ihn und meldet das in `hallo`                     |
 
 `env`: `PORT=5010`, `DB_PATH`, `MEDIEN_DIR`, `EXTERN_BASIS_URL=https://api.xn--bckerei-heusser-0kb.de`,
 `MEDIEN_MAX_MB=2048`, `BOX_STILL_MIN=15`, `SNAPSHOT_MAX_ALTER_TAGE=7`, `PARTNER=aus`.
@@ -244,17 +297,24 @@ MemoryMax=1G
 Die App lauscht nur auf `127.0.0.1:5010`, `trust proxy` = loopback. `/gesund` (ohne `/api`) gibt
 `{ ok, version }` und ist von außen nicht erreichbar (Caddy-Positivliste).
 
+`IPAddressAllow=localhost` lässt die App auch `127.0.0.1:2019` erreichen - dort hört heute Caddys
+**Admin-API** (die Caddyfile setzt kein `admin`, Standard ist `localhost:2019`). Eine übernommene App
+könnte Caddy darüber umkonfigurieren. Darum stellt §2.4 die Admin-API auf einen Unix-Socket um, den
+nur `caddy` öffnen darf.
+
 ### 2.4 Caddy
 
 Die Caddyfile in `deploy/relay/` wird so geändert (sie bleibt in `cloud-init.yaml` eingebettet):
 
-| Block                                                    | Regel                                                                                                                                                                                                              |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@vorabfrage` (OPTIONS)                                  | wie heute, nur `/api/extern/*` und nur der App-Origin → 204 von Caddy                                                                                                                                              |
-| `handle @extern`                                         | `request_body max_size 64KB`; `reverse_proxy 127.0.0.1:5010 { header_up X-Forwarded-For {remote_host} }`; CORS-Kopfzeilen **nur hier, in Caddy**; die App setzt keine (Test: keine `Access-Control-*` aus der App) |
-| `handle @sync` (`/api/sync/v1/*`, gleiche Roh-URI-Regel) | **ohne** CORS; `request_body max_size 1MB`, für `…/medien/*/teil/*` 5MB; `reverse_proxy` wie oben                                                                                                                  |
-| `handle` (Rest)                                          | 404 wie heute                                                                                                                                                                                                      |
-| `handle_errors`                                          | 413 wie heute; **neu** 502/503/504 (App nicht da) → `503 Gerade nicht erreichbar.` mit `Retry-After: 60` und CORS, damit die App die Meldung zeigt statt eines Netzwerkfehlers                                     |
+| Block                                                    | Regel                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| global                                                   | `admin unix//run/caddy/admin.sock\|0600` (nur der Benutzer `caddy`; `caddy reload` liest die Adresse aus der Caddyfile). `cert_issuer acme` mit Let's Encrypt als einzigem Aussteller (kein stiller Wechsel zu ZeroSSL, passt zum CAA-Eintrag, §2.6). **Annahme:** beide Schreibweisen gelten in der Caddy-Version der VM; T4 prüft mit `caddy adapt` |
+| Site                                                     | **kein** `request_body` und **keine** CORS-Kopfzeile mehr auf Site-Ebene (heute: 64 KB und `Access-Control-Allow-Origin` für die ganze Site). Ob ein `request_body` in einem `handle` eine Site-Grenze erhöhen kann, ist ungeprüft; darum steht jede Grenze nur im eigenen `handle`                                                                   |
+| `@vorabfrage` (OPTIONS)                                  | wie heute, nur `/api/extern/*` und nur der App-Origin → 204 von Caddy                                                                                                                                                                                                                                                                                 |
+| `handle @extern`                                         | `request_body max_size 64KB`; `reverse_proxy 127.0.0.1:5010 { header_up X-Forwarded-For {remote_host} }`; CORS-Kopfzeilen **nur hier, in Caddy**; die App setzt keine (Test: keine `Access-Control-*` aus der App)                                                                                                                                    |
+| `handle @sync` (`/api/sync/v1/*`, gleiche Roh-URI-Regel) | **ohne** CORS; `request_body max_size 1MB`, für `…/medien/*/teil/*` 5MB; `reverse_proxy` wie oben                                                                                                                                                                                                                                                     |
+| `handle` (Rest)                                          | 404 wie heute                                                                                                                                                                                                                                                                                                                                         |
+| `handle_errors`                                          | 413 wie heute; **neu** 502/503/504 (App nicht da) → `503 Gerade nicht erreichbar.` mit `Retry-After: 60`. CORS hier nur, wenn der Pfad `/api/extern/*` ist, damit die App die Meldung zeigt statt eines Netzwerkfehlers; `/api/sync/*` bekommt nie CORS                                                                                               |
 
 `read_body 30s` bleibt: Medien gehen in Teilen zu 4 MiB (§6), auch bei 2 Mbit/s Upload unter 20 s.
 
@@ -271,6 +331,34 @@ Die Caddyfile in `deploy/relay/` wird so geändert (sie bleibt in `cloud-init.ya
   Karten und Bestellungen, die die Box noch nicht abgeholt hat (bei laufender Box höchstens eine
   Minute). Hetzner-Backups und -Snapshots bleiben aus: sie würden Personendaten außerhalb der
   Löschfristen aufheben.
+
+### 2.6 VM neu aufbauen
+
+Gilt für einen Totalverlust, einen Umzug und nach einer Übernahme der VM (dann immer neu, nie
+„reparieren“).
+
+1. Neue VM mit `cloud-init.yaml`, Hostschlüssel in der Konsole prüfen, `vm-check.sh` (runbook §7.1).
+2. `vm-einrichten.sh <vm> <öffentlicher Schlüssel der Box>`: neues JWT-Geheimnis, **neues**
+   Schlüsselpaar der VM, neue leere Datenbank mit neuer **Instanz** (§4.6).
+3. Den neuen öffentlichen Schlüssel der VM auf der Box als `/etc/bakery/extern-vm-neu.pub` ablegen. Die
+   Box nimmt Antworten an, die mit `extern-vm.pub` **oder** `extern-vm-neu.pub` signiert sind. Läuft der
+   Abgleich mit dem neuen Schlüssel, die neue Datei nach `extern-vm.pub` umbenennen (alter Schlüssel ist
+   dann weg). Nach einer Übernahme: den alten Schlüssel **sofort** entfernen, nicht erst danach.
+4. `vm-deploy.sh` spielt das Paket ein. Die Box sieht in `hallo` eine neue Instanz und eine leere DB
+   (`vollabgleichNoetig`): Snapshots, `PUT /karten/register` (alle Karten), Kartenstände. Offene
+   Bestellstatus der alten Instanz verwirft sie (§4.6).
+5. DNS bei STRATO auf die neue Adresse (A; AAAA, sobald es einen gibt).
+6. **CAA:** Empfohlen ist `0 issue "letsencrypt.org"` **ohne** `accounturi`. Mit `accounturi` müsste
+   der Inhaber nach jedem Neuaufbau zuerst die neue ACME-Konto-URL lesen
+   (`/var/lib/caddy/.local/share/caddy/acme/acme-v02.api.letsencrypt.org-directory/users/*/*.json`,
+   Feld `location`) und den CAA-Eintrag ändern, bevor Caddy ein Zertifikat bekommt - sonst bleibt die
+   API ohne Zertifikat. `accounturi` schützt zusätzlich gegen jemanden, der bei Let's Encrypt ein
+   eigenes Konto nutzt; dafür muss er aber ohnehin DNS oder die VM kontrollieren. Vorgabe darum ohne.
+7. Nach einer Übernahme zusätzlich: Schlüsselwechsel aller QR-Schlüssel (§9), Signaturschlüssel der
+   Box neu (`install.sh --extern-sync-neu`, neuer Schlüssel als `box.pub` auf die neue VM).
+
+Die Kundschaft merkt davon: eine erneute Anmeldung (automatisch) und Bestellungen, die zwischen dem
+letzten Abholen und dem Ausfall eingingen (verloren).
 
 ---
 
@@ -346,27 +434,32 @@ Die Caddyfile in `deploy/relay/` wird so geändert (sie bleibt in `cloud-init.ya
 ### 4.2 Schutz der Abgleich-Endpunkte
 
 **Anfrage der Box.** Kopfzeilen `X-Bakery-Zeit` (Unix-Sekunden), `X-Bakery-Nonce` (16 Byte
-base64url), `X-Bakery-Signatur` (Ed25519, base64url) über:
+base64url), `X-Bakery-Inhalt` (SHA-256 des Körpers, hex; bei leerem Körper der Hash von nichts) und
+`X-Bakery-Signatur` (Ed25519, base64url) über:
 
 ```
-BAKERY-SYNC-1\n<METHODE>\n<Pfad mit Query, roh>\n<Zeit>\n<Nonce>\n<SHA-256 des Körpers, hex>
+BAKERY-SYNC-1\n<METHODE>\n<Pfad mit Query, roh>\n<Zeit>\n<Nonce>\n<X-Bakery-Inhalt>
 ```
 
-Die VM:
+Die VM prüft **nur anhand der Kopfzeilen**, bevor sie ein Byte des Körpers liest:
 
-1. berechnet den Hash des Körpers selbst;
-2. prüft die Signatur gegen `box.pub` (oder `box-neu.pub`);
-3. prüft die Zeit (±300 s gegen die eigene Uhr) und die Nonce (Tabelle `vm_sync_nonces`, 10 min,
-   doppelt = 401).
+1. Signatur gegen `box.pub` (oder ein noch gültiges `box-neu.pub`);
+2. Zeit ±300 s gegen die eigene Uhr;
+3. Nonce noch nicht gesehen (Tabelle `vm_sync_nonces`; jede Nonce bleibt bis `Zeit + 300 s + 60 s`
+   gespeichert, also mindestens so lange, wie ihre Zeit noch gültig wäre; doppelt = 401).
 
-Erst danach wird der Körper als JSON gelesen. Fehler antworten immer gleich (401 `unauthorized`, ohne
-Grund). Ungültige Signaturen bremst eine Grenze von 30/min je IP.
+Erst dann liest sie den Körper als Strom mit Größengrenze (JSON 1 MiB im Speicher, Medien-Teil direkt in
+eine Datei unter `medien/teile/`), rechnet dabei den SHA-256 und vergleicht ihn am Ende mit
+`X-Bakery-Inhalt`. Weicht er ab: 400, Teil-Datei löschen, nichts verarbeiten. So kann ein Fremder ohne
+gültige Signatur die VM keinen einzigen Körper puffern lassen. Fehler der Anmeldung antworten immer
+gleich (401 `unauthorized`, ohne Grund). Ungültige Signaturen bremst eine Grenze von 30/min je IP.
 
-**Antwort der VM.** `X-Bakery-Signatur` über
-`BAKERY-SYNC-1-ANTWORT\n<Nonce der Anfrage>\n<Status>\n<SHA-256 des Körpers, hex>` mit dem Schlüssel
-der VM. Die Box verwirft jede Antwort ohne gültige Signatur. Ein Betrüger mit falschem Zertifikat (DNS
-bei STRATO übernommen, Fehlausstellung) kann der Box so keine Bestellungen oder Karten unterschieben
-(§9).
+**Antwort der VM.** Kopfzeilen `X-Bakery-Instanz` und `X-Bakery-Signatur` über
+`BAKERY-SYNC-1-ANTWORT\n<Nonce der Anfrage>\n<Status>\n<Instanz>\n<SHA-256 des Körpers, hex>` mit dem
+Schlüssel der VM. Die **Instanz** ist eine zufällige Kennung (128 Bit), die beim Anlegen der VM-Datenbank
+entsteht und sich nie ändert, solange die DB lebt (Tabelle `vm_meta`). Die Box verwirft jede Antwort
+ohne gültige Signatur. Ein Betrüger mit falschem Zertifikat (DNS bei STRATO übernommen,
+Fehlausstellung) kann der Box so keine Bestellungen oder Karten unterschieben (§9).
 
 **Warum Ed25519 statt Bearer-Token (+ HMAC):** Ein Bearer- oder HMAC-Geheimnis müsste die VM selbst
 haben (bei HMAC im Klartext). Mit Ed25519 hält die VM nur den öffentlichen Schlüssel: auf ihrer Platte
@@ -376,9 +469,16 @@ ist nichts, mit dem jemand die Box spielen könnte. Node kann das ohne neue Abh�
 **Schlüssel:**
 
 - Den privaten Schlüssel der Box erzeugt `install.sh` auf der Box (`/etc/bakery/extern-sync.key`,
-  root:bakery 640). Er verlässt die Box nie.
-- Der öffentliche Schlüssel der VM steht in `/etc/bakery/extern-vm.pub`.
-- Wechsel: neuen Box-Schlüssel als `box-neu.pub` auf die VM, auf der Box umstellen, alten entfernen.
+  root:bakery 640). Er verlässt die Box nie - **auch nicht im Backup:** `backup.sh` sichert heute jede
+  für `bakery` lesbare Datei aus `/etc/bakery` off-site (`deploy/scripts/backup.sh`, Schleife über
+  `$BAKERY_ETC/*`); `extern-sync.key` kommt auf dessen Ausschlussliste (wie `github-app.pem`). Nach
+  einer Wiederherstellung erzeugt `install.sh` einen neuen Schlüssel, der neue öffentliche Teil kommt
+  als `box-neu.pub` auf die VM.
+- Der öffentliche Schlüssel der VM steht in `/etc/bakery/extern-vm.pub`, für einen Neuaufbau zusätzlich
+  `extern-vm-neu.pub` (§2.6).
+- Wechsel des Box-Schlüssels: neuen öffentlichen Schlüssel als `box-neu.pub` mit Ablaufdatum
+  `box-neu.bis` (≤ 14 Tage) auf die VM, auf der Box umstellen, dann `box-neu.pub` → `box.pub` und
+  `box-neu.*` löschen. Ein vergessenes `box-neu.pub` verfällt von selbst.
 
 ### 4.3 Der Takt der Box
 
@@ -386,15 +486,15 @@ Ein Lauf jede Minute (Timer im API-Prozess wie der Zeiterfassungs-Abruf, nie zwe
 sofort nach „Übernehmen/Rückfrage/Verwerfen“ einer App-Bestellung, nach dem Sperren einer Karte und
 nach einem Scan einer unbekannten Kartennummer (höchstens alle 10 s):
 
-| #   | Aufruf                                                           | Zweck                                                                                                                                                          |
-| --- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `POST /hallo`                                                    | Uhrzeit und Versionen der VM, Zahl wartender Karten/Bestellungen, älteste wartende, freier Platz, Medien-Belegung, `vollabgleichNoetig` (leere DB), Ereignisse |
-| 2   | `PUT /snapshot/:art` (nur bei anderer Version)                   | `sortiment`, `zeiten`, `kundenkarte` (§4.4)                                                                                                                    |
-| 3   | `GET /karten/neu?limit=200` → `POST /karten/neu/quittung`        | neue Karten abholen (§4.5)                                                                                                                                     |
-| 4   | `GET /bestellungen/neu?limit=50` → `POST /bestellungen/quittung` | neue Bestellungen in den Eingang (§4.6)                                                                                                                        |
-| 5   | `PUT /karten` (bis 200 je Aufruf)                                | geänderte Kartenstände und Status                                                                                                                              |
-| 6   | `PUT /bestellungen/status` (bis 200 je Aufruf)                   | geänderte Bestellstatus, Löschungen                                                                                                                            |
-| 7   | -                                                                | Ergebnis merken: `AppSetting extern_sync_status`, Datei `state/extern-sync.ok` (für `health.sh`) bzw. `extern-sync.fehler` mit einem deutschen Satz            |
+| #   | Aufruf                                                           | Zweck                                                                                                                                                                                                         |
+| --- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `POST /hallo`                                                    | Instanz, Uhrzeit und Versionen der VM, Zahl wartender Karten/Bestellungen, älteste wartende, freier Platz, Medien-Belegung, `vollabgleichNoetig` (leere DB), Ereignisse. Neue Instanz → §4.6 „Instanzwechsel“ |
+| 2   | `PUT /snapshot/:art` (nur bei anderer Version)                   | `sortiment`, `zeiten`, `kundenkarte` (§4.4)                                                                                                                                                                   |
+| 3   | `GET /karten/neu?limit=200` → `POST /karten/neu/quittung`        | neue Karten abholen (§4.5)                                                                                                                                                                                    |
+| 4   | `GET /bestellungen/neu?limit=50` → `POST /bestellungen/quittung` | neue Bestellungen in den Eingang (§4.6)                                                                                                                                                                       |
+| 5   | `PUT /karten` (bis 200 je Aufruf)                                | geänderte Kartenstände und Status                                                                                                                                                                             |
+| 6   | `PUT /bestellungen/status` (bis 200 je Aufruf)                   | geänderte Bestellstatus, Löschungen                                                                                                                                                                           |
+| 7   | -                                                                | Ergebnis merken: `AppSetting extern_sync_status`, Datei `state/extern-sync.ok` (für `health.sh`) bzw. `extern-sync.fehler` mit einem deutschen Satz                                                           |
 
 Bricht ein Schritt ab, endet der Lauf; der nächste beginnt wieder bei 1. Alle Schritte sind
 wiederholbar.
@@ -430,8 +530,8 @@ wiederholbar.
 
 **Abholen (VM → Box).**
 
-- `GET /karten/neu` liefert `[{ vmId, kartennummer, geheimnisHash, qrSchluessel, erstelltAm }]` aller
-  Karten ohne Quittung, älteste zuerst.
+- `GET /karten/neu` liefert `[{ kartennummer, geheimnisHash, qrSchluessel, erstelltAm }]` aller
+  Karten ohne Quittung, älteste zuerst. Keine ID der VM-Tabelle: die Kartennummer ist der Schlüssel.
 - Die Box prüft jedes Feld:
   - Nummer: Alphabet, 6 Zeichen, nicht `Z…`;
   - Hash: 64 hex;
@@ -440,8 +540,8 @@ wiederholbar.
 - Dann legt die Box `kunden_karten` an (Status `aktiv`, `qr_schluessel`). Gibt es die Nummer schon mit
   **gleichem** Hash: nichts tun. Mit **anderem** Hash: nicht übernehmen, Audit `extern_sync_konflikt`,
   Alarm.
-- Quittung `{ vmIds }`. Die VM setzt `box_quittiert_at`; die Karte bleibt auf der VM (sie braucht sie
-  zum Anmelden).
+- Quittung `{ kartennummern }`. Die VM setzt `box_quittiert_at`; die Karte bleibt auf der VM (sie
+  braucht sie zum Anmelden).
 - **Deckel gegen eine kaputte oder fremde VM:** höchstens 500 neue Karten je Lauf und 2000 je Tag.
   Darüber holt die Box nichts mehr ab und meldet „ungewöhnlich viele neue Karten“ (Telegram). Normal
   sind es wenige am Tag (10/h je IP auf der VM).
@@ -480,20 +580,35 @@ wiederholbar.
   - **Nachts (03:15) ein Vollabgleich:** `GET /stand?art=karten` liefert `[{kartennummer, version}]`
     (seitenweise); die Box vergleicht mit allen Karten und schickt die Abweichungen. Das fängt
     verpasste Änderungen ab, ohne in jeden Dienst Haken einzubauen.
+  - **Bekannte Lücke, gewollt:** Benennt der Inhaber eine Stempelregel oder einen Gutschein um, ändert
+    sich `verlauf.text` aller betroffenen Karten ohne neue Buchung. Die Zeitstempel-Kandidaten sehen
+    das nicht; erst der nächtliche Vollabgleich schickt die neuen Texte. Bis dahin zeigt die App im
+    Verlauf den alten Namen (die Karte oben zeigt schon den neuen, er kommt aus dem Snapshot).
 - **Register (Neuaufbau, Box-Karten):**
   - `PUT /karten/register` mit `[{ kartennummer, geheimnisHash, qrSchluessel, status }]` legt Karten an
     oder bestätigt sie. Dabei bleiben Hash und Schlüssel unverändert, außer die Box setzt
     `ersetzen: true`, beim Schlüsselwechsel (§9).
-  - Auslöser: `vollabgleichNoetig` aus `hallo`, eine Karte ohne Gegenstück, eine Box-Karte (Stufe 2).
+  - Auslöser: `vollabgleichNoetig` aus `hallo`, ein Instanzwechsel, eine Karte ohne Gegenstück, eine
+    Box-Karte (Stufe 2).
+  - **Höchstens ein vollständiges Register je Stunde:** meldet eine VM immer wieder
+    `vollabgleichNoetig` (kaputt oder fremd), schickt die Box nicht bei jedem Takt alle Karten samt
+    QR-Schlüsseln, sondern frühestens nach einer Stunde wieder, und meldet das als Störung.
 
 ### 4.6 Bestellungen
 
 **Abholen (VM → Box).**
 
-`GET /bestellungen/neu` liefert `[{ vmId, kartennummer, bestellId, reference, eingabe, eingegangenAm }]`,
+`GET /bestellungen/neu` liefert `[{ uid, kartennummer, bestellId, reference, eingabe, eingegangenAm }]`,
 `eingabe` = die **Eingabe der Kundschaft**, wie die VM sie angenommen hat:
 `{ positionen: [{produktId, menge}], abholtag, abholzeit, name, telefon, anmerkung }`. Namen und Preise
 schickt die VM **nicht** mit; die Box nimmt sie aus ihrem eigenen Katalog.
+
+**Schlüssel einer Bestellung über Systemgrenzen: `(instanz, uid)`.** `uid` sind 128 Bit Zufall
+(base64url, 22 Zeichen), gewürfelt beim Annehmen; `instanz` steht in jeder signierten Antwort (§4.2).
+Die fortlaufende `id` der VM-Tabelle (die die App als `id` sieht) verlässt die VM nie in Richtung Box.
+Grund: nach einem Neuaufbau oder Zurückspielen der VM-DB beginnen die IDs neu; eine Box, die auf `vmId`
+schlüsselt, würde den Status (und Rückfrage-Text) von Kundin A an die neue Bestellung 1 von Kunde B
+schicken, und die eindeutige Spalte auf der Box würde neue Bestellungen blockieren.
 
 Die Box prüft jede Bestellung neu mit `validateAppOrder` (eine Umsetzung):
 
@@ -501,6 +616,9 @@ Die Box prüft jede Bestellung neu mit `validateAppOrder` (eine Umsetzung):
 - `hoursOn`: das eigene `hoursOnDate`;
 - „heute“ und „jetzt“ sind der Zeitpunkt `eingegangenAm`, begrenzt auf [jetzt − 15 Tage, jetzt + 5
   min]. Liegt er außerhalb, gilt der Rand und der Eintrag bekommt `attention`.
+- In der Betriebsart `eingang` entfernt `cleanText` zusätzlich C1-Steuerzeichen (U+0080–U+009F),
+  Bidi-Steuerzeichen (U+202A–U+202E, U+2066–U+2069) und Zeichen ohne Breite (U+200B–U+200F, U+2060,
+  U+FEFF) aus Name und Anmerkung. Sie würden in der Verwaltung Texte verdrehen oder verstecken.
 
 `validateAppOrder` bekommt dafür (T1) Fehlercodes und eine Betriebsart `eingang`:
 
@@ -513,7 +631,8 @@ Die Box prüft jede Bestellung neu mit `validateAppOrder` (eine Umsetzung):
 Ablauf auf der Box (`eingang.service.ingestVonVm`, ersetzt `ingestApp`):
 
 - `source = app`, `messageId = app:<Box-Karten-ID>:<bestellId>` (derselbe Schlüssel wie heute, also
-  idempotent bei verlorener Quittung). Neue Spalte `eingang_entries.vm_bestellung_id` (eindeutig).
+  idempotent bei verlorener Quittung). Neue Spalte `eingang_entries.vm_bestellung` = `<instanz>:<uid>`
+  (Text, eindeutig).
 - Ist `reference` im Eingang vergeben, gibt es eine neue (`uniqueAppReference`).
 - Die Grenzen „3 offen je Karte“ und „30 offen gesamt“ zählt die **VM** beim Bestellen. Die Box darf
   eine angenommene Bestellung nicht mehr abweisen.
@@ -522,17 +641,38 @@ Ablauf auf der Box (`eingang.service.ingestVonVm`, ersetzt `ingestApp`):
   - Normal sind es höchstens 30; mehr bringt nur eine kaputte oder fremde VM zustande.
 - Unbekannte Kartennummer: erst Schritt 3 (Karten) wiederholen; bleibt sie unbekannt, wird die
   Bestellung nicht quittiert (sie wartet) und es gibt einen Alarm.
-- Quittung `[{ vmId, ergebnis: 'eingang' | 'ungueltig', reference }]`.
+- Quittung `[{ uid, kartennummer, bestellId, ergebnis: 'eingang' | 'ungueltig', reference }]`.
 
-**Status (Box → VM).** Für jeden App-Eintrag rechnet die Box die Sicht der App:
+**Status (Box → VM).** Für jeden App-Eintrag der **aktuellen** Instanz rechnet die Box die Sicht der
+App:
 
 - mit der heutigen Logik aus `appOrdersOf`, ausgelagert in eine Funktion `appOrderDto(entry, preorder)`;
 - `status` eingegangen/rueckfrage/bestaetigt/abgelehnt, `rueckfrage`, `bestaetigt {abholtag, abholzeit, storniert}`, `reference`;
-- sie schickt `PUT /bestellungen/status` `[{ vmId, …, version }]`.
+- sie schickt `PUT /bestellungen/status` `[{ instanz, uid, kartennummer, bestellId, …, version }]`.
+  Die VM übernimmt eine Zeile nur, wenn `instanz` ihre eigene ist und `uid`, `kartennummer` und
+  `bestellId` zu **derselben** gespeicherten Bestellung gehören; sonst Ergebnis `abweichend` für diese
+  Zeile, nichts geändert, Ereignis gezählt.
 
-Kandidaten wie bei Karten: geänderte Einträge (`updated_at`) und Vorbestellungen mit `inboxId`-Bezug,
-dazu der nächtliche Vollabgleich (`GET /stand?art=bestellungen`). Wird ein Eintrag auf der Box
-anonymisiert (14/30 Tage), schickt sie `{ vmId, geloescht: true }`, und die VM löscht die Zeile.
+Kandidaten wie bei Karten: geänderte Einträge (`eingang_entries.updated_at`) und Einträge, deren
+Vorbestellung sich geändert hat (Verknüpfung `eingang_entries.preorder_id` → `preorders.updated_at`;
+eine Spalte `inboxId` gibt es an `preorders` nicht), dazu der nächtliche Vollabgleich
+(`GET /stand?art=bestellungen`, liefert `[{uid, version}]`). Wird ein Eintrag auf der Box anonymisiert
+(14/30 Tage), schickt sie `{ instanz, uid, kartennummer, bestellId, geloescht: true }`, und die VM
+löscht die Zeile.
+
+**Instanzwechsel.** Meldet `hallo` eine andere Instanz als die zuletzt gesehene (Neuaufbau, DB
+zurückgespielt), dann:
+
+1. verwirft die Box alle noch nicht gesendeten und alle gemerkten Status (`extern_sync_gesendet`) der
+   alten Instanz; Status alter Bestellungen gehen **nie** an die neue Instanz;
+2. schickt sie Snapshots und `PUT /karten/register` (höchstens einmal je Stunde, §4.5) und danach die
+   Kartenstände neu;
+3. merkt sie sich die neue Instanz erst, wenn diese Schritte durch sind; ein Audit `extern_vm_instanz`
+   und eine Telegram-Meldung („Öffentlicher Server neu aufgesetzt?“) folgen. Ein unerwarteter Wechsel
+   ist ein Warnsignal (§9).
+
+Die Kundschaft sieht ihre alten Bestellungen danach nicht mehr in der App (die neue VM kennt sie nicht);
+die Bäckerei hat sie weiter im Eingang.
 
 ### 4.7 Ereignisse ohne Personendaten
 
@@ -589,8 +729,8 @@ in der Abgleich-Kachel (§8).
 Eine Bestellung für heute mit 60 min Vorlauf, während die Box offline ist, würde niemand sehen. Darum:
 hatte die VM seit `BOX_STILL_MIN` (15) Minuten kein gültiges `hallo`, lehnt sie Bestellungen **für
 heute** ab: `409 heute_nicht_online`, „Für heute nehmen wir gerade keine Online-Bestellungen an. Bitte
-rufen Sie uns an.“. Bestellungen für spätere Tage nimmt sie weiter an. Vorschlag, Inhaber entscheidet
-(offene Frage 2).
+rufen Sie uns an.“. Bestellungen für spätere Tage nimmt sie weiter an. Vom Inhaber so übernommen
+(2026-12-21).
 
 ### 5.4 Wo welche Grenze gilt
 
@@ -611,12 +751,19 @@ extern-Router ausliefert (`extern-medien.ts`). Meta holt die Datei, sobald die B
 (Instagram `image_url`/`video_url`, Facebook-Video `file_url`). Künftig liegt die Datei vorher auf der
 VM.
 
-**Hochladen (Box → VM), vor dem Veröffentlichen:**
+**Wann:** unmittelbar vor dem Anlegen des Containers bei Meta (im Schritt „Veröffentlichen“, nicht schon
+bei der Freigabe des Beitrags), damit die Datei so kurz wie möglich auf der VM liegt. Grund (§9): wer die
+VM übernimmt oder per DNS/Zertifikat die Adresse kapert, kann die Datei austauschen, die Meta abholt -
+dann erscheint beliebiger Inhalt auf Instagram/Facebook der Bäckerei. Je kürzer das Fenster, desto
+kleiner diese Chance.
+
+**Hochladen (Box → VM):**
 
 1. `POST /api/sync/v1/medien` `{ sha256, groesse, mime, teile, zweck: 'meta' }` → `{ id }`. Ist eine
    gültige Datei mit demselben `sha256` schon da: `{ id, url, gueltigBis }` sofort (kein zweiter Upload).
 2. `PUT /api/sync/v1/medien/:id/teil/:n` mit dem rohen Körper (≤ 4 MiB, `application/octet-stream`).
-   Die Signatur deckt den Hash des Teils ab; Teile dürfen wiederholt werden.
+   Die Signatur deckt den Hash des Teils ab (`X-Bakery-Inhalt`, §4.2); die VM schreibt den Teil als
+   Strom auf die Platte und vergleicht den Hash am Ende. Teile dürfen wiederholt werden.
 3. `POST /api/sync/v1/medien/:id/fertig` → die VM setzt die Teile zusammen und prüft:
    - Größe und SHA-256;
    - erlaubte Typen: `image/jpeg` bis 8 MB, `video/mp4` bis 100 MB (die Grenzen von `beitraege-bild.ts`
@@ -636,15 +783,19 @@ VM.
 
 **Ablauf und Löschen:**
 
-- Ein Link gilt 24 h (Meta holt Videos teils verzögert ab).
-- Ist der Beitrag fertig (veröffentlicht oder endgültig fehlgeschlagen), schickt die Box `DELETE /api/sync/v1/medien/:id`.
-- Das Aufräumen auf der VM löscht abgelaufene Dateien und Teile, die älter als 2 h sind.
+- Ein Link gilt höchstens **1 h** (`MEDIEN_TTL_MIN=60`).
+- Die Box schickt `DELETE /api/sync/v1/medien/:id`, **sobald Meta die Datei hat**: bei Instagram, wenn
+  der Container `FINISHED` meldet (vor `media_publish`); beim Facebook-Video, wenn der Upload mit
+  `file_url` eine Video-ID zurückgibt. **Annahme:** Facebook hat die Datei zu diesem Zeitpunkt schon
+  geholt; ist das nicht so, reicht die 1 h. Bei einem endgültigen Fehler ebenfalls sofort `DELETE`.
+- Das Aufräumen auf der VM löscht abgelaufene Dateien und Teile, die älter als 1 h sind.
 
 **Änderung auf der Box:**
 
 - `ExternMedien.oeffentlicheMedienUrl()` (synchron) wird `medienBereitstellen(beitrag)` (async). Sie
-  läuft in `beitraege.service` **vor** dem Adapter, weil das Adapter-Budget nur 90 s hat
-  (`ADAPTER_BUDGET_MS`); ein 100-MB-Video braucht bei 10 Mbit/s Upload rund 80 s.
+  läuft in `beitraege.service` **direkt vor** dem Adapter (nicht im Adapter), weil das Adapter-Budget
+  nur 90 s hat (`ADAPTER_BUDGET_MS`); ein 100-MB-Video braucht bei 10 Mbit/s Upload rund 80 s. Der
+  Adapter meldet „Datei abgeholt“ (Container `FINISHED` / Video-ID) zurück, darauf folgt das `DELETE`.
 - Der Adapter bekommt fertige URLs. `EXTERN_MEDIEN_SECRET` wird nicht mehr gebraucht.
 - Facebook-Fotos lädt die Box weiter direkt als Datei hoch (`source`); daran ändert sich nichts.
 - Hinweis: der Zuschnitt (feed/story) entsteht auf der Box. Hochgeladen wird die fertige Variante.
@@ -653,17 +804,18 @@ VM.
 
 ## 7. Daten auf der VM und Löschfristen
 
-| Tabelle                  | Felder                                                                                                                                                                                                                                                                                                         | Warum                                      | Wie lange                                                                                                                                                                                                                                                          |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `vm_karten`              | `id`, `karten_nummer`, `geheimnis_hash`, `qr_schluessel`, `status`, `zustand_json` (Stempelstand je Regel, eingelöste Gutscheine mit Datum, letzte 10 Buchungen mit Zeit), `zustand_version`, `zustand_at`, `erstellt_at`, `box_quittiert_at`                                                                  | Karte anmelden, Karte anzeigen, QR offline | solange die Karte auf der Box besteht. Ohne Quittung der Box: gelöscht nach 30 Tagen. Löschfrist ungenutzter Karten: offene Frage 5                                                                                                                                |
-| `extern_sessions`        | Konto, Ablauf, Widerruf, Grund (`user_agent` immer leer)                                                                                                                                                                                                                                                       | Sitzungen                                  | `purgeExpired()`: 30 Tage nach Ablauf (wie heute)                                                                                                                                                                                                                  |
-| `extern_refresh_tokens`  | SHA-256, Sitzung, Ablauf                                                                                                                                                                                                                                                                                       | Erneuern                                   | wie oben                                                                                                                                                                                                                                                           |
-| `vm_bestellungen`        | `id`, `karte_id`, `bestell_id`, `reference`, `eingabe_json` (**mit Name, Telefon, Anmerkung**), `anzeige_json` (Positionen Name+Menge, Summe, Abholtag/-zeit), `status`, `status_json` (Rückfrage-Text, bestätigter Termin, storniert), `status_version`, `eingegangen_at`, `box_quittiert_at`, `box_ergebnis` | Bestellen, Status zeigen                   | **Name, Telefon, Anmerkung:** gelöscht bei der Quittung der Box (spätestens nach einem Takt). **Zeile:** gelöscht, wenn die Box sie anonymisiert (14 Tage nach Erledigung, 30 Tage offen), spätestens 35 Tage nach Eingang. Nie abgeholt: 3 Tage nach dem Abholtag |
-| `vm_snapshots`           | Sortiment, Öffnungszeiten/Abholtage, Stempelregeln/Gutscheine (öffentliche Felder)                                                                                                                                                                                                                             | Anzeige, Prüfung                           | nur die letzte Version                                                                                                                                                                                                                                             |
-| `vm_medien`              | Token-Hash, Datei, Typ, Größe, SHA-256, `gueltig_bis`                                                                                                                                                                                                                                                          | Meta holt die Datei                        | 24 h oder bis die Box löscht                                                                                                                                                                                                                                       |
-| `vm_sync_nonces`         | Nonce, Zeit                                                                                                                                                                                                                                                                                                    | Wiederholung abwehren                      | 10 Minuten                                                                                                                                                                                                                                                         |
-| `vm_ereignisse`          | Art, Tag, Anzahl                                                                                                                                                                                                                                                                                               | Hinweise für den Inhaber                   | 30 Tage                                                                                                                                                                                                                                                            |
-| Speicher (keine Tabelle) | IP-Adressen in den Bremsen                                                                                                                                                                                                                                                                                     | Missbrauch bremsen                         | Fenster der Bremse (≤ 1 h), nur im Arbeitsspeicher                                                                                                                                                                                                                 |
+| Tabelle                  | Felder                                                                                                                                                                                                                                                                                                                                            | Warum                                      | Wie lange                                                                                                                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `vm_meta`                | `instanz` (128 Bit Zufall, beim Anlegen der DB), Schema-Version                                                                                                                                                                                                                                                                                   | Instanz in jeder Antwort (§4.2, §4.6)      | so lange wie die DB                                                                                                                                                                                                                                                |
+| `vm_karten`              | `id`, `karten_nummer`, `geheimnis_hash`, `qr_schluessel`, `status`, `zustand_json` (Stempelstand je Regel, eingelöste Gutscheine mit Datum, letzte 10 Buchungen mit Zeit), `zustand_version`, `zustand_at`, `erstellt_at`, `letzte_anmeldung_at` (nur Datum), `box_quittiert_at`                                                                  | Karte anmelden, Karte anzeigen, QR offline | solange die Karte auf der Box besteht. Ohne Quittung der Box: gelöscht nach 30 Tagen. Ungenutzte Karten (24 Monate ohne Anmeldung und ohne Buchung, Inhaber 2026-12-21): die Box löscht sie bei sich und schickt die Löschung (Stufe 2)                            |
+| `extern_sessions`        | Konto, Ablauf, Widerruf, Grund (`user_agent` immer leer)                                                                                                                                                                                                                                                                                          | Sitzungen                                  | `purgeExpired()`: 30 Tage nach Ablauf (wie heute)                                                                                                                                                                                                                  |
+| `extern_refresh_tokens`  | SHA-256, Sitzung, Ablauf                                                                                                                                                                                                                                                                                                                          | Erneuern                                   | wie oben                                                                                                                                                                                                                                                           |
+| `vm_bestellungen`        | `id`, `uid` (128 Bit Zufall, eindeutig), `karte_id`, `bestell_id`, `reference`, `eingabe_json` (**mit Name, Telefon, Anmerkung**), `anzeige_json` (Positionen Name+Menge, Summe, Abholtag/-zeit), `status`, `status_json` (Rückfrage-Text, bestätigter Termin, storniert), `status_version`, `eingegangen_at`, `box_quittiert_at`, `box_ergebnis` | Bestellen, Status zeigen                   | **Name, Telefon, Anmerkung:** gelöscht bei der Quittung der Box (spätestens nach einem Takt). **Zeile:** gelöscht, wenn die Box sie anonymisiert (14 Tage nach Erledigung, 30 Tage offen), spätestens 35 Tage nach Eingang. Nie abgeholt: 3 Tage nach dem Abholtag |
+| `vm_snapshots`           | Sortiment, Öffnungszeiten/Abholtage, Stempelregeln/Gutscheine (öffentliche Felder)                                                                                                                                                                                                                                                                | Anzeige, Prüfung                           | nur die letzte Version                                                                                                                                                                                                                                             |
+| `vm_medien`              | Token-Hash, Datei, Typ, Größe, SHA-256, `gueltig_bis`                                                                                                                                                                                                                                                                                             | Meta holt die Datei                        | bis Meta sie hat (Box löscht), höchstens 1 h                                                                                                                                                                                                                       |
+| `vm_sync_nonces`         | Nonce, Zeit der Anfrage                                                                                                                                                                                                                                                                                                                           | Wiederholung abwehren                      | bis `Zeit + 300 s + 60 s`                                                                                                                                                                                                                                          |
+| `vm_ereignisse`          | Art, Tag, Anzahl                                                                                                                                                                                                                                                                                                                                  | Hinweise für den Inhaber                   | 30 Tage                                                                                                                                                                                                                                                            |
+| Speicher (keine Tabelle) | IP-Adressen in den Bremsen                                                                                                                                                                                                                                                                                                                        | Missbrauch bremsen                         | Fenster der Bremse (≤ 1 h), nur im Arbeitsspeicher                                                                                                                                                                                                                 |
 
 Das Aufräumen (`src/vm/aufraeumen.ts`) läuft beim Start und stündlich. Wird eine Bestellung gelöscht,
 werden alle Spalten gelöscht, nicht geleert. SQLite gibt den Platz mit `VACUUM` einmal in der Woche
@@ -690,8 +842,8 @@ Für den Entwurf in PR #278 (er nennt Hetzner schon; die Speicherung muss er jet
 - **IP-Adressen:** nur im Arbeitsspeicher, um Missbrauch zu bremsen (höchstens eine Stunde). Kein
   Zugriffsprotokoll, kein Tracking, keine Cookies.
 - **Kein Backup** des Servers. Daten in der Bäckerei: wie bisher beschrieben.
-- **Weitere Empfänger:** Bilder und Videos für Instagram/Facebook liegen bis zu 24 Stunden unter einem
-  geheimen Link, damit Meta sie abholen kann. Das sind nur Werbebilder, keine Kundendaten.
+- **Weitere Empfänger:** Bilder und Videos für Instagram/Facebook liegen höchstens eine Stunde unter
+  einem geheimen Link, damit Meta sie abholen kann. Das sind nur Werbebilder, keine Kundendaten.
   Let's Encrypt (Zertifikat) bekommt keine Kundendaten.
 - **Partnerportal:** erst mit Stufe 3. Bis dahin ist es dort nicht beschrieben, denn es speichert
   nichts.
@@ -704,15 +856,16 @@ Für den Entwurf in PR #278 (er nennt Hetzner schon; die Speicherung muss er jet
 
 `src/services/extern-sync/` (in `app.ts` gestartet, wenn `EXTERN_SYNC=an`):
 
-| Variable                   | Vorgabe                       | Bedeutung                                                       |
-| -------------------------- | ----------------------------- | --------------------------------------------------------------- |
-| `EXTERN_SYNC`              | aus                           | `an` startet den Takt                                           |
-| `EXTERN_VM_URL`            | -                             | `https://api.xn--bckerei-heusser-0kb.de` (nur https, ohne Pfad) |
-| `EXTERN_SYNC_INTERVALL_S`  | 60                            | 15–3600                                                         |
-| `EXTERN_SYNC_KEY_FILE`     | `/etc/bakery/extern-sync.key` | privater Ed25519-Schlüssel der Box (von `install.sh` erzeugt)   |
-| `EXTERN_VM_PUBKEY_FILE`    | `/etc/bakery/extern-vm.pub`   | öffentlicher Schlüssel der VM                                   |
-| `EXTERN_BASIS_URL`         | -                             | Präfix-Prüfung der Medien-URL (§6)                              |
-| `EXTERN_VM_UNSICHER_LOKAL` | -                             | nur Entwicklung: `http://127.0.0.1:<port>` erlaubt              |
+| Variable                    | Vorgabe                         | Bedeutung                                                                                                                        |
+| --------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `EXTERN_SYNC`               | aus                             | `an` startet den Takt                                                                                                            |
+| `EXTERN_VM_URL`             | -                               | `https://api.xn--bckerei-heusser-0kb.de` (nur https, ohne Pfad)                                                                  |
+| `EXTERN_SYNC_INTERVALL_S`   | 60                              | 15–3600                                                                                                                          |
+| `EXTERN_SYNC_KEY_FILE`      | `/etc/bakery/extern-sync.key`   | privater Ed25519-Schlüssel der Box (von `install.sh` erzeugt)                                                                    |
+| `EXTERN_VM_PUBKEY_FILE`     | `/etc/bakery/extern-vm.pub`     | öffentlicher Schlüssel der VM                                                                                                    |
+| `EXTERN_VM_PUBKEY_NEU_FILE` | `/etc/bakery/extern-vm-neu.pub` | optional, zweiter angenommener Schlüssel beim Neuaufbau (§2.6)                                                                   |
+| `EXTERN_BASIS_URL`          | -                               | **Pflicht:** `https://api.xn--bckerei-heusser-0kb.de`, Präfix-Prüfung der Medien-URL (§6); fehlt sie, startet der Abgleich nicht |
+| `EXTERN_VM_UNSICHER_LOKAL`  | -                               | nur Entwicklung: `http://127.0.0.1:<port>` erlaubt                                                                               |
 
 Fehlt etwas oder ist es ungültig, startet der Dienst nicht. Es gibt eine Warnung ohne Werte, und
 `health.sh` meldet „OFFEN“. `env.ts` bekommt die Prüfungen wie bei `ZEITERFASSUNG_*`.
@@ -720,12 +873,16 @@ Fehlt etwas oder ist es ungültig, startet der Dienst nicht. Es gibt eine Warnun
 ### 8.2 Migration der Box (eine, additiv)
 
 - `kunden_karten.qr_schluessel` (STRING 64, null erlaubt; beim Start befüllt, §3.1)
-- `eingang_entries.vm_bestellung_id` (INTEGER, eindeutig, null erlaubt)
-- `extern_sync_gesendet` (`art`, `schluessel`, `version`, `gesendet_at`; Schlüssel `art+schluessel`)
+- `eingang_entries.vm_bestellung` (STRING 64, `<instanz>:<uid>`, eindeutig, null erlaubt)
+- `extern_sync_gesendet` (`instanz`, `art`, `schluessel`, `version`, `gesendet_at`; Schlüssel
+  `instanz+art+schluessel`; beim Instanzwechsel werden die Zeilen der alten Instanz gelöscht)
 - `down()` nach den Regeln von TASK-107. Die Spalten an `eingang_entries` bleiben bewusst stehen, wie
   in `20271020000000-kunden-app.js`.
 
 Die Prüfung an der Theke (`scan`) nimmt den Schlüssel aus `qr_schluessel` statt aus `qrKey(id)`.
+
+Außerdem: `deploy/scripts/backup.sh` nimmt `extern-sync.key` in die Ausschlussliste auf (§4.2), und
+`install.sh` erzeugt den Schlüssel (`--extern-sync-neu` erzeugt einen neuen).
 
 ### 8.3 Was die Verwaltung zeigt
 
@@ -749,27 +906,33 @@ Die Prüfung an der Theke (`scan`) nimmt den Schlüssel aus `qr_schluessel` stat
 ### 8.4 Was entfernt wird
 
 - `kunde` aus den Kontoarten der Box. Dazu `/oeffentlich/*`, der Medien-Router und
-  `KundenkarteService.register/login/stand` (§1.4).
-- Tests, die diese Wege auf der Box prüfen, ziehen in die VM-Tests um.
+  `KundenkarteService.register/login/stand` (§1.4). Vorher muss `app.ts` den `KundenkarteService`
+  selbst bauen (§1.4), sonst steht die Theke.
+- `kunden-app.routes.ts` wird gelöscht; der Theke-Teil liegt dann in `kundenkarten.routes.ts`.
+- Tests, die diese Wege auf der Box prüfen, ziehen in die VM-Tests um; die Theke-Tests bleiben und
+  laufen gegen `kundenkarten.routes.ts`.
 - `docs/api/extern.md` beschreibt danach die API der VM.
 
 ---
 
 ## 9. Bedrohungen
 
-| Fall                                                     | Was der Angreifer sieht/kann                                                                                                                                                                                                    | Was ihn begrenzt                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **VM übernommen** (root)                                 | Alles auf der VM: noch nicht abgeholte Bestellungen mit Name/Telefon, Kartenstände, QR-Schlüssel, Rückfrage-Texte, Medien der letzten 24 h. Er kann falsche Antworten geben und alle künftigen Anfragen der Kundschaft mitlesen | **Kein Weg zur Box:** die VM kann die Box nicht ansprechen (es gibt keinen Pfad, die Unit verbietet ausgehende Verbindungen; root könnte das ändern, kennt aber kein Ziel und hat keine Zugangsdaten). Auf der Box kann er nur geprüfte Einträge in den **Eingang** legen (Deckel 100) und leere Karten anlegen (Deckel 500/2000). Er kann nichts in Vorbestellungen, Backzettel oder Buchungen schreiben, und die Box ändert nichts, was die VM sagt, außer diesen beiden Dingen |
-| … mit QR-Schlüsseln                                      | kann gültige QR-Codes fremder Karten zeigen und an der Theke Prämie/Gutschein einlösen                                                                                                                                          | braucht dafür persönliche Anwesenheit; geringer Wert. Abhilfe: Schlüsselwechsel aller Karten (Box würfelt neu, `register` mit `ersetzen: true`; die App holt den neuen Schlüssel beim nächsten Öffnen mit Netz)                                                                                                                                                                                                                                                                   |
-| **Signaturschlüssel der Box gestohlen** (Box übernommen) | dann ist die Box selbst verloren - deutlich schlimmer als dieser Pfad                                                                                                                                                           | Schlüssel nur auf der Box (640, root:bakery); Wechsel über `box-neu.pub`                                                                                                                                                                                                                                                                                                                                                                                                          |
-| **Daten auf der VM-Platte gestohlen** (Backup, Snapshot) | Kartenhashes, QR-Schlüssel, offene Bestellungen                                                                                                                                                                                 | kein Backup/Snapshot (§2.5); kein Geheimnis, mit dem man die Box spielen könnte (nur öffentlicher Schlüssel)                                                                                                                                                                                                                                                                                                                                                                      |
-| **DNS bei STRATO oder Zertifikat fehlausgestellt**       | ein Betrüger mit gültigem Zertifikat für `api.xn--bckerei-heusser-0kb.de` kann Kundschaft auf eine falsche API lenken und mitlesen, was die Box hochschickt (Kartenstände, Status, Rückfragen)                                  | Antwortsignatur: die Box nimmt von ihm keine Karten/Bestellungen an. Gegen das Mitlesen: **CAA-Eintrag** bei STRATO nur für Let's Encrypt mit `accounturi` des Caddy-Kontos, 2FA bei STRATO (Inhaber). Der Rest bleibt Restrisiko (dieselbe Lage wie bei jeder Webseite)                                                                                                                                                                                                          |
-| **Wiederholung (Replay)**                                | eine mitgeschnittene Anfrage der Box erneut senden                                                                                                                                                                              | TLS; Zeitfenster ±5 min; Nonce 10 min gespeichert; Abgleich-Aufrufe sind ohnehin idempotent                                                                                                                                                                                                                                                                                                                                                                                       |
-| **Uhren laufen auseinander**                             | Signaturen ungültig (Abgleich steht), Daten falsch datiert                                                                                                                                                                      | beide Seiten mit NTP (`systemd-timesyncd`); `hallo` liefert die Uhrzeit der VM, die Box warnt ab 60 s Abweichung; Datumsregeln der Box nutzen `eingegangenAm` nur innerhalb der Grenzen aus §4.6                                                                                                                                                                                                                                                                                  |
-| **Box lange offline**                                    | Bestellungen warten, Kundschaft sieht „eingegangen“                                                                                                                                                                             | Deckel 30 offene; heute-Bestellungen nach 15 min abgelehnt (§5.3); Sortiment älter als 7 Tage = keine Bestellungen; Löschung 3 Tage nach Abholtag                                                                                                                                                                                                                                                                                                                                 |
-| **VM-Platte voll**                                       | SQLite-Fehler, Uploads scheitern                                                                                                                                                                                                | Medien-Obergrenze 2 GB, journald 200 MB, Aufräumen stündlich; Bestellung bei Schreibfehler 503 („bitte anrufen“), nie halb gespeichert; `hallo` meldet freien Platz, Alarm auf der Box unter 500 MB                                                                                                                                                                                                                                                                               |
-| **Spam an der öffentlichen API**                         | viele Karten, viele Bestellungen                                                                                                                                                                                                | Bremsen wie heute, Deckel 30 offene; Caddy-Zeitlimits und 64-KB-Körper                                                                                                                                                                                                                                                                                                                                                                                                            |
-| **Fremder ruft `/api/sync/v1/*`**                        | nichts                                                                                                                                                                                                                          | Signatur vor jedem Lesen des Körpers; gleiche 401 für jeden Fehler; 30/min je IP                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Fall                                                                                     | Was der Angreifer sieht/kann                                                                                                                                                                                                                                                                                                                         | Was ihn begrenzt                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **VM übernommen** (root)                                                                 | Alles auf der VM: noch nicht abgeholte Bestellungen mit Name/Telefon, Kartenstände, QR-Schlüssel, Rückfrage-Texte, Medien im Fenster vor dem Veröffentlichen. Er kann falsche Antworten geben und alle künftigen Anfragen der Kundschaft mitlesen                                                                                                    | **Kein Weg zur Box:** die VM kann die Box nicht ansprechen (es gibt keinen Pfad, die Unit verbietet ausgehende Verbindungen; root könnte das ändern, kennt aber kein Ziel und hat keine Zugangsdaten). Auf der Box kann er nur geprüfte Einträge in den **Eingang** legen (Deckel 100) und leere Karten anlegen (Deckel 500/2000). Er kann nichts in Vorbestellungen, Backzettel oder Buchungen schreiben. Abhilfe: Neuaufbau nach §2.6 |
+| … mit QR-Schlüsseln                                                                      | kann gültige QR-Codes fremder Karten zeigen und an der Theke Prämie/Gutschein einlösen                                                                                                                                                                                                                                                               | braucht dafür persönliche Anwesenheit; geringer Wert. Abhilfe: Schlüsselwechsel aller Karten (Box würfelt neu, `register` mit `ersetzen: true`; die App holt den neuen Schlüssel beim nächsten Öffnen mit Netz)                                                                                                                                                                                                                         |
+| … mit Medien für Meta                                                                    | tauscht die Datei aus, die Meta gleich abholt → **beliebiger Inhalt auf Instagram/Facebook der Bäckerei**                                                                                                                                                                                                                                            | Datei liegt nur vom Hochladen direkt vor dem Container bis zum `FINISHED` auf der VM (Sekunden bis Minuten, höchstens 1 h, §6). Restrisiko bleibt; der Inhaber sieht den Beitrag nach dem Veröffentlichen und kann ihn löschen                                                                                                                                                                                                          |
+| **Nur die App übernommen** (Benutzer `bakery-extern`, z. B. über eine Lücke in Express)  | wie oben, ohne root. Ohne Gegenmaßnahme könnte sie über Caddys Admin-API (`127.0.0.1:2019`) Caddy umkonfigurieren (z. B. Kundschaft umleiten, Zertifikate)                                                                                                                                                                                           | Admin-API nur als Unix-Socket `0600` für `caddy` (§2.4); Test: als Dienstbenutzer schlägt `127.0.0.1:2019` fehl. Unit ohne Schreibrechte außerhalb `/var/lib/bakery-extern`                                                                                                                                                                                                                                                             |
+| **Signaturschlüssel der Box gestohlen** (Box übernommen oder Schlüssel aus einem Backup) | Wer ihn hat, ist für die VM die Box: er kann **offene Bestellungen mit Name/Telefon abholen**, sie **quittieren** (die Bäckerei sieht sie nie - stiller Verlust), beliebige **Rückfrage-Texte** an die Kundschaft schicken (Phishing mit dem Namen der Bäckerei), Karten **sperren**, QR-Schlüssel **ersetzen**, Sortiment und Öffnungszeiten ändern | Schlüssel nur auf der Box (640, root:bakery) und **nicht im Off-site-Backup** (`backup.sh`-Ausschluss, §4.2). Ist die Box selbst übernommen, ist ohnehin alles verloren. Bei Verdacht: neuen Schlüssel erzeugen (`install.sh --extern-sync-neu`), auf der VM `box.pub` ersetzen, `box-neu.pub` löschen; Rückfrage-Texte sind auf 500 Zeichen ohne Links begrenzt (Prüfung in T1)                                                        |
+| **Daten auf der VM-Platte gestohlen** (Backup, Snapshot)                                 | Kartenhashes, QR-Schlüssel, offene Bestellungen                                                                                                                                                                                                                                                                                                      | kein Backup/Snapshot (§2.5); Deploy-Kopie der DB wird sofort gelöscht (§2.2); kein Geheimnis, mit dem man die Box spielen könnte (nur öffentlicher Schlüssel)                                                                                                                                                                                                                                                                           |
+| **DNS bei STRATO oder Zertifikat fehlausgestellt**                                       | ein Betrüger mit gültigem Zertifikat für `api.xn--bckerei-heusser-0kb.de` kann Kundschaft auf eine falsche API lenken, mitlesen, was die Box hochschickt (Kartenstände, Status, Rückfragen), und Meta ein falsches Medium unterschieben, solange die Box gerade veröffentlicht                                                                       | Antwortsignatur: die Box nimmt von ihm keine Karten/Bestellungen an und lädt keine Medien zu ihm hoch, wenn `hallo` nicht signiert ist; Meta holt die Datei aber über DNS selbst. Gegen beides: **CAA-Eintrag** bei STRATO (nur Let's Encrypt, §2.6), `cert_issuer` nur Let's Encrypt, 2FA bei STRATO. Der Rest bleibt Restrisiko (dieselbe Lage wie bei jeder Webseite)                                                                |
+| **VM-DB neu oder zurückgespielt** (Instanzwechsel)                                       | ohne Gegenmaßnahme: fortlaufende IDs beginnen neu, Status/Rückfrage von Kundin A landet bei Kunde B                                                                                                                                                                                                                                                  | Bestellungen über `(instanz, uid)` geschlüsselt, Status mit `kartennummer` + `bestellId` gegengeprüft, alte Status verworfen (§4.6); unerwarteter Wechsel → Telegram                                                                                                                                                                                                                                                                    |
+| **Wiederholung (Replay)**                                                                | eine mitgeschnittene Anfrage der Box erneut senden                                                                                                                                                                                                                                                                                                   | TLS; Zeitfenster ±5 min; Nonce gespeichert, bis ihre Zeit sicher abgelaufen ist; Abgleich-Aufrufe sind ohnehin idempotent                                                                                                                                                                                                                                                                                                               |
+| **Uhren laufen auseinander**                                                             | Signaturen ungültig (Abgleich steht), Daten falsch datiert                                                                                                                                                                                                                                                                                           | beide Seiten mit NTP (`systemd-timesyncd`); `hallo` liefert die Uhrzeit der VM, die Box warnt ab 60 s Abweichung; Datumsregeln der Box nutzen `eingegangenAm` nur innerhalb der Grenzen aus §4.6                                                                                                                                                                                                                                        |
+| **Box lange offline**                                                                    | Bestellungen warten, Kundschaft sieht „eingegangen“                                                                                                                                                                                                                                                                                                  | Deckel 30 offene; heute-Bestellungen nach 15 min abgelehnt (§5.3); Sortiment älter als 7 Tage = keine Bestellungen; Löschung 3 Tage nach Abholtag                                                                                                                                                                                                                                                                                       |
+| **VM-Platte voll**                                                                       | SQLite-Fehler, Uploads scheitern                                                                                                                                                                                                                                                                                                                     | Medien-Obergrenze 2 GB, journald 200 MB, Aufräumen stündlich; Bestellung bei Schreibfehler 503 („bitte anrufen“), nie halb gespeichert; `hallo` meldet freien Platz, Alarm auf der Box unter 500 MB                                                                                                                                                                                                                                     |
+| **Spam an der öffentlichen API**                                                         | viele Karten, viele Bestellungen                                                                                                                                                                                                                                                                                                                     | Bremsen wie heute, Deckel 30 offene; Caddy-Zeitlimits und 64-KB-Körper                                                                                                                                                                                                                                                                                                                                                                  |
+| **Fremder ruft `/api/sync/v1/*`**                                                        | nichts; auch keinen gepufferten Körper                                                                                                                                                                                                                                                                                                               | Signatur, Zeit und Nonce nur aus Kopfzeilen, **bevor** der Körper gelesen wird (§4.2); gleiche 401 für jeden Fehler; 30/min je IP                                                                                                                                                                                                                                                                                                       |
 
 Sache des Inhabers: Hetzner-Konto mit 2FA, STRATO-Konto mit 2FA, CAA-Eintrag, Hostschlüssel prüfen
 (runbook §7.1).
@@ -789,6 +952,23 @@ Sache des Inhabers: Hetzner-Konto mit 2FA, STRATO-Konto mit 2FA, CAA-Eintrag, Ho
 | Ende zu Ende (lokal)                 | `nx run bakery-api:serve-vm` (Port 5010, Temp-DB) + `nx serve bakery-api` mit `EXTERN_SYNC=an`, `EXTERN_VM_URL=http://127.0.0.1:5010`, `EXTERN_VM_UNSICHER_LOKAL=1` + `nx serve bakery-app` mit `NEXT_PUBLIC_EXTERN_API_URL=http://127.0.0.1:5010`; Playwright: Karte → bestellen → Verwaltung „Übernehmen“ → App „bestätigt“. CORS lokal: die VM-App bekommt nur im Entwicklungsmodus (`VM_DEV_CORS`) CORS, weil dort kein Caddy davor steht |
 | Deploy (`deploy/tests/run-tests.sh`) | echter Caddy: `/api/extern/*` → Backend-Attrappe mit CORS, `/api/sync/v1/*` ohne CORS, Körpergrenzen 64 KB / 1 MB / 5 MB je Pfad, Backend weg → 503 mit `Retry-After` und CORS, Roh-URI-Positivliste für beide; `cloud-init.yaml` bettet die Caddyfile Byte für Byte ein; `systemd-analyze verify` der Unit, wo verfügbar; `vm-deploy.sh` gegen eine Attrappe (Prüfsumme falsch → Abbruch, Rollback)                                          |
 
+Zusätzlich (aus dem Review):
+
+- **Instanzwechsel** (Integration): VM-DB löschen und neu starten → neue Instanz; die Box schickt keinen
+  alten Status, registriert die Karten neu; eine neue Bestellung mit derselben fortlaufenden `id` wie
+  eine alte bekommt nie deren Status oder Rückfrage. Status mit falscher `kartennummer`/`bestellId` →
+  `abweichend`, nichts geändert.
+- **Körper erst nach der Signatur:** ein unsignierter 5-MB-Körper wird nicht gelesen (die VM antwortet
+  401, bevor der Körper ankommt; im Test: Speicher/Teil-Datei bleibt leer); falscher `X-Bakery-Inhalt`
+  → 400, Teil-Datei gelöscht.
+- **Caddy-Admin:** als Dienstbenutzer schlägt eine Verbindung zu `127.0.0.1:2019` fehl (auf der VM in
+  `relay-selbsttest`, lokal über `caddy adapt`: `admin.listen` ist der Socket).
+- **Deploy:** Migration läuft als Dienstbenutzer (keine root-eigenen `-wal`/`-shm`), `vor-deploy.db` ist
+  nach grünem Deploy weg.
+- **Backup:** `backup.sh` nimmt `extern-sync.key` nicht mit (bestehende Tests in `run-tests.sh`).
+- **Theke ohne Kontoart `kunde`:** `/api/kundenkarten/*` antwortet nicht 503 `not_ready`; Sperren stößt
+  einen Abgleich an.
+
 CI: `test-unit` (enthält die VM-Tests, gleiches Projekt), `test-caddy` (erweitert),
 `extern-vm-paket` (neu, auf `main` und per Hand, mit Rauchtest).
 
@@ -796,14 +976,15 @@ CI: `test-unit` (enthält die VM-Tests, gleiches Projekt), `test-caddy` (erweite
 
 ## 11. Bauplan (Kurzfassung; Einzelheiten und Abnahme in TASK-111)
 
-| #   | Baustein                                  | Gehört dazu (Dateien)                                                                                                                                                                                 | Hängt ab von                                    |
-| --- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| T1  | Vertrag                                   | `extern-sync.core.js` (+ `.d.ts`/Typen), `kundenkarte.core.js` (`composeStand`, `kartenHerkunft`, Fehlercodes), Tests, `docs/api/extern-sync.md`                                                      | -                                               |
-| T2  | App der VM                                | `src/vm/**`, `migrations-vm/**`, `routes/extern.routes.ts`, `routes/extern-kunde.routes.ts` (neu, aus `kunden-app.routes.ts` heraus), `extern-auth.service.ts` (Importe), `build.mjs`, `project.json` | T1                                              |
-| T3  | Box: Abgleich, Eingang, Theke, Verwaltung | `services/extern-sync/**`, Box-Migration, `eingang.service.ts`, `kundenkarte.service.ts`, `routes/kundenkarten.routes.ts`, `app.ts`, `config/env.ts`, Verwaltungs-UI, `deploy/scripts/health.sh`      | T1                                              |
-| T4  | Betrieb VM                                | `deploy/relay/Caddyfile` + `cloud-init.yaml`, `deploy/extern-vm/**` (Einrichten, Deploy, Unit, journald), CI-Job `extern-vm-paket`, `deploy/tests/**`, runbook §7.1                                   | T1 (Port, Pfade), Paketaufbau mit T2 abgestimmt |
-| T5  | Medien über die VM                        | `extern-medien.ts`, `beitraege.service.ts`, `beitraege-meta.adapter.ts`, VM-Seite `src/vm/medien.ts` (Schnittstelle aus T1)                                                                           | T1; T2 für den VM-Teil                          |
-| T6  | Ende-zu-Ende, Doku                        | Playwright-Suite, `docs/api/extern.md`, `docs/domains/kundenkarte.md`, `docs/apps/extern.md`                                                                                                          | T2, T3                                          |
+| #   | Baustein                   | Gehört dazu (Dateien)                                                                                                                                                                                                                                                                                                                                                                                        | Hängt ab von                                                                   |
+| --- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| T1  | Vertrag                    | `extern-sync.core.js` (+ Typen), `kundenkarte.core.js` (`composeStand`, `kartenHerkunft`, Fehlercodes, Zeichenfilter), Tests, `docs/api/extern-sync.md`                                                                                                                                                                                                                                                      | -                                                                              |
+| T2  | App der VM                 | `src/vm/**`, `migrations-vm/**`, `routes/extern.routes.ts` (Optionen abwärtskompatibel), `routes/extern-kunde.routes.ts` (neu), `extern-auth.service.ts`, `auth/audit.ts` (Port), `utils/result.ts` (neu) + Weiterexport in `preorders.service.ts`, `build.mjs`, `project.json`                                                                                                                              | T1                                                                             |
+| T3a | Box: Abgleich              | `services/extern-sync/**` (Takt, Client, Abholen, Status, Instanzwechsel), Box-Migration, `eingang.service.ts` (`ingestVonVm`, `appOrderDto`), `config/env.ts`, `deploy/scripts/install.sh` (Schlüssel), `deploy/scripts/backup.sh` (Ausschluss), `deploy/bakery.env.example`                                                                                                                                | T1                                                                             |
+| T3b | Box: Theke, Umbau, Anzeige | `app.ts` (einziger Baustein, der es ändert: `KundenkarteService` selbst bauen, `kunde` und Medien-Router aus `/api/extern` nehmen, Abgleich starten), `kundenkarte.service.ts` (`qr_schluessel`, `karteStatus` → Abgleich), `routes/kundenkarten.routes.ts` (aus `kunden-app.routes.ts`; die alte Datei löschen, Tests umziehen), `routes/extern-sync.routes.ts`, Verwaltungs-UI, `deploy/scripts/health.sh` | T3a, T2 (für die verschobenen Tests), T5 (Medien-Router erst danach entfernen) |
+| T4  | Betrieb VM                 | `deploy/relay/Caddyfile` + `cloud-init.yaml`, `deploy/extern-vm/**`, CI-Job `extern-vm-paket`, `deploy/tests/**` (ohne Backup-Tests), runbook §7.1 + „VM neu aufbauen“                                                                                                                                                                                                                                       | T1 (Port, Pfade), Paketaufbau mit T2 abgestimmt                                |
+| T5  | Medien über die VM         | `extern-medien.ts`, `beitraege.service.ts`, `beitraege-meta.adapter.ts`; VM-Seite `src/vm/medien.ts` gehört T2                                                                                                                                                                                                                                                                                               | T1; T2 für den VM-Teil                                                         |
+| T6  | Ende-zu-Ende, Doku         | Playwright-Suite, `docs/api/extern.md`, `docs/domains/kundenkarte.md`, `docs/apps/extern.md`                                                                                                                                                                                                                                                                                                                 | alle                                                                           |
 
 ---
 
@@ -826,18 +1007,18 @@ Partner-Teil von `extern.routes.ts`, die Prüfungen in `partner-portal.core.js` 
 
 ---
 
-## 13. Offene Fragen an den Inhaber (mit Vorgabe)
+## 13. Entscheidungen und offene Fragen
 
-1. **Takt:** jede Minute (Vorgabe). Kürzer geht bis 15 s.
-2. **Heute-Bestellungen ohne Box:** ablehnen, wenn die Box 15 min still ist (Vorgabe, §5.3), oder immer
-   annehmen?
-3. **Alarm, wenn die Box offline ist:** Die VM darf heute nichts nach außen schicken (Vorgabe). Soll sie
-   dem Inhaber per Telegram melden, wenn die Box während der Öffnungszeit 30 min still ist? Dafür
-   bräuchte sie einen Weg zu Telegram (kein deutscher Anbieter) oder einen Mail-Versand.
-4. **Sortiment veraltet:** keine Bestellungen mehr, wenn das Sortiment älter als 7 Tage ist (Vorgabe)?
-5. **Ungenutzte Karten löschen:** nach 24 Monaten ohne Anmeldung und ohne Buchung, auf VM und Box
-   (Vorschlag für Stufe 2)?
-6. **Partnerportal (Stufe 3):** Option A, B, C oder D (§12); Logins auf der VM ja/nein; Rechnungs-PDF
+**Vom Inhaber übernommen (2026-12-21):** Takt 1 min; Heute-Bestellungen ablehnen, wenn die Box 15 min
+still ist; keine Bestellungen, wenn das Sortiment älter als 7 Tage ist; ungenutzte Karten nach 24
+Monaten löschen (Umsetzung Stufe 2).
+
+**Offen:**
+
+1. **Alarm, wenn die Box offline ist:** Die VM darf heute nichts nach außen schicken (Vorgabe). Soll sie
+   dem Inhaber melden, wenn die Box während der Öffnungszeit 30 min still ist? Dafür bräuchte sie einen
+   Weg zu Telegram (kein deutscher Anbieter) oder einen Mail-Versand.
+2. **Partnerportal (Stufe 3):** Option A, B, C oder D (§12); Logins auf der VM ja/nein; Rechnungs-PDF
    auf der VM ja/nein.
-7. **Node 24:** Box und VM vor dem 30.04.2027 gemeinsam umstellen (eigener Task)?
-8. **CAA-Eintrag** bei STRATO setzen (Vorschlag, §9)?
+3. **Node 24:** Box und VM vor dem 30.04.2027 gemeinsam umstellen (eigener Task)?
+4. **CAA-Eintrag** bei STRATO: `0 issue "letsencrypt.org"` ohne `accounturi` (Vorgabe, §2.6)?
