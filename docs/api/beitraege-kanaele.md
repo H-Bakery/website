@@ -24,15 +24,15 @@ Umgebung (`/etc/bakery/bakery.env`, siehe `deploy/bakery.env.example`); Token un
 **nur** in Dateien (root:bakery 640), nie in der Umgebung, nie im Log, nie in einer Fehlermeldung. Die API
 warnt beim Start laut, wenn eine dieser Dateien für andere lesbar ist.
 
-| Variable                              | Bedeutung                                                                                                                                                                        |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `META_TOKEN_FILE`                     | Datei mit dem langlebigen Token (wird bei jedem Aufruf neu gelesen)                                                                                                              |
-| `IG_USER_ID`                          | ID des Instagram-Business-Kontos                                                                                                                                                 |
-| `FB_PAGE_ID`                          | ID der Facebook-Seite                                                                                                                                                            |
-| `META_APP_ID`, `META_APP_SECRET_FILE` | **im Runbook Pflicht**: `debug_token` läuft mit dem App-Token. Ohne beides bleibt nur `GET /me` („verbunden, Ablauf unbekannt“); Rechte und Ablauf lassen sich dann nicht prüfen |
-| `EXTERN_BASIS_URL`                    | öffentliche `https://`-Basis der VM ohne Pfad: die Medien-URL muss mit `<EXTERN_BASIS_URL>/api/extern/medien/` beginnen (s. u.)                                                  |
-| `EXTERN_SYNC`, `EXTERN_VM_URL`, …     | Weg zur VM (TASK-111): Medien gehen nur bei `EXTERN_SYNC=an` hoch, signiert mit `extern-sync.key`; Schlüsselnamen und Pflichtfelder in [extern-sync.md](./extern-sync.md)        |
-| `BEITRAEGE_TAGESLIMIT`                | höchstens so viele Beiträge je Kanal in 24 Stunden (Standard 6, höchstens 50)                                                                                                    |
+| Variable                                                                                                     | Bedeutung                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `META_TOKEN_FILE`                                                                                            | Datei mit dem langlebigen Token (wird bei jedem Aufruf neu gelesen)                                                                                                                                                                    |
+| `IG_USER_ID`                                                                                                 | ID des Instagram-Business-Kontos                                                                                                                                                                                                       |
+| `FB_PAGE_ID`                                                                                                 | ID der Facebook-Seite                                                                                                                                                                                                                  |
+| `META_APP_ID`, `META_APP_SECRET_FILE`                                                                        | **im Runbook Pflicht**: `debug_token` läuft mit dem App-Token. Ohne beides bleibt nur `GET /me` („verbunden, Ablauf unbekannt“); Rechte und Ablauf lassen sich dann nicht prüfen                                                       |
+| `EXTERN_BASIS_URL`                                                                                           | öffentliche `https://`-Basis der VM ohne Pfad: die Medien-URL muss mit `<EXTERN_BASIS_URL>/api/extern/medien/` beginnen (s. u.)                                                                                                        |
+| `EXTERN_SYNC`, `EXTERN_VM_URL`, `EXTERN_SYNC_KEY_FILE`, `EXTERN_VM_PUBKEY_FILE`, `EXTERN_VM_PUBKEY_NEU_FILE` | Weg zur VM (TASK-111, Namen wie Design §8.1): Medien gehen nur bei `EXTERN_SYNC=an` hoch, signiert mit dem Schlüssel der Box; `EXTERN_VM_UNSICHER_LOKAL=1` (nur Entwicklung, im Produktivbetrieb abgelehnt) erlaubt `http://127.0.0.1` |
+| `BEITRAEGE_TAGESLIMIT`                                                                                       | höchstens so viele Beiträge je Kanal in 24 Stunden (Standard 6, höchstens 50)                                                                                                                                                          |
 
 Die Graph-API-Version ist die Konstante `GRAPH_VERSION` in `meta/graph.ts` (jetzt `v27.0`).
 
@@ -85,8 +85,7 @@ Container, „erneut“ macht weiter).
 
 **Facebook-Seite:** Text `POST /<FB_PAGE_ID>/feed`, Foto `/photos` (Datei-Upload, abgeleitetes Bild),
 mehrere Bilder unveröffentlicht hochladen und mit `attached_media` in einen `/feed`-Beitrag. Video an
-`graph-video.facebook.com/<FB_PAGE_ID>/videos`, bevorzugt mit `file_url` (der URL der VM,
-wenn der Weg zur VM eingerichtet ist), sonst als Datei-Upload mit längerem Zeitlimit. Den Link
+`graph-video.facebook.com/<FB_PAGE_ID>/videos`, als Datei-Upload mit längerem Zeitlimit (nicht über die VM). Den Link
 fragt der Adapter per `permalink_url` ab (kein Raten). Art „Story“ wird als normaler Beitrag gepostet.
 **Unklarer Ausgang:** schlägt die Anfrage nach dem Senden mit Netzfehler oder Zeitlimit fehl, steht im
 Zustand `unsicher` (mit Startzeit); vor einem erneuten Versuch prüft der Adapter
@@ -132,11 +131,12 @@ Instagram und das Facebook-Video holen die Datei von einer öffentlichen URL. Di
 **Ablauf je Kanal, im Schritt „Veröffentlichen“ (nicht bei der Freigabe)** - `beitraege.service.ts`,
 `publishOne`:
 
-1. `medienFuerMeta` bestimmt die Dateien: Instagram alle Medien (Bilder als **fertige** Feed- oder
-   Story-Variante, Video im Original), Facebook nur das Video (Fotos gehen weiter als Datei-Upload).
+1. `medienFuerMeta` bestimmt die Dateien: nur Instagram, alle Medien (Bilder als **fertige** Feed- oder
+   Story-Variante, Video im Original; erlaubt `image/jpeg`, `video/mp4`, `video/quicktime`). **Facebook geht nie
+   über die VM**: Fotos und Videos (auch MOV) laden direkt als Datei-Upload, ein Ausfall der VM stört dort nichts.
    Hat ein Instagram-Container schon eine ID (Wiederholung), braucht es keine Datei mehr.
 2. `MedienSitzung.bereitstellen` lädt sie hoch (`extern-medien.ts`): Typ (`image/jpeg` bis 8 MiB,
-   `video/mp4` bis 100 MiB), Größe und Magic Bytes prüft die Box vorher; dann `POST /medien`, `PUT
+   `video/mp4` und `video/quicktime` bis 100 MiB), Größe und Magic Bytes prüft die Box vorher; dann `POST /medien`, `PUT
 /medien/:id/teil/:n` (Teile zu 4 MiB, bis zu 3 Versuche je Teil), `POST /medien/:id/fertig`.
    Gleicher SHA-256 liegt nur einmal auf der VM. Die URL prüft die Box mit `pruefeMedienUrl` (Präfix
    `EXTERN_BASIS_URL`, Token genau 43 Zeichen) und gegen ihre eigene Uhr (nicht abgelaufen, höchstens
@@ -144,14 +144,16 @@ Instagram und das Facebook-Video holen die Datei von einer öffentlichen URL. Di
 3. Der Adapter bekommt `medienUrls` (Medien-ID → URL) und lädt nichts selbst hoch. **Der Upload zählt
    nicht ins Zeitbudget des Adapters (90 s):** er läuft davor, mit eigener Gesamtfrist von 5 Minuten
    (Lease des Jobs: 10 Minuten). Zeitlimits: Teil 60 s, übrige Aufrufe 20 s.
-4. **`DELETE`, sobald Meta die Datei hat:** Instagram, wenn der Container `FINISHED` meldet (vor
-   `media_publish`; beim Karussell je Kind); Facebook-Video, wenn die Video-ID zurück ist (Annahme: Facebook
-   hat die Datei dann geholt, sonst gilt die Frist von einer Stunde). Der Adapter ruft dafür
+4. **`DELETE`, sobald Meta die Datei hat:** wenn der Instagram-Container `FINISHED` meldet (vor
+   `media_publish`; beim Karussell je Kind). Der Adapter ruft dafür
    `input.dateiAbgeholt(mediumId)`; die Löschung läuft im Hintergrund und kostet kein Budget. Dieselbe Datei
    (gleicher SHA-256, z. B. zweimal dasselbe Bild) wird erst gelöscht, wenn alle Verwendungen abgeholt sind.
 5. **Ende des Versuchs:** was noch liegt, wird gelöscht (Fehler vor Meta, endgültig abgelehnt, Erfolg) -
-   **außer** ein Container oder ein unklarer Facebook-Aufruf läuft noch; dort holt Meta vielleicht noch,
-   und die Frist von einer Stunde räumt auf. Ein fehlgeschlagenes `DELETE` ist nie ein Fehler des Beitrags.
+   **außer** ein Container läuft noch; dort holt Meta vielleicht noch. Die VM-IDs stehen dann im Kanalzustand
+   (`vmMedien`); die Wiederholung löscht sie bei `FINISHED` oder einem endgültigen Fehler, sonst räumt die Frist
+   von einer Stunde auf. Nach Netzfehler oder Zeitlimit **beim Hochladen** bleiben schon fertige Dateien stehen;
+   der nächste Versuch nimmt sie über den SHA-256 wieder.
+   Ein wiederverwendeter Link muss noch mindestens 15 Minuten gelten, sonst wird er gelöscht und neu hochgeladen. Ein fehlgeschlagenes `DELETE` ist nie ein Fehler des Beitrags.
 
 **Abbruch mitten im Upload:** die Box merkt je SHA-256 die VM-ID und den nächsten Teil (im Speicher). Der
 nächste Versuch setzt dort fort; kennt die VM den Upload nicht mehr (404), beginnt er einmal von vorn.

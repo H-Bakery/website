@@ -110,7 +110,7 @@ function describeGraphError(
   if (code === 190) return { text: TOKEN_HINWEIS, kind: 'token' }
   if (is(9004, 2207052)) {
     return {
-      text: 'Instagram kann das Medium nicht abrufen - öffentlichen Zugang prüfen (EXTERN_BASIS_URL, Caddy-Freigabe für /api/extern/medien).',
+      text: 'Instagram kann das Medium nicht abrufen - öffentlichen Zugang prüfen (EXTERN_BASIS_URL, Abgleich mit der VM).',
       kind: 'konfiguration',
     }
   }

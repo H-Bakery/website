@@ -279,8 +279,8 @@ export class BeitraegeService {
 
   /**
    * Die Dateien, die Meta für diesen Kanal von der VM holt (TASK-111 T5, §6):
-   * Instagram alle Medien (Bilder als fertige Feed-/Story-Variante, Video im
-   * Original), Facebook nur das Video. Ein Instagram-Container, der schon
+   * nur Instagram, alle Medien (Bilder als fertige Feed-/Story-Variante, Video
+   * im Original). Facebook-Videos gehen direkt als Datei-Upload. Ein Instagram-Container, der schon
    * angelegt ist, braucht keine URL mehr.
    */
   private async medienFuerMeta(
@@ -289,15 +289,6 @@ export class BeitraegeService {
     rows: BeitragMedium[],
     fortsetzen: Record<string, unknown> | undefined
   ): Promise<{ id: number; pfad: string; mime: string }[]> {
-    if (kanal === 'facebook') {
-      return rows
-        .filter((m) => m.typ === 'video')
-        .map((m) => ({
-          id: m.id,
-          pfad: path.join(this.medienDir, m.datei),
-          mime: m.mime,
-        }))
-    }
     if (kanal !== 'instagram' || fortsetzen?.['containerId']) return []
     const profil: BildProfil =
       art === 'story' ? 'instagram-story' : 'instagram-feed'
@@ -2296,6 +2287,8 @@ export class BeitraegeService {
         const fortsetzen = keepState(previous[kanal], hash)
           ? previous[kanal].zustand
           : undefined
+        // Dateien eines früheren Versuchs (Container lief noch): hier löschen, wenn Meta fertig ist.
+        sitzung.uebernehmen(fortsetzen?.['vmMedien'])
         // Hochladen zählt nicht ins Zeitbudget des Adapters: es läuft davor, mit eigener Frist.
         let medienUrls: Record<number, string> | undefined
         if (this.meta.extern.verfuegbar) {
@@ -2322,10 +2315,15 @@ export class BeitraegeService {
           dateiAbgeholt: (id) => sitzung.abgeholt(id),
           // A2: Container-ID sofort ins Kanalergebnis, vor dem Warten auf Meta.
           merke: async (z) => {
+            const vmMedien = sitzung.vmIds()
             ergebnisse[kanal] = {
               ok: false,
               ausstehend: true,
-              zustand: { ...z, hash },
+              zustand: {
+                ...z,
+                hash,
+                ...(Object.keys(vmMedien).length ? { vmMedien } : {}),
+              },
               ...unsicherMarke(z),
               at: at.toISOString(),
             }
@@ -2377,6 +2375,13 @@ export class BeitraegeService {
           zustand = ergebnisse[kanal].zustand
         } else if (keepState(previous[kanal], hash)) {
           zustand = previous[kanal].zustand
+        }
+        if (zustand) {
+          // Dateien, die noch auf der VM liegen: der nächste Versuch löscht sie.
+          const vmMedien = sitzung.vmIds()
+          const rest = { ...zustand }
+          delete rest['vmMedien']
+          zustand = Object.keys(vmMedien).length ? { ...rest, vmMedien } : rest
         }
         ergebnisse[kanal] = {
           ok: false,

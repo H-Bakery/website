@@ -582,27 +582,17 @@ describe('Facebook', () => {
     expect((f.calls[0].body as FormData).get('source')).toBeTruthy()
   })
 
-  it('B3: Video bevorzugt per file_url (signierter Link) an graph-video, sonst Upload mit langem Zeitlimit', async () => {
+  it('B3: Video geht als Datei-Upload an graph-video (nicht über die VM) mit langem Zeitlimit', async () => {
     const { config, dir } = setup()
     const mp4 = path.join(dir, '4.mp4')
     fs.writeFileSync(mp4, Buffer.from('mp4'))
-    const f = fake({
-      'POST 5555/videos': { id: 'v1' },
-      'GET v1': { permalink_url: '/5555/videos/1' },
-    })
-    const a = mkFb(f, config)
-    await a.publish(input([{ ...video(4), pfad: mp4 }]))
-    expect(f.calls[0].url).toMatch(/^https:\/\/graph-video\.facebook\.com\//)
-    const form = new URLSearchParams(f.calls[0].body as string)
-    expect(form.get('file_url')).toBe(`${URL_BASIS}/${tok(4)}`)
-    expect(form.get('description')).toBe('Frisch: Brot des Tages')
-    // Fallback ohne öffentlichen Zugang: Upload
     const g = fake({ 'POST 5555/videos': { id: 'v2' } })
     const b = mkFb(g, config)
-    const job = input([{ ...video(4), pfad: mp4 }], { medienUrls: undefined })
+    const job = input([{ ...video(4), pfad: mp4 }])
     await b.publish(job)
     expect(g.calls[0].url).toMatch(/graph-video/)
     expect((g.calls[0].body as FormData).get('source')).toBeTruthy()
+    expect((g.calls[0].body as FormData).get('file_url')).toBeNull()
     expect(b.timeoutMs!(job)).toBeGreaterThan(5 * 60 * 1000)
     expect(b.timeoutMs!(input([], {}))).toBeUndefined()
   })
@@ -967,7 +957,7 @@ describe('Datei abgeholt (TASK-111 T5)', () => {
     expect(out.link).toBe('https://www.instagram.com/p/x/')
   })
 
-  it('Facebook-Video: Meldung, sobald die Video-ID zurück ist', async () => {
+  it('Facebook meldet nie „abgeholt“: Video und Foto gehen direkt als Datei', async () => {
     const { config, dir } = setup()
     const mp4 = path.join(dir, '4.mp4')
     fs.writeFileSync(mp4, Buffer.from('mp4'))
@@ -979,8 +969,7 @@ describe('Datei abgeholt (TASK-111 T5)', () => {
     await createFacebookAdapter(new GraphClient(config, f.fetch)).publish(
       input([{ ...video(4), pfad: mp4 }], { dateiAbgeholt: abgeholt })
     )
-    expect(abgeholt).toHaveBeenCalledWith(4)
-    // Foto: Datei-Upload, nichts von der VM
+    expect(abgeholt).not.toHaveBeenCalled()
     const g = fake({ 'POST 5555/photos': { id: 'p' } })
     const jpg = path.join(dir, '3.jpg')
     fs.writeFileSync(jpg, Buffer.from([0xff, 0xd8, 0xff]))

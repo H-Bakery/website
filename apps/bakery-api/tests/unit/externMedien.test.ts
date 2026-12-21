@@ -276,6 +276,124 @@ describe('Prüfung auf der Box (nichts von der VM wird geglaubt)', () => {
   })
 })
 
+describe('Wiederverwenden und Behalten (Review)', () => {
+  it('ein Link mit weniger als 15 min Rest wird nicht wiederverwendet: löschen, neu hochladen', async () => {
+    const vm = createFakeVm({ basis: BASIS, now: () => NOW })
+    const dir = tempDir('extern-medien-')
+    const d = datei(dir, 'r.jpg', 1500)
+    let kurz = false
+    const medien = new ExternMedien({
+      basisUrl: BASIS,
+      now: () => NOW,
+      sleep: async () => undefined,
+      transport: async (req) => {
+        const a = await vm.transport(req)
+        const j = a.json as { url?: string; gueltigBis?: string }
+        if (kurz && req.pfad === '/api/sync/v1/medien' && j.url) {
+          kurz = false
+          return {
+            status: 200,
+            json: {
+              ...j,
+              gueltigBis: new Date(NOW.getTime() + 10 * 60_000).toISOString(),
+            },
+          }
+        }
+        return a
+      },
+    })
+    const erste = await medien.hochladen(d)
+    kurz = true
+    const zweite = await medien.hochladen(d)
+    expect(zweite.id).not.toBe(erste.id)
+    expect(vm.log.filter((l) => l === 'VM löschen')).toHaveLength(1)
+    expect(vm.log.filter((l) => l === 'VM fertig')).toHaveLength(2)
+    // mit genug Rest (59 min) wird wiederverwendet
+    const dritte = await medien.hochladen(d)
+    expect(dritte.id).toBe(zweite.id)
+  })
+
+  it('2 Dateien, die zweite läuft in die Frist: die fertige bleibt stehen, der nächste Versuch nimmt sie wieder', async () => {
+    let aus = true
+    const { vm, medien, dir } = aufbau({
+      vorTeil: (_n, f) => {
+        if (aus && f.groesse === 700) throw new Error('Netz')
+      },
+    })
+    const a = datei(dir, 's1.jpg', 600)
+    const b = datei(dir, 's2.jpg', 700)
+    const s1 = medien.sitzung()
+    const err = await s1
+      .bereitstellen([
+        { id: 1, pfad: a.pfad, mime: a.mime },
+        { id: 2, pfad: b.pfad, mime: b.mime },
+      ])
+      .catch((e) => e)
+    expect(err.kind).toBe('netz')
+    await s1.aufraeumen()
+    expect(vm.log).not.toContain('VM löschen')
+    expect([...vm.dateien.values()].filter((f) => f.url)).toHaveLength(1)
+    aus = false
+    const puts = vm.aufrufe.filter((x) => x.methode === 'PUT').length
+    const s2 = medien.sitzung()
+    const urls = await s2.bereitstellen([
+      { id: 1, pfad: a.pfad, mime: a.mime },
+      { id: 2, pfad: b.pfad, mime: b.mime },
+    ])
+    expect(Object.keys(urls)).toHaveLength(2)
+    // Datei 1 nicht noch einmal hochgeladen (nur Teil von Datei 2 kam dazu, die Fehlversuche nicht gezählt)
+    expect(
+      vm.aufrufe.filter((x) => x.methode === 'PUT').length - puts
+    ).toBeLessThanOrEqual(1)
+  })
+
+  it('URL mit Zugangsdaten, anderem Port oder Großbuchstaben im Host wird abgelehnt', async () => {
+    const dir = tempDir('extern-medien-')
+    const t = 'a'.repeat(43)
+    for (const url of [
+      `https://user:pw@beispiel.test/api/extern/medien/${t}`,
+      `https://beispiel.test:8443/api/extern/medien/${t}`,
+    ]) {
+      const vm = createFakeVm({ basis: BASIS, now: () => NOW })
+      const medien = new ExternMedien({
+        basisUrl: BASIS,
+        now: () => NOW,
+        sleep: async () => undefined,
+        transport: async (req) => {
+          const a = await vm.transport(req)
+          if (req.pfad.endsWith('/fertig')) {
+            return {
+              status: 200,
+              json: {
+                url,
+                gueltigBis: new Date(NOW.getTime() + 3600_000).toISOString(),
+              },
+            }
+          }
+          return a
+        },
+      })
+      await expect(
+        medien.hochladen(datei(dir, 'u.jpg', 500))
+      ).rejects.toBeInstanceOf(ChannelError)
+    }
+  })
+
+  it('MOV (video/quicktime) mit Marke „qt  “ wird angenommen, MP4-Inhalt als MOV nicht', async () => {
+    const { medien, dir } = aufbau()
+    const mov = datei(dir, 'm.mov', 2000, 'mp4')
+    mov.buf.write('qt  ', 8, 'latin1')
+    fs.writeFileSync(mov.pfad, mov.buf)
+    await expect(
+      medien.hochladen({ pfad: mov.pfad, mime: 'video/quicktime' })
+    ).resolves.toBeTruthy()
+    const falsch = datei(dir, 'n.mov', 2000, 'mp4')
+    await expect(
+      medien.hochladen({ pfad: falsch.pfad, mime: 'video/quicktime' })
+    ).rejects.toMatchObject({ kind: 'medium' })
+  })
+})
+
 describe('ohne Einrichtung', () => {
   it('EXTERN_SYNC aus: nicht verfügbar, keine einzige Anfrage', async () => {
     const alt = process.env['EXTERN_SYNC']

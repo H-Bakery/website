@@ -72,6 +72,8 @@ export const AUFRUF_TIMEOUT_MS = 20_000
 export const UPLOAD_GESAMT_MS = 5 * 60_000
 const ANTWORT_MAX_BYTES = 1024 * 1024
 const TEIL_VERSUCHE = 3
+/** Ein wiederverwendeter Link muss noch so lange gelten, sonst wird neu hochgeladen. */
+export const WIEDERVERWENDEN_MIN_MS = 15 * 60_000
 
 export interface ExternMedienOptions {
   /** Öffentliche Basis-URL ohne Pfad; Standard `EXTERN_BASIS_URL` (leer = aus). */
@@ -237,9 +239,20 @@ function transportAusUmgebung(
   }
   try {
     const vmUrl = (env['EXTERN_VM_URL'] ?? '').trim().replace(/\/+$/, '')
-    const lokal =
-      env['EXTERN_VM_UNSICHER_LOKAL'] === '1' &&
-      /^http:\/\/127\.0\.0\.1(:\d+)?$/.test(vmUrl)
+    const lokalGewollt = env['EXTERN_VM_UNSICHER_LOKAL'] === '1'
+    if (lokalGewollt && env['NODE_ENV'] === 'production') {
+      return {
+        transport: null,
+        problem:
+          'EXTERN_VM_UNSICHER_LOKAL ist im Produktivbetrieb nicht erlaubt.',
+      }
+    }
+    const lokal = lokalGewollt && /^http:\/\/127\.0\.0\.1(:\d+)?$/.test(vmUrl)
+    if (lokal) {
+      console.warn(
+        '[WARN] [beitraege] EXTERN_VM_UNSICHER_LOKAL ist an: Verbindung zur VM ohne TLS (nur Entwicklung).'
+      )
+    }
     if (!lokal && !/^https:\/\/[^\s/]+$/i.test(vmUrl)) {
       return {
         transport: null,
@@ -255,12 +268,12 @@ function transportAusUmgebung(
     )
     const vmKeys = [
       core.ladeSchluessel(
-        lies('EXTERN_VM_PUB_FILE', '/etc/bakery/extern-vm.pub'),
+        lies('EXTERN_VM_PUBKEY_FILE', '/etc/bakery/extern-vm.pub'),
         'public'
       ),
     ]
     const neu =
-      (env['EXTERN_VM_NEU_PUB_FILE'] ?? '').trim() ||
+      (env['EXTERN_VM_PUBKEY_NEU_FILE'] ?? '').trim() ||
       '/etc/bakery/extern-vm-neu.pub'
     if (fs.existsSync(neu)) {
       vmKeys.push(core.ladeSchluessel(fs.readFileSync(neu), 'public'))
@@ -371,13 +384,30 @@ export class ExternMedien {
    * Prüft die URL der VM (Präfix, Token) und die Frist **auf der Box**:
    * höchstens `MEDIEN_TTL_MIN` + 5 Minuten, nicht schon abgelaufen.
    */
-  private pruefeUrl(url: string, gueltigBis: string): string {
+  private pruefeUrl(url: string, gueltigBis: string, mindestMin = 0): string {
     const r = core.pruefeMedienUrl(url, this.basis ?? '')
     const bis = Date.parse(gueltigBis)
     const jetzt = this.now().getTime()
+    let streng = false
+    try {
+      const u = new URL(url)
+      const b = new URL(this.basis ?? '')
+      streng =
+        u.protocol === 'https:' &&
+        u.origin === b.origin &&
+        u.username === '' &&
+        u.password === '' &&
+        u.search === '' &&
+        u.hash === '' &&
+        /^\/api\/extern\/medien\/[A-Za-z0-9_-]{43}$/.test(u.pathname)
+    } catch {
+      streng = false
+    }
     if (
       !r.ok ||
+      !streng ||
       !Number.isFinite(bis) ||
+      bis < jetzt + mindestMin * 60_000 ||
       bis <= jetzt ||
       bis > jetzt + (core.MEDIEN_TTL_MIN + 5) * 60_000
     ) {
@@ -478,12 +508,19 @@ export class ExternMedien {
       )
       if (a.status !== 200 && a.status !== 201) throw statusFehler(a.status)
       if (a.wert.url !== undefined) {
-        // Schon fertig auf der VM: kein zweiter Upload.
+        // Schon fertig auf der VM: kein zweiter Upload - wenn der Link noch lange genug gilt.
         if (a.wert.gueltigBis === undefined) throw ungueltigeAntwort()
-        return {
-          id: a.wert.id,
-          url: this.pruefeUrl(a.wert.url, a.wert.gueltigBis),
+        const rest = Date.parse(a.wert.gueltigBis) - this.now().getTime()
+        if (rest >= WIEDERVERWENDEN_MIN_MS) {
+          return {
+            id: a.wert.id,
+            url: this.pruefeUrl(a.wert.url, a.wert.gueltigBis),
+          }
         }
+        // Zu kurz: Datei löschen und frisch hochladen (Meta soll nicht mitten im Abruf verlieren).
+        await this.loeschen(a.wert.id)
+        if (!neuVersuch) throw ungueltigeAntwort()
+        return this.uebertragen(fd, sha256, anlegen, signal, false)
       }
       stand = { id: a.wert.id, naechster: 0 }
       this.fortschritt.set(sha256, stand)
@@ -620,8 +657,33 @@ export class MedienSitzung {
   private readonly ids = new Map<number, string>()
   private readonly zaehler = new Map<string, number>()
   private readonly laufend: Promise<boolean>[] = []
+  /** Nach Netzfehler/Zeitlimit: fertige Dateien stehen lassen, der nächste Versuch nimmt sie über den SHA-256 wieder. */
+  private behalten = false
 
   constructor(private readonly vm: ExternMedien) {}
+
+  /** `{ Medien-ID → VM-ID }` der Dateien, die noch auf der VM liegen (für den Kanalzustand, damit eine Wiederholung sie löschen kann). */
+  vmIds(): Record<number, string> {
+    return Object.fromEntries(this.ids)
+  }
+
+  /** Dateien eines früheren Versuchs (aus dem Kanalzustand) wieder übernehmen, damit sie gelöscht werden. */
+  uebernehmen(gemerkt: unknown): void {
+    if (!gemerkt || typeof gemerkt !== 'object') return
+    for (const [k, v] of Object.entries(gemerkt as Record<string, unknown>)) {
+      const mediumId = Number(k)
+      if (
+        !Number.isInteger(mediumId) ||
+        typeof v !== 'string' ||
+        !/^[A-Za-z0-9_-]{22}$/.test(v) ||
+        this.ids.has(mediumId)
+      ) {
+        continue
+      }
+      this.ids.set(mediumId, v)
+      this.zaehler.set(v, (this.zaehler.get(v) ?? 0) + 1)
+    }
+  }
 
   /** Lädt die Dateien hoch → `{ Medien-ID → URL }`. Bei einem Fehler räumt der Aufrufer mit `aufraeumen()` auf. */
   async bereitstellen(
@@ -631,7 +693,15 @@ export class MedienSitzung {
     const frist = AbortSignal.timeout(UPLOAD_GESAMT_MS)
     const sig = zweiSignale(frist, signal)
     for (const d of dateien) {
-      const h = await this.vm.hochladen(d, sig)
+      let h: HochgeladenesMedium
+      try {
+        h = await this.vm.hochladen(d, sig)
+      } catch (error) {
+        if (error instanceof ChannelError && error.kind === 'netz') {
+          this.behalten = true
+        }
+        throw error
+      }
       this.urls.set(d.id, h.url)
       this.ids.set(d.id, h.id)
       this.zaehler.set(h.id, (this.zaehler.get(h.id) ?? 0) + 1)
@@ -640,7 +710,7 @@ export class MedienSitzung {
   }
 
   /**
-   * Meta hat die Datei (Container `FINISHED`, Video-ID): löschen, sobald keine
+   * Meta hat die Datei (Container `FINISHED`): löschen, sobald keine
    * Verwendung mehr offen ist. Der Aufruf zur VM läuft **sofort**, aber im
    * Hintergrund - er kostet dem Adapter kein Zeitbudget; `aufraeumen()` wartet
    * darauf.
@@ -659,13 +729,15 @@ export class MedienSitzung {
     this.laufend.push(this.vm.loeschen(id))
   }
 
-  /** Alles löschen, was noch liegt (Ende des Versuchs, endgültiger Fehler). */
+  /** Alles löschen, was noch liegt (Ende des Versuchs, endgültiger Fehler) - außer nach Netzfehler/Zeitlimit beim Hochladen. */
   async aufraeumen(): Promise<void> {
     const offen = new Set(this.ids.values())
+    if (!this.behalten) {
+      for (const id of offen) this.laufend.push(this.vm.loeschen(id))
+    }
     this.ids.clear()
     this.urls.clear()
     this.zaehler.clear()
-    for (const id of offen) this.laufend.push(this.vm.loeschen(id))
     await Promise.all(this.laufend.splice(0))
   }
 }

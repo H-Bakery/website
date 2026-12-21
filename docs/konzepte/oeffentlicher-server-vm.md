@@ -743,7 +743,7 @@ rufen Sie uns an.“. Bestellungen für spätere Tage nimmt sie weiter an. Vom I
 
 Heute baut die Box signierte Links `<EXTERN_BASIS_URL>/api/extern/medien/<token>`, die ihr eigener
 extern-Router ausliefert (`extern-medien.ts`). Meta holt die Datei, sobald die Box den Container anlegt
-(Instagram `image_url`/`video_url`, Facebook-Video `file_url`). Künftig liegt die Datei vorher auf der
+(Instagram `image_url`/`video_url`). Künftig liegt die Datei vorher auf der
 VM.
 
 **Wann:** unmittelbar vor dem Anlegen des Containers bei Meta (im Schritt „Veröffentlichen“, nicht schon
@@ -761,7 +761,7 @@ kleiner diese Chance.
    Strom auf die Platte und vergleicht den Hash am Ende. Teile dürfen wiederholt werden.
 3. `POST /api/sync/v1/medien/:id/fertig` → die VM setzt die Teile zusammen und prüft:
    - Größe und SHA-256;
-   - erlaubte Typen: `image/jpeg` bis 8 MB, `video/mp4` bis 100 MB (die Grenzen von `beitraege-bild.ts`
+   - erlaubte Typen: `image/jpeg` bis 8 MB, `video/mp4` und `video/quicktime` (MOV, Marke `qt  `) bis 100 MB (die Grenzen von `beitraege-bild.ts`
      und `beitraege.routes.ts`);
    - die Magic Bytes (JPEG `FF D8 FF`, MP4 `ftyp` an Byte 4);
    - eine Obergrenze für alle Medien zusammen (`MEDIEN_MAX_MB`, 2 GB; voll → 507).
@@ -780,9 +780,8 @@ kleiner diese Chance.
 
 - Ein Link gilt höchstens **1 h** (`MEDIEN_TTL_MIN=60`).
 - Die Box schickt `DELETE /api/sync/v1/medien/:id`, **sobald Meta die Datei hat**: bei Instagram, wenn
-  der Container `FINISHED` meldet (vor `media_publish`); beim Facebook-Video, wenn der Upload mit
-  `file_url` eine Video-ID zurückgibt. **Annahme:** Facebook hat die Datei zu diesem Zeitpunkt schon
-  geholt; ist das nicht so, reicht die 1 h. Bei einem endgültigen Fehler ebenfalls sofort `DELETE`.
+  der Container `FINISHED` meldet (vor `media_publish`). Bei einem endgültigen Fehler ebenfalls sofort
+  `DELETE`; läuft ein Container noch, bleibt die Datei bis zum nächsten Versuch oder zur Frist von 1 h.
 - Das Aufräumen auf der VM löscht abgelaufene Dateien und Teile, die älter als 1 h sind.
 
 **Änderung auf der Box:**
@@ -790,9 +789,9 @@ kleiner diese Chance.
 - `ExternMedien.oeffentlicheMedienUrl()` (synchron) wird `medienBereitstellen(beitrag)` (async). Sie
   läuft in `beitraege.service` **direkt vor** dem Adapter (nicht im Adapter), weil das Adapter-Budget
   nur 90 s hat (`ADAPTER_BUDGET_MS`); ein 100-MB-Video braucht bei 10 Mbit/s Upload rund 80 s. Der
-  Adapter meldet „Datei abgeholt“ (Container `FINISHED` / Video-ID) zurück, darauf folgt das `DELETE`.
+  Adapter meldet „Datei abgeholt“ (Container `FINISHED`) zurück, darauf folgt das `DELETE`.
 - Der Adapter bekommt fertige URLs. `EXTERN_MEDIEN_SECRET` wird nicht mehr gebraucht.
-- Facebook-Fotos lädt die Box weiter direkt als Datei hoch (`source`); daran ändert sich nichts.
+- Facebook-Fotos **und -Videos** lädt die Box weiter direkt als Datei hoch (`source`); sie laufen nie über die VM (entschieden bei T5: ein Ausfall der VM soll Facebook nicht stören, und `video/quicktime` bräuchte sonst eine eigene Freigabe). Nur Instagram holt von der VM; dort sind `image/jpeg`, `video/mp4` und `video/quicktime` erlaubt.
 - Hinweis: der Zuschnitt (feed/story) entsteht auf der Box. Hochgeladen wird die fertige Variante.
 
 ---

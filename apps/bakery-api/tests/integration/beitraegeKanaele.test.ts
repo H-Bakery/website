@@ -322,10 +322,10 @@ describe('Veröffentlichen', () => {
   })
 })
 
-function mp4(seconds = 12): Buffer {
+function mp4(seconds = 12, brand = 'isom'): Buffer {
   const ftyp = Buffer.concat([
     Buffer.from([0, 0, 0, 16]),
-    Buffer.from('ftypisom', 'latin1'),
+    Buffer.from(`ftyp${brand}`, 'latin1'),
     Buffer.alloc(4),
   ])
   const body = Buffer.alloc(100)
@@ -346,12 +346,12 @@ function mp4(seconds = 12): Buffer {
   return Buffer.concat([ftyp, moov])
 }
 
-async function uploadVideo(): Promise<{ id: number }> {
+async function uploadVideo(mov = false): Promise<{ id: number }> {
   const res = await request(api.app)
     .post('/api/beitraege/medien')
     .set(tokens['verkauf'])
-    .set('Content-Type', 'video/mp4')
-    .send(mp4())
+    .set('Content-Type', mov ? 'video/quicktime' : 'video/mp4')
+    .send(mov ? mp4(12, 'qt  ') : mp4())
   expect(res.status).toBe(201)
   return res.body.data.medium
 }
@@ -456,23 +456,43 @@ describe('Medien über die VM und Bilder für Instagram (TASK-111 T5)', () => {
     expect([m3.width, m3.height]).toEqual([1080, 1920])
   })
 
-  it('Facebook-Video: URL der VM als file_url, DELETE gleich nach der Video-ID', async () => {
-    const v = await uploadVideo()
-    const id = await draft([v.id], 'sonstiges', ['facebook'])
+  it('Instagram-MOV (video/quicktime): wird zur VM hochgeladen und als Reel angelegt', async () => {
+    const v = await uploadVideo(true)
+    const id = await draft([v.id])
     const beitrag = await freigeben(id)
-    expect(beitrag.ergebnisse.facebook.ok).toBe(true)
-    expect(fbBodies[0].get('file_url')).toBe(vm.verlauf[0].url)
-    expect(vm.verlauf[0].mime).toBe('video/mp4')
-    expect(calls.filter((c) => c.startsWith('VM'))).toEqual([
-      'VM anlegen',
-      'VM teil 0',
-      'VM fertig',
-      'VM löschen',
-    ])
-    expect(calls.indexOf('POST 5555/videos')).toBeLessThan(
-      calls.indexOf('VM löschen')
+    expect(beitrag.ergebnisse.instagram.ok).toBe(true)
+    expect(vm.verlauf[0].mime).toBe('video/quicktime')
+    expect(igBodies[0].get('media_type')).toBe('REELS')
+    expect(igBodies[0].get('video_url')).toBe(vm.verlauf[0].url)
+    expect(calls.indexOf('VM löschen')).toBeLessThan(
+      calls.indexOf('POST 1789/media_publish')
     )
-    expect(vm.dateien.size).toBe(0)
+  })
+
+  it('Facebook-Video geht direkt als Datei an Meta - die VM wird nicht angefasst, auch ein MOV nicht', async () => {
+    for (const mov of [false, true]) {
+      calls.length = 0
+      const v = await uploadVideo(mov)
+      const id = await draft([v.id], 'sonstiges', ['facebook'])
+      const beitrag = await freigeben(id)
+      expect(beitrag.ergebnisse.facebook.ok).toBe(true)
+      expect(calls).toContain('POST 5555/videos')
+      expect(vm.aufrufe).toHaveLength(0)
+    }
+  })
+
+  it('Facebook-Video veröffentlicht auch bei ausgefallener VM', async () => {
+    vmStoerung = () => {
+      throw new Error('VM aus')
+    }
+    try {
+      const v = await uploadVideo()
+      const id = await draft([v.id], 'sonstiges', ['facebook'])
+      const beitrag = await freigeben(id)
+      expect(beitrag.ergebnisse.facebook.ok).toBe(true)
+    } finally {
+      vmStoerung = null
+    }
   })
 
   it('Facebook-Foto geht als Datei an Meta, die VM wird nicht angefasst', async () => {
@@ -528,6 +548,10 @@ describe('Medien über die VM und Bilder für Instagram (TASK-111 T5)', () => {
       expect(erster.ergebnisse.instagram.zustand.containerId).toBe('1701')
       expect(calls).not.toContain('VM löschen')
       expect(vm.dateien.size).toBe(1)
+      // die VM-ID steht im Kanalzustand, damit die Wiederholung die Datei löschen kann
+      expect(
+        Object.values(erster.ergebnisse.instagram.zustand.vmMedien)
+      ).toEqual([[...vm.dateien.keys()][0]])
       containerStatus = 'FINISHED'
       calls.length = 0
       const retry = await request(api.app)
@@ -547,6 +571,12 @@ describe('Medien über die VM und Bilder für Instagram (TASK-111 T5)', () => {
       expect(calls).not.toContain('VM anlegen')
       expect(calls).not.toContain('POST 1789/media')
       expect(calls).toContain('POST 1789/media_publish')
+      // nach FINISHED der Wiederholung: die Datei ist von der VM gelöscht (vor media_publish)
+      expect(calls).toContain('VM löschen')
+      expect(calls.indexOf('VM löschen')).toBeLessThan(
+        calls.indexOf('POST 1789/media_publish')
+      )
+      expect(vm.dateien.size).toBe(0)
     } finally {
       containerStatus = 'FINISHED'
       fakeClock = null

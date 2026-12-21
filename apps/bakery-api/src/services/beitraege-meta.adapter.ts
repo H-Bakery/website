@@ -7,7 +7,7 @@
  * öffentlichen URL auf der VM (`input.medienUrls`, vom Dienst vor dem Adapter
  * hochgeladen, TASK-111 T5); ohne öffentlichen Zugang wird nichts gepostet. Bilder werden vorher
  * zugeschnitten/umgewandelt (`beitraege-bild.ts`). Facebook: Text über
- * `/feed`, Foto als Datei-Upload, Video bevorzugt per `file_url` (URL der VM), sonst Upload an `graph-video`.
+ * `/feed`, Foto als Datei-Upload, Video als Datei-Upload an `graph-video`.
  *
  * Zeit: ein Versuch arbeitet höchstens `ADAPTER_BUDGET_MS`; was bis dahin
  * angelegt ist (Container-ID), steht über `merke` sofort im Kanalergebnis.
@@ -488,34 +488,19 @@ export function createFacebookAdapter(
         if (!fs.existsSync(m.pfad)) {
           throw new ChannelError('Die Mediendatei fehlt.', 'medium')
         }
-        const url = input.medienUrls?.[m.id]
+        // Video geht direkt als Datei-Upload an Facebook (nicht über die VM, TASK-111 §6).
         const out = await senden(() =>
-          url
-            ? call<{ id: string }>(
-                'POST',
-                `${pageId}/videos`,
-                { file_url: url, description: text },
-                { host: GRAPH_VIDEO_HOST }
-              )
-            : call<{ id: string }>(
-                'POST',
-                `${pageId}/videos`,
-                { description: text },
-                {
-                  host: GRAPH_VIDEO_HOST,
-                  form: fileForm(m.pfad, m.mime, 'source'),
-                  timeoutMs: UPLOAD_TIMEOUT_MS,
-                }
-              )
+          call<{ id: string }>(
+            'POST',
+            `${pageId}/videos`,
+            { description: text },
+            {
+              host: GRAPH_VIDEO_HOST,
+              form: fileForm(m.pfad, m.mime, 'source'),
+              timeoutMs: UPLOAD_TIMEOUT_MS,
+            }
+          )
         )
-        // Video-ID zurück: Facebook hat die Datei (Annahme, Design §6; sonst reicht die Stunde).
-        if (url) {
-          try {
-            await input.dateiAbgeholt?.(m.id)
-          } catch {
-            // egal
-          }
-        }
         const link = await linkOf(out.id)
         return link ? { link } : {}
       }
