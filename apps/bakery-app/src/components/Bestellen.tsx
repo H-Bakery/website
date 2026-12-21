@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { errorMessage, StateView, useAsync } from '@bakery/shared/extern-client'
 
 import {
+  Abholtage,
+  abholkalenderLaden,
   abholtage,
   abholzeiten,
   bestellen,
@@ -14,11 +16,11 @@ import {
   ladeKarte,
   neueBestellId,
   Oeffnungszeiten,
-  oeffnungszeitenLaden,
   Produkt,
   sortimentLaden,
   tagKurz,
   tagLang,
+  tagZeit,
 } from '../lib/kunde'
 import { Sortiment, Artikel, Position } from './Sortiment'
 import { Leer, Zeichen } from './Zeichen'
@@ -27,16 +29,17 @@ type Props = { online: boolean; onFertig: (reference: string) => void }
 
 export function Bestellen({ online, onFertig }: Props) {
   const daten = useAsync(
-    () => Promise.all([sortimentLaden(), oeffnungszeitenLaden()]),
+    () => Promise.all([sortimentLaden(), abholkalenderLaden()]),
     []
   )
   return (
     <StateView state={daten}>
-      {([produkte, zeiten]) =>
+      {([produkte, kalender]) =>
         produkte.length ? (
           <Vorbestellung
             produkte={produkte}
-            zeiten={zeiten}
+            zeiten={kalender.zeiten}
+            abholtage={kalender.abholtage}
             online={online}
             onFertig={onFertig}
           />
@@ -63,9 +66,14 @@ type Bestellinhalt = Omit<BestellEingabe, 'bestellId'>
 function Vorbestellung({
   produkte,
   zeiten,
+  abholtage: kalender,
   online,
   onFertig,
-}: Props & { produkte: Produkt[]; zeiten: Oeffnungszeiten }) {
+}: Props & {
+  produkte: Produkt[]
+  zeiten: Oeffnungszeiten
+  abholtage?: Abholtage
+}) {
   const [schritt, setSchritt] = useState<Schritt>('Sortiment')
   const [korb, setKorb] = useState(new Map<string, number>())
   const [kategorie, setKategorie] = useState('')
@@ -78,7 +86,7 @@ function Vorbestellung({
     const kontakt = ladeKarte()?.kontakt
     const { date, time } = heuteBerlin()
     return {
-      abholtag: abholtage(zeiten, date, time)[0] ?? '',
+      abholtag: abholtage(zeiten, date, time, kalender)[0] ?? '',
       abholzeit: '',
       name: kontakt?.name ?? '',
       telefon: kontakt?.telefon ?? '',
@@ -99,9 +107,9 @@ function Vorbestellung({
     .filter((p) => korb.has(p.id))
     .map((produkt) => ({ produkt, menge: korb.get(produkt.id) ?? 0 }))
   const { date, time } = heuteBerlin()
-  const tage = abholtage(zeiten, date, time)
+  const tage = abholtage(zeiten, date, time, kalender)
   const uhrzeiten = tage.includes(entwurf.abholtag)
-    ? abholzeiten(zeiten, entwurf.abholtag, date, time)
+    ? abholzeiten(zeiten, entwurf.abholtag, date, time, kalender)
     : []
 
   function feldProps(name: keyof typeof entwurf) {
@@ -148,8 +156,7 @@ function Vorbestellung({
         products: produkte,
         today: jetzt.date,
         nowTime: jetzt.time,
-        hoursOn: (datum: string) =>
-          zeiten[String(new Date(datum).getUTCDay() || 7)],
+        hoursOn: (datum: string) => tagZeit(zeiten, datum, kalender),
       }
     )
     if ('message' in result) {

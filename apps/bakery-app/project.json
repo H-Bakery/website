@@ -36,7 +36,7 @@
         "command": "npx next dev --webpack -p 4224"
       },
       "metadata": {
-        "description": "Development server on http://localhost:4224 (API: NEXT_PUBLIC_EXTERN_API_URL, default http://localhost:5000)"
+        "description": "Development server on http://localhost:4224 (API: NEXT_PUBLIC_EXTERN_API_URL, default http://127.0.0.1:5010, the local VM from serve-vm)"
       }
     },
     "lint": {

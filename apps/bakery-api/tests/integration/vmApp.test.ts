@@ -75,6 +75,31 @@ describe('öffentliche Lese-Endpunkte', () => {
     expect(z.body.data.zeiten['2']).toEqual({ opens: '06:00', closes: '13:00' })
   })
 
+  it('liefern in den Öffnungszeiten zusätzlich abholtage (Kalender, geschlossene Tage = null)', async () => {
+    await bereit(t)
+    const z = await request(t.server).get(
+      '/api/extern/oeffentlich/oeffnungszeiten'
+    )
+    const { abholtage } = z.body.data
+    const daten = Object.keys(abholtage)
+    expect(daten.length).toBeGreaterThanOrEqual(14)
+    expect(daten.every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))).toBe(true)
+    // Montag zu (wie im Snapshot), sonst die Zeit des Tages
+    const montag = daten.find(
+      (d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 1
+    )
+    expect(abholtage[montag as string]).toBeNull()
+    const dienstag = daten.find(
+      (d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 2
+    )
+    expect(abholtage[dienstag as string]).toEqual({
+      opens: '06:00',
+      closes: '13:00',
+    })
+    // die Wochentabelle bleibt unverändert (ältere Clients)
+    expect(z.body.data.zeiten['1']).toBeNull()
+  })
+
   it('setzen keine CORS-Kopfzeilen (das macht Caddy)', async () => {
     await bereit(t)
     const res = await request(t.server)

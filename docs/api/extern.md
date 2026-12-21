@@ -64,9 +64,14 @@ vegan, seasonal, image`. Sortiment und Öffnungszeiten sind der letzte **Snapsho
 `extern-public.core.js` schon dort angewandt): nur Produkte mit `available !== false` aus dem
 freigegebenen hq-Stand. Öffnungszeiten: die in der Verwaltung gespeicherten (`quelle: eingestellt`),
 sonst die Standardzeiten (`quelle: standard`); Ruhetag = `null`. Feiertage und Schließtage aus dem
-Bäckereikalender stehen nicht in dieser Wochentabelle, sondern nur in `zeiten.abholtage` des Snapshots;
-die VM prüft damit jede Bestellung, die App zeigt sie bisher nicht an (eine Bestellung für einen
-Feiertag scheitert mit 400 „An diesem Tag ist die Bäckerei geschlossen.“).
+Bäckereikalender stehen nicht in der Wochentabelle `zeiten`, sondern in `abholtage`.
+
+**`abholtage` (Ergänzung, TASK-111 T6):** `GET /oeffentlich/oeffnungszeiten` liefert zusätzlich
+`data.abholtage` - je Datum `JJJJ-MM-TT` (heute bis +45 Tage) `null` (geschlossen: Ruhetag, Feiertag,
+Schließtag) oder `{ opens, closes }`. Es ist dieselbe Tabelle, mit der die VM jede Bestellung prüft
+(sonst 400 „An diesem Tag ist die Bäckerei geschlossen.“). Das Feld ist optional und kommt nur von der
+VM; ältere Clients ignorieren es, die Kunden-App fällt ohne das Feld auf die Wochentabelle zurück und
+bietet geschlossene Tage nie zur Auswahl an. `Cache-Control: public, max-age=60`.
 
 ## Kontoart `kunde` (TASK-105)
 

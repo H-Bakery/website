@@ -118,8 +118,12 @@ EXTERN_SYNC_KEY_FILE=/tmp/bakery-vm-dev/box-sync.key EXTERN_VM_PUBKEY_FILE=/tmp/
 BOOTSTRAP_ADMIN_USER=inhaber BOOTSTRAP_ADMIN_PASSWORD=… npm run serve:api
 
 # 3. Kunden-App (Port 4224) gegen die VM
-NEXT_PUBLIC_EXTERN_API_URL=http://127.0.0.1:5010 KUNDENAPP_START=an npx nx serve bakery-app
+KUNDENAPP_START=an npx nx serve bakery-app
 ```
+
+Die Entwicklung der Kunden-App zeigt ohne `NEXT_PUBLIC_EXTERN_API_URL` auf die lokale VM
+`http://127.0.0.1:5010` (`next.config.js`, die Content-Security-Policy folgt derselben Adresse); ein
+Produktions-Build braucht die Adresse ausdrücklich.
 
 - `EXTERN_VM_UNSICHER_LOKAL=1` erlaubt `http://127.0.0.1` für den Abgleich; mit `NODE_ENV=production`
   verweigert die Box den Start. Der Takt ist eine Minute (`EXTERN_SYNC_INTERVALL_S`, 15 bis 3600);

@@ -79,6 +79,9 @@ export type Oeffnungszeiten = Record<
   { opens: string; closes: string } | null
 >
 
+/** Je Datum die Öffnungszeit samt Bäckereikalender; `null` = geschlossen (optional, nur die VM). */
+export type Abholtage = Record<string, { opens: string; closes: string } | null>
+
 /** Was auf dem Handy liegt. */
 export interface GespeicherteKarte {
   kartennummer: string
@@ -252,12 +255,32 @@ export async function sortimentLaden(): Promise<Produkt[]> {
   return res.data
 }
 
+export async function abholkalenderLaden(): Promise<{
+  zeiten: Oeffnungszeiten
+  abholtage?: Abholtage
+}> {
+  const res = await client.get<{
+    data: { zeiten: Oeffnungszeiten; abholtage?: Abholtage }
+  }>('/oeffentlich/oeffnungszeiten', { auth: false })
+  return { zeiten: res.data.zeiten, abholtage: res.data.abholtage }
+}
+
 export async function oeffnungszeitenLaden(): Promise<Oeffnungszeiten> {
-  const res = await client.get<{ data: { zeiten: Oeffnungszeiten } }>(
-    '/oeffentlich/oeffnungszeiten',
-    { auth: false }
-  )
-  return res.data.zeiten
+  return (await abholkalenderLaden()).zeiten
+}
+
+/**
+ * Die Öffnungszeit an einem Datum: gibt es `abholtage` für das Datum, gilt
+ * sie (Feiertage, Schließtage); sonst die Wochentabelle (ältere VM, Datum
+ * außerhalb des Fensters).
+ */
+export function tagZeit(
+  zeiten: Oeffnungszeiten,
+  date: string,
+  abholtage?: Abholtage
+): { opens: string; closes: string } | null {
+  if (abholtage && Object.hasOwn(abholtage, date)) return abholtage[date]
+  return zeiten[String(weekday(date) || 7)] ?? null
 }
 
 /** Eine zufällige Kennung je Bestellung (dieselbe bei Wiederholung). */
@@ -345,12 +368,14 @@ export function euro(value: number): string {
 export function abholtage(
   zeiten: Oeffnungszeiten,
   heute: string,
-  jetzt: string
+  jetzt: string,
+  kalender?: Abholtage
 ): string[] {
   const out: string[] = []
   for (let i = 0; i <= core.APP_ORDER_MAX_DAYS; i += 1) {
     const date = core.addDays(heute, i)
-    if (abholzeiten(zeiten, date, heute, jetzt).length > 0) out.push(date)
+    if (abholzeiten(zeiten, date, heute, jetzt, kalender).length > 0)
+      out.push(date)
   }
   return out
 }
@@ -370,10 +395,10 @@ export function abholzeiten(
   zeiten: Oeffnungszeiten,
   date: string,
   heute: string,
-  jetzt: string
+  jetzt: string,
+  kalender?: Abholtage
 ): string[] {
-  const wd = weekday(date) || 7
-  const tag = zeiten[String(wd)]
+  const tag = tagZeit(zeiten, date, kalender)
   if (!tag) return []
   const out: string[] = []
   let start = Math.ceil(minuten(tag.opens) / 30) * 30

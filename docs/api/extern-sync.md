@@ -221,7 +221,9 @@ die sich regelmäßig meldet, hält die VM „bereit“ (ruhiger Katalog), eine 
 - `sortiment`: `{ "produkte": [ { id, name, category, price, short_description, description, allergens,
 vegan, seasonal, image } ] }` (Positivliste aus `extern-public.core.js`, höchstens 500 Produkte).
 - `zeiten`: `{ "zeiten": { "1": {opens, closes}|null, … "7": … }, "quelle": "standard"|"eingestellt",
-"abholtage": { "2027-03-02": {opens, closes}|null, … } }` (heute … heute + 45 Tage).
+"abholtage": { "2027-03-02": {opens, closes}|null, … } }` (heute … heute + 45 Tage). Die VM gibt `abholtage` unverändert
+  als optionales Feld von `GET /api/extern/oeffentlich/oeffnungszeiten` weiter ([extern.md](extern.md)), damit die
+  Kunden-App geschlossene Tage nicht anbietet.
 - `kundenkarte`: wie oben; **nicht** `stempelHinweis` und `kassenHinweis`.
 
 Antwort: `{ "ok": true, "version": "<sha256>" }`.
