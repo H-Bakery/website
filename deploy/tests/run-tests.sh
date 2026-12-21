@@ -651,6 +651,7 @@ check "node-installieren.sh: NodeSource-Schlüssel mit festem Fingerabdruck, Abb
 check "Mac-Skripte: nur SSH zur VM, strenge Hostschlüssel-Prüfung, nie die Box (kein connect.sh/bakery.env/robot0/Tailscale)" sh -c "grep -q 'StrictHostKeyChecking=yes' '$EV/vm-lib.sh' && ! grep -Eq 'StrictHostKeyChecking=(no|accept-new)' '$EV'/*.sh && ! grep -Eqi 'connect\.sh|bakery\.env|robot0|tailscale|192\.168\.|\.ts\.net' '$EV'/vm-*.sh '$EV/einrichten-auf-vm.sh'"
 check "bakery-extern-installieren: VACUUM über runuser, Migration in eigener Einheit als Dienstbenutzer ohne Netz, nie als root; nichts aus dem Netz" sh -c "! grep -Eq '^[[:space:]]*(\"\\\$NODE\"|\"\\\$SQLITE3\"|node |sqlite3 )' '$EV/bakery-extern-installieren' && grep -q 'RUNUSER\" -u \"\$SVC_USER\" -- sh -c' '$EV/bakery-extern-installieren' && grep -Fq 'p \"User=\$SVC_USER\" -p IPAddressDeny=any -p ProtectSystem=strict' '$EV/bakery-extern-installieren' && ! grep -Eq 'wget|npm |https://' '$EV/bakery-extern-installieren'"
 check "bakery-extern-installieren: SIGPIPE ignoriert, EXIT-Trap, reset-failed, Port-/Einheiten-Prüfung nach dem Stoppen" sh -c "grep -Fq \"trap '' PIPE\" '$EV/bakery-extern-installieren' && grep -Fq 'trap ende EXIT' '$EV/bakery-extern-installieren' && grep -Fq 'reset-failed' '$EV/bakery-extern-installieren' && grep -Fq 'port_frei' '$EV/bakery-extern-installieren'"
+check "vm-deploy.sh: KillMode=mixed, TimeoutStopSec=300" grep -Fq 'KillMode=mixed -p TimeoutStopSec=300' "$EV/vm-deploy.sh"
 check "vm-deploy.sh: Installer läuft in einer eigenen systemd-Einheit (überlebt einen SSH-Abbruch); SSH mit ServerAlive" sh -c "grep -Fq 'systemd-run --unit=bakery-extern-deploy --wait --pipe' '$EV/vm-deploy.sh' && grep -Fq 'ServerAliveInterval=15' '$EV/vm-lib.sh'"
 check "Skripte der VM: keine Schlüssel, ts.net-Namen oder fremden IP-Adressen" sh -c "! grep -Eq 'PRIVATE KEY|ssh-(ed25519|rsa|ecdsa) AAAA|\\.ts\\.net' '$EV'/* && test -z \"\$(grep -Eoh '[0-9]{1,3}(\\.[0-9]{1,3}){3}' '$EV'/* | grep -vx '127\\.0\\.0\\.1')\""
 
@@ -671,7 +672,7 @@ case "\$1" in
   start) touch "$SB/running"; [ -e "$SB/gleicher-pid" ] || echo \$((\$(cat "$SB/pid" 2>/dev/null || echo 100) + 1)) >"$SB/pid" ;;
   stop) rm -f "$SB/running" ;;
   is-active) [ -e "$SB/running" ] && exit 0 || exit 3 ;;
-  show) case "\$*" in *MainPID*) if [ -e "$SB/running" ]; then cat "$SB/pid" 2>/dev/null || echo 100; else echo 0; fi ;; *) echo 99999999999999 ;; esac ;;
+  show) case "\$*" in *InvocationID*) cat "$SB/pid" 2>/dev/null || echo 100 ;; *) echo 0 ;; esac ;;
 esac
 exit 0
 SC
@@ -883,6 +884,15 @@ SC
   rc9=0
   ( "$EV/bakery-extern-installieren" "$(pkg 0b0b0b0)" "$sum9" 2>&1 | head -c 1 >/dev/null ) || true
   check "Pipe nach dem ersten Byte geschlossen (SIGPIPE): Deploy läuft trotzdem fertig, current -> 0b0b0b0, Dienst läuft, keine Kopie" sh -c "test \"\$(basename \"\$(readlink '$SB/opt/current')\")\" = 0b0b0b0 && test -e '$SB/running' && test ! -e '$SB/var/vor-deploy.db'"
+  # --ohne-attestierung: Bestätigung per Terminal
+  printf 'nein\n' >"$SB/tty-falsch"; printf 'OHNE-NACHWEIS\n' >"$SB/tty-richtig"
+  mkpaket 0f0f0f0 GRUEN
+  n0="$(grep -c '^ssh\|^scp' "$SB/ssh.log" || true)"
+  expect 1 "--ohne-attestierung: falsche Bestätigung -> Abbruch" env VM_TTY_DATEI="$SB/tty-falsch" bash "$EV/vm-deploy.sh" 127.0.0.1 --paket "$(pkg 0f0f0f0)" --ohne-attestierung
+  expect 1 "--ohne-attestierung: kein Terminal -> Abbruch" env VM_TTY_DATEI="$SB/nix" bash "$EV/vm-deploy.sh" 127.0.0.1 --paket "$(pkg 0f0f0f0)" --ohne-attestierung
+  check "--ohne-attestierung: bei Abbruch nichts zur VM geschickt, Warnung gezeigt" sh -c "test \"\$(grep -c '^ssh\|^scp' '$SB/ssh.log' || true)\" = '$n0'" && log_has "NICHT geprüft"
+  expect 0 "--ohne-attestierung: mit OHNE-NACHWEIS -> eingespielt" env VM_TTY_DATEI="$SB/tty-richtig" bash "$EV/vm-deploy.sh" 127.0.0.1 --paket "$(pkg 0f0f0f0)" --ohne-attestierung
+  check "gh attestation verify mit --source-ref und --deny-self-hosted-runners" grep -q -e '--source-ref refs/heads/main --deny-self-hosted-runners' "$SB/ssh.log"
   # unerwarteter Fehler (set -e) nach dem Stopp: EXIT-Trap stellt zurück
   mkpaket 0c0c0c0 GRUEN
   sum9="$(cd "$SB/dl/0c0c0c0" && awk '{print $1}' SHA256SUMS)"

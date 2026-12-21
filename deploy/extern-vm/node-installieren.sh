@@ -18,7 +18,7 @@ NODE_MAJOR=22
 install -d -m 0755 /etc/apt/keyrings
 tmp="$(mktemp)"
 gnupghome="$(mktemp -d)"
-trap 'rm -rf "$tmp" "$gnupghome"' EXIT
+trap 'gpgconf --homedir "$gnupghome" --kill all 2>/dev/null || true; rm -rf "$tmp" "$gnupghome"' EXIT
 chmod 700 "$gnupghome"
 curl -fsSL --proto '=https' --tlsv1.2 https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o "$tmp"
 gpg --homedir "$gnupghome" --batch --quiet --import "$tmp"
@@ -30,7 +30,7 @@ if [ "$n" != 1 ] || [ "$got" != "$NODESOURCE_KEY_FPR" ]; then
   exit 1
 fi
 gpg --homedir "$gnupghome" --batch --export "$NODESOURCE_KEY_FPR" >"$tmp.gpg"
-trap 'rm -rf "$tmp" "$tmp.gpg" "$gnupghome"' EXIT
+trap 'gpgconf --homedir "$gnupghome" --kill all 2>/dev/null || true; rm -rf "$tmp" "$tmp.gpg" "$gnupghome"' EXIT
 install -m 0644 "$tmp.gpg" /etc/apt/keyrings/nodesource.gpg
 echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" \
   >/etc/apt/sources.list.d/nodesource.list

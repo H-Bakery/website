@@ -290,7 +290,7 @@ write_files:
       install -d -m 0755 /etc/apt/keyrings
       tmp="$(mktemp)"
       gnupghome="$(mktemp -d)"
-      trap 'rm -rf "$tmp" "$tmp.gpg" "$gnupghome"' EXIT
+      trap 'gpgconf --homedir "$gnupghome" --kill all 2>/dev/null || true; rm -rf "$tmp" "$tmp.gpg" "$gnupghome"' EXIT
       chmod 700 "$gnupghome"
       curl -fsSL --proto '=https' --tlsv1.2 https://dl.cloudsmith.io/public/caddy/stable/gpg.key -o "$tmp"
       # Nicht die ganze Datei installieren: in einen frischen Schlüsselbund importieren, genau EINEN

@@ -31,7 +31,7 @@ HIER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VM_INSTALLER="${VM_INSTALLER:-/usr/local/sbin/bakery-extern-installieren}"
 VM_UPLOAD_DIR="${VM_UPLOAD_DIR:-/root/extern-upload}"
 # Der Installer läuft in einer eigenen systemd-Einheit; ein SSH-Abbruch ändert daran nichts.
-VM_RUN_PREFIX="${VM_RUN_PREFIX-systemd-run --unit=bakery-extern-deploy --wait --pipe --collect --quiet}"
+VM_RUN_PREFIX="${VM_RUN_PREFIX-systemd-run --unit=bakery-extern-deploy --wait --pipe --collect --quiet -p KillMode=mixed -p TimeoutStopSec=300}"
 GH="${GH:-gh}"
 ARTEFAKT=bakery-extern-paket
 
@@ -101,10 +101,20 @@ IST="$(vm_sha256 "$PAKET")"
 echo "✓ $NAME  $IST"
 
 if [ "$OHNE_ATT" = 1 ]; then
-  echo "! Herkunft des Pakets NICHT geprüft (--ohne-attestierung)"
+  {
+    echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+    echo "!! ACHTUNG: Die Herkunft des Pakets wird NICHT geprüft."
+    echo "!! Es gibt keinen Beweis, dass es aus dem CI-Workflow dieses Repos stammt."
+    echo "!! Spiele nur ein Paket ein, das du selbst gebaut hast und kennst."
+    echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+  } >&2
+  if [ -n "${VM_TTY_DATEI-}" ]; then tty_in="$VM_TTY_DATEI"; else tty_in=/dev/tty; fi
+  antwort=""
+  { read -r -p "Zum Fortfahren OHNE-NACHWEIS tippen: " antwort <"$tty_in"; } 2>/dev/null || vm_fail "kein Terminal (/dev/tty) für die Bestätigung - ohne Nachweis wird nichts eingespielt"
+  [ "$antwort" = "OHNE-NACHWEIS" ] || vm_fail "Bestätigung fehlt oder falsch - abgebrochen"
 else
   echo "== Herkunft (Attestierung des Builds)"
-  "$GH" attestation verify "$PAKET" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/ci.yml" >/dev/null || vm_fail "Attestierung stimmt NICHT: das Paket stammt nicht nachweislich aus $REPO/.github/workflows/ci.yml - nichts wurde zur VM geschickt"
+  "$GH" attestation verify "$PAKET" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/ci.yml" --source-ref refs/heads/main --deny-self-hosted-runners >/dev/null || vm_fail "Attestierung stimmt NICHT: das Paket stammt nicht nachweislich aus $REPO/.github/workflows/ci.yml - nichts wurde zur VM geschickt"
   echo "✓ gebaut von $REPO/.github/workflows/ci.yml"
 fi
 
