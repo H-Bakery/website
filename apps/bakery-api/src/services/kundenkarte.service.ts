@@ -3,12 +3,13 @@
  * Stempelkarten, Rabatt-Gutscheine, Buchungen an der Theke.
  *
  * **Sicherheit** (die Grenze verläuft hier):
- * - Eine Karte hat ein Geheimnis (nur auf dem Handy, hier nur der SHA-256);
- *   damit holt sich die App eine Sitzung (`extern_sessions`, Art `kunde`).
- *   Die App selbst kann **nichts buchen** - es gibt keinen Endpunkt dafür.
+ * - Seit TASK-111 (T3b) legt die **VM** Karten an und führt die Anmeldung der
+ *   App; die Box bekommt die Karten über den Abgleich (`services/extern-sync`)
+ *   und kennt weder Geheimnis noch Sitzungen. Die App selbst kann **nichts
+ *   buchen** - es gibt keinen Endpunkt dafür.
  * - Der QR-Code trägt Kartennummer + Prüfcode (HOTP je Minute, Schlüssel je
- *   Karte aus einem Server-Geheimnis abgeleitet, `kundenkarte.core.js`). Die
- *   Nummer allein reicht für nichts.
+ *   Karte = `kunden_karten.qr_schluessel`, von der VM gewürfelt,
+ *   `kundenkarte.core.js`). Die Nummer allein reicht für nichts.
  * - Buchen geht nur an der Theke: Verwaltungssitzung (verkauf/inhaber), dann
  *   `scan` mit gültigem Prüfcode → ein Scan-Token (5 Minuten, an Karte **und**
  *   Benutzer gebunden). Jede Buchung braucht dieses Token, die Karte kommt nur
@@ -19,15 +20,14 @@
  *   voller Karte; alles in einer (serialisierten) Transaktion. Rückgängig nur
  *   60 Sekunden lang, nur wer gebucht hat (oder der Inhaber). Audit je Buchung.
  */
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto'
+import { createHmac, timingSafeEqual } from 'crypto'
 import type { Request } from 'express'
-import { Op, Transaction, UniqueConstraintError } from 'sequelize'
+import { Op, Transaction } from 'sequelize'
 
 import { audit } from '../auth/audit'
 import {
   AuditLog,
   ExternKunde,
-  ExternSession,
   getSequelize,
   InboxEntry,
   KundenBuchung,
@@ -36,10 +36,6 @@ import {
   KundenStempelregel,
   User,
 } from '../models'
-import type {
-  ExternAuthService,
-  IssuedExternSession,
-} from './extern-auth.service'
 import { externSecret } from './extern-auth.service'
 import type { Failure, Result } from './preorders.service'
 
@@ -70,15 +66,6 @@ function failure<T>(
   extra?: Record<string, unknown>
 ): Result<T> {
   return { ok: false, status, error, message, extra }
-}
-
-const sha256hex = (value: string) =>
-  createHash('sha256').update(value).digest('hex')
-
-function sameHex(a: string, b: string): boolean {
-  const x = Buffer.from(a, 'hex')
-  const y = Buffer.from(b, 'hex')
-  return x.length === y.length && x.length > 0 && timingSafeEqual(x, y)
 }
 
 function berlinDate(at: Date | string): string {
@@ -218,9 +205,20 @@ function gutscheinDto(g: KundenGutschein): GutscheinDto {
 export interface KundenkarteOptions {
   /** Uhr (Tests). */
   now?: () => Date
-  /** Server-Geheimnis für QR-Schlüssel und Scan-Token (Standard: externes Geheimnis). */
+  /** Server-Geheimnis für das Scan-Token (Standard: externes Geheimnis). */
   secret?: string
+  /**
+   * Scan einer unbekannten Karte: sofort Karten von der VM abholen (der Takt
+   * begrenzt auf alle 10 s). Ohne Abgleich: nichts. Antwort wird abgewartet,
+   * höchstens `HOLEN_WARTEN_MS`.
+   */
+  kartenHolen?: () => Promise<unknown>
+  /** Nach einer Änderung, die die VM erfahren muss (Sperren): Abgleich anstoßen, nicht abwarten. */
+  abgleichAnstossen?: () => Promise<unknown>
 }
+
+/** So lange wartet ein Scan höchstens auf das Abholen einer unbekannten Karte. */
+export const HOLEN_WARTEN_MS = 8000
 
 interface ScanClaims {
   k: number
@@ -231,18 +229,11 @@ interface ScanClaims {
 export class KundenkarteService {
   /** Uhr des Dienstes (Tests stellen sie). */
   readonly now: () => Date
-  private readonly qrMaster: Buffer
   private readonly scanKey: Buffer
 
-  constructor(
-    private readonly auth: ExternAuthService,
-    options: KundenkarteOptions = {}
-  ) {
+  constructor(private readonly options: KundenkarteOptions = {}) {
     this.now = options.now ?? (() => new Date())
     const secret = options.secret ?? externSecret()
-    this.qrMaster = createHmac('sha256', secret)
-      .update('bakery-kunde-qr-v1')
-      .digest()
     this.scanKey = createHmac('sha256', secret)
       .update('bakery-kunde-scan-v1')
       .digest()
@@ -252,193 +243,12 @@ export class KundenkarteService {
     return berlinDate(this.now())
   }
 
-  /** Der QR-Schlüssel einer Karte (abgeleitet, nie gespeichert). */
-  qrKey(kundeId: number): Buffer {
-    return createHmac('sha256', this.qrMaster)
-      .update(`karte:${kundeId}`)
-      .digest()
-  }
-
-  async isActive(kundeId: number): Promise<boolean> {
-    const kunde = await ExternKunde.findByPk(kundeId)
-    return Boolean(kunde && kunde.status === 'aktiv')
-  }
-
-  // ------------------------------------------------------- Kundschaft
-
-  /** Neue Karte ohne Registrierung: Nummer, Geheimnis, QR-Schlüssel, Sitzung. */
-  async register(userAgent: string | null): Promise<
-    Result<{
-      kartennummer: string
-      geheimnis: string
-      qrSchluessel: string
-      sitzung: IssuedExternSession
-    }>
-  > {
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const nummer = core.cardNumberFromBytes(randomBytes(6)) as string
-      const geheimnis = randomBytes(32).toString('base64url')
-      try {
-        return await getSequelize().transaction(async (transaction) => {
-          const kunde = await ExternKunde.create(
-            {
-              kartenNummer: nummer,
-              geheimnisHash: sha256hex(geheimnis),
-              status: 'aktiv',
-            },
-            { transaction }
-          )
-          const sitzung = await this.auth.issueSession(
-            'kunde',
-            kunde.id,
-            userAgent,
-            transaction
-          )
-          await audit(
-            null,
-            'create',
-            'extern_kunde',
-            kunde.id,
-            {},
-            { transaction, userId: null }
-          )
-          return {
-            ok: true as const,
-            status: 201,
-            data: {
-              kartennummer: nummer,
-              geheimnis,
-              qrSchluessel: this.qrKey(kunde.id).toString('base64url'),
-              sitzung,
-            },
-          }
-        })
-      } catch (error) {
-        // Nummer schon vergeben (selten): neue ziehen
-        if (error instanceof UniqueConstraintError) continue
-        throw error
-      }
-    }
-    return failure(503, 'busy', 'Bitte gleich noch einmal versuchen.')
-  }
-
-  /** Neue Sitzung für eine Karte (Refresh abgelaufen, App neu geöffnet). */
-  async login(
-    body: unknown,
-    userAgent: string | null
-  ): Promise<
-    Result<{
-      kartennummer: string
-      qrSchluessel: string
-      sitzung: IssuedExternSession
-    }>
-  > {
-    const raw = (body ?? {}) as Record<string, unknown>
-    const nummer = core.normalizeCardNumber(raw['kartennummer']) as
-      | string
-      | null
-    const geheimnis =
-      typeof raw['geheimnis'] === 'string' && raw['geheimnis'].length <= 100
-        ? raw['geheimnis']
-        : null
-    const refused = failure<never>(
-      401,
-      'invalid_credentials',
-      'Diese Karte ist nicht bekannt oder gesperrt.'
-    )
-    if (!nummer || !geheimnis) return refused
-    const kunde = await ExternKunde.findOne({ where: { kartenNummer: nummer } })
-    // Hash immer rechnen (gleiche Arbeit, ob die Karte existiert oder nicht)
-    const hash = sha256hex(geheimnis)
-    if (!kunde || !sameHex(hash, kunde.geheimnisHash)) return refused
-    if (kunde.status !== 'aktiv') return refused
-    const sitzung = await getSequelize().transaction((transaction) =>
-      this.auth.issueSession('kunde', kunde.id, userAgent, transaction)
-    )
-    return {
-      ok: true,
-      status: 200,
-      data: {
-        kartennummer: nummer,
-        qrSchluessel: this.qrKey(kunde.id).toString('base64url'),
-        sitzung,
-      },
-    }
-  }
-
-  /** Alles, was die App anzeigt (und offline zwischenspeichert). */
-  async stand(kundeId: number): Promise<Result<KundenStandDto>> {
-    const kunde = await ExternKunde.findByPk(kundeId)
-    if (!kunde) return failure(404, 'not_found', 'Diese Karte gibt es nicht.')
-    const today = this.today()
-    const [regeln, gutscheine, buchungen] = await Promise.all([
-      KundenStempelregel.findAll({
-        where: { aktiv: true },
-        order: [['id', 'ASC']],
-      }),
-      KundenGutschein.findAll({
-        where: { aktiv: true, gueltigBis: { [Op.gte]: today } },
-        order: [
-          ['gueltigBis', 'ASC'],
-          ['id', 'ASC'],
-        ],
-      }),
-      KundenBuchung.findAll({
-        where: { kundeId },
-        order: [['id', 'DESC']],
-      }),
-    ])
-    const karten = regeln.map((r) => this.kartenStand(r, buchungen))
-    const eingeloest = new Map<number, string>()
-    for (const b of buchungen) {
-      if (b.art === 'gutschein' && !b.storniertAt && b.gutscheinId) {
-        eingeloest.set(b.gutscheinId, berlinDate(b.createdAt))
-      }
-    }
-    const regelName = new Map(regeln.map((r) => [r.id, r.name]))
-    const gutscheinName = new Map(gutscheine.map((g) => [g.id, g.titel]))
-    const verlauf = buchungen
-      .filter((b) => !b.storniertAt)
-      .slice(0, 10)
-      .map((b) => ({
-        art: b.art,
-        anzahl: b.anzahl,
-        am: (b.createdAt as Date).toISOString(),
-        text:
-          b.art === 'stempel'
-            ? `${b.anzahl} Stempel`
-            : b.art === 'praemie'
-            ? `Prämie eingelöst${
-                b.regelId && regelName.has(b.regelId)
-                  ? ` (${regelName.get(b.regelId)})`
-                  : ''
-              }`
-            : `Gutschein eingelöst${
-                b.gutscheinId && gutscheinName.has(b.gutscheinId)
-                  ? `: ${gutscheinName.get(b.gutscheinId)}`
-                  : ''
-              }`,
-      }))
-    return {
-      ok: true,
-      status: 200,
-      data: {
-        kartennummer: core.formatCardNumber(kunde.kartenNummer),
-        qrSchluessel: this.qrKey(kunde.id).toString('base64url'),
-        karten,
-        gutscheine: gutscheine.map((g) => ({
-          id: g.id,
-          titel: g.titel,
-          wert: g.wert,
-          bedingung: g.bedingung ?? null,
-          gueltigVon: g.gueltigVon ?? null,
-          gueltigBis: g.gueltigBis,
-          eingeloestAm: eingeloest.get(g.id) ?? null,
-        })),
-        verlauf,
-        stand: this.now().toISOString(),
-      },
-    }
+  /** Der QR-Schlüssel einer Karte (von der VM gewürfelt, so geliefert); `null` = unbrauchbar. */
+  qrKey(kunde: ExternKunde): Buffer | null {
+    const key = kunde.qrSchluessel
+      ? Buffer.from(kunde.qrSchluessel, 'base64url')
+      : null
+    return key && key.length >= 16 ? key : null
   }
 
   private kartenStand(
@@ -551,6 +361,14 @@ export class KundenkarteService {
         )
       }
     }
+    // Unbekannte Karte: vielleicht ist sie auf der VM neu und noch nicht hier -
+    // erst abholen, dann prüfen (kein Fehlversuch, solange wir nachsehen).
+    if (this.options.kartenHolen) {
+      const bekannt = await ExternKunde.findOne({
+        where: { kartenNummer: nummer },
+      })
+      if (!bekannt) await this.holen()
+    }
     const nowMs = this.now().getTime()
     // Zählen, Prüfen und Fehler-Merken in **einer** IMMEDIATE-Transaktion: die
     // Transaktionen laufen nacheinander, parallele Scans sehen also die Fehler
@@ -603,7 +421,7 @@ export class KundenkarteService {
             'Zu viele falsche Prüfcodes für diese Karte. Bitte in 10 Minuten noch einmal.'
           ) as Failure
         }
-        if (!core.verifyCode(this.qrKey(kunde.id), code, nowMs)) {
+        if (!core.verifyCode(this.qrKey(kunde), code, nowMs)) {
           await audit(
             req,
             'scan_fehler',
@@ -638,6 +456,20 @@ export class KundenkarteService {
         scanToken: this.signScan({ k: kunde.id, u: req.user?.id ?? 0, e: exp }),
         gueltigBis: new Date(exp).toISOString(),
       },
+    }
+  }
+
+  private async holen(): Promise<void> {
+    let timer: NodeJS.Timeout | undefined
+    try {
+      await Promise.race([
+        this.options.kartenHolen?.().catch(() => undefined),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, HOLEN_WARTEN_MS)
+        }),
+      ])
+    } finally {
+      if (timer) clearTimeout(timer)
     }
   }
 
@@ -1453,7 +1285,7 @@ export class KundenkarteService {
     }
   }
 
-  /** Inhaber: Karte sperren/entsperren (Missbrauch). Sperren beendet die Sitzungen. */
+  /** Inhaber: Karte sperren/entsperren (Missbrauch). Der Abgleich bringt es zur VM, die dann die Sitzungen beendet. */
   async karteStatus(
     nummerRaw: unknown,
     body: unknown,
@@ -1464,7 +1296,7 @@ export class KundenkarteService {
     if (status !== 'aktiv' && status !== 'gesperrt') {
       return failure(400, 'invalid_status', 'Status: aktiv oder gesperrt.')
     }
-    return getSequelize().transaction(async (transaction) => {
+    const result = await getSequelize().transaction(async (transaction) => {
       const kunde = nummer
         ? await ExternKunde.findOne({
             where: { kartenNummer: nummer },
@@ -1479,14 +1311,6 @@ export class KundenkarteService {
         )
       }
       await kunde.update({ status }, { transaction })
-      if (status === 'gesperrt') {
-        await this.auth.revokeAccountSessions(
-          'kunde',
-          kunde.id,
-          'gesperrt',
-          transaction
-        )
-      }
       await audit(
         req,
         status === 'gesperrt' ? 'sperren' : 'entsperren',
@@ -1504,9 +1328,11 @@ export class KundenkarteService {
         },
       }
     })
+    // Die VM beendet die Sitzungen, sobald sie den Status kennt: Abgleich jetzt.
+    if (result.ok) this.options.abgleichAnstossen?.().catch(() => undefined)
+    return result
   }
 
-  /** Offene Sitzungen einer Karte (Tests, Diagnose). */
   /**
    * Hinweise für den Inhaber (letzte 14 Tage): gesperrtes Scannen eines Kontos
    * nach zu vielen falschen Prüfcodes, und wann der Eingang für App-
@@ -1571,11 +1397,5 @@ export class KundenkarteService {
             : `Eingang voll: ${core.APP_ORDER_MAX_OPEN_TOTAL} offene App-Bestellungen, neue wurden abgelehnt.`,
       })),
     }
-  }
-
-  async sessionCount(kundeId: number): Promise<number> {
-    return ExternSession.count({
-      where: { kind: 'kunde', accountId: kundeId, revokedAt: null },
-    })
   }
 }

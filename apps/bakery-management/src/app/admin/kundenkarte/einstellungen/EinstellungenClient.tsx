@@ -14,6 +14,7 @@ import {
 } from '@mui/material'
 import { ApiError } from '@bakery/shared/data-access'
 import { PageLayout } from '../../../../components/layout'
+import ExternSyncKachel from './ExternSyncKachel'
 import {
   auswertungLaden,
   hinweiseLaden,
@@ -363,6 +364,8 @@ export default function EinstellungenClient() {
             </Box>
           </Alert>
         ) : null}
+
+        <ExternSyncKachel />
 
         <Paper variant="outlined" sx={{ p: 2 }}>
           <Typography variant="h6" component="h2">

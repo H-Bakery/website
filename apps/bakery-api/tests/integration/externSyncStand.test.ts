@@ -1,9 +1,12 @@
 /**
- * TASK-111 T1: `composeStand` (auf der VM) ergibt für dieselben Daten dasselbe
- * wie `GET /api/extern/kunde/karte` auf der Box (`KundenkarteService.stand()`).
- * Die Box-Seite rechnet `zustandAusBuchungen` aus der Datenbank, die VM-Seite
- * `composeStand` aus Snapshot + Zustand. Synthetische Daten.
+ * TASK-111 T1: `composeStand` (auf der VM) ergibt für Buchungen, die an der
+ * Theke der Box entstanden sind, den erwarteten Stand der App. Die Box rechnet
+ * `zustandAusBuchungen` aus der Datenbank, die VM-Seite `composeStand` aus
+ * Snapshot + Zustand. (Bis T3b verglich der Test mit `KundenkarteService.stand()`
+ * der Box; der Dienst ist weg, die Erwartungen stehen jetzt fest im Test.)
+ * Synthetische Daten.
  */
+import { randomBytes } from 'crypto'
 import request from 'supertest'
 
 import {
@@ -44,14 +47,7 @@ beforeAll(async () => {
         rateLimit: { windowMs: 60_000, ipMax: 10_000, accountMax: 10_000 },
         accessLog: false,
       },
-      kundenApp: {
-        now: clock,
-        limits: {
-          registerPerHour: 1000,
-          ordersPerHour: 1000,
-          ordersPerHourIp: 1000,
-        },
-      },
+      kundenkarten: { now: clock },
     },
   })
   for (const role of ['inhaber', 'verkauf'] as const) {
@@ -72,13 +68,15 @@ const post = (path: string, who: string, body: Record<string, unknown>) =>
   request(api.app).post(path).set(tokens[who]).send(body)
 
 async function neueKarte() {
-  const res = await request(api.app).post('/api/extern/kunde/karte').send({})
-  expect(res.status).toBe(201)
-  return res.body.data as {
-    kartennummer: string
-    qrSchluessel: string
-    sitzung: { token: string }
-  }
+  const kartennummer = core.cardNumberFromBytes(randomBytes(6)) as string
+  const qrSchluessel = randomBytes(32).toString('base64url')
+  await ExternKunde.create({
+    kartenNummer: kartennummer,
+    geheimnisHash: 'x'.repeat(64),
+    status: 'aktiv',
+    qrSchluessel,
+  })
+  return { kartennummer, qrSchluessel }
 }
 
 async function scan(karte: { kartennummer: string; qrSchluessel: string }) {
@@ -209,10 +207,6 @@ describe('composeStand gleicht dem Stand der Box', () => {
     expect(einl.status).toBe(201)
 
     const check = async () => {
-      const box = await request(api.app)
-        .get('/api/extern/kunde/karte')
-        .set(bearer(karte.sitzung.token))
-      expect(box.status).toBe(200)
       const { snapshot, zustand } = await vmSicht(kunde!.id)
       // Zustand und Snapshot gehen durch den Vertrag (so kommen sie auf der VM an)
       const snapPruef = sync.pruefeSnapshot('kundenkarte', {
@@ -235,15 +229,10 @@ describe('composeStand gleicht dem Stand der Box', () => {
       })
       expect(typeof vm.stand).toBe('string')
       delete vm.stand
-      const {
-        kartennummer: _k,
-        qrSchluessel: _q,
-        stand: _s,
-        ...erwartet
-      } = box.body.data
-      expect(vm).toEqual(erwartet)
-      expect(erwartet.karten.length).toBe(2) // inaktive Regel fehlt
-      return erwartet
+      // Kassen- und Stempelhinweise gehen nie an die Kundschaft
+      expect(JSON.stringify(vm)).not.toMatch(/kassenHinweis|stempelHinweis/)
+      expect(vm.karten.length).toBe(2) // inaktive Regel fehlt
+      return vm
     }
 
     const a = await check()

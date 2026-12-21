@@ -257,6 +257,8 @@ export async function startServer(
     | (() => Promise<void>)
     | undefined
   ;(app.locals['beitraegeStartup'] as (() => void) | undefined)?.()
+  // TASK-111: Abgleich mit der öffentlichen VM (nur mit EXTERN_SYNC=an)
+  ;(app.locals['externSyncStart'] as (() => unknown) | undefined)?.()
   let publishing = false
   const beitraegeTimer = beitraegeJob
     ? setInterval(() => {
@@ -301,6 +303,8 @@ export async function startServer(
   let closing: Promise<void> | null = null
   const close = (deadlineMs = SHUTDOWN_DEADLINE_MS) => {
     if (!closing) {
+      // Der Abgleich zuerst: kein neuer Lauf, während die Anfragen auslaufen
+      ;(app.locals['externSyncStop'] as (() => void) | undefined)?.()
       closing = new Promise<void>((resolve) => {
         // Keep-alive sockets would hold server.close() open; drop idle ones
         // now and cut the rest after the deadline (systemd sends SIGKILL

@@ -1,24 +1,22 @@
 /**
- * TASK-105 Kunden-App auf der echten API: Karte ohne Registrierung, Anmeldung,
- * Stand mit QR-Schlüssel, Theke (Scan → Stempel/Prämie/Gutschein, 60 s
- * rückgängig), Inhaber-Verwaltung, Bestellung → Eingang → Übernehmen → Status
- * in der App - und vor allem die **Missbrauchsfälle**. Synthetische Daten.
+ * Kundenkarte an der Theke und in der Verwaltung (TASK-105, seit TASK-111 T3b
+ * gegen `routes/kundenkarten.routes.ts`): Scan → Stempel/Prämie/Gutschein, 60 s
+ * rückgängig, Inhaber-Verwaltung - und vor allem die **Missbrauchsfälle**.
+ * Karten legt die VM an; hier stehen sie wie nach dem Abgleich in der Box-DB.
+ * Die Wege der Kundschaft (Karte, Anmeldung, Bestellung) laufen gegen die VM:
+ * `vmApp.test.ts`, `vmKunde.test.ts`. Synthetische Daten.
  */
+import { randomBytes } from 'crypto'
 import request from 'supertest'
 
 import {
   AuditLog,
   ExternKunde,
   getSequelize,
-  InboxEntry,
   KundenBuchung,
   KundenScanFehler,
   User,
 } from '../../src/models'
-import {
-  anonymizeInboxEntries,
-  uniqueAppReference,
-} from '../../src/services/eingang.service'
 import { bearer, sessionFor } from '../helpers/auth'
 import { createTestApp, TestApp } from '../helpers/createTestApp'
 import { makeProductsDir, removeTempDirs } from '../helpers/hqProducts'
@@ -36,6 +34,8 @@ let api: TestApp
 let offsetMs = 0
 const clock = () => new Date(Date.now() + offsetMs)
 const tokens: Record<string, Record<string, string>> = {}
+const holen = jest.fn(async () => undefined)
+const anstossen = jest.fn(async () => undefined)
 
 beforeAll(async () => {
   const productsDir = makeProductsDir()
@@ -49,13 +49,10 @@ beforeAll(async () => {
         rateLimit: { windowMs: 60_000, ipMax: 10_000, accountMax: 10_000 },
         accessLog: false,
       },
-      kundenApp: {
+      kundenkarten: {
         now: clock,
-        limits: {
-          registerPerHour: 1000,
-          ordersPerHour: 1000,
-          ordersPerHourIp: 1000,
-        },
+        kartenHolen: holen,
+        abgleichAnstossen: anstossen,
       },
     },
   })
@@ -83,15 +80,20 @@ beforeEach(async () => {
 
 interface NeueKarte {
   kartennummer: string
-  geheimnis: string
   qrSchluessel: string
-  sitzung: { token: string; refreshToken: string }
 }
 
+/** Eine Karte, wie sie nach dem Abgleich von der VM in der Box-DB steht. */
 async function neueKarte(): Promise<NeueKarte> {
-  const res = await request(api.app).post('/api/extern/kunde/karte').send({})
-  expect(res.status).toBe(201)
-  return res.body.data
+  const kartennummer = core.cardNumberFromBytes(randomBytes(6)) as string
+  const qrSchluessel = randomBytes(32).toString('base64url')
+  await ExternKunde.create({
+    kartenNummer: kartennummer,
+    geheimnisHash: 'x'.repeat(64),
+    status: 'aktiv',
+    qrSchluessel,
+  })
+  return { kartennummer, qrSchluessel }
 }
 
 const code = (karte: { qrSchluessel: string }, atMs = Date.now() + offsetMs) =>
@@ -147,79 +149,6 @@ async function gutschein(extra: Record<string, unknown> = {}) {
 
 beforeAll(async () => {
   regelId = await regel()
-})
-
-describe('Karte ohne Registrierung', () => {
-  it('legt Karte + Sitzung an; Stand mit QR-Schlüssel, Geheimnis nur als Hash', async () => {
-    const karte = await neueKarte()
-    expect(karte.kartennummer).toMatch(/^[A-Z2-9]{6}$/)
-    expect(karte.geheimnis.length).toBeGreaterThanOrEqual(40)
-    const row = await ExternKunde.findOne({
-      where: { kartenNummer: karte.kartennummer },
-    })
-    expect(row?.geheimnisHash).toMatch(/^[0-9a-f]{64}$/)
-    expect(JSON.stringify(row)).not.toContain(karte.geheimnis)
-    const stand = await request(api.app)
-      .get('/api/extern/kunde/karte')
-      .set(bearer(karte.sitzung.token))
-    expect(stand.status).toBe(200)
-    expect(stand.body.data).toMatchObject({
-      qrSchluessel: karte.qrSchluessel,
-      karten: [expect.objectContaining({ regelId, stand: 0, stempelZiel: 3 })],
-    })
-    // Kassenhinweis und Stempelhinweis gehen nicht an die Kundschaft
-    expect(JSON.stringify(stand.body)).not.toContain('Rabatt 100')
-  })
-
-  it('anmelden mit Nummer + Geheimnis; falsches Geheimnis oder Nummer allein: 401', async () => {
-    const karte = await neueKarte()
-    const ok = await request(api.app)
-      .post('/api/extern/kunde/anmelden')
-      .send({ kartennummer: karte.kartennummer, geheimnis: karte.geheimnis })
-    expect(ok.status).toBe(200)
-    expect(ok.body.data.qrSchluessel).toBe(karte.qrSchluessel)
-    for (const body of [
-      { kartennummer: karte.kartennummer, geheimnis: 'x'.repeat(43) },
-      { kartennummer: karte.kartennummer },
-      { kartennummer: karte.kartennummer, geheimnis: code(karte) },
-    ]) {
-      const res = await request(api.app)
-        .post('/api/extern/kunde/anmelden')
-        .send(body)
-      expect(res.status).toBe(401)
-    }
-  })
-
-  it('die Kundensitzung öffnet keine Verwaltung, die Verwaltungssitzung keine Karte', async () => {
-    const karte = await neueKarte()
-    for (const path of ['/api/kundenkarten/heute', '/api/eingang']) {
-      const res = await request(api.app)
-        .get(path)
-        .set(bearer(karte.sitzung.token))
-      expect(res.status).toBe(401)
-    }
-    const res = await request(api.app)
-      .post('/api/kundenkarten/scan')
-      .set(bearer(karte.sitzung.token))
-      .send({ qr: qr(karte) })
-    expect(res.status).toBe(401)
-    await request(api.app)
-      .get('/api/extern/kunde/karte')
-      .set(tokens['inhaber'])
-      .expect(401)
-  })
-
-  it('die App kann nicht selbst buchen (kein Endpunkt)', async () => {
-    const karte = await neueKarte()
-    for (const path of ['stempel', 'praemie', 'gutschein', 'scan']) {
-      const res = await request(api.app)
-        .post(`/api/extern/kunde/${path}`)
-        .set(bearer(karte.sitzung.token))
-        .send({ regelId, anzahl: 1 })
-      expect(res.status).toBe(404)
-    }
-    expect(await KundenBuchung.count()).toBe(0)
-  })
 })
 
 describe('Theke: Scan', () => {
@@ -474,6 +403,80 @@ describe('Theke: Scan', () => {
   })
 })
 
+describe('Karten von der VM', () => {
+  it('unbekannte Karte: erst Karten abholen, dann noch einmal prüfen (kein Fehlversuch)', async () => {
+    holen.mockClear()
+    const karte = await neueKarte()
+    // Die Karte erscheint erst durch das Abholen in der Box-DB (so wie der Abgleich sie anlegt)
+    const fremd = {
+      kartennummer: core.cardNumberFromBytes(randomBytes(6)) as string,
+      qrSchluessel: randomBytes(32).toString('base64url'),
+    }
+    holen.mockImplementationOnce(async () => {
+      await ExternKunde.create({
+        kartenNummer: fremd.kartennummer,
+        geheimnisHash: 'x'.repeat(64),
+        status: 'aktiv',
+        qrSchluessel: fremd.qrSchluessel,
+      })
+    })
+    const fehlerVorher = await KundenScanFehler.count()
+    const res = await request(api.app)
+      .post('/api/kundenkarten/scan')
+      .set(tokens['verkauf'])
+      .send({ qr: qr(fremd) })
+    expect(res.status).toBe(200)
+    expect(holen).toHaveBeenCalledTimes(1)
+    expect(await KundenScanFehler.count()).toBe(fehlerVorher)
+    // eine bekannte Karte holt nichts
+    await scan(karte)
+    expect(holen).toHaveBeenCalledTimes(1)
+    // bleibt sie auch danach unbekannt: 404 und ein Fehlversuch
+    const nie = {
+      kartennummer: core.cardNumberFromBytes(randomBytes(6)) as string,
+      qrSchluessel: randomBytes(32).toString('base64url'),
+    }
+    const unbekannt = await request(api.app)
+      .post('/api/kundenkarten/scan')
+      .set(tokens['verkauf'])
+      .send({ qr: qr(nie) })
+    expect(unbekannt.status).toBe(404)
+    expect(holen).toHaveBeenCalledTimes(2)
+  })
+
+  it('der Prüfcode gilt mit dem QR-Schlüssel der Karte; ohne Schlüssel nie', async () => {
+    const ohne = await neueKarte()
+    await ExternKunde.update(
+      { qrSchluessel: null },
+      { where: { kartenNummer: ohne.kartennummer } }
+    )
+    const res = await request(api.app)
+      .post('/api/kundenkarten/scan')
+      .set(tokens['verkauf'])
+      .send({ kartennummer: ohne.kartennummer, code: '123456' })
+    expect(res.status).toBe(422)
+  })
+
+  it('/api/kundenkarten antwortet nie 503 not_ready; die Box hat keine Kundenwege mehr', async () => {
+    for (const [m, p] of [
+      ['get', '/api/kundenkarten/regeln'],
+      ['get', '/api/kundenkarten/heute'],
+    ] as const) {
+      const res = await request(api.app)[m](p).set(tokens['inhaber'])
+      expect(res.status).toBe(200)
+    }
+    for (const [m, p] of [
+      ['post', '/api/extern/kunde/karte'],
+      ['post', '/api/extern/kunde/anmelden'],
+      ['get', '/api/extern/kunde/karte'],
+      ['get', '/api/extern/kunde/bestellungen'],
+      ['post', '/api/extern/kunde/bestellungen'],
+    ] as const) {
+      expect((await request(api.app)[m](p).send({})).status).toBe(404)
+    }
+  })
+})
+
 describe('Theke: Stempel, Prämie, rückgängig', () => {
   it('Stempel bis zum Tageslimit, dann 409; Prämie erst bei voller Karte', async () => {
     const karte = await neueKarte()
@@ -691,7 +694,8 @@ describe('Theke: Stempel, Prämie, rückgängig', () => {
     expect(core.cardBalance(buchungen)).toBe(2)
   })
 
-  it('gesperrte Karte: Scan 403, Sitzungen beendet', async () => {
+  it('gesperrte Karte: Scan 403, der Abgleich wird angestoßen (die VM beendet die Sitzungen)', async () => {
+    anstossen.mockClear()
     const karte = await neueKarte()
     await request(api.app)
       .put(`/api/kundenkarten/karten/${karte.kartennummer}/status`)
@@ -708,10 +712,7 @@ describe('Theke: Stempel, Prämie, rückgängig', () => {
       .set(tokens['verkauf'])
       .send({ qr: qr(karte) })
       .expect(403)
-    await request(api.app)
-      .get('/api/extern/kunde/karte')
-      .set(bearer(karte.sitzung.token))
-      .expect(401)
+    expect(anstossen).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -740,14 +741,16 @@ describe('Theke: Gutscheine', () => {
       .send({ scanToken: await scan(karte), gutscheinId: id })
     expect(again.status).toBe(409)
     expect(again.body.error).toBe('schon_eingeloest')
-    // die App zeigt ihn als eingelöst
-    const stand = await request(api.app)
-      .get('/api/extern/kunde/karte')
-      .set(bearer(karte.sitzung.token))
-    expect(
-      stand.body.data.gutscheine.find((g: { id: number }) => g.id === id)
-        .eingeloestAm
-    ).toBe(today())
+    // die Theke zeigt ihn beim nächsten Scan als eingelöst
+    const wieder = await request(api.app)
+      .post('/api/kundenkarten/scan')
+      .set(tokens['verkauf'])
+      .send({ qr: qr(karte) })
+    const g = wieder.body.data.karte.gutscheine.find(
+      (x: { id: number }) => x.id === id
+    )
+    expect(g).toMatchObject({ einloesbar: false, grund: 'eingeloest' })
+    expect(g.eingeloestAm).toEqual(expect.any(String))
   })
 
   it('abgelaufen 410, noch nicht gültig 409, inaktiv 409', async () => {
@@ -814,267 +817,5 @@ describe('Inhaber-Verwaltung', () => {
     expect(res.body.data.karten.gesamt).toBeGreaterThan(0)
     expect(res.body.data.stempel).toBeGreaterThan(0)
     expect(JSON.stringify(res.body)).not.toMatch(/geheimnis|telefon|phone/i)
-  })
-})
-
-describe('Bestellung aus der App', () => {
-  /** Nächster Dienstag bis Freitag ab übermorgen (Standard-Öffnungszeiten). */
-  function pickupDay(): string {
-    for (let i = 2; i < 10; i += 1) {
-      const day = core.addDays(today(), i) as string
-      const wd = new Date(`${day}T12:00:00Z`).getUTCDay()
-      if (wd >= 2 && wd <= 5) return day
-    }
-    throw new Error('kein Tag')
-  }
-  const order = (extra: Record<string, unknown> = {}) => ({
-    bestellId: `test-${Math.random().toString(36).slice(2, 12)}`,
-    positionen: [
-      { produktId: 'kornbrot-500g', menge: 2 },
-      { produktId: 'musterweck', menge: 3 },
-    ],
-    abholtag: pickupDay(),
-    abholzeit: '09:00',
-    name: 'Erika Beispielfrau',
-    telefon: '+49 151 00000000',
-    anmerkung: 'bitte geschnitten',
-    ...extra,
-  })
-
-  async function bestellen(karte: NeueKarte, extra = {}) {
-    return request(api.app)
-      .post('/api/extern/kunde/bestellungen')
-      .set(bearer(karte.sitzung.token))
-      .send(order(extra))
-  }
-
-  it('höchstens 3 offene Bestellungen je Karte (409), danach wieder nach dem Erledigen (Review #274)', async () => {
-    const karte = await neueKarte()
-    const ids: number[] = []
-    for (let i = 0; i < 3; i += 1) {
-      const res = await bestellen(karte)
-      expect(res.status).toBe(201)
-      ids.push(res.body.data.id)
-    }
-    const vierte = await bestellen(karte)
-    expect(vierte.status).toBe(409)
-    expect(vierte.body.error).toBe('zu_viele_offen')
-    expect(vierte.body.message).toContain('3 offene Bestellungen')
-    // eine andere Karte bestellt weiter
-    expect((await bestellen(await neueKarte())).status).toBe(201)
-    await InboxEntry.update({ status: 'verworfen' }, { where: { id: ids[0] } })
-    expect((await bestellen(karte)).status).toBe(201)
-    await InboxEntry.update(
-      { status: 'verworfen' },
-      { where: { source: 'app', status: 'neu' } }
-    )
-  })
-
-  it('Eingang voll: ab 30 offenen App-Bestellungen 429 und ein Hinweis für den Inhaber (Review #274)', async () => {
-    const now = new Date()
-    const offen = await InboxEntry.count({
-      where: { source: 'app', status: 'neu' },
-    })
-    const fueller = []
-    for (let i = offen; i < core.APP_ORDER_MAX_OPEN_TOTAL; i += 1) {
-      fueller.push({
-        source: 'app',
-        messageId: `app:0:fuell${i}xxxx`,
-        reference: `A-F${String(i).padStart(3, '0')}`,
-        phone: '+4915100000000',
-        rawText: 'Testbestellung',
-        status: 'neu',
-        receivedAt: now,
-      })
-    }
-    await InboxEntry.bulkCreate(fueller as never)
-    const karte = await neueKarte()
-    const res = await bestellen(karte)
-    expect(res.status).toBe(429)
-    expect(res.body.error).toBe('eingang_voll')
-    expect(res.body.message).toContain('rufen Sie uns an')
-    // zweimal voll: ein Hinweis (je Stunde höchstens einer)
-    expect((await bestellen(karte)).status).toBe(429)
-    expect(
-      await AuditLog.count({ where: { action: 'app_eingang_voll' } })
-    ).toBe(1)
-    const hinweise = await request(api.app)
-      .get('/api/kundenkarten/hinweise')
-      .set(tokens['inhaber'])
-      .expect(200)
-    expect(
-      hinweise.body.data.some(
-        (h: { art: string }) => h.art === 'app_eingang_voll'
-      )
-    ).toBe(true)
-    await InboxEntry.update(
-      { status: 'verworfen' },
-      { where: { source: 'app', status: 'neu' } }
-    )
-    expect((await bestellen(karte)).status).toBe(201)
-  })
-
-  it('Bestell-Nr. A-XXXX ist eindeutig: bei einer Kollision neu gewürfelt (Review #274)', async () => {
-    const vergeben = new Set(['A-AAAA', 'A-BBBB'])
-    const folge = ['A-AAAA', 'A-BBBB', 'A-CCCC']
-    const ref = await uniqueAppReference(
-      async (r) => vergeben.has(r),
-      () => folge.shift() as string
-    )
-    expect(ref).toBe('A-CCCC')
-    await expect(
-      uniqueAppReference(
-        async () => true,
-        () => 'A-AAAA'
-      )
-    ).rejects.toThrow()
-  })
-
-  it('→ Eingang (source app), idempotent; Übernehmen → in der App „bestätigt“', async () => {
-    const karte = await neueKarte()
-    const auth = bearer(karte.sitzung.token)
-    const body = order()
-    const created = await request(api.app)
-      .post('/api/extern/kunde/bestellungen')
-      .set(auth)
-      .send(body)
-    expect(created.status).toBe(201)
-    expect(created.body.data.reference).toMatch(/^A-[A-Z2-9]{4}$/)
-    const again = await request(api.app)
-      .post('/api/extern/kunde/bestellungen')
-      .set(auth)
-      .send(body)
-    expect(again.status).toBe(200)
-    expect(again.body.data.id).toBe(created.body.data.id)
-    const id = created.body.data.id
-
-    const entry = await request(api.app)
-      .get(`/api/eingang/${id}`)
-      .set(tokens['verkauf'])
-    expect(entry.body.data).toMatchObject({
-      source: 'app',
-      status: 'neu',
-      app: { rueckfrage: null },
-      phone: '+4915100000000',
-    })
-    // Kein WhatsApp-Senden für App-Bestellungen
-    const send = await request(api.app)
-      .post(`/api/eingang/${id}/senden`)
-      .set(tokens['verkauf'])
-      .send({ art: 'bestaetigung' })
-    expect(send.status).toBeGreaterThanOrEqual(400)
-
-    // Rückfrage → App zeigt sie
-    await request(api.app)
-      .post(`/api/eingang/${id}/app-rueckfrage`)
-      .set(tokens['verkauf'])
-      .send({ text: 'Statt Musterweck lieber Mustersemmel?' })
-      .expect(200)
-    let mine = await request(api.app)
-      .get('/api/extern/kunde/bestellungen')
-      .set(auth)
-    expect(mine.body.data[0]).toMatchObject({
-      status: 'rueckfrage',
-      rueckfrage: 'Statt Musterweck lieber Mustersemmel?',
-    })
-
-    const saved = await request(api.app)
-      .post('/api/preorders')
-      .set(tokens['verkauf'])
-      .send({
-        channel: 'shop',
-        customerName: 'Erika Beispielfrau',
-        customerPhone: '+4915100000000',
-        pickupDate: body.abholtag,
-        pickupTime: '09:30',
-        items: [{ productId: 'kornbrot-500g', quantity: 2 }],
-        inboxId: id,
-      })
-    expect(saved.status).toBe(201)
-    mine = await request(api.app)
-      .get('/api/extern/kunde/bestellungen')
-      .set(auth)
-    expect(mine.body.data[0]).toMatchObject({
-      status: 'bestaetigt',
-      rueckfrage: null,
-      bestaetigt: { abholtag: body.abholtag, abholzeit: '09:30' },
-    })
-
-    // Audit ohne Personendaten
-    const rows = await AuditLog.findAll({
-      where: { entity: 'eingang', entityId: String(id) },
-    })
-    expect(JSON.stringify(rows)).not.toMatch(/Beispielfrau|0000000/)
-  })
-
-  it('eine andere Karte sieht die Bestellung nicht', async () => {
-    const a = await neueKarte()
-    const b = await neueKarte()
-    await request(api.app)
-      .post('/api/extern/kunde/bestellungen')
-      .set(bearer(a.sitzung.token))
-      .send(order())
-      .expect(201)
-    const res = await request(api.app)
-      .get('/api/extern/kunde/bestellungen')
-      .set(bearer(b.sitzung.token))
-    expect(res.body.data).toEqual([])
-  })
-
-  it('ungültig: unbekannter Artikel, Ruhetag, Vergangenheit, zu weit, ohne Telefon', async () => {
-    const karte = await neueKarte()
-    let monday = today()
-    for (let i = 1; i < 8; i += 1) {
-      const day = core.addDays(today(), i)
-      if (new Date(`${day}T12:00:00Z`).getUTCDay() === 1) monday = day
-    }
-    for (const [extra, field] of [
-      [
-        { positionen: [{ produktId: 'gibt-es-nicht', menge: 1 }] },
-        'positionen',
-      ],
-      [
-        { positionen: [{ produktId: 'kornbrot-500g', menge: 99 }] },
-        'positionen',
-      ],
-      [{ abholtag: monday }, 'abholtag'],
-      [{ abholtag: core.addDays(today(), -1) }, 'abholtag'],
-      [{ abholtag: core.addDays(today(), 30) }, 'abholtag'],
-      [{ abholzeit: '03:00' }, 'abholzeit'],
-      [{ telefon: '' }, 'telefon'],
-      [{ bestellId: 'x' }, 'bestellId'],
-    ] as const) {
-      const res = await request(api.app)
-        .post('/api/extern/kunde/bestellungen')
-        .set(bearer(karte.sitzung.token))
-        .send(order(extra))
-      expect([res.status, res.body.field]).toEqual([400, field])
-    }
-    expect(await InboxEntry.count({ where: { externKundeId: [0] } })).toBe(0)
-  })
-
-  it('Anonymisierung löscht Rückfrage und Verbindung zur Karte', async () => {
-    const karte = await neueKarte()
-    const created = await request(api.app)
-      .post('/api/extern/kunde/bestellungen')
-      .set(bearer(karte.sitzung.token))
-      .send(order())
-    const id = created.body.data.id
-    await request(api.app)
-      .post(`/api/eingang/${id}/app-rueckfrage`)
-      .set(tokens['verkauf'])
-      .send({ text: 'Rückfrage' })
-      .expect(200)
-    await getSequelize().transaction((transaction) =>
-      anonymizeInboxEntries(transaction, {
-        now: new Date(Date.now() + 40 * 86_400_000),
-      })
-    )
-    const row = await InboxEntry.findByPk(id)
-    expect(row).toMatchObject({
-      appRueckfrage: null,
-      externKundeId: null,
-      phone: null,
-    })
   })
 })

@@ -75,7 +75,21 @@ import {
 import { createExternModule, ExternOptions } from './routes/extern.routes'
 import type { InvoicesService } from './services/invoices.service'
 import { createPartnerPortal } from './routes/partner-portal.routes'
-import { createKundenApp, KundenAppOptions } from './routes/kunden-app.routes'
+import {
+  createKundenkarten,
+  KundenkartenOptions,
+} from './routes/kundenkarten.routes'
+import {
+  createExternSyncRouter,
+  ExternSyncRouterOptions,
+} from './routes/extern-sync.routes'
+import {
+  externSyncJetzt,
+  startExternSync,
+  stopExternSync,
+} from './services/extern-sync'
+import type { ExternSyncDeps } from './services/extern-sync'
+import { loadExternSyncConfig } from './config/env'
 import { createRecipesRouter } from './routes/recipes.routes'
 import { createProductInfoRouter } from './routes/product-info.routes'
 import { RecipesOptions } from './services/recipes.service'
@@ -232,8 +246,16 @@ export interface CreateAppOptions {
    * Medienverzeichnis (`MEDIEN_DIR`), Adapter und Uhr (Tests).
    */
   beitraege?: BeitraegeRouterOptions & BeitraegeOptions
-  /** Kunden-App (TASK-105): Uhr, Geheimnis und Limits (Tests). */
-  kundenApp?: Partial<Omit<KundenAppOptions, 'eingang' | 'products'>>
+  /** Kundenkarte an der Theke (TASK-105): Uhr, Geheimnis und Limits (Tests). */
+  kundenkarten?: KundenkartenOptions
+  /**
+   * Abgleich mit der öffentlichen VM (TASK-111): Konfiguration und
+   * Abhängigkeiten (Tests); Standard `loadExternSyncConfig()`. Gestartet wird er
+   * von `server.ts` über `app.locals.externSyncStart` (nur mit `EXTERN_SYNC=an`).
+   */
+  externSync?: Partial<Omit<ExternSyncDeps, 'eingang' | 'products'>>
+  /** Status-Schnittstelle des Abgleichs: Uhr und Schalter (Tests). */
+  externSyncStatus?: ExternSyncRouterOptions
 }
 
 export function createApp(options: CreateAppOptions = {}): Application {
@@ -349,12 +371,14 @@ export function createApp(options: CreateAppOptions = {}): Application {
   app.use('/api/beitraege/agent', beitraege.agent)
   // TASK-104: der öffentliche Zugang für Partner/Kunden - vor dem Guard, weil er
   // keine Verwaltungssitzung kennt, und mit eigenen Tokens. Schalter aus = 404.
-  // TASK-105: Kunden-App - die Kontoart `kunde`; Theke und Inhaber-Verwaltung
-  // hängen unten hinter dem Guard (`/api/kundenkarten`).
-  const kundenApp = createKundenApp({
-    eingang: eingang.service,
-    products: () => hqProducts.service.read.list() as unknown[],
-    ...options.kundenApp,
+  // TASK-105/111: Kunden-App - Karten, Anmeldung und Bestellungen liegen auf der
+  // VM (`src/vm`). Die Box baut den Kartendienst für Theke und Inhaber selbst
+  // (ohne Sitzungsdienst); unten hängt er hinter dem Guard (`/api/kundenkarten`).
+  const kundenkarten = createKundenkarten({
+    // Unbekannte Karte an der Theke: sofort Karten abholen; Sperren: abgleichen.
+    kartenHolen: () => externSyncJetzt('scan'),
+    abgleichAnstossen: () => externSyncJetzt('bedarf'),
+    ...options.kundenkarten,
   })
   // TASK-106: Partnerportal - die Kontoart `partner`; der Verwaltungs-Teil hängt
   // weiter unten hinter dem Guard (`/api/geschaeftskunden`). Rechnungs-PDF kommt
@@ -374,15 +398,8 @@ export function createApp(options: CreateAppOptions = {}): Application {
   const extern = createExternModule({
     products: () => hqProducts.service.read.list() as unknown[],
     accessLog: options.logRequests !== false,
-    // TASK-102: signierte, einstündige Medien-Links für Instagram/Facebook unter
-    // `/api/extern/medien/<token>` (vor dem Token-Guard, nur GET/HEAD, Rate-Limit).
-    // Läuft wie der übrige öffentliche Zugang nur mit `EXTERN_API=an`.
-    medien: beitraege.service.meta.extern.router((link) =>
-      beitraege.service.externMedienDatei(link)
-    ),
     ...options.extern,
     kinds: {
-      kunde: kundenApp.kind,
       partner: portal.kind,
       ...options.extern?.kinds,
     },
@@ -430,7 +447,9 @@ export function createApp(options: CreateAppOptions = {}): Application {
   app.use('/api/eingang', eingang.inbox)
   app.use('/api/beitraege', beitraege.api)
   // TASK-105: Theke („Kundenkarte scannen“, verkauf) und Inhaber-Verwaltung
-  app.use('/api/kundenkarten', kundenApp.admin)
+  app.use('/api/kundenkarten', kundenkarten.router)
+  // TASK-111: Stand des Abgleichs mit der öffentlichen VM (Kachel, Hinweis „Heute“)
+  app.use('/api/extern-sync', createExternSyncRouter(options.externSyncStatus))
   // TASK-096: Assistent (nur inhaber, persönliche Sitzung); liest nur GET über Loopback
   app.use(
     '/api/assistent',
@@ -599,6 +618,16 @@ export function createApp(options: CreateAppOptions = {}): Application {
         : { geschlossen: true }
     },
   })
+  // TASK-111: der Abgleich mit der VM. `server.ts` startet ihn nach dem Hören und
+  // hält ihn beim Herunterfahren an; ohne `EXTERN_SYNC=an` startet nichts.
+  app.locals['externSyncStart'] = () =>
+    startExternSync({
+      config: loadExternSyncConfig(),
+      eingang: eingang.service,
+      products: () => hqProducts.service.read.list() as unknown[],
+      ...options.externSync,
+    })
+  app.locals['externSyncStop'] = () => stopExternSync()
   // `server.ts` ruft das regelmäßig auf: fällige freigegebene Beiträge → Adapter.
   app.locals['beitraegeJob'] = () => beitraege.service.publishDue()
   app.locals['beitraegeLease'] = () => beitraege.service.resetStaleClaims()

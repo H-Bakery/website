@@ -597,7 +597,7 @@ describe('Signierter Transport zur VM', () => {
     expect(a).toEqual({ status: 200, json: { ok: true } })
     expect(f.gesehen[0].nonce).not.toBe(f.gesehen[1].nonce)
     expect(f.gesehen[0].init.redirect).toBe('error')
-    expect(f.gesehen[0].url).toBe(
+    expect(String(f.gesehen[0].url)).toBe(
       `${BASIS}/api/sync/v1/medien/AAAAAAAAAAAAAAAAAAAAAA`
     )
   })
@@ -612,6 +612,24 @@ describe('Signierter Transport zur VM', () => {
       now: () => NOW,
     })
     await expect(t(req())).rejects.toBeInstanceOf(ChannelError)
+  })
+
+  it('Instanz gepinnt: eine Antwort einer anderen Instanz wird verworfen, die passende angenommen', async () => {
+    const k = schluessel()
+    const mk = (instanz: string | null) =>
+      erstelleVmTransport({
+        vmUrl: BASIS,
+        privateKey: k.box.privateKey,
+        vmKeys: [k.vm.publicKey],
+        fetch: vmFetch(k).impl,
+        now: () => NOW,
+        instanz: () => instanz,
+      })
+    expect((await mk(INSTANZ)(req())).status).toBe(200)
+    expect((await mk(null)(req())).status).toBe(200)
+    await expect(mk('x'.repeat(INSTANZ.length))(req())).rejects.toBeInstanceOf(
+      ChannelError
+    )
   })
 
   it('auch der neue Schlüssel der VM (extern-vm-neu.pub) wird angenommen', async () => {

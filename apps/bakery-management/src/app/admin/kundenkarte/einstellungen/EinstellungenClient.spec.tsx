@@ -10,6 +10,7 @@ import {
   regelnLaden,
   sperreAufheben,
 } from '../../../../lib/kundenkarteApi'
+import { externSyncStatusLaden } from '../../../../lib/externSyncApi'
 import { WithSession, fakeSession } from '../../../../lib/testing/fakeSession'
 
 jest.mock('../../../../lib/kundenkarteApi', () => ({
@@ -19,6 +20,12 @@ jest.mock('../../../../lib/kundenkarteApi', () => ({
   auswertungLaden: jest.fn(),
   hinweiseLaden: jest.fn(),
   sperreAufheben: jest.fn(),
+}))
+
+jest.mock('../../../../lib/externSyncApi', () => ({
+  ...jest.requireActual('../../../../lib/externSyncApi'),
+  externSyncStatusLaden: jest.fn(),
+  externSyncJetzt: jest.fn(),
 }))
 
 const AUSWERTUNG = {
@@ -43,6 +50,14 @@ beforeEach(() => {
   jest.mocked(gutscheineLaden).mockResolvedValue([])
   jest.mocked(auswertungLaden).mockResolvedValue(AUSWERTUNG)
   jest.mocked(sperreAufheben).mockResolvedValue(undefined)
+  // EXTERN_SYNC aus: die Seite sieht aus wie vorher
+  jest.mocked(externSyncStatusLaden).mockResolvedValue({
+    aktiv: false,
+    laeuft: false,
+    gestoert: false,
+    letzterErfolg: null,
+    hinweis: null,
+  })
 })
 
 function renderIt() {
