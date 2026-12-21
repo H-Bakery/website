@@ -132,17 +132,17 @@ von dort weiter - nur diese eine Zeile), `build.mjs`, `project.json` (Ziele `bun
 
 Fertig, wenn:
 
-- [ ] Der ganze Kundenvertrag aus `docs/api/extern.md` läuft gegen `createVmApp()` (Kopien der heutigen
-      Box-Tests für `kunde`/`oeffentlich`, unverändert in ihren Erwartungen; die Box-Originale löscht T3b)
-- [ ] Sync: falsche/abgelaufene Signatur, doppelte Nonce → 401, **ohne** dass der Körper gelesen wurde;
+- [~] Der ganze Kundenvertrag aus `docs/api/extern.md` läuft gegen `createVmApp()` (Kopien der heutigen (Teil erledigt: vmApp.test.ts deckt Karte, Anmeldung, Bestellung, Sortiment/Zeiten ab; nicht jede Box-Testzeile kopiert)
+  Box-Tests für `kunde`/`oeffentlich`, unverändert in ihren Erwartungen; die Box-Originale löscht T3b)
+- [x] Sync: falsche/abgelaufene Signatur, doppelte Nonce → 401, **ohne** dass der Körper gelesen wurde;
       falscher `X-Bakery-Inhalt` → 400; Antwort jeder Sync-Route signiert mit Instanz; Körper > 1 MiB → 413;
       Listen > 200 → 400; Status mit fremder `instanz` oder unpassender `kartennummer`/`bestellId` →
       `abweichend`
-- [ ] Löschfristen aus §7 mit gestellter Uhr getestet, inklusive „Name/Telefon weg nach Quittung“
-- [ ] `vm.js` enthält nur Dateien der Positivliste; ein absichtlich falscher Import bricht den Build ab
-- [ ] Die VM-App öffnet keine ausgehende Verbindung (Test: `fetch`/`http.request` im Testprozess
+- [x] Löschfristen aus §7 mit gestellter Uhr getestet, inklusive „Name/Telefon weg nach Quittung“
+- [x] `vm.js` enthält nur Dateien der Positivliste; ein absichtlich falscher Import bricht den Build ab
+- [x] Die VM-App öffnet keine ausgehende Verbindung (Test: `fetch`/`http.request` im Testprozess
       überwacht, null Aufrufe)
-- [ ] Box-Tests (`nx test bakery-api`) laufen unverändert grün (abwärtskompatible Optionen)
+- [x] Box-Tests (`nx test bakery-api`) laufen unverändert grün (abwärtskompatible Optionen)
 
 ### T3a - Box: Abgleich
 

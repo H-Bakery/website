@@ -22,10 +22,11 @@
  */
 import * as crypto from 'crypto'
 import * as jwt from 'jsonwebtoken'
-import { Op, Transaction } from 'sequelize'
+import { Op, Sequelize, Transaction } from 'sequelize'
 
-import { ExternRefreshToken, ExternSession, getSequelize } from '../models'
-import type { ExternKind } from '../models/ExternSession'
+import type { ExternRefreshToken } from '../models/ExternRefreshToken'
+import type { ExternKind, ExternSession } from '../models/ExternSession'
+import { boxDefaults } from '../utils/box-defaults'
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const authCrypto = require('./auth-crypto.core')
@@ -42,6 +43,18 @@ export interface ExternAuthOptions {
   secret?: string
   /** Uhr in ms (Tests). */
   now?: () => number
+  /**
+   * Die Datenbank der Sitzungen und die zwei Modelle darin (TASK-111). Ohne
+   * Angabe: die Box (`../models`, wie bisher). Die VM übergibt ihre eigene
+   * Instanz und eigene Unterklassen.
+   */
+  sequelize?: () => Sequelize
+  models?: ExternAuthModels
+}
+
+export interface ExternAuthModels {
+  ExternSession: typeof ExternSession
+  ExternRefreshToken: typeof ExternRefreshToken
 }
 
 export interface ExternPrincipal {
@@ -104,6 +117,10 @@ export type ExternAuthService = ReturnType<typeof createExternAuth>
 export function createExternAuth(options: ExternAuthOptions = {}) {
   const secret = externSecret(options)
   const now = options.now ?? Date.now
+  const box = options.sequelize && options.models ? null : boxDefaults()
+  const getSequelize = options.sequelize ?? box.boxSequelize
+  const { ExternSession, ExternRefreshToken } =
+    options.models ?? box.boxAuthModels
   const kinds = new Map<string, ExternKindHooks>()
 
   function registerKind(kind: ExternKind, hooks: ExternKindHooks): void {

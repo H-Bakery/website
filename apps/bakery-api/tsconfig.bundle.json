@@ -16,6 +16,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "files": ["src/main.ts", "src/cli.ts"],
+  "files": ["src/main.ts", "src/cli.ts", "src/vm/main.ts"],
   "include": []
 }

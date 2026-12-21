@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 /**
  * Bundles the pilot API: dist/apps/bakery-api/bundle/main.js (server) and
- * dist/apps/bakery-api/bundle/cli.js (operator CLI, `create-user`).
+ * dist/apps/bakery-api/bundle/cli.js (operator CLI, `create-user`), plus
+ * dist/apps/bakery-api/bundle/vm.js (TASK-111: the public app on the VM, own
+ * entry `src/vm/main.ts`). `vm.js` bundles the pure-JS packages too (only
+ * `sqlite3` stays external) and is **checked**: every project source file in
+ * it must be on the positive list in `vm-bundle.js`, otherwise the build fails
+ * (no box code, no box config names on the VM).
  *
  * - App code, `@bakery/*` libs (tsconfig paths, source) and the `*.core.js`
  *   business rules are bundled.
@@ -20,11 +25,14 @@ import * as esbuild from 'esbuild'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import fs from 'node:fs'
 
 const appDir = path.dirname(fileURLToPath(import.meta.url))
 const rootDir = path.resolve(appDir, '../..')
 const outdir = path.join(rootDir, 'dist/apps/bakery-api/bundle')
 const watch = process.argv.includes('--watch')
+const require = createRequire(import.meta.url)
+const { vmBuildOptions, pruefeVmBundle } = require('./vm-bundle.js')
 
 /**
  * `packages: 'external'` would also treat `@bakery/*` as packages, so the
@@ -91,9 +99,32 @@ const options = {
   metafile: true,
 }
 
+const vmOptions = vmBuildOptions({
+  rootDir,
+  appDir,
+  outdir,
+  entry: path.join(appDir, 'src/vm/main.ts'),
+})
+
+/** Prüft `vm.js` gegen die Positivliste; wirft (Build bricht ab) bei Verstößen. */
+function checkVmBundle(metafile) {
+  const { dateien, pakete } = pruefeVmBundle(
+    Object.keys(metafile.inputs),
+    rootDir,
+    appDir
+  )
+  console.log(
+    `[bundle] vm.js: ${dateien} project files (all on the positive list), packages: ${pakete.join(
+      ', '
+    )}`
+  )
+}
+
 if (watch) {
   const ctx = await esbuild.context(options)
   await ctx.watch()
+  const vmCtx = await esbuild.context(vmOptions)
+  await vmCtx.watch()
   console.log(`[bundle] watching, output ${path.relative(rootDir, outdir)}`)
 } else {
   const result = await esbuild.build(options)
@@ -109,4 +140,11 @@ if (watch) {
       .sort()
       .join(', ')}`
   )
+  // vm.js: own build, own externals, checked against the positive list
+  const vm = await esbuild.build(vmOptions)
+  checkVmBundle(vm.metafile)
+  // systemd/deploy read the version next to vm.js (`VERSION`); CI overwrites it
+  if (!fs.existsSync(path.join(outdir, 'VERSION'))) {
+    fs.writeFileSync(path.join(outdir, 'VERSION'), 'dev\n')
+  }
 }
