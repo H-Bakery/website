@@ -90,12 +90,12 @@ Dateien: `apps/bakery-api/src/services/extern-sync.core.js` (neu) + Typen (`exte
 
 Fertig, wenn:
 
-- [ ] Prüffunktionen weisen jede Feldverletzung ab (Tabellentests), `version()` ist unabhängig von der
+- [x] Prüffunktionen weisen jede Feldverletzung ab (Tabellentests), `version()` ist unabhängig von der
       Reihenfolge der Schlüssel, Signatur-Text hat feste Testvektoren
-- [ ] `composeStand` ergibt für dieselben Daten dasselbe wie das heutige `KundenkarteService.stand()`
+- [x] `composeStand` ergibt für dieselben Daten dasselbe wie das heutige `KundenkarteService.stand()`
       (Vergleichstest mit der Box-DB im Test)
-- [ ] `validateAppOrder`: alle bisherigen Tests grün; neue Tests für Codes und Betriebsart `eingang`
-- [ ] `docs/api/extern-sync.md` beschreibt jeden Endpunkt mit Beispiel (synthetische Daten)
+- [x] `validateAppOrder`: alle bisherigen Tests grün; neue Tests für Codes und Betriebsart `eingang`
+- [x] `docs/api/extern-sync.md` beschreibt jeden Endpunkt mit Beispiel (synthetische Daten)
 
 ### T2 - App der VM
 

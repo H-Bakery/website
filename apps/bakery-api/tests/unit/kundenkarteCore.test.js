@@ -308,3 +308,411 @@ describe('appOrderStatus', () => {
     expect(core.appOrderStatus({ status: 'verworfen' })).toBe('abgelehnt')
   })
 })
+
+describe('kartenHerkunft (TASK-111)', () => {
+  it('Z… ist die Box, alles andere die VM, Ungültiges null', () => {
+    expect(core.kartenHerkunft('ZK7Q4M')).toBe('box')
+    expect(core.kartenHerkunft('zk7q-4m')).toBe('box')
+    expect(core.kartenHerkunft('K7Q4M2')).toBe('vm')
+    expect(core.kartenHerkunft('K7Q4-M2')).toBe('vm')
+    expect(core.kartenHerkunft('K0Q4M2')).toBe(null)
+    expect(core.kartenHerkunft(null)).toBe(null)
+    expect(core.kartenHerkunft('')).toBe(null)
+  })
+})
+
+describe('zustandAusBuchungen und composeStand (TASK-111)', () => {
+  const regeln = [
+    {
+      id: 1,
+      name: 'Brotkarte',
+      beschreibung: 'Jedes Brot zählt.',
+      stempelZiel: 3,
+      tageslimit: 2,
+      praemie: 'Ein Brot',
+    },
+    {
+      id: 2,
+      name: 'Kaffeekarte',
+      beschreibung: null,
+      stempelZiel: 5,
+      tageslimit: 1,
+      praemie: 'Ein Kaffee',
+    },
+  ]
+  const gutscheine = [
+    {
+      id: 7,
+      titel: 'Spätsommer',
+      wert: '10 %',
+      bedingung: null,
+      gueltigVon: null,
+      gueltigBis: '2027-03-05',
+    },
+    {
+      id: 6,
+      titel: 'Frühling',
+      wert: '5 %',
+      bedingung: 'Nur Brötchen',
+      gueltigVon: '2027-03-01',
+      gueltigBis: '2027-03-05',
+    },
+    {
+      id: 5,
+      titel: 'Alt',
+      wert: '5 %',
+      bedingung: null,
+      gueltigVon: null,
+      gueltigBis: '2027-02-01',
+    },
+  ]
+  // neueste zuerst
+  const buchungen = [
+    {
+      id: 5,
+      art: 'gutschein',
+      anzahl: 1,
+      regelId: null,
+      gutscheinId: 6,
+      createdAt: new Date('2027-03-02T23:30:00Z'),
+    },
+    {
+      id: 4,
+      art: 'stempel',
+      anzahl: 1,
+      regelId: 1,
+      gutscheinId: null,
+      createdAt: new Date('2027-03-02T08:00:00Z'),
+      storniertAt: new Date('2027-03-02T08:00:30Z'),
+    },
+    {
+      id: 3,
+      art: 'praemie',
+      anzahl: -3,
+      regelId: 1,
+      gutscheinId: null,
+      createdAt: '2027-03-01T10:00:00.000Z',
+    },
+    {
+      id: 2,
+      art: 'stempel',
+      anzahl: 2,
+      regelId: 1,
+      gutscheinId: null,
+      createdAt: '2027-03-01T09:00:00.000Z',
+    },
+    {
+      id: 1,
+      art: 'stempel',
+      anzahl: 2,
+      regelId: 1,
+      gutscheinId: null,
+      createdAt: '2027-03-01T08:00:00.000Z',
+    },
+  ]
+
+  it('zustandAusBuchungen: Stände, Einlösungen (Tag in Berlin), Verlauf mit Text', () => {
+    const z = core.zustandAusBuchungen(
+      regeln,
+      gutscheine.slice(0, 2),
+      buchungen
+    )
+    expect(z.stempel).toEqual([
+      { regelId: 1, stand: 1 },
+      { regelId: 2, stand: 0 },
+    ])
+    // 23:30 UTC am 2. März = 00:30 Berlin am 3. März
+    expect(z.eingeloest).toEqual([{ gutscheinId: 6, am: '2027-03-03' }])
+    expect(z.verlauf.map((v) => v.text)).toEqual([
+      'Gutschein eingelöst: Frühling',
+      'Prämie eingelöst (Brotkarte)',
+      '2 Stempel',
+      '2 Stempel',
+    ])
+    expect(z.verlauf[0].am).toBe('2027-03-02T23:30:00.000Z')
+  })
+  it('zustandAusBuchungen: nur die letzten 10, unbekannte Namen ohne Zusatz', () => {
+    const viele = Array.from({ length: 15 }, (_, i) => ({
+      id: 100 - i,
+      art: 'stempel',
+      anzahl: 1,
+      regelId: 9,
+      createdAt: '2027-03-01T08:00:00.000Z',
+    }))
+    expect(core.zustandAusBuchungen([], [], viele).verlauf).toHaveLength(10)
+    const z = core.zustandAusBuchungen(
+      [],
+      [],
+      [
+        {
+          art: 'praemie',
+          anzahl: -3,
+          regelId: 9,
+          createdAt: '2027-03-01T08:00:00.000Z',
+        },
+        {
+          art: 'gutschein',
+          anzahl: 1,
+          gutscheinId: 99,
+          createdAt: '2027-03-01T08:00:00.000Z',
+        },
+      ]
+    )
+    expect(z.verlauf.map((v) => v.text)).toEqual([
+      'Prämie eingelöst',
+      'Gutschein eingelöst',
+    ])
+  })
+  const snapshot = { regeln: [...regeln].reverse(), gutscheine }
+  it('composeStand: Prämie bereit, Reihenfolge, abgelaufene Gutscheine fallen weg', () => {
+    const zustand = {
+      stempel: [{ regelId: 1, stand: 3 }],
+      eingeloest: [{ gutscheinId: 6, am: '2027-03-03' }],
+      verlauf: [
+        {
+          art: 'stempel',
+          anzahl: 1,
+          am: '2027-03-01T08:00:00.000Z',
+          text: '1 Stempel',
+        },
+      ],
+    }
+    const stand = core.composeStand(snapshot, zustand, '2027-03-04')
+    expect(stand.karten).toEqual([
+      {
+        regelId: 1,
+        name: 'Brotkarte',
+        beschreibung: 'Jedes Brot zählt.',
+        stempelZiel: 3,
+        tageslimit: 2,
+        praemie: 'Ein Brot',
+        stand: 3,
+        praemieBereit: true,
+      },
+      {
+        regelId: 2,
+        name: 'Kaffeekarte',
+        beschreibung: null,
+        stempelZiel: 5,
+        tageslimit: 1,
+        praemie: 'Ein Kaffee',
+        stand: 0,
+        praemieBereit: false,
+      },
+    ])
+    // gleiche gueltigBis: nach id; „Alt“ (2027-02-01) fällt weg
+    expect(stand.gutscheine.map((g) => [g.id, g.eingeloestAm])).toEqual([
+      [6, '2027-03-03'],
+      [7, null],
+    ])
+    expect(stand.gutscheine[0]).toEqual({
+      id: 6,
+      titel: 'Frühling',
+      wert: '5 %',
+      bedingung: 'Nur Brötchen',
+      gueltigVon: '2027-03-01',
+      gueltigBis: '2027-03-05',
+      eingeloestAm: '2027-03-03',
+    })
+    expect(stand.verlauf).toEqual(zustand.verlauf)
+    // am letzten Gültigkeitstag gilt der Gutschein noch, danach nicht
+    expect(
+      core.composeStand(snapshot, zustand, '2027-03-05').gutscheine
+    ).toHaveLength(2)
+    expect(
+      core.composeStand(snapshot, zustand, '2027-03-06').gutscheine
+    ).toHaveLength(0)
+    expect(stand).not.toHaveProperty('kartennummer')
+    expect(stand).not.toHaveProperty('qrSchluessel')
+    expect(stand).not.toHaveProperty('stand')
+  })
+  it('composeStand: leere Eingaben und Stand nie null', () => {
+    const leer = core.composeStand({}, {}, '2027-03-04')
+    expect(leer).toEqual({ karten: [], gutscheine: [], verlauf: [] })
+    const mit = core.composeStand({}, {}, '2027-03-04', {
+      erstelltAt: '2027-03-01T08:00:00.000Z',
+      bestaetigtAt: null,
+    })
+    expect(mit.stand).toBe('2027-03-01T08:00:00.000Z')
+  })
+})
+
+describe('validateAppOrder: Codes und Betriebsart eingang (TASK-111)', () => {
+  const ctx = {
+    products: [{ id: 'kornbrot-500g', name: 'Kornbrot 500g', price: 2.5 }],
+    today: '2027-03-02', // Dienstag
+    nowTime: '08:00',
+    hoursOn: (date) =>
+      new Date(`${date}T12:00:00Z`).getUTCDay() === 1
+        ? null
+        : { opens: '06:00', closes: '13:00' },
+  }
+  const eingang = { ...ctx, betriebsart: 'eingang' }
+  const base = {
+    bestellId: 'abcdefgh12',
+    positionen: [{ produktId: 'kornbrot-500g', menge: 2 }],
+    abholtag: '2027-03-03',
+    abholzeit: '09:00',
+    name: 'Erika Beispielfrau',
+    telefon: '+49 151 0000 0000',
+    anmerkung: '',
+  }
+
+  it.each([
+    [{ bestellId: 'x' }, 'bestellId', 'bestell_id'],
+    [{ positionen: [] }, 'positionen', 'positionen_leer'],
+    [
+      { positionen: Array(31).fill({ produktId: 'kornbrot-500g', menge: 1 }) },
+      'positionen',
+      'positionen_zu_viele',
+    ],
+    [
+      { positionen: [{ produktId: 'x', menge: 1 }] },
+      'positionen',
+      'produkt_unbekannt',
+    ],
+    [
+      { positionen: [{ produktId: 'kornbrot-500g', menge: 21 }] },
+      'positionen',
+      'menge',
+    ],
+    [
+      {
+        positionen: [
+          { produktId: 'kornbrot-500g', menge: 12 },
+          { produktId: 'kornbrot-500g', menge: 12 },
+        ],
+      },
+      'positionen',
+      'menge_summe',
+    ],
+    [{ abholtag: '2027-02-30' }, 'abholtag', 'abholtag_ungueltig'],
+    [{ abholtag: '2027-03-01' }, 'abholtag', 'abholtag_vergangenheit'],
+    [{ abholtag: '2027-03-30' }, 'abholtag', 'abholtag_zu_weit'],
+    [{ abholtag: '2027-03-08' }, 'abholtag', 'tag_geschlossen'],
+    [{ abholzeit: '13:00' }, 'abholzeit', 'abholzeit_ausserhalb'],
+    [{ abholzeit: 'neun' }, 'abholzeit', 'abholzeit_ungueltig'],
+    [{ abholtag: '2027-03-02', abholzeit: '08:30' }, 'abholzeit', 'vorlauf'],
+    [{ name: 'E' }, 'name', 'name'],
+    [{ telefon: '12' }, 'telefon', 'telefon'],
+    [{ anmerkung: 'x'.repeat(301) }, 'anmerkung', 'anmerkung'],
+  ])('Standard: %j → %s / %s', (extra, field, code) => {
+    expect(core.validateAppOrder({ ...base, ...extra }, ctx)).toMatchObject({
+      ok: false,
+      field,
+      code,
+      message: expect.any(String),
+    })
+  })
+  it('Standard: ohne probleme-Feld, Ergebnis wie bisher', () => {
+    const r = core.validateAppOrder(base, ctx)
+    expect(r.ok).toBe(true)
+    expect(r).not.toHaveProperty('probleme')
+  })
+  it('alle Codes stehen in APP_ORDER_CODES', () => {
+    expect(core.APP_ORDER_CODES.weich).toEqual(
+      expect.arrayContaining([
+        'produkt_unbekannt',
+        'vorlauf',
+        'tag_geschlossen',
+      ])
+    )
+    for (const c of core.APP_ORDER_CODES.weich) {
+      expect(core.APP_ORDER_CODES.hart).toContain(c)
+    }
+  })
+
+  it('eingang: gültige Bestellung ohne Probleme', () => {
+    const r = core.validateAppOrder(base, eingang)
+    expect(r.ok).toBe(true)
+    expect(r.probleme).toEqual([])
+    expect(r.order.estimate).toBe(5)
+  })
+  it.each([
+    [
+      { positionen: [{ produktId: 'altes-brot', menge: 2 }] },
+      ['produkt_unbekannt'],
+    ],
+    [{ abholtag: '2027-03-01' }, ['abholtag_vergangenheit']],
+    [{ abholtag: '2027-03-30' }, ['abholtag_zu_weit']],
+    [{ abholtag: '2027-03-08' }, ['tag_geschlossen']],
+    [{ abholzeit: '13:30' }, ['abholzeit_ausserhalb']],
+    [{ abholtag: '2027-03-02', abholzeit: '08:30' }, ['vorlauf']],
+    [
+      { abholtag: '2027-03-30', abholzeit: '14:00' },
+      ['abholtag_zu_weit', 'abholzeit_ausserhalb'],
+    ],
+  ])('eingang weich: %j → Probleme %j (nicht abgebrochen)', (extra, codes) => {
+    const r = core.validateAppOrder({ ...base, ...extra }, eingang)
+    expect(r.ok).toBe(true)
+    expect(r.probleme.map((p) => p.code)).toEqual(codes)
+    for (const p of r.probleme) expect(p.message).toEqual(expect.any(String))
+  })
+  it('eingang: unbekannter Artikel heißt „Artikel <id> (nicht im Sortiment)“, Preis fehlt', () => {
+    const r = core.validateAppOrder(
+      {
+        ...base,
+        positionen: [
+          { produktId: 'kornbrot-500g', menge: 1 },
+          { produktId: 'altes-brot', menge: 3 },
+          { produktId: 'altes-brot', menge: 1 },
+        ],
+      },
+      eingang
+    )
+    expect(r.ok).toBe(true)
+    expect(r.order.items).toEqual([
+      {
+        productId: 'kornbrot-500g',
+        name: 'Kornbrot 500g',
+        quantity: 1,
+        price: 2.5,
+      },
+      {
+        productId: 'altes-brot',
+        name: 'Artikel altes-brot (nicht im Sortiment)',
+        quantity: 4,
+        price: null,
+      },
+    ])
+    expect(r.order.estimate).toBe(null)
+    expect(r.probleme).toHaveLength(1)
+  })
+  it.each([
+    [{ positionen: [{ produktId: 'böse id', menge: 1 }] }, 'produkt_id'],
+    [{ positionen: [{ produktId: 'x'.repeat(65), menge: 1 }] }, 'produkt_id'],
+    [{ positionen: [{ produktId: 5, menge: 1 }] }, 'produkt_id'],
+    [{ positionen: ['kornbrot-500g'] }, 'positionen_typ'],
+    [{ positionen: [null] }, 'positionen_typ'],
+    [{ positionen: [{ produktId: 'kornbrot-500g', menge: 0 }] }, 'menge'],
+    [{ abholzeit: '25:00' }, 'abholzeit_ungueltig'],
+    [{ abholzeit: undefined }, 'abholzeit_ungueltig'],
+    [{ abholtag: 'morgen' }, 'abholtag_ungueltig'],
+    [{ bestellId: 'x' }, 'bestell_id'],
+    [{ name: '\u200b\u202e' }, 'name'],
+    [{ telefon: 'abc' }, 'telefon'],
+  ])('eingang hart: %j → %s (bricht ab)', (extra, code) => {
+    expect(core.validateAppOrder({ ...base, ...extra }, eingang)).toMatchObject(
+      {
+        ok: false,
+        code,
+      }
+    )
+  })
+  it('eingang entfernt C1-, Bidi- und Null-Breite-Zeichen aus Name und Anmerkung', () => {
+    const r = core.validateAppOrder(
+      {
+        ...base,
+        name: 'Er\u202eika\u200b Bei\u0085spiel\ufeff',
+        anmerkung: 'Bi\u2066tte\u2069 ohne\u200f Nuss\u2060\u009f',
+      },
+      eingang
+    )
+    expect(r.order.name).toBe('Erika Beispiel')
+    expect(r.order.note).toBe('Bitte ohne Nuss')
+  })
+  it('Standard lässt diese Zeichen unverändert (Verhalten für die VM bleibt gleich)', () => {
+    const r = core.validateAppOrder({ ...base, name: 'Er\u200bika' }, ctx)
+    expect(r.order.name).toBe('Er\u200bika')
+  })
+})
