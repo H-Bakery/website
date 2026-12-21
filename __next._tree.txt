@@ -3,4 +3,4 @@
 :HL["/fonts/merriweather-latin.woff2","font",{"crossOrigin":"anonymous","type":"font/woff2"}]
 :HL["/fonts/cinzel-latin.woff2","font",{"crossOrigin":"anonymous","type":"font/woff2"}]
 1:[["children",{"s":"__PAGE__","h":128}]]
-0:{"b":"taeJ_OAa_EgnYstP9k3sF","t":{"t":{"s":"","h":16,"c":"$Q1"}}}
+0:{"b":"I-xcrIzAXjMSXuNPT-uMH","t":{"t":{"s":"","h":16,"c":"$Q1"}}}
