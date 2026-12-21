@@ -1,396 +1,455 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-
+import { useEffect, useRef, useState } from 'react'
 import { errorMessage, StateView, useAsync } from '@bakery/shared/extern-client'
 
 import {
   abholtage,
   abholzeiten,
   bestellen,
+  BestellEingabe,
+  core,
   euro,
   heuteBerlin,
   ladeKarte,
   neueBestellId,
+  Oeffnungszeiten,
   oeffnungszeitenLaden,
   Produkt,
   sortimentLaden,
   tagKurz,
   tagLang,
 } from '../lib/kunde'
+import { Sortiment, Artikel, Position } from './Sortiment'
+import { Leer, Zeichen } from './Zeichen'
 
-const KATEGORIEN: Record<string, string> = {
-  brot: 'Brot',
-  broetchen: 'Brötchen',
-  bröetchen: 'Brötchen',
-  kuchen: 'Kuchen',
-  gebaeck: 'Gebäck',
-  feingebaeck: 'Feingebäck',
-  snacks: 'Snacks',
-}
+type Props = { online: boolean; onFertig: (reference: string) => void }
 
-function kategorieName(key: string): string {
-  return (
-    KATEGORIEN[key] ?? (key ? key[0].toUpperCase() + key.slice(1) : 'Sonstiges')
-  )
-}
-
-type Korb = Record<string, number>
-
-/**
- * Vorbestellen: Artikel wählen → Abholung → Absenden. Die Bestellung geht in
- * den Eingang der Bäckerei; erst wenn sie dort übernommen ist, ist sie fest.
- */
-export function Bestellen({
-  online,
-  onFertig,
-}: {
-  online: boolean
-  onFertig: (reference: string) => void
-}) {
+export function Bestellen({ online, onFertig }: Props) {
   const daten = useAsync(
     () => Promise.all([sortimentLaden(), oeffnungszeitenLaden()]),
     []
   )
-  const [schritt, setSchritt] = useState<'auswahl' | 'abholung'>('auswahl')
-  const [korb, setKorb] = useState<Korb>({})
-  const [kategorie, setKategorie] = useState<string | null>(null)
-
   return (
     <StateView state={daten}>
       {([produkte, zeiten]) =>
-        schritt === 'auswahl' ? (
-          <Auswahl
-            produkte={produkte}
-            korb={korb}
-            setKorb={setKorb}
-            kategorie={kategorie}
-            setKategorie={setKategorie}
-            weiter={() => setSchritt('abholung')}
-          />
-        ) : (
-          <Abholung
+        produkte.length ? (
+          <Vorbestellung
             produkte={produkte}
             zeiten={zeiten}
-            korb={korb}
             online={online}
-            zurueck={() => setSchritt('auswahl')}
             onFertig={onFertig}
           />
+        ) : (
+          <Leer zeichen="bestellen" titel="Zurzeit ist das Sortiment leer">
+            <p>
+              Es stehen gerade keine Artikel zur Vorbestellung bereit. Schauen
+              Sie später wieder vorbei.
+            </p>
+            <button type="button" className="knopf hell" onClick={daten.reload}>
+              Neu laden
+            </button>
+          </Leer>
         )
       }
     </StateView>
   )
 }
 
-function Auswahl({
-  produkte,
-  korb,
-  setKorb,
-  kategorie,
-  setKategorie,
-  weiter,
-}: {
-  produkte: Produkt[]
-  korb: Korb
-  setKorb: (k: Korb) => void
-  kategorie: string | null
-  setKategorie: (k: string | null) => void
-  weiter: () => void
-}) {
-  const kategorien = useMemo(
-    () => [...new Set(produkte.map((p) => p.category || ''))],
-    [produkte]
-  )
-  const aktiv = kategorie ?? kategorien[0] ?? ''
-  const sichtbar = produkte.filter((p) => (p.category || '') === aktiv)
-  const anzahl = Object.values(korb).reduce((a, b) => a + b, 0)
-  const summe = produkte.reduce(
-    (s, p) => s + (korb[p.id] ?? 0) * (p.price ?? 0),
-    0
-  )
-  const setze = (id: string, menge: number) => {
-    const next = { ...korb }
-    if (menge <= 0) delete next[id]
-    else next[id] = Math.min(20, menge)
-    setKorb(next)
-  }
-  return (
-    <>
-      <p className="neben">
-        Bestellen Sie bis zu 14 Tage im Voraus, für heute mit einer Stunde
-        Vorlauf. Bezahlt wird bei Abholung im Laden.
-      </p>
-      <div className="kategorie" role="group" aria-label="Kategorie">
-        {kategorien.map((k) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={k === aktiv}
-            onClick={() => setKategorie(k)}
-          >
-            {kategorieName(k)}
-          </button>
-        ))}
-      </div>
-      <ul className="produkte">
-        {sichtbar.map((p) => {
-          const menge = korb[p.id] ?? 0
-          return (
-            <li key={p.id} className="produkt">
-              <div>
-                <div className="name">{p.name}</div>
-                {p.price !== null ? (
-                  <div className="preis">{euro(p.price)}</div>
-                ) : null}
-                {p.vegan ? <div className="neben">vegan</div> : null}
-              </div>
-              <div className="menge">
-                {menge > 0 ? (
-                  <>
-                    <button
-                      type="button"
-                      aria-label={`${p.name}: eins weniger`}
-                      onClick={() => setze(p.id, menge - 1)}
-                    >
-                      −
-                    </button>
-                    <output aria-label={`${p.name}: Menge`}>{menge}</output>
-                  </>
-                ) : null}
-                <button
-                  type="button"
-                  aria-label={`${p.name}: eins mehr`}
-                  onClick={() => setze(p.id, menge + 1)}
-                  disabled={menge >= 20}
-                >
-                  +
-                </button>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
-      {anzahl > 0 ? (
-        <div className="korb-leiste">
-          <button type="button" className="knopf gross" onClick={weiter}>
-            Weiter zur Abholung · {anzahl}{' '}
-            {anzahl === 1 ? 'Artikel' : 'Artikel'}
-            {summe > 0 ? ` · ca. ${euro(summe)}` : ''}
-          </button>
-        </div>
-      ) : null}
-    </>
-  )
-}
+const SCHRITTE = ['Sortiment', 'Warenkorb', 'Zusammenfassung'] as const
+type Schritt = (typeof SCHRITTE)[number]
+type Bestellinhalt = Omit<BestellEingabe, 'bestellId'>
 
-function Abholung({
+function Vorbestellung({
   produkte,
   zeiten,
-  korb,
   online,
-  zurueck,
   onFertig,
-}: {
-  produkte: Produkt[]
-  zeiten: Parameters<typeof abholtage>[0]
-  korb: Korb
-  online: boolean
-  zurueck: () => void
-  onFertig: (reference: string) => void
-}) {
-  const { date: heute, time: jetzt } = heuteBerlin()
-  const tage = abholtage(zeiten, heute, jetzt)
-  const kontakt = ladeKarte()?.kontakt
-  const [tag, setTag] = useState<string>(tage[0] ?? '')
-  const zeitenAmTag = tag ? abholzeiten(zeiten, tag, heute, jetzt) : []
-  const [zeit, setZeit] = useState<string>('')
-  const [name, setName] = useState(kontakt?.name ?? '')
-  const [telefon, setTelefon] = useState(kontakt?.telefon ?? '')
-  const [anmerkung, setAnmerkung] = useState('')
-  const [bestellId] = useState(() => neueBestellId())
+}: Props & { produkte: Produkt[]; zeiten: Oeffnungszeiten }) {
+  const [schritt, setSchritt] = useState<Schritt>('Sortiment')
+  const [korb, setKorb] = useState(new Map<string, number>())
+  const [kategorie, setKategorie] = useState('')
+  const [suche, setSuche] = useState('')
+  const [versuch, setVersuch] = useState(() => ({
+    bestellId: neueBestellId(),
+    inhalt: '',
+  }))
+  const [entwurf, setEntwurf] = useState(() => {
+    const kontakt = ladeKarte()?.kontakt
+    const { date, time } = heuteBerlin()
+    return {
+      abholtag: abholtage(zeiten, date, time)[0] ?? '',
+      abholzeit: '',
+      name: kontakt?.name ?? '',
+      telefon: kontakt?.telefon ?? '',
+      anmerkung: '',
+    }
+  })
+  const [summe, setSumme] = useState<number | null>(null)
+  const [fehler, setFehler] = useState('')
+  const [feld, setFeld] = useState('')
   const [sendet, setSendet] = useState(false)
-  const [fehler, setFehler] = useState<string | null>(null)
+  const titel = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    document.documentElement.scrollTop = 0
+    titel.current?.focus({ preventScroll: true })
+  }, [schritt])
 
   const positionen = produkte
-    .filter((p) => korb[p.id])
-    .map((p) => ({ produkt: p, menge: korb[p.id] }))
-  const summe = positionen.reduce(
-    (s, { produkt, menge }) => s + (produkt.price ?? 0) * menge,
-    0
-  )
-  const gueltigeZeit = zeitenAmTag.includes(zeit) ? zeit : ''
+    .filter((p) => korb.has(p.id))
+    .map((produkt) => ({ produkt, menge: korb.get(produkt.id) ?? 0 }))
+  const { date, time } = heuteBerlin()
+  const tage = abholtage(zeiten, date, time)
+  const uhrzeiten = tage.includes(entwurf.abholtag)
+    ? abholzeiten(zeiten, entwurf.abholtag, date, time)
+    : []
 
-  async function absenden(e: React.FormEvent) {
-    e.preventDefault()
-    setFehler(null)
-    if (!tag || !gueltigeZeit) {
-      setFehler('Bitte Abholtag und Uhrzeit wählen.')
-      return
+  function feldProps(name: keyof typeof entwurf) {
+    return {
+      id: 'b-' + name,
+      'aria-invalid': feld === name,
+      'aria-describedby': feld === name ? 'feld-fehler' : undefined,
     }
+  }
+
+  function wechseln(ziel: Schritt) {
+    setFehler('')
+    setFeld('')
+    setSchritt(ziel)
+  }
+  function aendern(id: string, menge: number) {
+    const neu = new Map(korb)
+    if (menge <= 0) neu.delete(id)
+    else neu.set(id, menge)
+    setKorb(neu)
+    if (!neu.size && schritt === 'Warenkorb') {
+      setSuche('')
+      setKategorie('')
+      wechseln('Sortiment')
+    }
+  }
+  const eingabe: Bestellinhalt = {
+    ...entwurf,
+    positionen: positionen.map(({ produkt, menge }) => ({
+      produktId: produkt.id,
+      menge,
+    })),
+    name: entwurf.name.trim(),
+    telefon: entwurf.telefon.trim(),
+    anmerkung: entwurf.anmerkung.trim(),
+  }
+
+  // Dieselbe Prüfung und Preisschätzung wie im Eingang.
+  function pruefen() {
+    const jetzt = heuteBerlin()
+    const result = core.validateAppOrder(
+      { bestellId: versuch.bestellId, ...eingabe },
+      {
+        products: produkte,
+        today: jetzt.date,
+        nowTime: jetzt.time,
+        hoursOn: (datum: string) =>
+          zeiten[String(new Date(datum).getUTCDay() || 7)],
+      }
+    )
+    if ('message' in result) {
+      setSchritt('Warenkorb')
+      setFeld(result.field)
+      setFehler(result.message)
+      requestAnimationFrame(() =>
+        document.getElementById('b-' + result.field)?.focus()
+      )
+      return false
+    }
+    setSumme(result.order.estimate)
+    return true
+  }
+  async function senden() {
+    if (!online || sendet || !pruefen()) return
+    // Nach einem Timeout kann die Bestellung schon eingegangen sein. Nur
+    // identische, bereinigte Daten dürfen dieselbe Kennung wiederverwenden.
+    const inhalt = JSON.stringify(eingabe)
+    const bestellId =
+      versuch.inhalt && versuch.inhalt !== inhalt
+        ? neueBestellId()
+        : versuch.bestellId
+    setFehler('')
     setSendet(true)
     try {
-      const res = await bestellen({
-        bestellId,
-        positionen: positionen.map(({ produkt, menge }) => ({
-          produktId: produkt.id,
-          menge,
-        })),
-        abholtag: tag,
-        abholzeit: gueltigeZeit,
-        name: name.trim(),
-        telefon: telefon.trim(),
-        anmerkung: anmerkung.trim(),
-      })
-      onFertig(res.reference)
+      const antwort = await bestellen({ bestellId, ...eingabe })
+      onFertig(antwort.reference)
     } catch (error) {
+      setVersuch({ bestellId, inhalt })
       setFehler(errorMessage(error))
-    } finally {
       setSendet(false)
     }
   }
 
+  const meldung = fehler && (
+    <p id="feld-fehler" role="alert" className="fehler">
+      {fehler}
+    </p>
+  )
+  const terminFehlt = feld === 'abholtag' || feld === 'abholzeit'
+  const auswahl = schritt === 'Sortiment'
+  const warenkorb = schritt === 'Warenkorb'
   return (
-    <form
-      className="inhalt-form"
-      onSubmit={absenden}
-      style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
-    >
-      <button
-        type="button"
-        className="link"
-        onClick={zurueck}
-        style={{ alignSelf: 'flex-start' }}
-      >
-        ← Artikel ändern
-      </button>
-      <div className="zettel">
-        <h2 style={{ fontSize: 'var(--fs-l)' }}>Ihre Bestellung</h2>
+    <>
+      <header className="schritt">
+        <div className="zeile">
+          {!auswahl && (
+            <button
+              className="link"
+              type="button"
+              disabled={sendet}
+              onClick={() => wechseln(warenkorb ? 'Sortiment' : 'Warenkorb')}
+            >
+              <Zeichen name="links" />
+              {warenkorb ? 'Sortiment' : 'Warenkorb'}
+            </button>
+          )}
+          <span className="schrittnr">
+            Schritt {SCHRITTE.indexOf(schritt) + 1} von {SCHRITTE.length}
+          </span>
+        </div>
+        <h1 ref={titel} tabIndex={-1}>
+          {auswahl ? 'Vorbestellen' : schritt}
+        </h1>
+      </header>
+      {auswahl ? (
+        <Sortiment
+          produkte={produkte}
+          korb={korb}
+          aendern={aendern}
+          suche={suche}
+          setSuche={setSuche}
+          kategorie={kategorie}
+          setKategorie={setKategorie}
+          weiter={() => wechseln('Warenkorb')}
+        />
+      ) : warenkorb ? (
+        <form
+          className="stapel"
+          noValidate
+          onChange={() => {
+            setFehler('')
+            setFeld('')
+          }}
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (pruefen()) wechseln('Zusammenfassung')
+          }}
+        >
+          <ul className="produkte">
+            {positionen.map(({ produkt, menge }) => (
+              <Artikel
+                key={produkt.id}
+                produkt={produkt}
+                menge={menge}
+                aendern={aendern}
+                kompakt
+              />
+            ))}
+          </ul>
+          <fieldset>
+            <legend>Abholung im Laden</legend>
+            {tage.length === 0 ? (
+              <p className="hinweis">
+                Derzeit ist kein Abholtermin verfügbar. Bitte versuchen Sie es
+                später noch einmal.
+              </p>
+            ) : (
+              <div className="terminwahl">
+                <label>
+                  Abholtag
+                  <select
+                    {...feldProps('abholtag')}
+                    required
+                    value={
+                      tage.includes(entwurf.abholtag) ? entwurf.abholtag : ''
+                    }
+                    onChange={(e) =>
+                      setEntwurf({
+                        ...entwurf,
+                        abholtag: e.target.value,
+                        abholzeit: '',
+                      })
+                    }
+                  >
+                    <option disabled value="">
+                      Tag wählen
+                    </option>
+                    {tage.map((tag) => (
+                      <option key={tag} value={tag}>
+                        {tagKurz(tag)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Uhrzeit
+                  <select
+                    {...feldProps('abholzeit')}
+                    required
+                    value={
+                      uhrzeiten.includes(entwurf.abholzeit)
+                        ? entwurf.abholzeit
+                        : ''
+                    }
+                    onChange={(e) =>
+                      setEntwurf({ ...entwurf, abholzeit: e.target.value })
+                    }
+                  >
+                    <option disabled value="">
+                      Zeit wählen
+                    </option>
+                    {uhrzeiten.map((t) => (
+                      <option key={t} value={t}>
+                        {t} Uhr
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+            {terminFehlt && meldung}
+          </fieldset>
+          <fieldset>
+            <legend>Ihre Kontaktdaten</legend>
+            <label>
+              Name
+              <input
+                {...feldProps('name')}
+                autoComplete="name"
+                required
+                maxLength={80}
+                value={entwurf.name}
+                onChange={(e) =>
+                  setEntwurf({ ...entwurf, name: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Telefon für Rückfragen
+              <input
+                {...feldProps('telefon')}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                required
+                maxLength={24}
+                value={entwurf.telefon}
+                onChange={(e) =>
+                  setEntwurf({ ...entwurf, telefon: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Anmerkung (freiwillig)
+              <textarea
+                {...feldProps('anmerkung')}
+                rows={2}
+                maxLength={300}
+                value={entwurf.anmerkung}
+                onChange={(e) =>
+                  setEntwurf({ ...entwurf, anmerkung: e.target.value })
+                }
+              />
+            </label>
+          </fieldset>
+
+          {!terminFehlt && meldung}
+          <button type="submit" className="knopf gross" disabled={!tage.length}>
+            Bestellung prüfen <Zeichen name="weiter" />
+          </button>
+        </form>
+      ) : (
+        <>
+          <Zusammenfassung
+            positionen={positionen}
+            eingabe={eingabe}
+            summe={summe}
+          />
+          <p className="neben">
+            Sie bezahlen bei Abholung. Die Bäckerei muss Ihre Bestellung noch
+            bestätigen.
+          </p>
+          {meldung}
+          {!online && (
+            <p className="hinweis">
+              Zum Senden brauchen Sie eine Internetverbindung.
+            </p>
+          )}
+          <button
+            type="button"
+            className="knopf gross"
+            disabled={!online || sendet}
+            onClick={senden}
+          >
+            {sendet ? 'Wird gesendet …' : 'Bestellung senden'}
+            <Zeichen name="weiter" />
+          </button>
+        </>
+      )}
+    </>
+  )
+}
+
+function Zusammenfassung({
+  positionen,
+  eingabe,
+  summe,
+}: {
+  positionen: Position[]
+  eingabe: Bestellinhalt
+  summe: number | null
+}) {
+  return (
+    <div className="papier">
+      <article className="zettel abriss">
+        <h2>
+          <Zeichen name="kalender" />
+          Abholung im Laden
+        </h2>
+        <p>
+          {tagLang(eingabe.abholtag)}
+          <br />
+          <strong>{eingabe.abholzeit} Uhr</strong>
+        </p>
         <ul>
           {positionen.map(({ produkt, menge }) => (
-            <li key={produkt.id}>
-              {menge}× {produkt.name}
+            <li key={produkt.id} className="zeile">
+              <span>
+                <strong>{menge}×</strong> {produkt.name}
+              </span>
+              <span>
+                {produkt.price === null
+                  ? 'Preis offen'
+                  : `je ${euro(produkt.price)}`}
+              </span>
             </li>
           ))}
         </ul>
-        {summe > 0 ? (
-          <p className="neben" style={{ marginTop: 8 }}>
-            ca. {euro(summe)} · bezahlt wird bei Abholung
-          </p>
-        ) : null}
-      </div>
-
-      <fieldset
-        className="feld-gruppe"
-        style={{ border: 0, padding: 0, margin: 0 }}
-      >
-        <legend
-          style={{ fontWeight: 700, fontSize: 'var(--fs-s)', marginBottom: 6 }}
-        >
-          Abholtag
-        </legend>
-        {tage.length === 0 ? (
-          <p className="hinweis">
-            In den nächsten Tagen ist keine Abholung möglich.
-          </p>
-        ) : (
-          <div className="wahl">
-            {tage.map((d) => (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={d === tag}
-                aria-label={tagLang(d)}
-                onClick={() => setTag(d)}
-              >
-                {d === heute ? 'Heute' : tagKurz(d)}
-              </button>
-            ))}
-          </div>
-        )}
-      </fieldset>
-      {tag ? (
-        <fieldset
-          className="feld-gruppe"
-          style={{ border: 0, padding: 0, margin: 0 }}
-        >
-          <legend
-            style={{
-              fontWeight: 700,
-              fontSize: 'var(--fs-s)',
-              marginBottom: 6,
-            }}
-          >
-            Uhrzeit am {tagLang(tag)}
-          </legend>
-          <div className="wahl">
-            {zeitenAmTag.map((t) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={t === gueltigeZeit}
-                onClick={() => setZeit(t)}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      ) : null}
-      <div className="feld-gruppe">
-        <label htmlFor="b-name">Name</label>
-        <input
-          id="b-name"
-          autoComplete="name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-          maxLength={80}
-        />
-      </div>
-      <div className="feld-gruppe">
-        <label htmlFor="b-tel">Telefon für Rückfragen</label>
-        <input
-          id="b-tel"
-          type="tel"
-          autoComplete="tel"
-          inputMode="tel"
-          value={telefon}
-          onChange={(e) => setTelefon(e.target.value)}
-          required
-          maxLength={24}
-        />
-      </div>
-      <div className="feld-gruppe">
-        <label htmlFor="b-anm">Anmerkung (freiwillig)</label>
-        <textarea
-          id="b-anm"
-          rows={2}
-          value={anmerkung}
-          onChange={(e) => setAnmerkung(e.target.value)}
-          maxLength={300}
-        />
-      </div>
-      {fehler ? (
-        <p className="fehler" role="alert">
-          {fehler}
+        <p className="zeile gesamt">
+          <strong>Gesamt</strong>
+          <strong>
+            {summe === null ? 'Preis offen' : `ca. ${euro(summe)}`}
+          </strong>
         </p>
-      ) : null}
-      {!online ? (
-        <p className="hinweis">Zum Bestellen brauchen Sie eine Verbindung.</p>
-      ) : null}
-      <button
-        type="submit"
-        className="knopf gross"
-        disabled={sendet || !online}
-      >
-        {sendet ? 'Wird gesendet …' : 'Bestellung senden'}
-      </button>
-      <p className="neben">
-        Ihre Bestellung geht an die Bäckerei. Sobald sie bestätigt ist, sehen
-        Sie es unter „Bestellungen“. Name und Telefon nutzen wir nur für diese
-        Bestellung.
-      </p>
-    </form>
+        <h2>Kontakt</h2>
+        <p>
+          {eingabe.name}
+          <br />
+          {eingabe.telefon}
+        </p>
+        {eingabe.anmerkung && (
+          <p className="anmerkung">
+            <strong>Anmerkung</strong>
+            <br />
+            {eingabe.anmerkung}
+          </p>
+        )}
+      </article>
+    </div>
   )
 }

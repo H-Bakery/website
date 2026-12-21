@@ -1,117 +1,123 @@
 import type { StempelKarte } from '../lib/kunde'
+import { Zeichen } from './Zeichen'
 
-/** Abdruck eines Stempels: eine Brezel im Kreis (Tinte). */
-function Abdruck() {
+/** Das geschwungene H aus dem Schriftzug, für kleine Abdrücke vereinfacht. */
+function Abdruck({ praemie }: { praemie: boolean }) {
   return (
-    <svg viewBox="0 0 48 48" aria-hidden="true">
-      <circle
-        cx="24"
-        cy="24"
-        r="21"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.5"
-      />
-      <circle
-        cx="24"
-        cy="24"
-        r="17"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1"
-        strokeDasharray="2 2.5"
-      />
+    <svg
+      className="abdruck"
+      viewBox="0 0 60 60"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+    >
       <path
-        d="M16 28c-4-3-3-10 3-10 4 0 5 4 5 7m0 0c0-3 1-7 5-7 6 0 7 7 3 10-3 2-6 1-8-3m0 0c-2 4-5 5-8 3m4-1 8-6m-8 0 8 6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        d="M57 30C57 45 45.4 57.4 30 57 14 56.8 2.8 46 3 30 3.1 15 14 3.5 30 3 46 2.5 57.2 15 57 30Z"
+        strokeWidth="3.3"
+        strokeDasharray="49 0.8 76 1.3 28 1 15"
       />
+      <circle
+        cx="30"
+        cy="30"
+        r="22.5"
+        strokeWidth="1.5"
+        strokeDasharray="2 2.7"
+      />
+      {praemie ? (
+        <path
+          strokeWidth="2.8"
+          strokeLinejoin="round"
+          d="M19 30h22v12H19zm-2-5h26v5H17zm13 0v16m0-16c-1-11-12-10-9-3 1 2 6 3 9 3 1-11 12-10 9-3-1 2-6 3-9 3Z"
+        />
+      ) : (
+        <path
+          transform="translate(17.5 14) scale(.8)"
+          fill="currentColor"
+          fillRule="evenodd"
+          d="M0 11C0 1 12 0 12 10Q12 15 10 26Q15 26 20 21C21 9 23 0 27 0C33 0 31 12 25 19Q23 29 26 38C27 41 22 41 21 38Q19 35 20 25Q15 29 10 29C10 35 10 39 6 39Q4 39 6 28C2 26 3 20 7 19C8 8 7 5 4 7C0 9 6 16 2 16Q0 16 0 11ZM25 14C29 8 29 3 28 3Q27 3 25 14Z"
+        />
+      )}
     </svg>
   )
 }
 
-/** Leicht verdreht wie von Hand gestempelt - je Feld gleich (kein Zufall beim Neuzeichnen). */
-const DREH = [
-  -8, 5, -3, 9, -6, 4, -10, 7, -2, 6, -7, 3, -5, 8, -4, 10, -9, 2, -1, 5,
-]
+const DREH = [-9, 12, -4, 17, -8, 6, -13, 9, -2, 5]
 
 export function Stempelkarte({
   karte,
-  neu = 0,
-  aktion,
+  neu,
 }: {
   karte: StempelKarte
-  /** So viele zuletzt dazugekommene Stempel springen ein. */
-  neu?: number
-  aktion?: React.ReactNode
+  neu: number
 }) {
-  const felder = Array.from({ length: karte.stempelZiel }, (_, i) => i)
-  const fehlen = Math.max(0, karte.stempelZiel - karte.stand)
+  const { name, stand, stempelZiel, praemieBereit, praemie } = karte
+  const anzahl = `${stand} von ${stempelZiel}`
+  const felder = Array.from({ length: stempelZiel }, (_, i) => i)
   return (
-    <div className="stempelkarte-huelle">
-      <section className="stempelkarte" aria-label={karte.name}>
-        <div className="karte-kopf">
-          <h2>{karte.name}</h2>
-          <span className="zaehler">
-            {karte.stand} von {karte.stempelZiel}
-          </span>
+    <div className="papier">
+      <section
+        className={`stempelkarte abriss${praemieBereit ? ' bereit' : ''}`}
+        aria-label={name}
+      >
+        <div className="zeile">
+          <h2>{name}</h2>
+          <strong className="zaehler" aria-live="polite">
+            {anzahl}
+          </strong>
         </div>
         <ol
           className="felder"
-          aria-label={`${karte.stand} von ${karte.stempelZiel} Stempeln`}
+          aria-label={`${anzahl} Stempeln`}
+          style={{
+            gridTemplateColumns: `repeat(${Math.min(
+              stempelZiel,
+              5
+            )}, minmax(0, 1fr))`,
+          }}
         >
           {felder.map((i) => {
-            const letztes = i === karte.stempelZiel - 1
-            const voll = i < karte.stand
-            if (letztes && !voll) {
-              return (
-                <li
-                  key={i}
-                  className={`feld praemie${
-                    karte.praemieBereit ? ' bereit' : ''
-                  }`}
-                >
-                  Prämie
-                </li>
-              )
-            }
-            return voll ? (
+            const ziel = i === stempelZiel - 1
+            const voll = i < stand
+            const folge = i - (stand - neu)
+            return (
               <li
                 key={i}
-                className={`feld voll${i >= karte.stand - neu ? ' neu' : ''}`}
-                style={{ ['--dreh' as string]: `${DREH[i % DREH.length]}deg` }}
+                className={`feld ${voll ? 'voll' : 'frei'}${
+                  ziel ? ' ziel' : ''
+                }${voll && folge >= 0 ? ' neu' : ''}`}
+                aria-label={`Feld ${i + 1}${ziel ? ', Prämie' : ''}, ${
+                  voll ? 'gestempelt' : 'frei'
+                }`}
+                style={{
+                  ['--dreh' as string]: `${DREH[i % DREH.length]}deg`,
+                  ['--folge' as string]: Math.min(4, Math.max(0, folge)),
+                }}
               >
-                <Abdruck />
-              </li>
-            ) : (
-              <li key={i} className="feld leer">
-                {i + 1}
+                {voll ? (
+                  <Abdruck praemie={ziel} />
+                ) : ziel ? (
+                  <Zeichen name="geschenk" />
+                ) : (
+                  i + 1
+                )}
               </li>
             )
           })}
         </ol>
-        <div className="karte-fuss">
-          <p>
-            {karte.praemieBereit ? (
-              <>
-                <strong>Ihre Karte ist voll!</strong> {karte.praemie} - zeigen
-                Sie die Karte an der Theke.
-              </>
-            ) : (
-              <>
-                Noch <strong>{fehlen}</strong> bis: {karte.praemie}
-                {karte.tageslimit ? (
-                  <span className="sr">
-                    . Höchstens {karte.tageslimit} Stempel am Tag.
-                  </span>
-                ) : null}
-              </>
-            )}
+        {neu > 0 && (
+          <p role="status" className="zuwachs">
+            <Zeichen name="check" />
+            {neu} {neu === 1 ? 'neuer Stempel' : 'neue Stempel'}
           </p>
-          {aktion}
+        )}
+        <div className="praemie">
+          <Zeichen name={praemieBereit ? 'check' : 'geschenk'} />
+          <p>
+            {praemieBereit
+              ? 'Karte voll! Ihre Prämie'
+              : `Noch ${Math.max(0, stempelZiel - stand)} Stempel für`}
+            <strong>{praemie}</strong>
+          </p>
         </div>
       </section>
     </div>

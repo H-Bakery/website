@@ -1,8 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 
 import { core, GespeicherteKarte, uebertragenLink } from '../lib/kunde'
+
+import { Marke } from './Zeichen'
 
 /**
  * Ein Übertragen-Link zeigt auf eine andere Karte als die auf diesem Handy.
@@ -20,6 +22,10 @@ export function KarteErsetzen({
   onBehalten: () => void
   onErsetzen: () => void
 }) {
+  const dialog = useRef<HTMLElement>(null)
+  useEffect(() => {
+    dialog.current?.focus()
+  }, [])
   const [gesichert, setGesichert] = useState<string | null>(null)
   const link =
     typeof window === 'undefined'
@@ -38,24 +44,30 @@ export function KarteErsetzen({
       }
       await navigator.clipboard.writeText(link)
       setGesichert('Link kopiert.')
-    } catch {
-      setGesichert(null)
+    } catch (e) {
+      setGesichert(
+        e instanceof Error && e.name === 'AbortError'
+          ? null
+          : 'Link konnte nicht gesichert werden. Behalten Sie Ihre Karte und kopieren Sie den Link unter „Mehr“.'
+      )
     }
   }
 
   return (
-    <>
-      <header className="kopf">
-        <div className="marke">Bäckerei Heusser</div>
+    <main className="spalte stapel wechsel">
+      <header className="seitenkopf">
+        <Marke />
         <h1>Andere Karte öffnen?</h1>
       </header>
-      <div className="willkommen">
-        <section
-          className="blatt"
-          role="alertdialog"
-          aria-labelledby="ersetzen-titel"
-          aria-describedby="ersetzen-text"
-        >
+      <section
+        className="stapel"
+        ref={dialog}
+        tabIndex={-1}
+        role="alertdialog"
+        aria-labelledby="ersetzen-titel"
+        aria-describedby="ersetzen-text"
+      >
+        <div className="blatt">
           <h2 id="ersetzen-titel">Auf diesem Handy ist schon eine Karte</h2>
           <p id="ersetzen-text">
             Der Link öffnet die Karte{' '}
@@ -65,17 +77,16 @@ export function KarteErsetzen({
             {alt.stand?.karten[0]
               ? ` mit ${alt.stand.karten[0].stand} Stempeln`
               : ''}
-            . Wenn Sie wechseln, ist die bisherige Karte von diesem Handy weg -
-            ohne ihren Link kommen Sie nicht mehr an Stempel und Gutscheine.
+            . Wenn Sie wechseln, ist die bisherige Karte von diesem Handy weg.
+            Ohne ihren Link kommen Sie nicht mehr an Stempel und Gutscheine.
           </p>
           <p className="neben">
             Öffnen Sie nur Links, die Sie selbst von Ihrem anderen Handy
-            geschickt haben.
+            geschickt haben. Wer den Link hat, kann Ihre Karte nutzen.
           </p>
           <button
             type="button"
             className="knopf hell klein"
-            style={{ marginTop: 12 }}
             onClick={() => void sichern()}
           >
             Link der alten Karte sichern
@@ -85,19 +96,14 @@ export function KarteErsetzen({
               {gesichert}
             </p>
           ) : null}
-        </section>
+        </div>
         <button type="button" className="knopf gross" onClick={onBehalten}>
           Bisherige Karte behalten
         </button>
-        <button
-          type="button"
-          className="knopf hell"
-          style={{ width: '100%', marginTop: 10 }}
-          onClick={onErsetzen}
-        >
+        <button type="button" className="knopf hell" onClick={onErsetzen}>
           Karte {core.formatCardNumber(neuNummer)} übernehmen
         </button>
-      </div>
-    </>
+      </section>
+    </main>
   )
 }

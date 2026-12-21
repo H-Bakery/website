@@ -34,6 +34,8 @@ const config = {
     NEXT_PUBLIC_EXTERN_API_URL: (
       process.env.NEXT_PUBLIC_EXTERN_API_URL || ''
     ).trim(),
+    // Ohne KUNDENAPP_START=an zeigt jede Seite oben „noch nicht in Betrieb“.
+    NEXT_PUBLIC_KUNDENAPP_START: (process.env.KUNDENAPP_START || '').trim(),
   },
   poweredByHeader: false,
   reactStrictMode: true,

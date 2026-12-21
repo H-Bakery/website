@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useRef, useState } from 'react'
 
 import { core, Gutschein } from '../lib/kunde'
+import { Marke, Zeichen } from './Zeichen'
 
 /** Uhr, die jede Sekunde tickt (Prüfcode wechselt jede Minute). */
 function useJetzt(): number {
@@ -18,6 +19,7 @@ function useJetzt(): number {
 /** Bildschirm bleibt an, solange der Code gezeigt wird (wo der Browser es kann). */
 function useWachBleiben() {
   useEffect(() => {
+    let aktiv = true
     let lock: { release: () => Promise<void> } | null = null
     const nav = navigator as Navigator & {
       wakeLock?: {
@@ -27,10 +29,12 @@ function useWachBleiben() {
     nav.wakeLock
       ?.request('screen')
       .then((l) => {
-        lock = l
+        if (aktiv) lock = l
+        else void l.release().catch(() => undefined)
       })
       .catch(() => undefined)
     return () => {
+      aktiv = false
       lock?.release().catch(() => undefined)
     }
   }, [])
@@ -53,68 +57,89 @@ export function QrVollbild({
 }) {
   const jetzt = useJetzt()
   useWachBleiben()
-  const zu = useRef<HTMLButtonElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    zu.current?.focus()
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+    const element = dialog.current
+    if (!element) return
+    const vorher = document.activeElement
+    if (element.showModal) element.showModal()
+    else element.setAttribute('open', '')
+    element.querySelector('button')?.focus()
+    const esc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClose()
+      }
     }
     window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
+    return () => {
+      window.removeEventListener('keydown', esc)
+      element.close?.()
+      if (vorher instanceof HTMLElement) vorher.focus({ preventScroll: true })
+    }
   }, [onClose])
   const nummer = core.normalizeCardNumber(kartennummer) ?? kartennummer
   const code = core.currentCode(qrSchluessel, jetzt) ?? '------'
   const payload = core.buildQrPayload(nummer, code, gutschein?.id) ?? ''
   const rest = core.secondsUntilNextCode(jetzt)
   return (
-    <div
+    <dialog
+      ref={dialog}
+      onCancel={onClose}
       className={`vollbild${gutschein ? ' rabatt' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={gutschein ? 'Gutschein zeigen' : 'Karte zeigen'}
     >
-      <button
-        ref={zu}
-        type="button"
-        className="knopf hell klein zu"
-        onClick={onClose}
-      >
-        Schließen
-      </button>
-      {gutschein ? (
-        <>
-          <h2>
-            {gutschein.wert} {gutschein.titel}
-          </h2>
-          {gutschein.bedingung ? (
-            <p className="neben">{gutschein.bedingung}</p>
-          ) : null}
-        </>
-      ) : (
-        <h2>Meine Karte</h2>
-      )}
-      <div className="qr-rahmen">
-        <QRCodeSVG
-          value={payload}
-          size={320}
-          level="M"
-          includeMargin
-          role="img"
-          aria-label="QR-Code der Kundenkarte"
-        />
-      </div>
-      <div className="pruefcode" aria-live="off">
-        <div className="ziffern" data-testid="pruefcode">
-          {code.slice(0, 3)} {code.slice(3)}
+      <div className="scan">
+        <div className="scan-kopf">
+          <Marke />
+          <button type="button" className="zu" onClick={onClose}>
+            Schließen <Zeichen name="zu" />
+          </button>
         </div>
-        <p className="neben">Prüfcode · wechselt in {rest} s</p>
+        <div className="scan-papier">
+          <div className="qr-rahmen">
+            <QRCodeSVG
+              value={payload}
+              size={320}
+              level="M"
+              includeMargin
+              role="img"
+              aria-label={
+                gutschein ? 'QR-Code des Gutscheins' : 'QR-Code der Kundenkarte'
+              }
+            />
+          </div>
+          <div className="pruefcode" aria-live="off">
+            <span className="neben">Prüfcode</span>
+            <strong data-testid="pruefcode">
+              {code.slice(0, 3)} {code.slice(3)}
+            </strong>
+            <span className="neben">Wechselt in {rest} s</span>
+          </div>
+        </div>
+        {gutschein ? (
+          <>
+            <h2>
+              {gutschein.wert} {gutschein.titel}
+            </h2>
+            {gutschein.bedingung ? (
+              <p className="neben">{gutschein.bedingung}</p>
+            ) : null}
+          </>
+        ) : (
+          <h2>Meine Karte</h2>
+        )}
+        <p className="neben">
+          {gutschein
+            ? 'Vor dem Bezahlen an der Theke zeigen.'
+            : 'An der Theke scannen lassen.'}
+        </p>
+        <p className="kartennr">
+          Karte <strong>{core.formatCardNumber(nummer)}</strong>
+        </p>
       </div>
-      <div className="kartennr">{core.formatCardNumber(nummer)}</div>
-      <p className="neben" style={{ textAlign: 'center', maxWidth: 320 }}>
-        {gutschein
-          ? 'Zeigen Sie diesen Code an der Kasse, bevor bezahlt wird. Einmal einlösbar.'
-          : 'An der Theke scannen lassen - für Stempel und Prämie. Bildschirm hell stellen hilft.'}
-      </p>
-    </div>
+    </dialog>
   )
 }
