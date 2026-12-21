@@ -1212,27 +1212,46 @@ STRATO bleibt. Ein einzelner `A`-/`AAAA`-Eintrag für `api` berührt weder GitHu
 und `www`) noch die E-Mail (MX, SPF, DMARC). Die frühere Wahl `api.baeckerei-heusser.de` galt nur, weil
 für Cloudflare die ganze Zone hätte umziehen müssen.
 
-**Stand: nur die Grundeinrichtung der VM.** Keine Verbindung zur Box, keine Anwendung, keine Daten.
-`/api/extern/*` antwortet vorerst `503 Gerade nicht erreichbar.` (mit `Retry-After: 300` und CORS für
-die Pages-Herkunft, damit die Apps die Meldung anzeigen können), alles andere `404 Nicht gefunden.`.
-Dateien: `deploy/relay/cloud-init.yaml` (enthält `deploy/relay/Caddyfile` Byte für Byte) - der
-Ordnername `relay` ist nur historisch. Die Pi-Seite (Caddy, `install.sh`, `bakery.env`) ist dafür
-**unverändert**.
+**Stand:** Grundeinrichtung (cloud-init) und Betrieb der App (TASK-111 T4). Die App selbst (`vm.js`, T2) und
+der Abgleich der Box (T3a/T3b) sind eigene Bausteine; bis die App läuft, antwortet `/api/extern/*` mit
+`503 Gerade nicht erreichbar.` (`Retry-After: 60`, CORS für die Pages-Herkunft). Die Pi-Seite (Caddy,
+`install.sh`, `bakery.env`) ist von der VM-Einrichtung **unverändert**.
 
-Was die Grundeinrichtung tut (Debian 13): Sicherheitsupdates automatisch mit Neustart 03:30 (auch für
-die Caddy-Quelle); Caddy aus der offiziellen Paketquelle mit festem Schlüssel-Fingerabdruck
+Dateien (der Ordnername `relay` ist nur historisch):
+
+| Datei                                         | Zweck                                                                                                             |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `deploy/relay/cloud-init.yaml`                | Grundeinrichtung beim Anlegen der VM; enthält `deploy/relay/Caddyfile` Byte für Byte                              |
+| `deploy/relay/Caddyfile`                      | Caddy vor der App (Positivlisten, CORS nur `/api/extern/*`, Körpergrenzen je Pfad, Admin-API nur als Unix-Socket) |
+| `deploy/relay/vm-check.sh`                    | Prüfung von außen und per SSH; legt die geprüfte `known_hosts` an                                                 |
+| `deploy/extern-vm/vm-einrichten.sh`           | (Mac) Node, Benutzer, Ordner, Unit, journald, Schlüssel, Caddyfile; Schlüsselwechsel                              |
+| `deploy/extern-vm/vm-deploy.sh`               | (Mac) Paket aus CI einspielen, `--rollback`                                                                       |
+| `deploy/extern-vm/bakery-extern-installieren` | (VM, root) Prüfsumme, Release, Sicherungskopie, Migration, `/gesund`, Rückweg                                     |
+| `deploy/extern-vm/bakery-extern.service`      | Unit der App (gehärtet, `IPAddressDeny=any` außer Loopback)                                                       |
+| `deploy/extern-vm/paket-*.sh`                 | Paket bauen und Rauchtest (CI-Job `extern-vm-paket`)                                                              |
+
+Ziel-System ist **Ubuntu 26.04 LTS (x86_64)**; alles soll auch auf Debian 13 laufen. Was die
+Grundeinrichtung tut: Sicherheitsupdates automatisch mit Neustart 03:30 (auch für die Caddy-Quelle);
+Caddy aus der offiziellen Paketquelle mit festem Schlüssel-Fingerabdruck
 `65760C51EDEA2017CEA2CA15155B6D79CA56EA34` (gegen den auf der Box installierten Schlüssel
 gegengeprüft; bei Abweichung wird Caddy nicht installiert); nftables: eingehend nur TCP 22/80/443 und
 UDP 443 (IPv4 und IPv6, ICMP/ICMPv6); sshd: Root nur mit Schlüssel, kein Passwort, **keinerlei
 Weiterleitung** (TCP, Stream-Local, Agent, X11, Tunnel-Gerät, Gateway-Ports); Caddy ohne Zugriffsprotokoll,
-Zeitlimits (Header 10 s, Körper 30 s, Leerlauf 2 min), Körper höchstens 64 KB, HSTS. `relay-selbsttest`
-prüft sshd, nftables und Caddy.
+Zeitlimits (Header 10 s, Körper 30 s, Leerlauf 2 min), HSTS, **Admin-API nur als Unix-Socket**
+(`/run/caddy/admin.sock`, 0600, Benutzer `caddy`; die App darf Loopback erreichen und könnte Caddy sonst über
+`127.0.0.1:2019` umkonfigurieren), Zertifikate **nur von Let's Encrypt**. `relay-selbsttest` prüft sshd,
+nftables, Caddy, den Socket und dass `127.0.0.1:2019` auch für den Dienstbenutzer zu ist.
 
-**Schritte des Inhabers (morgen):**
+Körpergrenzen (nur im jeweiligen `handle`, nie site-weit): `/api/extern/*` 64 KB, `/api/sync/v1/*` 1 MB,
+`/api/sync/v1/medien/<id>/teil/<n>` 5 MB. CORS setzt nur Caddy und nur für `/api/extern/*` (auch in den
+Fehlerantworten 413/503); `/api/sync/*` bekommt nie CORS, und was die App an `Access-Control-*` setzt, wird entfernt.
+Ist die App nicht da (502/503/504), antwortet Caddy `503 Gerade nicht erreichbar.` mit `Retry-After: 60`.
+
+**Schritte des Inhabers (Grundeinrichtung):**
 
 1. **Hetzner-Konto** anlegen und **sofort 2FA einschalten**. SSH-Schlüssel hochladen (öffentlicher Teil).
-2. **Server anlegen:** Standort Nürnberg oder Falkenstein, Image **Debian 13**, Typ **CX23**
-   (Ausweichen: CAX11), **IPv4 und IPv6**, den SSH-Schlüssel auswählen. Unter „Cloud config“ den
+2. **Server anlegen:** Standort Nürnberg oder Falkenstein, Image **Ubuntu 26.04**, Typ **CX23** (x86_64;
+   Ausweichen: CAX11, dann arm64-Paket), **IPv4 und IPv6**, den SSH-Schlüssel auswählen. Unter „Cloud config“ den
    Inhalt von `deploy/relay/cloud-init.yaml` einfügen.
 3. **Hostschlüssel außerhalb des Netzes prüfen, vor dem ersten `ssh`:** cloud-init schreibt die
    `SSH HOST KEY FINGERPRINTS` auf die Konsole; in der Hetzner-Konsole (Reiter „Console“, Web-Konsole)
@@ -1243,22 +1262,77 @@ prüft sshd, nftables und Caddy.
    TTL 300 s. Kein DNS-Umzug.
 5. **Prüfen, sobald der Name auflöst** (auf dem Mac, aus dem Repo):
    `VM_KEY=~/.ssh/<schlüssel> bash deploy/relay/vm-check.sh <vm-ipv4> SHA256:<fingerabdruck>`. Das Skript
-   vergleicht den Hostschlüssel mit dem Fingerabdruck aus Schritt 3 (erst dann meldet es sich an),
-   prüft DNS, cloud-init, `/root/RELAY-FEHLER-*` und `relay-selbsttest`, startet Caddy neu (Let's
-   Encrypt wartet nach fehlgeschlagenen Versuchen sonst mit Backoff) und prüft von außen: 503 mit CORS
-   für die Apps, 404 sonst, HTTP → HTTPS, Admin-Port zu. Es fasst die Box nicht an.
+   vergleicht den Hostschlüssel mit dem Fingerabdruck aus Schritt 3 (erst dann meldet es sich an) und
+   **speichert ihn** in `~/.config/bakery-vm/known_hosts` (`vm-einrichten.sh` und `vm-deploy.sh` melden sich nur mit
+   dieser Datei an). Es prüft DNS, cloud-init, `/root/RELAY-FEHLER-*` und `relay-selbsttest`, startet Caddy neu
+   (Let's Encrypt wartet nach fehlgeschlagenen Versuchen sonst mit Backoff) und prüft von außen: 503 (oder 200,
+   wenn die App schon läuft) mit CORS für die Apps, 404 sonst, HTTP → HTTPS, Admin-Port zu. Es fasst die Box nicht an.
 6. Von Hand dasselbe: `sudo relay-selbsttest` (alles „ok“), `/root/RELAY-FEHLER-*` darf es nicht geben,
-   `curl -si https://api.xn--bckerei-heusser-0kb.de/api/extern/x` (503, `Retry-After: 300`), `/x` (404).
+   `curl -si https://api.xn--bckerei-heusser-0kb.de/api/extern/x` (503, `Retry-After: 60`), `/x` (404).
    `/var/log/relay-setup.log` zeigt den Verlauf der Einrichtung.
 7. **Auftragsverarbeitungsvertrag (AVV)** mit Hetzner in der Hetzner-Konsole abschließen
    (Datenschutzerklärung: PR #278).
 8. Optional: in der **Hetzner-Cloud-Firewall** Port 22 auf eigene Adressen beschränken (zusätzlich zu
    nftables auf der VM).
 
-**Nächster Schritt (TASK-111):** die kleine öffentliche App der VM (`reverse_proxy 127.0.0.1:5010`
-an der markierten Stelle im Caddyfile, eigene Datenbank) und der von der Box ausgelöste Abgleich
-(nur ausgehendes HTTPS; die VM erreicht die Box nie). Design:
-[konzepte/oeffentlicher-server-vm.md](konzepte/oeffentlicher-server-vm.md).
+**Betrieb der App (TASK-111).** Es gibt **keinen Weg von der Pi/Box in die VM oder zurück** außer den
+ausgehenden HTTPS-Aufrufen der Box (`/api/sync/v1/*`). Alles Folgende läuft vom Mac des Inhabers über SSH mit
+dem eigenen Hetzner-Schlüssel (`VM_KEY`) und der geprüften `known_hosts`.
+
+1. **Schlüssel der Box erzeugen** (Box): `deploy.sh` mit dem neuen Stand, dann `sudo /opt/bakery/bin/install.sh`. Es
+   legt `/etc/bakery/extern-sync.key` an und gibt den öffentlichen Schlüssel aus (PEM, T3a). Ihn auf den Mac
+   kopieren, z. B. als `box.pub`.
+2. **VM einrichten** (Mac, einmalig, idempotent):
+   `VM_KEY=~/.ssh/<schlüssel> bash deploy/extern-vm/vm-einrichten.sh <vm-ipv4> box.pub`.
+   Installiert Node 22 (NodeSource, Schlüssel mit festem Fingerabdruck), Benutzer `bakery-extern`, Ordner, Unit,
+   journald-Begrenzung (200 MB, 14 Tage), die neue Caddyfile (Caddy wird dabei **neu gestartet**, nicht nur
+   neu geladen, weil der Admin-Socket neu ist); erzeugt **auf der VM** das JWT-Geheimnis und das Schlüsselpaar
+   der VM. Ausgabe: nur der **öffentliche** Schlüssel der VM. Den auf der Box nach `/etc/bakery/extern-vm.pub` legen.
+   **Vorher einmal prüfen:** der NodeSource-Fingerabdruck in `deploy/extern-vm/node-installieren.sh` stammt vom
+   ausgelieferten Schlüssel und ist noch **nicht** gegen den Schlüssel auf der Box verglichen (Befehl im Kopf der
+   Datei); bei Abweichung bricht die Installation ab, bevor etwas installiert wird.
+3. **Paket einspielen** (Mac): im CI-Lauf von `main` (Job `extern-vm-paket`, Artefakt `bakery-extern-paket`) die
+   Lauf-ID nehmen: `VM_KEY=… bash deploy/extern-vm/vm-deploy.sh <vm-ipv4> --run <lauf-id>`. Das Skript holt das
+   Paket mit `gh run download`, vergleicht die Prüfsumme (bei Abweichung Abbruch, nichts geht zur VM), kopiert es und
+   lässt `bakery-extern-installieren` laufen: Dienst stoppen, Sicherungskopie `VACUUM INTO vor-deploy.db`
+   (als Dienstbenutzer), Migration **nur als Dienstbenutzer**, starten, `/gesund` abwarten. **Grün:** die Kopie wird
+   sofort gelöscht (sie enthält Personendaten). **Rot:** Kopie zurückspielen, voriges Release starten, Kopie löschen
+   (Exit 5). Drei Releases bleiben. Von Hand: `… --paket <datei> [--sums <SHA256SUMS>]`.
+4. **Zurück auf das vorige Release** (nur Code, die Datenbank bleibt): `bash deploy/extern-vm/vm-deploy.sh <vm-ipv4> --rollback`.
+5. **Box umstellen** (Box): `bakery.env` mit `EXTERN_SYNC=an`, `EXTERN_VM_URL` und `EXTERN_BASIS_URL`
+   (beide `https://api.xn--bckerei-heusser-0kb.de`), API neu starten, `HEALTH_CHECKS` um `extern-sync` ergänzen
+   (siehe TASK-111, Schritte des Inhabers).
+6. **Nach einem Deploy prüfen** (VM): `systemctl status bakery-extern`, `journalctl -u bakery-extern -n 50` (darf keine
+   Namen, Telefonnummern oder Tokens zeigen), `ls /var/lib/bakery-extern` (**keine** `vor-deploy.db`),
+   `ls -l /var/lib/bakery-extern/extern.db*` (alle Dateien gehören `bakery-extern`).
+7. **Schlüsselwechsel der Box** (neuer Schlüssel mit `install.sh --extern-sync-neu`):
+   `bash deploy/extern-vm/vm-einrichten.sh <vm-ipv4> --box-pub-neu neu.pub [--tage 14]` legt `box-neu.pub` + `box-neu.bis`
+   an (höchstens 14 Tage; beide Schlüssel gelten). Wenn die Box mit dem neuen Schlüssel läuft:
+   `… --box-pub-uebernehmen` (der alte Schlüssel ist dann weg). **Schlüssel der VM wechseln:**
+   `… --vm-schluessel-neu` gibt den neuen öffentlichen Teil aus → auf der Box als `/etc/bakery/extern-vm-neu.pub`
+   (die Box nimmt beide an) → `… --vm-schluessel-aktivieren` → auf der Box `extern-vm-neu.pub` nach `extern-vm.pub` umbenennen.
+
+**VM neu aufbauen** (Totalverlust, Umzug, und **nach jeder Übernahme der VM**: dann immer neu, nie reparieren;
+Design §2.6). Die Kundschaft merkt eine automatische Neuanmeldung und den Verlust der Bestellungen, die die Box
+noch nicht abgeholt hatte (bei laufender Box höchstens eine Minute).
+
+1. Neue VM wie oben mit `cloud-init.yaml` anlegen, Hostschlüssel in der Konsole prüfen, `vm-check.sh` laufen lassen.
+   **Bei einer Übernahme zuerst** `extern-vm.pub` und `extern-vm-neu.pub` auf der Box **löschen** (der alte
+   Schlüssel der VM darf keine Antwort mehr beglaubigen) und `bash deploy/extern-vm/vm-einrichten.sh` nur mit einem
+   **neuen** Schlüssel der Box aufrufen: `install.sh --extern-sync-neu`, neuen öffentlichen Schlüssel als `box.pub` übergeben.
+2. `vm-einrichten.sh <vm-ipv4> box.pub`: neues JWT-Geheimnis (alle Sitzungen enden), **neues** Schlüsselpaar der VM,
+   neue leere Datenbank mit neuer **Instanz** (entsteht beim ersten Start der App). Den neuen öffentlichen Schlüssel
+   der VM auf der Box als `/etc/bakery/extern-vm-neu.pub` ablegen (die Box nimmt beide an). Läuft der Abgleich,
+   `extern-vm-neu.pub` → `extern-vm.pub` umbenennen (nach einer Übernahme: den alten Schlüssel **sofort** entfernen).
+3. `vm-deploy.sh <vm-ipv4> --run <lauf-id>` spielt das Paket ein.
+4. Die Box sieht in `hallo` die neue Instanz und eine leere DB (`vollabgleichNoetig`): sie sendet Snapshots, alle
+   Karten (Register) und Kartenstände neu und verwirft offene Bestellstatus der alten Instanz.
+5. **DNS** bei STRATO auf die neue Adresse (A; AAAA, sobald es einen gibt).
+6. **CAA-Eintrag** (STRATO): `0 issue "letsencrypt.org"` **ohne** `accounturi`. Mit `accounturi` müsste nach jedem
+   Neuaufbau erst die neue ACME-Konto-URL gelesen und der Eintrag geändert werden, bevor Caddy ein Zertifikat
+   bekommt - sonst bleibt die API ohne Zertifikat. Die Caddyfile erlaubt ohnehin nur Let's Encrypt.
+7. **Nach einer Übernahme zusätzlich:** Schlüsselwechsel aller QR-Schlüssel (Design §9), Hetzner-Zugang (Passwort,
+   2FA, SSH-Schlüssel) erneuern, die alte VM löschen.
 
 **Alternativen (nicht gewählt):**
 

@@ -11,6 +11,8 @@ on:
     branches:
       - main
       - develop
+  # Paket der VM-App von Hand bauen (Job extern-vm-paket), z. B. von einem anderen Zweig.
+  workflow_dispatch:
 
 env:
   NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN }}
@@ -99,8 +101,11 @@ jobs:
               - '.github/workflows/ci.yml'
 
             # Caddy-Konfiguration (TASK-104): echter Caddy-Test der Positivliste
+            # (TASK-111: auch die Caddyfile der VM und das Einspielen der VM-App)
             caddy:
               - 'deploy/caddy/**'
+              - 'deploy/relay/**'
+              - 'deploy/extern-vm/**'
               - 'deploy/tests/**'
               - '.github/workflows/ci.yml'
 
@@ -623,6 +628,65 @@ jobs:
           caddy version
           bash deploy/tests/run-tests.sh
 
+  # Paket der VM-App (TASK-111 T4, Design §2.2): vm.js + migrations-vm + sqlite3 mit der in CI
+  # gebauten Binärdatei für linux-x64, SHA256SUMS, Rauchtest in einem leeren Netz-Namensraum
+  # (nichts wird beim Start nachgeladen). Läuft auf main und von Hand; der Inhaber holt das Paket
+  # mit deploy/extern-vm/vm-deploy.sh --run <Lauf>. ubuntu-24.04 ist x86_64 (passend zur CX23);
+  # bei CAX11 (arm64) auf den arm64-Runner stellen. glibc 2.39 <= Debian 13 (2.41) und
+  # Ubuntu 26.04 (ANNAHME: neuer, nicht geprüft).
+  extern-vm-paket:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Gibt es den Einstieg der VM-App (T2)?
+        id: vm
+        run: |
+          if [ -d apps/bakery-api/migrations-vm ] && grep -q "vm.js" apps/bakery-api/build.mjs; then
+            echo "da=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "da=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Kein vm.js im Bündel (TASK-111 T2 fehlt noch) - kein Paket gebaut"
+          fi
+
+      - name: Setup Node.js
+        if: steps.vm.outputs.da == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: steps.vm.outputs.da == 'true'
+        run: npm ci
+
+      - name: Bündel bauen
+        if: steps.vm.outputs.da == 'true'
+        run: npx nx run bakery-api:bundle
+
+      - name: Paket bauen
+        if: steps.vm.outputs.da == 'true'
+        run: |
+          bash deploy/extern-vm/paket-bauen.sh \
+            dist/apps/bakery-api/bundle/vm.js apps/bakery-api/migrations-vm \
+            "${GITHUB_SHA:0:12}" "$RUNNER_TEMP/paket" node_modules
+
+      - name: Rauchtest (leeres Netz, nur Loopback)
+        if: steps.vm.outputs.da == 'true'
+        run: bash deploy/extern-vm/paket-rauchtest.sh "$RUNNER_TEMP/paket/bakery-extern-${GITHUB_SHA:0:12}-linux-x64.tar.gz" --ohne-netz
+
+      - name: Paket hochladen
+        if: steps.vm.outputs.da == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bakery-extern-paket
+          path: |
+            ${{ runner.temp }}/paket/bakery-extern-*-linux-x64.tar.gz
+            ${{ runner.temp }}/paket/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+
   # Final status check
   ci-status:
     needs:
@@ -635,6 +699,7 @@ jobs:
         test-e2e-digitale-baeckerei,
         test-marketing-video,
         test-caddy,
+        extern-vm-paket,
         build,
         security,
       ]

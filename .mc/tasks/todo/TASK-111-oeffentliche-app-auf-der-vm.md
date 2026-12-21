@@ -239,15 +239,17 @@ journald-Drop-in), `.github/workflows/ci.yml` (Job `extern-vm-paket`, `test-cadd
 
 Fertig, wenn:
 
-- [ ] `bash deploy/tests/run-tests.sh` prüft die neue Caddyfile mit echtem Caddy (alle Fälle aus §10
+- [x] `bash deploy/tests/run-tests.sh` prüft die neue Caddyfile mit echtem Caddy (alle Fälle aus §10
       „Deploy“) und die Einbettung in `cloud-init.yaml`
-- [ ] `vm-deploy.sh` bricht bei falscher Prüfsumme ab und rollt bei roter `/gesund` zurück (gegen eine
+- [x] `vm-deploy.sh` bricht bei falscher Prüfsumme ab und rollt bei roter `/gesund` zurück (gegen eine
       Attrappe getestet); nach grünem Deploy gibt es keine DB-Kopie mehr, `-wal`/`-shm` gehören dem
       Dienstbenutzer
-- [ ] `caddy adapt` der neuen Caddyfile: `admin.listen` ist der Socket, nur ein ACME-Aussteller (Let's
+- [x] `caddy adapt` der neuen Caddyfile: `admin.listen` ist der Socket, nur ein ACME-Aussteller (Let's
       Encrypt)
 - [ ] CI-Paket startet im Rauchtest; es wird nichts aus dem Netz nachgeladen
-- [ ] Runbook §7.1 hat die Schritte des Inhabers (unten) mit genauen Befehlen
+      (Job `extern-vm-paket`, `paket-bauen.sh` und `paket-rauchtest.sh` sind gebaut und lokal mit einer
+      Attrappe von `vm.js` geprüft; der echte Lauf, auch `--ohne-netz`, geht erst mit T2 auf `main`)
+- [x] Runbook §7.1 hat die Schritte des Inhabers (unten) mit genauen Befehlen
 
 ### T5 - Medien über die VM
 

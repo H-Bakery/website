@@ -403,7 +403,7 @@ if command -v caddy >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------------------
-echo "Öffentlicher Server (deploy/relay/Caddyfile): Platzhalter 503, CORS, Umgehungspfade, Fremd-Hosts"
+echo "Öffentlicher Server (deploy/relay/Caddyfile): App der VM, CORS nur für /api/extern, Körpergrenzen je Pfad, 503 bei fehlender App, Umgehungspfade"
 
 RELAY_CF="$REPO_ROOT/deploy/relay/Caddyfile"
 check "vm-check.sh: Bash-Syntax" bash -n "$REPO_ROOT/deploy/relay/vm-check.sh"
@@ -411,8 +411,11 @@ check "vm-check.sh: ausführbar, fasst die Box nicht an (kein connect.sh, kein b
 APP_ORIGIN="https://xn--bckerei-heusser-0kb.de"
 check "VM-Caddyfile: Positivliste (@extern) Byte für Byte wie auf der Box (Caddyfile)" sh -c "test -n \"\$(grep -F '@extern expression ' '$RELAY_CF')\" && test \"\$(grep -F '@extern expression ' '$RELAY_CF')\" = \"\$(grep -F '@extern expression ' '$CADDY_DIR/Caddyfile')\""
 check "VM-Caddyfile: Positivliste wie in Caddyfile.lan-http" sh -c "test \"\$(grep -F '@extern expression ' '$RELAY_CF')\" = \"\$(grep -F '@extern expression ' '$CADDY_DIR/Caddyfile.lan-http')\""
-check "VM-Caddyfile: Site aus RELAY_HOST, kein Zugriffsprotokoll, kein E-Mail-Eintrag, kein reverse_proxy (noch kein Backend)" sh -c "grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -Eq '^\\{\\\$RELAY_HOST\\} \\{' && ! grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -Eq '^[[:space:]]*(email|access_log|reverse_proxy)' && test \"\$(grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -c 'log {')\" = 1"
-check "VM-Caddyfile: nennt die Stelle für die spätere App (reverse_proxy 127.0.0.1:<Port>)" grep -Fq 'reverse_proxy 127.0.0.1:<Port>' "$RELAY_CF"
+check "VM-Caddyfile: Positivliste @sync = dieselbe Regel mit Präfix /api/sync/v1" sh -c "test -n \"\$(grep -F '@sync expression ' '$RELAY_CF')\" && test \"\$(grep -F '@sync expression ' '$RELAY_CF')\" = \"\$(grep -F '@extern expression ' '$RELAY_CF' | sed 's#@extern#@sync#; s#/api/extern#/api/sync/v1#')\""
+check "VM-Caddyfile: Site aus RELAY_HOST, kein Zugriffsprotokoll, kein E-Mail-Eintrag" sh -c "grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -Eq '^\\{\\\$RELAY_HOST\\} \\{' && ! grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -Eq '^[[:space:]]*(email|access_log)' && test \"\$(grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -c 'log {')\" = 1"
+check "VM-Caddyfile: genau ein reverse_proxy (Snippet zur_app), Upstream 127.0.0.1:5010" sh -c "test \"\$(grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -c 'reverse_proxy')\" = 1 && grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -qF 'reverse_proxy 127.0.0.1:5010 {'"
+check "VM-Caddyfile: Admin-API nie auf 127.0.0.1:2019 (kein Treffer außerhalb von Kommentaren)" sh -c "! grep -v '^[[:space:]]*#' '$RELAY_CF' | grep -q '2019'"
+check "VM-Caddyfile: Admin-API als Unix-Socket 0600 unter /run/caddy" grep -Fxq $'\tadmin unix//run/caddy/admin.sock|0600' "$RELAY_CF"
 if ! command -v caddy >/dev/null 2>&1; then
   if [ "${CADDY_REQUIRED:-0}" = 1 ]; then
     nok "caddy nicht installiert, obwohl CADDY_REQUIRED=1 (VM-Caddyfile)"
@@ -421,11 +424,19 @@ if ! command -v caddy >/dev/null 2>&1; then
   fi
 else
   expect 0 "caddy adapt VM-Caddyfile" env RELAY_HOST=api.example.test caddy adapt --adapter caddyfile --config "$RELAY_CF"
+  check "caddy validate VM-Caddyfile (Admin-Socket, nur Let's Encrypt)" env RELAY_HOST=api.example.test caddy validate --adapter caddyfile --config "$RELAY_CF"
   relay_adapted() {
     RELAY_HOST=api.example.test caddy adapt --adapter caddyfile --config "$RELAY_CF" 2>/dev/null | node -e '
 const c = JSON.parse(require("fs").readFileSync(0, "utf8"))
 const srv = Object.values(c.apps.http.servers)
 const bad = []
+// Admin-API: Unix-Socket 0600, kein TCP
+if (!c.admin || c.admin.listen !== "unix//run/caddy/admin.sock|0600") bad.push("admin.listen = " + JSON.stringify(c.admin))
+// Genau ein Aussteller: ACME mit Let'"'"'s Encrypt, kein ZeroSSL
+const pol = (c.apps.tls && c.apps.tls.automation && c.apps.tls.automation.policies) || []
+const issuers = pol.flatMap((p) => p.issuers || [])
+if (issuers.length !== 1 || issuers[0].module !== "acme" || issuers[0].ca !== "https://acme-v02.api.letsencrypt.org/directory") bad.push("Aussteller: " + JSON.stringify(issuers))
+if (/zerossl/i.test(JSON.stringify(c))) bad.push("ZeroSSL taucht auf")
 // Zeitlimits (Nanosekunden) auf jedem Server
 for (const s of srv) {
   if (s.read_header_timeout !== 10e9) bad.push("read_header " + s.read_header_timeout)
@@ -434,20 +445,36 @@ for (const s of srv) {
   if (s.idle_timeout !== 120e9) bad.push("idle " + s.idle_timeout)
 }
 const txt = JSON.stringify(c)
-if (!txt.includes("\"max_size\":64000")) bad.push("request_body max_size 64000 fehlt")
-if (txt.includes("\"reverse_proxy\"")) bad.push("reverse_proxy vorhanden")
-if (!txt.includes("Retry-After")) bad.push("Retry-After fehlt")
+for (const n of [64000, 1000000, 5000000]) if (!txt.includes("\"max_size\":" + n)) bad.push("request_body max_size " + n + " fehlt")
+// Auf Ebene der Site (oberste Routen im Host-Block) weder request_body noch CORS
+const host = srv.flatMap((s) => s.routes).find((r) => JSON.stringify(r.match || []).includes("api.example.test"))
+const oben = host.handle[0].routes.flatMap((r) => r.handle)
+if (oben.some((h) => h.handler === "request_body")) bad.push("request_body auf Site-Ebene")
+if (oben.some((h) => h.handler === "headers" && Object.keys((h.response && h.response.set) || {}).some((k) => /^Access-Control/i.test(k)))) bad.push("CORS auf Site-Ebene")
+// Jeder Upstream ist die App der VM
+const dials = [...txt.matchAll(/"dial":"([^"]*)"/g)].map((m) => m[1])
+if (dials.length !== 3 || dials.some((d) => d !== "127.0.0.1:5010")) bad.push("Upstreams: " + dials.join(","))
+if (txt.includes("2019")) bad.push("Port 2019 kommt in der Konfiguration vor")
 if (bad.length) { console.error(bad.join("; ")); process.exit(1) }'
   }
-  check "VM-Caddyfile (geladene Konfiguration): read_header 10 s, read_body 30 s, idle 2 min, Körper 64 KB, kein reverse_proxy" relay_adapted
+  check "VM-Caddyfile (geladene Konfiguration): admin.listen = Unix-Socket 0600, genau ein ACME-Aussteller (Let's Encrypt), Zeitlimits, Körper 64 KB/1 MB/5 MB, kein CORS/request_body auf Site-Ebene, nur Upstream 127.0.0.1:5010" relay_adapted
 
-  # Echter Caddy mit lokalem Zertifikat auf Test-Ports; RELAY_HOST=localhost.
-  RP_HTTP=$((BASE + 30)); RP_HTTPS=$((BASE + 31))
+  # Echter Caddy mit lokalem Zertifikat auf Test-Ports; RELAY_HOST=localhost; Attrappe als App der VM.
+  RP_HTTP=$((BASE + 30)); RP_HTTPS=$((BASE + 31)); RP_BACK=$((BASE + 32))
   RELAY_TEST_CF="$TEST_TMP/Caddyfile.relay"
-  RP_HTTP=$RP_HTTP RP_HTTPS=$RP_HTTPS perl -0pe '
-    s{^\{\n}{\{\n\tadmin off\n\tlocal_certs\n\tskip_install_trust\n\thttp_port $ENV{RP_HTTP}\n\thttps_port $ENV{RP_HTTPS}\n}m;
+  RP_HTTP=$RP_HTTP RP_HTTPS=$RP_HTTPS RP_BACK=$RP_BACK perl -0pe '
+    s{^\tadmin unix//\S+\n}{\tadmin off\n}m;
+    s{^\tcert_issuer acme \{\n.*?^\t\}\n}{}ms;
+    s{^\{\n}{\{\n\tlocal_certs\n\tskip_install_trust\n\thttp_port $ENV{RP_HTTP}\n\thttps_port $ENV{RP_HTTPS}\n}m;
     s{^http://:80 \{}{http://:$ENV{RP_HTTP} \{}m;
+    s{127\.0\.0\.1:5010}{127.0.0.1:$ENV{RP_BACK}}g;
   ' "$RELAY_CF" >"$RELAY_TEST_CF"
+  python3 "$HERE/vm_stubs.py" backend "$RP_BACK" &
+  BACK_PID=$!
+  STUB_PIDS="$STUB_PIDS $BACK_PID"
+  wait_stub_port=0
+  for _ in $(seq 1 30); do port_open "$RP_BACK" && { wait_stub_port=1; break; }; sleep 0.2; done
+  [ "$wait_stub_port" = 1 ] || nok "Attrappe der VM-App startet nicht"
   mkdir -p "$TEST_TMP/caddy-xdg"
   RELAY_HOST=localhost XDG_DATA_HOME="$TEST_TMP/caddy-xdg/data" XDG_CONFIG_HOME="$TEST_TMP/caddy-xdg/config" \
     caddy run --config "$RELAY_TEST_CF" --adapter caddyfile >"$TEST_TMP/caddy-relay.log" 2>&1 &
@@ -466,24 +493,39 @@ if (bad.length) { console.error(bad.join("; ")); process.exit(1) }'
     rcode() { curl -sk --path-as-is -o /dev/null -w '%{http_code}' "$@"; }
     rbody() { curl -sk --path-as-is "$@"; }
     has_h() { printf '%s\n' "$1" | grep -iq -- "^$2"; }   # has_h "<Kopfzeilen>" "name: wert"
+    no_cors() { ! printf '%s\n' "$1" | grep -iq '^access-control-'; }
 
+    # --- /api/extern/*: durchgereicht, CORS nur von Caddy und nur für den App-Origin
     h="$(rhead -H "Origin: $APP_ORIGIN" "$R/api/extern/oeffentlich/sortiment")"
-    check "VM: /api/extern/* -> 503 'Gerade nicht erreichbar.'" sh -c "test \"\$(curl -sk --path-as-is -o /dev/null -w '%{http_code}' '$R/api/extern/oeffentlich/sortiment')\" = 503 && test \"\$(curl -sk --path-as-is '$R/api/extern/oeffentlich/sortiment')\" = 'Gerade nicht erreichbar.'"
-    check "VM: 503 mit Retry-After 300 und Cache-Control no-store" sh -c "printf '%s\n' \"\$1\" | grep -iq '^retry-after: 300\$' && printf '%s\n' \"\$1\" | grep -iq '^cache-control: no-store\$'" _ "$h"
-    check "VM: 503 mit CORS für den App-Origin (exakt) und Vary: Origin" sh -c "printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-origin: $APP_ORIGIN\$' && printf '%s\n' \"\$1\" | grep -iq '^vary: origin\$'" _ "$h"
+    check "VM: /api/extern/* kommt bei der App an (200)" sh -c "test \"\$(curl -sk --path-as-is -o /dev/null -w '%{http_code}' '$R/api/extern/oeffentlich/sortiment')\" = 200 && curl -sk --path-as-is '$R/api/extern/oeffentlich/sortiment' | grep -q '\"pfad\": \"/api/extern/oeffentlich/sortiment\"'"
+    check "VM: App-Origin bekommt genau seinen Origin als Access-Control-Allow-Origin (nicht das * der App)" sh -c "printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-origin: $APP_ORIGIN\$' && test \"\$(printf '%s\n' \"\$1\" | grep -ic '^access-control-allow-origin:')\" = 1" _ "$h"
+    check "VM: Access-Control-Allow-Credentials der App wird entfernt" sh -c "! printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-credentials'" _ "$h"
+    check "VM: Vary: Origin, Cache-Control no-store" sh -c "printf '%s\n' \"\$1\" | grep -iq '^vary: origin\$' && printf '%s\n' \"\$1\" | grep -iq '^cache-control: no-store\$'" _ "$h"
     check "VM: Sicherheits-Kopfzeilen (HSTS, nosniff), kein Server-Header" sh -c "printf '%s\n' \"\$1\" | grep -iq '^strict-transport-security: max-age=31536000' && printf '%s\n' \"\$1\" | grep -iq '^x-content-type-options: nosniff' && ! printf '%s\n' \"\$1\" | grep -iq '^server:'" _ "$h"
     for o in "https://evil.test" "http://xn--bckerei-heusser-0kb.de" "$APP_ORIGIN.evil.test" "https://sub.xn--bckerei-heusser-0kb.de" "$APP_ORIGIN/" "null" "*"; do
       h="$(rhead -H "Origin: $o" "$R/api/extern/x")"
-      check "VM: fremder Origin '$o' bekommt keine Access-Control-Allow-Origin (503, Vary: Origin)" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 503' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-allow' && printf '%s\n' \"\$1\" | grep -iq '^vary: origin\$'" _ "$h"
+      check "VM: fremder Origin '$o' bekommt keine Access-Control-* (auch das * der App ist weg)" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 200' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-' && printf '%s\n' \"\$1\" | grep -iq '^vary: origin\$'" _ "$h"
     done
     h="$(rhead "$R/api/extern/x")"
-    check "VM: ohne Origin keine CORS-Kopfzeilen" sh -c "! printf '%s\n' \"\$1\" | grep -iq '^access-control-allow'" _ "$h"
-    h="$(rhead -H "Origin: $APP_ORIGIN" "$R/irgendwas")"
-    check "VM: sonst 404 'Nicht gefunden.', für den App-Origin mit CORS" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 404' && printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-origin: $APP_ORIGIN\$' && test \"\$(curl -sk '$R/irgendwas')\" = 'Nicht gefunden.'" _ "$h"
-    h="$(rhead -H "Origin: https://evil.test" "$R/irgendwas")"
-    check "VM: 404 für fremden Origin ohne CORS" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 404' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-allow'" _ "$h"
+    check "VM: ohne Origin keine CORS-Kopfzeilen" no_cors "$h"
+    check "VM: X-Forwarded-For wird ersetzt (die App sieht nie den vom Client gesetzten Wert)" sh -c "v=\$(curl -sk -H 'X-Forwarded-For: 6.6.6.6' '$R/api/extern/echo' | sed -n 's/.*\"x-forwarded-for\": \"\\([^\"]*\\)\".*/\\1/p'); test -n \"\$v\" && ! printf '%s' \"\$v\" | grep -q '6.6.6.6' && ! printf '%s' \"\$v\" | grep -q ','"
 
-    # Preflight
+    # --- /api/sync/v1/*: durchgereicht, NIE CORS (auch nicht das * der App)
+    h="$(rhead -X POST -H "Origin: $APP_ORIGIN" --data-binary '{}' "$R/api/sync/v1/hallo")"
+    check "VM: /api/sync/v1/hallo kommt bei der App an, ohne Access-Control-*" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 200' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-'" _ "$h"
+    for p in /api/sync/v1 /api/sync/v1/ /api/sync/v1/medien/abc/teil/3 /api/sync/v1/medien/abc/teil/3/ '/api/sync/v1/karten/register?a=%2f..&b=1'; do
+      code="$(rcode -H "Origin: $APP_ORIGIN" "$R$p")"
+      if [ "$code" = 200 ]; then ok "VM: erlaubter Sync-Pfad $p -> App (200)"; else nok "VM: erlaubter Sync-Pfad $p -> App (war $code)"; fi
+    done
+    h="$(rhead -X OPTIONS -H "Origin: $APP_ORIGIN" -H 'Access-Control-Request-Method: POST' "$R/api/sync/v1/hallo")"
+    check "VM: Preflight für /api/sync: kein 204 von Caddy, keine CORS-Kopfzeilen" sh -c "! printf '%s\n' \"\$1\" | head -1 | grep -q ' 204' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-'" _ "$h"
+
+    # --- sonst 404, kein CORS auf Site-Ebene mehr
+    h="$(rhead -H "Origin: $APP_ORIGIN" "$R/irgendwas")"
+    check "VM: sonst 404 'Nicht gefunden.' ohne CORS (auch für den App-Origin)" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 404' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-' && test \"\$(curl -sk '$R/irgendwas')\" = 'Nicht gefunden.'" _ "$h"
+    check "VM: /gesund ist von außen nicht erreichbar (404, nur Loopback der App)" sh -c "test \"\$(curl -sk -o /dev/null -w '%{http_code}' '$R/gesund')\" = 404"
+
+    # --- Preflight
     h="$(rhead -X OPTIONS -H "Origin: $APP_ORIGIN" -H 'Access-Control-Request-Method: POST' "$R/api/extern/auth/login")"
     check "VM: Preflight vom App-Origin -> 204" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 204'" _ "$h"
     check "VM: Preflight: Methoden, Kopfzeilen, Max-Age 600, Origin" sh -c "
@@ -492,32 +534,54 @@ if (bad.length) { console.error(bad.join("; ")); process.exit(1) }'
       printf '%s\n' \"\$1\" | grep -iq '^access-control-max-age: 600\$' &&
       printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-origin: $APP_ORIGIN\$'" _ "$h"
     h="$(rhead -X OPTIONS -H "Origin: https://evil.test" "$R/api/extern/auth/login")"
-    check "VM: Preflight von fremdem Origin -> kein 204, keine CORS-Kopfzeilen" sh -c "! printf '%s\n' \"\$1\" | head -1 | grep -q ' 204' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-allow'" _ "$h"
+    check "VM: Preflight von fremdem Origin -> kein 204, keine CORS-Kopfzeilen" sh -c "! printf '%s\n' \"\$1\" | head -1 | grep -q ' 204' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-'" _ "$h"
     h="$(rhead -X OPTIONS -H "Origin: $APP_ORIGIN" "$R/api/users")"
     check "VM: Preflight für andere Pfade -> 404, kein Allow-Methods" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 404' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-methods'" _ "$h"
     h="$(rhead -X OPTIONS "$R/api/extern/x")"
     check "VM: OPTIONS ohne Origin -> kein 204" sh -c "! printf '%s\n' \"\$1\" | head -1 | grep -q ' 204'" _ "$h"
 
-    # Umgehungspfade der Positivliste
-    for p in /api/x /health / /api /api/externe /API/extern/x /api/extern/.hidden /api/extern/../x /api/extern/%2e%2e/x '/api/extern%2fx' //api/extern/x /api/extern//x '/api/users/..%2fextern%2fx' '/health/../api/extern/x' '/api/extern/a%2fb'; do
+    # --- Umgehungspfade der Positivlisten: nie bei der App, immer 404
+    for p in /api/x /health / /api /api/externe /API/extern/x /api/extern/.hidden /api/extern/../x /api/extern/%2e%2e/x '/api/extern%2fx' //api/extern/x /api/extern//x '/api/users/..%2fextern%2fx' '/health/../api/extern/x' '/api/extern/a%2fb' \
+      /api/sync /api/sync/ /api/sync/x /api/sync/v2/x /api/sync/v1x /API/sync/v1/x /api/sync/v1/.hidden '/api/sync/v1/../extern/x' '/api/sync/v1/%2e%2e/x' '/api/sync%2fv1/x' //api/sync/v1/x /api/sync/v1//x '/api/sync/v1/a%2fb' /gesund /api/extern/../gesund '/api/extern/..%2fgesund'; do
       code="$(rcode "$R$p")"; body="$(rbody "$R$p")"
       if [ "$code" = 404 ] && [ "$body" = "Nicht gefunden." ]; then ok "VM: $p -> 404 Nicht gefunden."; else nok "VM: $p -> 404 Nicht gefunden. (war $code '$body')"; fi
     done
     for p in /api/extern /api/extern/ '/api/extern/partner/x?a=%2f..&b=1' /api/extern/medien/eyJtIjo3fQ_-9.AbC-d_E123; do
       code="$(rcode "$R$p")"
-      if [ "$code" = 503 ]; then ok "VM: erlaubter Pfad $p -> 503 (Platzhalter)"; else nok "VM: erlaubter Pfad $p -> 503 (war $code)"; fi
+      if [ "$code" = 200 ]; then ok "VM: erlaubter Pfad $p -> App (200)"; else nok "VM: erlaubter Pfad $p -> App (war $code)"; fi
     done
 
-    # Körpergröße
+    # --- Körpergrenzen je Pfad: 64 KB / 1 MB / 5 MB (Teile)
     head -c 100000 /dev/zero >"$TEST_TMP/gross.bin"
+    head -c 60000 /dev/zero >"$TEST_TMP/kb60.bin"
+    head -c 900000 /dev/zero >"$TEST_TMP/kb900.bin"
+    head -c 2000000 /dev/zero >"$TEST_TMP/mb2.bin"
+    head -c 4900000 /dev/zero >"$TEST_TMP/mb49.bin"
+    head -c 5200000 /dev/zero >"$TEST_TMP/mb52.bin"
     code="$(rcode -X POST --data-binary @"$TEST_TMP/gross.bin" -H "Origin: $APP_ORIGIN" "$R/api/extern/auth/login")"
-    if [ "$code" = 413 ]; then ok "VM: Körper > 64 KB -> 413"; else nok "VM: Körper > 64 KB -> 413 (war $code)"; fi
+    if [ "$code" = 413 ]; then ok "VM: /api/extern Körper 100 KB -> 413 (Grenze 64 KB)"; else nok "VM: /api/extern Körper 100 KB -> 413 (war $code)"; fi
     h="$(rhead -X POST --data-binary @"$TEST_TMP/gross.bin" -H "Origin: $APP_ORIGIN" "$R/api/extern/auth/login")"
-    check "VM: 413 trägt CORS für den App-Origin (die App kann die Meldung anzeigen)" sh -c "printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-origin: $APP_ORIGIN\$'" _ "$h"
-    code="$(rcode -X POST --data-binary 'abc' "$R/api/extern/auth/login")"
-    if [ "$code" = 503 ]; then ok "VM: kleiner Körper wird nicht als zu groß abgewiesen (503)"; else nok "VM: kleiner Körper (war $code)"; fi
+    check "VM: 413 auf /api/extern trägt CORS für den App-Origin (die App kann die Meldung anzeigen)" sh -c "printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-origin: $APP_ORIGIN\$'" _ "$h"
+    code="$(rcode -X POST --data-binary @"$TEST_TMP/kb60.bin" "$R/api/extern/auth/login")"
+    if [ "$code" = 200 ]; then ok "VM: /api/extern Körper 60 KB geht durch"; else nok "VM: /api/extern Körper 60 KB (war $code)"; fi
+    code="$(rcode -X POST --data-binary @"$TEST_TMP/gross.bin" "$R/api/sync/v1/karten")"
+    if [ "$code" = 200 ]; then ok "VM: /api/sync/v1 Körper 100 KB geht durch (Grenze 1 MB, nicht 64 KB)"; else nok "VM: /api/sync/v1 Körper 100 KB (war $code)"; fi
+    code="$(rcode -X POST --data-binary @"$TEST_TMP/kb900.bin" "$R/api/sync/v1/karten")"
+    if [ "$code" = 200 ]; then ok "VM: /api/sync/v1 Körper 900 KB geht durch"; else nok "VM: /api/sync/v1 Körper 900 KB (war $code)"; fi
+    code="$(rcode -X POST --data-binary @"$TEST_TMP/mb2.bin" -H "Origin: $APP_ORIGIN" "$R/api/sync/v1/karten")"
+    if [ "$code" = 413 ]; then ok "VM: /api/sync/v1 Körper 2 MB -> 413 (Grenze 1 MB)"; else nok "VM: /api/sync/v1 Körper 2 MB -> 413 (war $code)"; fi
+    h="$(rhead -X POST --data-binary @"$TEST_TMP/mb2.bin" -H "Origin: $APP_ORIGIN" "$R/api/sync/v1/karten")"
+    check "VM: 413 auf /api/sync trägt nie CORS" no_cors "$h"
+    code="$(rcode -X PUT --data-binary @"$TEST_TMP/mb49.bin" "$R/api/sync/v1/medien/abc/teil/3")"
+    if [ "$code" = 200 ]; then ok "VM: Medien-Teil 4,9 MB geht durch (Grenze 5 MB)"; else nok "VM: Medien-Teil 4,9 MB (war $code)"; fi
+    code="$(rcode -X PUT --data-binary @"$TEST_TMP/mb52.bin" "$R/api/sync/v1/medien/abc/teil/3")"
+    if [ "$code" = 413 ]; then ok "VM: Medien-Teil 5,2 MB -> 413"; else nok "VM: Medien-Teil 5,2 MB -> 413 (war $code)"; fi
+    code="$(rcode -X PUT --data-binary @"$TEST_TMP/mb49.bin" "$R/api/sync/v1/medien/abc/teil/x")"
+    if [ "$code" = 413 ]; then ok "VM: 5 MB gelten nur für .../teil/<Zahl>; sonst gilt 1 MB (413)"; else nok "VM: 4,9 MB auf .../teil/x -> 413 (war $code)"; fi
+    code="$(rcode -X POST --data-binary @"$TEST_TMP/mb49.bin" "$R/api/extern/medien/teil/3")"
+    if [ "$code" = 413 ]; then ok "VM: 5 MB gelten nie unter /api/extern (413)"; else nok "VM: 4,9 MB unter /api/extern -> 413 (war $code)"; fi
 
-    # HTTP: echter Host -> Umleitung, alles andere 404 (keine leere 200), auch die nackte IP
+    # --- HTTP: echter Host -> Umleitung, alles andere 404 (keine leere 200), auch die nackte IP
     H="http://127.0.0.1:$RP_HTTP"
     code="$(rcode "$H/")"; body="$(rbody "$H/")"
     if [ "$code" = 404 ] && [ "$body" = "Nicht gefunden." ]; then ok "VM: nackte IP über HTTP -> 404 Nicht gefunden."; else nok "VM: nackte IP über HTTP -> 404 (war $code '$body')"; fi
@@ -526,9 +590,259 @@ if (bad.length) { console.error(bad.join("; ")); process.exit(1) }'
     h="$(rhead "http://localhost:$RP_HTTP/api/extern/x")"
     check "VM: echter Host über HTTP wird auf HTTPS umgeleitet" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -Eq ' 30[78]' && printf '%s\n' \"\$1\" | grep -iq '^location: https://localhost'" _ "$h"
     check "VM: HTTP-404 ohne Server-Header" sh -c "! curl -s -D - -o /dev/null '$H/' | grep -iq '^server:'"
-    check "VM: Fehlerprotokoll von Caddy enthält den angefragten Pfad nicht" sh -c "curl -sk '$R/api/extern/pfad-geheim-4711' >/dev/null; curl -sk '$R/pfad-geheim-4711' >/dev/null; curl -sk -X POST --data-binary @'$TEST_TMP/gross.bin' '$R/pfad-geheim-4711' >/dev/null; test -s '$TEST_TMP/caddy-relay.log' && ! grep -q 'pfad-geheim-4711' '$TEST_TMP/caddy-relay.log'"
+
+    # --- App weg (nicht gestartet / abgestürzt): 503 mit Retry-After, CORS nur für /api/extern
+    kill "$BACK_PID" 2>/dev/null || true
+    wait "$BACK_PID" 2>/dev/null || true
+    sleep 0.3
+    h="$(rhead -H "Origin: $APP_ORIGIN" "$R/api/extern/oeffentlich/sortiment")"
+    check "VM: App weg -> /api/extern: 503 'Gerade nicht erreichbar.' mit Retry-After 60" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 503' && printf '%s\n' \"\$1\" | grep -iq '^retry-after: 60\$' && test \"\$(curl -sk -H 'Origin: $APP_ORIGIN' '$R/api/extern/oeffentlich/sortiment')\" = 'Gerade nicht erreichbar.'" _ "$h"
+    check "VM: App weg -> /api/extern: 503 trägt CORS für den App-Origin, Cache-Control no-store" sh -c "printf '%s\n' \"\$1\" | grep -iq '^access-control-allow-origin: $APP_ORIGIN\$' && printf '%s\n' \"\$1\" | grep -iq '^cache-control: no-store\$'" _ "$h"
+    h="$(rhead -H "Origin: https://evil.test" "$R/api/extern/oeffentlich/sortiment")"
+    check "VM: App weg -> fremder Origin: 503 ohne CORS" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 503' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-'" _ "$h"
+    h="$(rhead -X POST --data-binary '{}' -H "Origin: $APP_ORIGIN" "$R/api/sync/v1/hallo")"
+    check "VM: App weg -> /api/sync: 503 mit Retry-After 60, NIE CORS" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 503' && printf '%s\n' \"\$1\" | grep -iq '^retry-after: 60\$' && ! printf '%s\n' \"\$1\" | grep -iq '^access-control-'" _ "$h"
+    code="$(rcode "$R/irgendwas")"
+    if [ "$code" = 404 ]; then ok "VM: App weg -> andere Pfade bleiben 404"; else nok "VM: App weg -> andere Pfade 404 (war $code)"; fi
+    code="$(rcode -X POST --data-binary @"$TEST_TMP/gross.bin" -H "Origin: $APP_ORIGIN" "$R/api/extern/auth/login")"
+    if [ "$code" = 413 ]; then ok "VM: App weg -> zu großer Körper bleibt 413 (Caddy lehnt ihn vorher ab)"; else nok "VM: App weg -> 413 (war $code)"; fi
+    h="$(rhead -X OPTIONS -H "Origin: $APP_ORIGIN" -H 'Access-Control-Request-Method: POST' "$R/api/extern/auth/login")"
+    check "VM: App weg -> Preflight antwortet weiter 204 (von Caddy)" sh -c "printf '%s\n' \"\$1\" | head -1 | grep -q ' 204'" _ "$h"
+    check "VM: Fehlerprotokoll von Caddy enthält den angefragten Pfad nicht" sh -c "curl -sk '$R/api/extern/pfad-geheim-4711' >/dev/null; curl -sk '$R/api/sync/v1/pfad-geheim-4711' >/dev/null; curl -sk '$R/pfad-geheim-4711' >/dev/null; curl -sk -X POST --data-binary @'$TEST_TMP/gross.bin' '$R/pfad-geheim-4711' >/dev/null; test -s '$TEST_TMP/caddy-relay.log' && ! grep -q 'pfad-geheim-4711' '$TEST_TMP/caddy-relay.log'"
   fi
   kill "$RELAY_PID" 2>/dev/null || true
+fi
+
+# ---------------------------------------------------------------------------
+echo "VM-App (deploy/extern-vm): Unit, Skripte, Einspielen gegen eine Attrappe"
+
+EV="$REPO_ROOT/deploy/extern-vm"
+for f in vm-lib.sh vm-einrichten.sh vm-deploy.sh einrichten-auf-vm.sh node-installieren.sh bakery-extern-installieren paket-bauen.sh paket-rauchtest.sh; do
+  check "extern-vm/$f: Bash-Syntax" bash -n "$EV/$f"
+  if command -v shellcheck >/dev/null 2>&1; then check "extern-vm/$f: shellcheck" sh -c "cd '$EV' && shellcheck -x '$f'"; fi
+done
+UNIT="$EV/bakery-extern.service"
+unit_hardening() {
+  local k
+  for k in 'User=bakery-extern' 'NoNewPrivileges=yes' 'ProtectSystem=strict' 'ReadWritePaths=/var/lib/bakery-extern' 'ProtectHome=yes' 'PrivateTmp=yes' 'PrivateDevices=yes' \
+    'ProtectKernelTunables=yes' 'ProtectKernelModules=yes' 'ProtectKernelLogs=yes' 'ProtectControlGroups=yes' 'ProtectClock=yes' 'ProtectHostname=yes' \
+    'RestrictNamespaces=yes' 'RestrictRealtime=yes' 'RestrictSUIDSGID=yes' 'LockPersonality=yes' 'CapabilityBoundingSet=' 'SystemCallFilter=@system-service' \
+    'SystemCallArchitectures=native' 'RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX' 'IPAddressDeny=any' 'IPAddressAllow=localhost' 'MemoryMax=1G' 'UMask=0077' \
+    'LoadCredential=jwt-secret:/etc/bakery-extern/jwt-secret' 'LoadCredential=vm-sync-key:/etc/bakery-extern/vm-sync.key' 'EnvironmentFile=/etc/bakery-extern/env' \
+    'ExecStart=/usr/bin/node --enable-source-maps /opt/bakery-extern/current/vm.js' 'Restart=on-failure'; do
+    grep -Fxq "$k" "$UNIT" || { echo "fehlt: $k"; return 1; }
+  done
+  ! grep -Eq '^MemoryDenyWriteExecute=yes' "$UNIT"
+}
+check "Unit: Härtung nach Design §2.3 (IPAddressDeny=any + nur Loopback, LoadCredential, ProtectSystem=strict, …)" unit_hardening
+check "Unit: kein Zugriff auf /etc/bakery-extern außer über LoadCredential (kein ReadWritePaths dort)" sh -c "! grep -E '^(ReadWritePaths|ReadOnlyPaths|BindPaths)=.*/etc' '$UNIT'"
+if command -v systemd-analyze >/dev/null 2>&1; then
+  systemd-analyze verify "$UNIT" >"$TEST_TMP/last.log" 2>&1 || true
+  check "Unit: systemd-analyze verify meldet keine unbekannten Schlüssel" sh -c "! grep -Eqi 'unknown (key|section|lvalue)|bad (unit|assignment)' '$TEST_TMP/last.log'"
+else
+  echo "  skip  systemd-analyze nicht vorhanden - Unit-Prüfung übersprungen"
+fi
+check "journald-Drop-in: 200 MB, 14 Tage" sh -c "grep -Fxq 'SystemMaxUse=200M' '$EV/journald-bakery-extern.conf' && grep -Fxq 'MaxRetentionSec=14day' '$EV/journald-bakery-extern.conf'"
+check "Einrichtung: env-Vorgaben nach Design §2.3 (PORT 5010, Pfade, BOX_STILL_MIN 15, PARTNER aus)" sh -c "for k in PORT=5010 DB_PATH=/var/lib/bakery-extern/extern.db MEDIEN_DIR=/var/lib/bakery-extern/medien MEDIEN_MAX_MB=2048 BOX_STILL_MIN=15 SNAPSHOT_MAX_ALTER_TAGE=7 PARTNER=aus 'EXTERN_BASIS_URL=https://api.xn--bckerei-heusser-0kb.de'; do grep -Fxq \"\$k\" '$EV/einrichten-auf-vm.sh' || exit 1; done"
+check "Einrichtung: JWT-Geheimnis = 64 Byte als base64url-Text (86 Zeichen), 0600; Schlüsselpaar auf der VM erzeugt" sh -c "grep -q 'head -c 64 /dev/urandom' '$EV/einrichten-auf-vm.sh' && grep -q \"tr '+/' '-_'\" '$EV/einrichten-auf-vm.sh' && grep -q 'openssl genpkey -algorithm ed25519' '$EV/einrichten-auf-vm.sh'"
+check "Einrichtung: der private Schlüssel der VM wird nie ausgegeben (nur 'openssl pkey … -pubout')" sh -c "! grep -E 'cat .*vm-sync(-neu)?\.key|echo .*PRIVATE' '$EV/einrichten-auf-vm.sh' && grep -q 'pkey -in \"\$1\" -pubout' '$EV/einrichten-auf-vm.sh'"
+check "Einrichtung: lehnt private Schlüssel als Argument ab (Mac und VM)" sh -c "grep -q \"grep -q 'PRIVATE'\" '$EV/vm-einrichten.sh' && grep -q \"grep -q 'PRIVATE'\" '$EV/einrichten-auf-vm.sh'"
+check "node-installieren.sh: NodeSource-Schlüssel mit festem Fingerabdruck, Abbruch bei Abweichung, kein trusted=yes/--insecure" sh -c "grep -Eq '^NODESOURCE_KEY_FPR=\"[0-9A-F]{40}\"\$' '$EV/node-installieren.sh' && grep -Fq 'exit 1' '$EV/node-installieren.sh' && grep -Fq 'signed-by=/etc/apt/keyrings/nodesource.asc' '$EV/node-installieren.sh' && grep -Fq 'nodistro main' '$EV/node-installieren.sh' && ! grep -Eq 'curl .*(--insecure| -k )|trusted=yes|apt-key|allow-insecure' '$EV/node-installieren.sh'"
+check "Mac-Skripte: nur SSH zur VM, strenge Hostschlüssel-Prüfung, nie die Box (kein connect.sh/bakery.env/robot0/Tailscale)" sh -c "grep -q 'StrictHostKeyChecking=yes' '$EV/vm-lib.sh' && ! grep -Eq 'StrictHostKeyChecking=(no|accept-new)' '$EV'/*.sh && ! grep -Eqi 'connect\.sh|bakery\.env|robot0|tailscale|192\.168\.|\.ts\.net' '$EV'/vm-*.sh '$EV/einrichten-auf-vm.sh'"
+check "bakery-extern-installieren: Node, VACUUM und Umzug nur über runuser (Dienstbenutzer), nie als root; nichts aus dem Netz" sh -c "! grep -Eq '^[[:space:]]*(\"\\\$NODE\"|\"\\\$SQLITE3\"|node |sqlite3 )' '$EV/bakery-extern-installieren' && grep -q 'RUNUSER\" -u \"\$SVC_USER\" -- env -i' '$EV/bakery-extern-installieren' && ! grep -Eq 'wget|npm |https://' '$EV/bakery-extern-installieren'"
+check "Skripte der VM: keine Schlüssel, ts.net-Namen oder fremden IP-Adressen" sh -c "! grep -Eq 'PRIVATE KEY|ssh-(ed25519|rsa|ecdsa) AAAA|\\.ts\\.net' '$EV'/* && test -z \"\$(grep -Eoh '[0-9]{1,3}(\\.[0-9]{1,3}){3}' '$EV'/* | grep -vx '127\\.0\\.0\\.1')\""
+
+if ! command -v sqlite3 >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+  echo "  skip  sqlite3/python3 nicht vorhanden - Einspielen gegen die Attrappe übersprungen"
+else
+  SB="$TEST_TMP/vmsb"
+  P_VMGESUND=$((BASE + 40))
+  rm -rf "$SB"
+  mkdir -p "$SB/bin" "$SB/opt" "$SB/var" "$SB/etc" "$SB/up" "$SB/dl" "$SB/pk"
+  : >"$SB/log"
+  : >"$SB/ssh.log"
+  # --- Attrappen: systemctl, runuser, node (Migration), ssh, scp, gh
+  cat >"$SB/bin/systemctl" <<SC
+#!/bin/bash
+echo "systemctl \$*" >>"$SB/log"
+case "\$1" in start) touch "$SB/running" ;; stop) rm -f "$SB/running" ;; esac
+exit 0
+SC
+  cat >"$SB/bin/runuser" <<SC
+#!/bin/bash
+# runuser -u USER -- BEFEHL...
+echo "runuser:\$2:\${*:4}" >>"$SB/log"
+shift 3
+exec "\$@"
+SC
+  cat >"$SB/bin/node" <<SC
+#!/bin/bash
+# Attrappe: vm.js --migrieren. "MIGRATIONSFEHLER" im vm.js = halb gelaufen, dann Fehler.
+echo "node \$*" >>"$SB/log"
+vm="\$1"
+[ -f "\$FAKE_DB" ] || sqlite3 "\$FAKE_DB" "pragma journal_mode=wal; create table t(x);" >/dev/null
+if grep -q MIGRATIONSFEHLER "\$vm"; then sqlite3 "\$FAKE_DB" "insert into t values('halb');"; exit 1; fi
+sqlite3 "\$FAKE_DB" "insert into t values('\$(basename "\$(dirname "\$vm")")');"
+SC
+  cat >"$SB/bin/ssh" <<SC
+#!/bin/bash
+# Attrappe: ssh [-i X] [-o Y] ... ZIEL BEFEHL  -> führt BEFEHL lokal aus
+while [ "\$#" -gt 0 ]; do case "\$1" in -i|-o) shift 2 ;; -*) shift ;; *) break ;; esac; done
+shift
+echo "ssh \$*" >>"$SB/ssh.log"
+exec bash -c "\$*"
+SC
+  cat >"$SB/bin/scp" <<SC
+#!/bin/bash
+while [ "\$#" -gt 0 ]; do case "\$1" in -i|-o) shift 2 ;; -*) shift ;; *) break ;; esac; done
+echo "scp \$*" >>"$SB/ssh.log"
+cp "\$1" "\${2#*:}"
+SC
+  cat >"$SB/bin/gh" <<SC
+#!/bin/bash
+# Attrappe: gh run view <id> ... / gh run download <id> ... -D <dir>
+echo "gh \$*" >>"$SB/ssh.log"
+if [ "\$2" = view ]; then cat "$SB/gh-view"; exit 0; fi
+dir=""; while [ "\$#" -gt 0 ]; do [ "\$1" = -D ] && dir="\$2"; shift; done
+mkdir -p "\$dir"; cp "$SB/dl/run"/* "\$dir"/
+SC
+  chmod +x "$SB"/bin/*
+  printf 'PORT=5010\nFAKE_DB=%s/var/extern.db\nPARTNER=aus\n' "$SB" >"$SB/etc/env"
+  for f in jwt-secret vm-sync.key box.pub; do echo x >"$SB/etc/$f"; done
+  python3 "$HERE/vm_stubs.py" gesund "$P_VMGESUND" "$SB" &
+  GESUND_PID=$!
+  STUB_PIDS="$STUB_PIDS $GESUND_PID"
+  for _ in $(seq 1 30); do port_open "$P_VMGESUND" && break; sleep 0.2; done
+
+  export BAKERY_EXTERN_OPT="$SB/opt" BAKERY_EXTERN_VAR="$SB/var" BAKERY_EXTERN_ETC="$SB/etc" BAKERY_EXTERN_USER="$(id -un)" \
+    BAKERY_EXTERN_HEALTH_URL="http://127.0.0.1:$P_VMGESUND/gesund" BAKERY_EXTERN_HEALTH_TRIES=4 BAKERY_EXTERN_HEALTH_SLEEP=0.2 \
+    BAKERY_EXTERN_LOCK="$SB/lock" BAKERY_EXTERN_SYSTEMCTL="$SB/bin/systemctl" BAKERY_EXTERN_RUNUSER="$SB/bin/runuser" \
+    BAKERY_EXTERN_SQLITE3="$(command -v sqlite3)" BAKERY_EXTERN_NODE="$SB/bin/node" BAKERY_EXTERN_NICHT_ROOT=1
+  export VM_KEY="$SB/key" VM_KNOWN_HOSTS="$SB/known_hosts" VM_SSH="$SB/bin/ssh" VM_SCP="$SB/bin/scp" GH="$SB/bin/gh" \
+    VM_INSTALLER="$EV/bakery-extern-installieren" VM_UPLOAD_DIR="$SB/up"
+  echo key >"$SB/key"
+  echo "127.0.0.1 ssh-ed25519 AAAAattrappe" >"$SB/known_hosts"
+
+  # Paket bauen (wie CI, nur mit Attrappen-Inhalt). $1 = git-sha, $2 = Inhalt von vm.js
+  mkpaket() {
+    local sha="$1" d="$SB/pk/$1"
+    rm -rf "$d"; mkdir -p "$d/migrations-vm" "$d/node_modules/sqlite3"
+    printf '// %s\n' "$2" >"$d/vm.js"
+    echo "// m" >"$d/migrations-vm/001.js"
+    echo '{}' >"$d/node_modules/sqlite3/package.json"
+    echo "$sha" >"$d/VERSION"
+    mkdir -p "$SB/dl/$sha"
+    (cd "$d" && tar -czf "$SB/dl/$sha/bakery-extern-$sha-linux-x64.tar.gz" vm.js migrations-vm node_modules VERSION)
+    (cd "$SB/dl/$sha" && { if command -v sha256sum >/dev/null 2>&1; then sha256sum "bakery-extern-$sha-linux-x64.tar.gz"; else shasum -a 256 "bakery-extern-$sha-linux-x64.tar.gz"; fi; } >SHA256SUMS)
+  }
+  pkg() { printf '%s' "$SB/dl/$1/bakery-extern-$1-linux-x64.tar.gz"; }
+  rows() { sqlite3 "$SB/var/extern.db" 'select count(*) from t'; }
+  cur() { basename "$(readlink "$SB/opt/current")"; }
+  prev() { basename "$(readlink "$SB/opt/previous")"; }
+  deploy() { bash "$EV/vm-deploy.sh" 127.0.0.1 --paket "$(pkg "$1")"; }
+
+  # 1. falsche Prüfsumme auf dem Mac: nichts geht zur VM
+  mkpaket aaaaaaa GRUEN
+  sed -i.bak 's/^[0-9a-f]\{4\}/0000/' "$SB/dl/aaaaaaa/SHA256SUMS"
+  n0="$(wc -l <"$SB/ssh.log" 2>/dev/null || echo 0)"
+  expect 1 "vm-deploy: falsche Prüfsumme in SHA256SUMS -> Abbruch" deploy aaaaaaa
+  check "vm-deploy: bei falscher Prüfsumme wurde nichts zur VM geschickt (kein ssh/scp)" test "$(wc -l <"$SB/ssh.log" 2>/dev/null || echo 0)" = "$n0"
+  check "vm-deploy: Meldung nennt die Prüfsumme" log_has "Prüfsumme stimmt NICHT"
+  # 1b. Datei verändert, SHA256SUMS stimmt nicht mehr
+  mkpaket aaaaaaa GRUEN
+  printf 'x' >>"$(pkg aaaaaaa)"
+  expect 1 "vm-deploy: veränderte Paketdatei -> Abbruch" deploy aaaaaaa
+  # 1c. VM-Seite prüft selbst nochmals
+  mkpaket aaaaaaa GRUEN
+  expect 3 "Installer: falsche Prüfsumme -> Exit 3, nichts angefasst" "$EV/bakery-extern-installieren" "$(pkg aaaaaaa)" "$(printf '0%.0s' $(seq 1 64))"
+  check "Installer: bei falscher Prüfsumme kein Release, kein Dienst-Stopp" sh -c "test ! -d '$SB/opt/releases/aaaaaaa' && ! grep -q 'systemctl stop' '$SB/log'"
+  # 1d. unsichere Pfade im Paket
+  python3 - "$SB/dl/unsicher" <<'PY'
+import io, sys, tarfile, os, hashlib
+d = sys.argv[1]; os.makedirs(d, exist_ok=True)
+name = "bakery-extern-bbbbbbb-linux-x64.tar.gz"
+with tarfile.open(os.path.join(d, name), "w:gz") as t:
+    for n in ("vm.js", "../boese"):
+        i = tarfile.TarInfo(n); data = b"GRUEN"; i.size = len(data); t.addfile(i, io.BytesIO(data))
+open(os.path.join(d, "SHA256SUMS"), "w").write(hashlib.sha256(open(os.path.join(d, name), "rb").read()).hexdigest() + "  " + name + "\n")
+PY
+  expect 3 "Installer: Paket mit '..'-Pfad -> abgelehnt" "$EV/bakery-extern-installieren" "$SB/dl/unsicher/bakery-extern-bbbbbbb-linux-x64.tar.gz" "$(awk '{print $1}' "$SB/dl/unsicher/SHA256SUMS")"
+  check "Installer: abgelehntes Paket nicht entpackt" test ! -e "$SB/opt/releases/bbbbbbb" -a ! -e "$SB/boese"
+
+  # 2. erste Einrichtung (noch keine DB, kein Release)
+  mkpaket 1111111 GRUEN
+  expect 0 "Erster Deploy (keine DB, kein voriges Release) -> grün" deploy 1111111
+  check "Erster Deploy: current -> 1111111, Dienst läuft, Migration lief" sh -c "test \"\$(basename \"\$(readlink '$SB/opt/current')\")\" = 1111111 && test -e '$SB/running' && grep -q '^node .*1111111/vm.js --migrieren' '$SB/log'"
+  check "Erster Deploy: keine Sicherungskopie angelegt (es gab keine DB)" test ! -e "$SB/var/vor-deploy.db"
+
+  # 3. zweiter Deploy, grün: Kopie davor, danach weg
+  mkpaket 2222222 GRUEN
+  : >"$SB/log"
+  expect 0 "Zweiter Deploy (grün) -> Exit 0" deploy 2222222
+  check "Grüner Deploy: current -> 2222222, previous -> 1111111" sh -c "test \"\$(basename \"\$(readlink '$SB/opt/current')\")\" = 2222222 && test \"\$(basename \"\$(readlink '$SB/opt/previous')\")\" = 1111111"
+  check "Grüner Deploy: vor-deploy.db ist gelöscht, keine Kopie bleibt liegen" sh -c "test ! -e '$SB/var/vor-deploy.db' && test -z \"\$(ls '$SB/var' | grep -v '^extern.db')\""
+  check "Grüner Deploy: Datenbank migriert (2 Einträge)" test "$(rows)" = 2
+  check "Grüner Deploy: Reihenfolge Stop -> VACUUM INTO (Dienstbenutzer) -> Migration (Dienstbenutzer) -> Start" sh -c "
+    s=\$(grep -n '^systemctl stop' '$SB/log' | head -1 | cut -d: -f1)
+    v=\$(grep -n \"^runuser:$(id -un):sh -c umask 077\" '$SB/log' | head -1 | cut -d: -f1)
+    m=\$(grep -n \"^runuser:$(id -un):env -i\" '$SB/log' | head -1 | cut -d: -f1)
+    a=\$(grep -n '^systemctl start' '$SB/log' | tail -1 | cut -d: -f1)
+    test -n \"\$s\" && test -n \"\$v\" && test -n \"\$m\" && test -n \"\$a\" && test \$s -lt \$v && test \$v -lt \$m && test \$m -lt \$a"
+  check "Grüner Deploy: die Migration bekam die Einstellungen aus env (nicht die Geheimnisse)" sh -c "grep -q 'FAKE_DB=' '$SB/log' && ! grep -q 'jwt-secret' '$SB/log'"
+  check "Grüner Deploy: das hochgeladene Paket ist von der VM entfernt" sh -c "test -z \"\$(ls '$SB/up')\""
+
+  # 4. rote /gesund: Kopie und voriges Release zurück
+  mkpaket 3333333 ROT
+  expect 5 "Dritter Deploy (/gesund rot) -> Exit 5" deploy 3333333
+  check "Roter Deploy: current wieder 2222222, previous 1111111" sh -c "test \"\$(basename \"\$(readlink '$SB/opt/current')\")\" = 2222222 && test \"\$(basename \"\$(readlink '$SB/opt/previous')\")\" = 1111111"
+  check "Roter Deploy: Datenbank wie vor dem Deploy (2 Einträge), keine Kopie mehr" sh -c "test \"\$(sqlite3 '$SB/var/extern.db' 'select count(*) from t')\" = 2 && test ! -e '$SB/var/vor-deploy.db'"
+  check "Roter Deploy: das alte Release läuft wieder (gesund)" sh -c "test -e '$SB/running' && curl -fs http://127.0.0.1:$P_VMGESUND/gesund | grep -q true"
+  # 5. Migration schlägt fehl (halb gelaufen)
+  mkpaket 4444444 "GRUEN MIGRATIONSFEHLER"
+  expect 5 "Migration schlägt fehl -> Exit 5" deploy 4444444
+  check "Migrationsfehler: Datenbank zurückgespielt (2 Einträge, nicht 'halb'), keine Kopie, current unverändert" sh -c "test \"\$(sqlite3 '$SB/var/extern.db' 'select count(*) from t')\" = 2 && test ! -e '$SB/var/vor-deploy.db' && test \"\$(basename \"\$(readlink '$SB/opt/current')\")\" = 2222222 && test -e '$SB/running'"
+
+  # 6. --rollback (nur Code)
+  expect 0 "vm-deploy --rollback -> Exit 0" bash "$EV/vm-deploy.sh" 127.0.0.1 --rollback
+  check "--rollback: current -> 1111111, previous -> 2222222, Datenbank unverändert" sh -c "test \"\$(basename \"\$(readlink '$SB/opt/current')\")\" = 1111111 && test \"\$(basename \"\$(readlink '$SB/opt/previous')\")\" = 2222222 && test \"\$(sqlite3 '$SB/var/extern.db' 'select count(*) from t')\" = 2"
+
+  # 7. 3 Releases bleiben (current und previous nie gelöscht)
+  for s in 5555555 6666666 7777777 8888888; do
+    mkpaket "$s" GRUEN
+    sleep 1
+    deploy "$s" >"$TEST_TMP/last.log" 2>&1 || nok "Deploy $s" "$TEST_TMP/last.log"
+  done
+  check "Aufräumen: höchstens 3 Releases (plus current/previous), neueste da" sh -c "test \$(ls '$SB/opt/releases' | wc -l) -le 4 && test -d '$SB/opt/releases/8888888' && test -d '$SB/opt/releases/7777777' && test ! -d '$SB/opt/releases/1111111'"
+  check "Aufräumen: current und previous existieren" sh -c "test -d \"\$(readlink '$SB/opt/current')\" && test -d \"\$(readlink '$SB/opt/previous')\""
+
+  # 8. --run: Lauf grün + main -> Paket aus 'gh run download'
+  mkpaket 9999999 GRUEN
+  mkdir -p "$SB/dl/run"; cp "$SB/dl/9999999"/* "$SB/dl/run"/
+  echo "success main" >"$SB/gh-view"
+  expect 0 "vm-deploy --run <id> (Lauf grün, main) -> Exit 0" bash "$EV/vm-deploy.sh" 127.0.0.1 --run 12345
+  check "--run: 9999999 ist aktiv" test "$(cur)" = 9999999
+  echo "failure main" >"$SB/gh-view"
+  expect 1 "vm-deploy --run: Lauf nicht grün -> Abbruch" bash "$EV/vm-deploy.sh" 127.0.0.1 --run 12345
+  echo "success feat/x" >"$SB/gh-view"
+  expect 1 "vm-deploy --run: Lauf nicht von main -> Abbruch" bash "$EV/vm-deploy.sh" 127.0.0.1 --run 12345
+  expect 1 "vm-deploy: unbekannter Host (nicht in known_hosts) -> Abbruch" env VM_KNOWN_HOSTS="$SB/leer" bash "$EV/vm-deploy.sh" 127.0.0.1 --rollback
+  unset BAKERY_EXTERN_OPT BAKERY_EXTERN_VAR BAKERY_EXTERN_ETC BAKERY_EXTERN_USER BAKERY_EXTERN_HEALTH_URL BAKERY_EXTERN_HEALTH_TRIES BAKERY_EXTERN_HEALTH_SLEEP \
+    BAKERY_EXTERN_LOCK BAKERY_EXTERN_SYSTEMCTL BAKERY_EXTERN_RUNUSER BAKERY_EXTERN_SQLITE3 BAKERY_EXTERN_NODE BAKERY_EXTERN_NICHT_ROOT \
+    VM_KEY VM_KNOWN_HOSTS VM_SSH VM_SCP GH VM_INSTALLER VM_UPLOAD_DIR
+  kill "$GESUND_PID" 2>/dev/null || true
+fi
+
+# Paket bauen + Rauchtest (Skriptlogik; die echte vm.js kommt aus T2): nur wenn node_modules/sqlite3 da ist.
+if [ -f "$REPO_ROOT/node_modules/sqlite3/build/Release/node_sqlite3.node" ] && command -v node >/dev/null 2>&1; then
+  PB="$TEST_TMP/paket"
+  mkdir -p "$PB/m"
+  echo "// leer" >"$PB/m/001.js"
+  echo "// vm" >"$PB/vm.js"
+  check "paket-bauen.sh: baut bakery-extern-<sha>-linux-x64.tar.gz + SHA256SUMS" env PAKET_ARCH_PRUEFEN=0 bash "$EV/paket-bauen.sh" "$PB/vm.js" "$PB/m" abc1234 "$PB/out" "$REPO_ROOT/node_modules"
+  check "Paket: vm.js, migrations-vm/, node_modules/sqlite3 mit Binärdatei, VERSION; keine Bau-Pakete (node-gyp, tar, prebuild-install)" sh -c "l=\$(tar -tzf '$PB/out/bakery-extern-abc1234-linux-x64.tar.gz') && for f in vm.js migrations-vm/001.js node_modules/sqlite3/build/Release/node_sqlite3.node node_modules/bindings/bindings.js VERSION; do printf '%s\n' \"\$l\" | grep -qx \"\$f\" || exit 1; done; ! printf '%s\n' \"\$l\" | grep -Eq '^node_modules/(node-gyp|tar|prebuild-install|node-addon-api)/'"
+  mkdir -p "$PB/entpackt" && tar -xzf "$PB/out/bakery-extern-abc1234-linux-x64.tar.gz" -C "$PB/entpackt"
+  check "Paket: sqlite3 lädt aus dem Paket allein (ohne node_modules des Repos, ohne Netz)" sh -c "cd '$PB/entpackt' && NODE_PATH= node -e \"const s=require('sqlite3');new s.Database(':memory:').get('select 1 as a',(e,r)=>process.exit(e||r.a!==1?1:0))\""
+  check "paket-bauen.sh: wiederholbar (gleiche Prüfsumme bei gleichem Inhalt, GNU tar)" sh -c "if tar --version 2>/dev/null | grep -q 'GNU tar'; then a=\$(awk '{print \$1}' '$PB/out/SHA256SUMS'); PAKET_ARCH_PRUEFEN=0 bash '$EV/paket-bauen.sh' '$PB/vm.js' '$PB/m' abc1234 '$PB/out2' '$REPO_ROOT/node_modules' >/dev/null && test \"\$a\" = \"\$(awk '{print \$1}' '$PB/out2/SHA256SUMS')\"; else true; fi"
 fi
 
 if [ "${CADDY_ONLY:-0}" = 1 ]; then
@@ -1127,10 +1441,10 @@ check "install.sh aktiviert Whisper nicht" sh -c '
 ' _ "$SCRIPTS/install.sh"
 
 # ---------------------------------------------------------------------------
-echo "Öffentlicher Server: cloud-init.yaml (Hetzner-VM, Debian 13)"
+echo "Öffentlicher Server: cloud-init.yaml (Hetzner-VM, Ubuntu 26.04 LTS)"
 
 CI_YAML="$REPO_ROOT/deploy/relay/cloud-init.yaml"
-RELAY_FILES=("$CI_YAML" "$REPO_ROOT/deploy/relay/Caddyfile")
+RELAY_FILES=("$CI_YAML" "$REPO_ROOT/deploy/relay/Caddyfile" "$REPO_ROOT"/deploy/extern-vm/*)
 check "cloud-init: beginnt mit #cloud-config" sh -c "head -1 '$CI_YAML' | grep -qx '#cloud-config'"
 no_owner_data() {
   # keine privaten Schlüssel, keine öffentlichen Schlüssel, keine ts.net-Namen, keine IP außer 127.0.0.1
@@ -1156,6 +1470,9 @@ for (const x of d.write_files) fs.writeFileSync('$TEST_TMP/ci-' + x.path.replace
   check "cloud-init: eingebettetes Caddyfile = deploy/relay/Caddyfile" cmp -s "$TEST_TMP/ci-_usr_local_share_relay_Caddyfile" "$REPO_ROOT/deploy/relay/Caddyfile"
   check "cloud-init: Caddy-Drop-in setzt RELAY_HOST" grep -qx 'Environment=RELAY_HOST=api.xn--bckerei-heusser-0kb.de' "$TEST_TMP/ci-_etc_systemd_system_caddy.service.d_relay.conf"
   check "cloud-init: eingebettete Skripte haben gültige Bash-Syntax" sh -c "bash -n '$CI_INST' && bash -n '$CI_SELF'"
+  check "cloud-init: Caddy-Drop-in legt /run/caddy für den Admin-Socket an (RuntimeDirectory=caddy, 0700)" sh -c "grep -qx 'RuntimeDirectory=caddy' '$TEST_TMP/ci-_etc_systemd_system_caddy.service.d_relay.conf' && grep -qx 'RuntimeDirectoryMode=0700' '$TEST_TMP/ci-_etc_systemd_system_caddy.service.d_relay.conf'"
+  check "cloud-init: Selbsttest prüft Admin-Socket 0600 und dass 127.0.0.1:2019 zu ist (auch für den Dienstbenutzer)" sh -c "grep -Fq '600 caddy' '$CI_SELF' && grep -Fq '127.0.0.1/2019' '$CI_SELF' && grep -Fq 'runuser -u \"\$svc\"' '$CI_SELF'"
+  check "cloud-init: Pakete sqlite3 und openssl für die App der VM" sh -c "node -e \"const d=JSON.parse(require('fs').readFileSync('$CI_LOAD','utf8'));process.exit(['sqlite3','openssl'].every((p)=>d.packages.includes(p))?0:1)\""
   caddy_key_pinned() {
     grep -Eq '^CADDY_KEY_FPR="65760C51EDEA2017CEA2CA15155B6D79CA56EA34"$' "$CI_INST" && grep -Fq 'exit 1' "$CI_INST" &&
       grep -Fq 'signed-by=/etc/apt/keyrings/caddy-stable.asc' "$CI_INST" &&

@@ -1,0 +1,48 @@
+# App der öffentlichen VM (TASK-111, Design §2.3). Lauscht nur auf 127.0.0.1:5010 (Caddy davor)
+# und ruft NIE nach außen. Installiert von vm-einrichten.sh nach /etc/systemd/system/.
+[Unit]
+Description=Bäckerei: öffentliche App der VM (Kunden-App, Abgleich mit der Box)
+After=network.target
+# Nach 5 Fehlstarts in 5 Minuten nicht endlos weiterstarten (Deploy meldet das über /gesund).
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+User=bakery-extern
+Group=bakery-extern
+ExecStart=/usr/bin/node --enable-source-maps /opt/bakery-extern/current/vm.js
+EnvironmentFile=/etc/bakery-extern/env
+LoadCredential=jwt-secret:/etc/bakery-extern/jwt-secret
+LoadCredential=vm-sync-key:/etc/bakery-extern/vm-sync.key
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/bakery-extern
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# MemoryDenyWriteExecute bleibt aus: V8 braucht ausführbaren JIT-Speicher.
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Die App ruft NIE nach außen: nur Loopback (Caddy). Auch kein DNS, kein Meta, keine Box.
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target
