@@ -40,7 +40,8 @@ rechnet `kundenkarte.core.js` im Browser.
 
 ```bash
 npx nx run bakery-api:serve-vm
-KUNDENAPP_START=an npx nx serve bakery-app   # API: lokale VM 127.0.0.1:5010, wenn NEXT_PUBLIC_EXTERN_API_URL fehlt   # http://localhost:4224
+# http://localhost:4224; API: lokale VM 127.0.0.1:5010, wenn NEXT_PUBLIC_EXTERN_API_URL fehlt
+KUNDENAPP_START=an npx nx serve bakery-app
 ```
 
 Ohne `KUNDENAPP_START=an` zeigt jede Seite das Banner „Vorschau – die App ist noch nicht in Betrieb.“. Die App

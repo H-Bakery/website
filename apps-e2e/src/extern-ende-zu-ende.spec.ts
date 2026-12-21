@@ -105,10 +105,13 @@ async function bestelle(
     tag === 'heute'
       ? werte.filter((w) => w === heute)
       : werte.filter((w) => w > heute).slice(0, 3)
-  test.skip(
-    !kandidaten.length,
-    `Kein Abholtermin „${tag}“ angeboten (zu spät am Tag oder geschlossen)`
-  )
+  if (!kandidaten.length) {
+    throw new Error(
+      `Kein Abholtermin „${tag}“ angeboten (Tage: ${werte
+        .slice(0, 5)
+        .join(', ')})`
+    )
+  }
 
   let letzte: { status: number; code?: string; text: string } | null = null
   for (const ziel of kandidaten) {
@@ -147,10 +150,6 @@ async function bestelle(
       .first()
       .click()
   }
-  test.skip(
-    letzte?.status === 400 && /geschlossen/.test(letzte.text),
-    `Alle Kandidaten sind laut Kalender geschlossen (${kandidaten.join(', ')})`
-  )
   return {
     fehler: letzte?.text ?? '',
     status: letzte?.status ?? 0,
@@ -251,25 +250,38 @@ test('B: Box aus → morgen geht, heute nicht (heute_nicht_online) → Box an �
   test.setTimeout(240_000)
   await karteAnlegen(page)
   await box.abgleichen() // letztes „hallo“, danach schweigt die Box
+  // Vor dem Stoppen klären, ob „heute“ überhaupt bestellbar ist (Kalender der VM
+  // und Vorlauf von einer Stunde bei Öffnungszeiten bis 23:59); nur die
+  // „heute“-Prüfung entfällt sonst, „morgen“ und der Neustart laufen immer.
+  const heuteMoeglich = await heuteBestellbar()
+  if (!heuteMoeglich) {
+    test.info().annotations.push({
+      type: 'übersprungen',
+      description:
+        'heute_nicht_online nicht prüfbar: heute ist zu oder zu spät am Tag',
+    })
+  }
   await stack.stopBox()
 
   // Die VM lehnt „heute“ erst ab, wenn das letzte „hallo“ älter als BOX_STILL_MIN
   // (1 Minute) ist. Das ist die einzige echte Wartezeit der Suite; bis dahin
   // wird nichts bestellt (eine angenommene Bestellung würde das Limit offener
   // Bestellungen je Karte verbrauchen).
-  const still = Date.now()
-  await warteBis({
-    was: 'eine Minute Stille der Box',
-    frist: 100_000,
-    pruefe: async () => (Date.now() - still > 62_000 ? true : undefined),
-  })
-  // In der App: die VM antwortet 409 heute_nicht_online, die App zeigt den Text
-  const heute = await bestelle(page, 'heute', 'Hans Mustermann')
-  expect(heute.status).toBe(409)
-  expect(heute.code).toBe('heute_nicht_online')
-  expect(heute.fehler).toContain(
-    'Für heute nehmen wir gerade keine Online-Bestellungen an.'
-  )
+  if (heuteMoeglich) {
+    const still = Date.now()
+    await warteBis({
+      was: 'eine Minute Stille der Box',
+      frist: 100_000,
+      pruefe: async () => (Date.now() - still > 62_000 ? true : undefined),
+    })
+    // In der App: die VM antwortet 409 heute_nicht_online, die App zeigt den Text
+    const heute = await bestelle(page, 'heute', 'Hans Mustermann')
+    expect(heute.status).toBe(409)
+    expect(heute.code).toBe('heute_nicht_online')
+    expect(heute.fehler).toContain(
+      'Für heute nehmen wir gerade keine Online-Bestellungen an.'
+    )
+  }
 
   // Für morgen nimmt die VM an, auch ohne Box
   const morgen = await bestelle(page, 'morgen', 'Hans Mustermann')
@@ -281,6 +293,30 @@ test('B: Box aus → morgen geht, heute nicht (heute_nicht_online) → Box an �
   await box.login()
   await eingangEintrag(referenz)
 })
+
+/** Berlin-Datum und Minuten seit Mitternacht. */
+function berlinJetzt(): { datum: string; minuten: number } {
+  const teile = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/Berlin',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
+    .format(new Date())
+    .split(' ')
+  const [h, m] = teile[1].split(':').map(Number)
+  return { datum: teile[0], minuten: h * 60 + m }
+}
+
+/** Ist heute offen (Kalender der VM) und noch ein Termin mit Vorlauf frei (spätester 23:30)? */
+async function heuteBestellbar(): Promise<boolean> {
+  const { datum, minuten } = berlinJetzt()
+  const r = await vmGet<{ data: { abholtage?: Record<string, unknown> } }>(
+    stack,
+    '/api/extern/oeffentlich/oeffnungszeiten'
+  )
+  const offen = r.body.data.abholtage?.[datum] != null
+  return offen && minuten + 60 <= 23 * 60 + 30
+}
 
 /** Zugriffstoken der Karte aus dem Browser (eigene Sitzung, die der App bleibt unberührt). */
 async function kundenToken(page: Page): Promise<string> {

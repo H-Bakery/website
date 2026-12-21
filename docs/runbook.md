@@ -1359,11 +1359,14 @@ noch nicht abgeholt hatte (bei laufender Box höchstens eine Minute).
   verworfen, weil die VM dann einen eingehenden Weg zur Box hat; der Inhaber will keinen.
 - _Cloudflare Tunnel_ und _Tailscale Funnel_: verworfen (nur deutsche Anbieter, kein DNS-Umzug).
 
-### 7.2 `/api/extern` auf der Box (entfallen) (TASK-104, TASK-111)
+### 7.2 `/api/extern` auf der Box (nicht in Betrieb) (TASK-104, TASK-111)
 
-Die Box bietet **keinen** öffentlichen Zugang mehr: kein Listener `:5001`, kein Caddy-Block `extern`,
-kein Tunnel (Cloudflare und Tailscale Funnel wurden nicht gewählt). Die öffentliche API läuft auf der
-VM, die Box gleicht nur ausgehend ab. Wo es steht:
+Die Box ist für die Kundschaft **nicht** erreichbar und bleibt es: kein Tunnel (Cloudflare und Tailscale
+Funnel wurden nicht gewählt), kein Router-Port. Die öffentliche API läuft auf der VM, die Box gleicht nur
+ausgehend ab. Zwei Reste des alten Entwurfs sind noch im Code, aber **aus**: der eigene Listener
+`127.0.0.1:5001` (nur mit `EXTERN_API=an`, Standard aus) und der Caddy-Block `extern` auf `:8081` in den
+Caddyfiles; beide dienen nur der Kontoart `partner`. `EXTERN_API` bleibt aus. Beides zu entfernen ist ein
+eigener Folgeschritt (nicht Teil von TASK-111). Wo es sonst steht:
 
 - Betrieb, Einrichtung, Notaus und Wiederaufbau der VM: §7.1 und `deploy/extern-vm/`.
 - Der Abgleich auf der Box (`EXTERN_SYNC`, `EXTERN_VM_URL`, Schlüssel, Kachel „Online-Bestellungen“,

@@ -15,7 +15,7 @@ const BASE = process.env['NEXT_PUBLIC_EXTERN_BASE_PATH'] || ''
  * bekommt die lokale VM aus `next.config.js`; der Rückfall hier gilt nur ohne diese.
  */
 const API_URL =
-  process.env['NEXT_PUBLIC_EXTERN_API_URL'] || 'http://127.0.0.1:5010'
+  process.env['NEXT_PUBLIC_EXTERN_API_URL'] || 'https://api.invalid'
 
 export const metadata: Metadata = {
   title: 'Bäckerei Heusser',

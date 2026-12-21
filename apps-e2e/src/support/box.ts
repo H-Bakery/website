@@ -77,7 +77,7 @@ export class BoxApi {
   async immerOffen(): Promise<void> {
     const tage: Record<string, { opens: string; closes: string }> = {}
     for (let d = 1; d <= 7; d += 1)
-      tage[d] = { opens: '05:00', closes: '23:30' }
+      tage[d] = { opens: '00:00', closes: '23:59' }
     await this.call('PUT', '/api/eingang/einstellungen', {
       oeffnungszeiten: tage,
     })

@@ -270,16 +270,17 @@ export async function oeffnungszeitenLaden(): Promise<Oeffnungszeiten> {
 }
 
 /**
- * Die Öffnungszeit an einem Datum: gibt es `abholtage` für das Datum, gilt
- * sie (Feiertage, Schließtage); sonst die Wochentabelle (ältere VM, Datum
- * außerhalb des Fensters).
+ * Die Öffnungszeit an einem Datum: liefert die VM `abholtage`, gilt nur diese
+ * Tabelle (`abholtage[date] ?? null`, ein Datum außerhalb des Fensters ist
+ * zu - wie bei der VM); ohne das Feld (ältere VM) die Wochentabelle.
  */
 export function tagZeit(
   zeiten: Oeffnungszeiten,
   date: string,
   abholtage?: Abholtage
 ): { opens: string; closes: string } | null {
-  if (abholtage && Object.hasOwn(abholtage, date)) return abholtage[date]
+  // Wie die VM: mit dem Feld zählt nur die Tabelle - was fehlt, ist zu
+  if (abholtage) return abholtage[date] ?? null
   return zeiten[String(weekday(date) || 7)] ?? null
 }
 

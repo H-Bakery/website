@@ -218,7 +218,34 @@ export async function startStack(): Promise<Stack> {
   const nextEnvVorher = fs.existsSync(nextEnv) ? fs.readFileSync(nextEnv) : null
   const agentsVorhanden = fs.existsSync(path.join(appDir, 'AGENTS.md'))
 
+  // Rückhalt, falls der Lauf abbricht, bevor `stopAll` drankommt: nur die eigenen
+  // Prozessgruppen beenden (synchron; im `exit`-Ereignis geht nichts Asynchrones)
+  const killAlle = (signal: NodeJS.Signals) => {
+    for (const p of procs) {
+      const pid = p.child.pid
+      if (!pid || p.child.exitCode !== null || p.child.signalCode) continue
+      try {
+        process.kill(-pid, signal)
+      } catch {
+        // schon beendet
+      }
+    }
+  }
+  const beiExit = () => killAlle('SIGKILL')
+  const beiSignal = (signal: NodeJS.Signals) => () => {
+    killAlle('SIGTERM')
+    process.exit(signal === 'SIGINT' ? 130 : 143)
+  }
+  const sigint = beiSignal('SIGINT')
+  const sigterm = beiSignal('SIGTERM')
+  process.on('exit', beiExit)
+  process.on('SIGINT', sigint)
+  process.on('SIGTERM', sigterm)
+
   const stopAll = async () => {
+    process.off('exit', beiExit)
+    process.off('SIGINT', sigint)
+    process.off('SIGTERM', sigterm)
     await Promise.all(procs.map((p) => stopProc(p)))
     if (nextEnvVorher) fs.writeFileSync(nextEnv, nextEnvVorher)
     if (!agentsVorhanden)

@@ -48,8 +48,10 @@ describe('Abholtage aus dem Bäckereikalender', () => {
     expect(tage).toContain('2026-12-25')
   })
 
-  it('nimmt für Tage außerhalb des Fensters die Wochentabelle', () => {
-    expect(tagZeit(wochentabelle, '2027-03-01', kalender)).toEqual(offen)
+  it('zählt mit dem Feld nur die Tabelle: Tage außerhalb des Fensters sind zu (wie bei der VM)', () => {
+    expect(tagZeit(wochentabelle, '2027-03-01', kalender)).toBeNull()
     expect(tagZeit(wochentabelle, '2026-12-25', kalender)).toBeNull()
+    expect(tagZeit(wochentabelle, '2026-12-24', kalender)).toEqual(offen)
+    expect(tagZeit(wochentabelle, '2027-03-01')).toEqual(offen)
   })
 })
