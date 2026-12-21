@@ -51,6 +51,7 @@ import {
   InboxMessage,
   InboxOutbox,
   Preorder,
+  ExternKunde,
 } from '../models'
 import type { InboxStatus } from '../models/InboxEntry'
 import { SOURCE_APP, SOURCE_KI } from '../models/InboxEntry'
@@ -65,6 +66,8 @@ const messageCore = require('./order-message.core')
 const waCore = require('./whatsapp-antworten.core')
 const openingTable = require('./opening-hours.core')
 const kartenCore = require('./kundenkarte.core')
+const syncCore = require('./extern-sync.core')
+const publicCore = require('./extern-public.core')
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const { LIMITS } = waCore as {
@@ -1043,6 +1046,26 @@ export class EingangService {
         { field: 'text' }
       )
     }
+    // TASK-111: der Text geht an die VM und von dort in die App der Kundschaft -
+    // dieselbe Prüfung wie beim Senden (keine Links, keine Formatzeichen).
+    if (text !== '') {
+      const geprueft = syncCore.validateRueckfrage(text) as {
+        ok: boolean
+        code?: string
+      }
+      if (!geprueft.ok) {
+        return failure(
+          400,
+          'invalid_text',
+          geprueft.code === 'link'
+            ? 'Die Rückfrage darf keinen Link enthalten.'
+            : geprueft.code === 'zeichen'
+            ? 'Die Rückfrage enthält unzulässige Zeichen.'
+            : 'Bitte einen Text mit höchstens 500 Zeichen angeben.',
+          { field: 'text' }
+        )
+      }
+    }
     return getSequelize().transaction(async (transaction) => {
       const entry = await findEntry(id, transaction)
       if (!entry) return notFound<InboxEntryDto>()
@@ -1097,36 +1120,220 @@ export class EingangService {
       ? await Preorder.findAll({ where: { id: { [Op.in]: preorderIds } } })
       : []
     const byId = new Map(preorders.map((p) => [p.id, p]))
-    return rows.map((entry) => {
-      const stored = parseStored(entry) as {
-        items?: Array<{ name: string; quantity: number }>
-        pickupDate?: string
-        pickupTime?: string
-        estimate?: number | null
-      } | null
-      const preorder = entry.preorderId ? byId.get(entry.preorderId) : undefined
-      return {
-        id: entry.id,
-        reference: entry.reference,
-        status: kartenCore.appOrderStatus(entry),
-        eingegangenAm: iso(entry.receivedAt) as string,
-        positionen: (stored?.items ?? []).map((i) => ({
-          name: i.name,
-          menge: i.quantity,
-        })),
-        abholtag: stored?.pickupDate ?? null,
-        abholzeit: stored?.pickupTime ?? null,
-        summe: stored?.estimate ?? null,
-        rueckfrage: entry.status === 'neu' ? entry.appRueckfrage ?? null : null,
-        bestaetigt: preorder
-          ? {
-              abholtag: preorder.pickupDate,
-              abholzeit: preorder.pickupTime ?? null,
-              storniert: preorder.status === 'storniert',
-            }
-          : null,
-      }
+    return rows.map((entry) =>
+      appOrderDto(entry, entry.preorderId ? byId.get(entry.preorderId) : null)
+    )
+  }
+
+  /**
+   * TASK-111 §4.6: eine Bestellung, die die Box von der VM abgeholt hat, als
+   * Eintrag `source = app` im Eingang (ersetzt `ingestApp`). **Unsichere
+   * Eingabe:** die Box prüft sie noch einmal mit `validateAppOrder` in der
+   * Betriebsart `eingang` und mit dem eigenen Katalog.
+   *
+   * - **hart** ungültig (Form): kein Eintrag → `ungueltig`
+   * - **weich** (Artikel/Tag/Zeit/Vorlauf): Eintrag mit Problem-Codes in
+   *   `parsed.problems` (= „bitte prüfen“); ein Mensch entscheidet
+   * - Wiederholung (verlorene Quittung): derselbe Eintrag, nie ein zweiter
+   * - Grenzen („3 offen je Karte“, „30 offen“) zählt die VM; hier gibt es nur
+   *   den Sicherheitsdeckel beim Abholen (`extern-sync`)
+   * - keine Namen, Telefonnummern oder Texte in Log und Audit
+   */
+  async ingestVonVm(input: {
+    instanz: string
+    zeile: {
+      uid: string
+      kartennummer: string
+      bestellId: string
+      reference: string
+      eingabe: Record<string, unknown> | null
+      eingegangenAm: string
+    }
+    /** Der freigegebene hq-Katalog (mit Preisen), wie bisher für `validateAppOrder`. */
+    products: unknown[]
+  }): Promise<VmIngestResult> {
+    const { instanz, zeile } = input
+    const kunde = await ExternKunde.findOne({
+      where: { kartenNummer: zeile.kartennummer },
     })
+    if (!kunde) return { ergebnis: 'karte_unbekannt' }
+    const vmBestellung = `${instanz}:${zeile.uid}`
+    const messageId = `app:${kunde.id}:${zeile.bestellId}`
+    const bekannt = async (): Promise<VmIngestResult | null> => {
+      const hier = await InboxEntry.findOne({
+        where: {
+          source: SOURCE_APP,
+          [Op.or]: [{ vmBestellung }, { messageId }],
+        },
+      })
+      if (!hier) return null
+      // Neue VM-Instanz, dieselbe Bestellung der App (gleiche Karte und
+      // `bestellId`): der Status soll künftig zur neuen Instanz gehen.
+      const alt = hier.vmBestellung ?? ''
+      if (!alt.startsWith(`${instanz}:`) && !hier.anonymizedAt) {
+        try {
+          await hier.update({ vmBestellung })
+        } catch (error) {
+          if (!(error instanceof UniqueConstraintError)) throw error
+        }
+      }
+      return {
+        ergebnis: 'eingang',
+        reference: hier.reference,
+        created: false,
+        probleme: 0,
+      }
+    }
+    const schonDa = await bekannt()
+    if (schonDa) return schonDa
+    if (!zeile.eingabe) return { ergebnis: 'ungueltig', code: 'eingabe' }
+
+    const now = this.catalogue.now()
+    const eingegangen = syncCore.begrenzeEingegangenAm(
+      zeile.eingegangenAm,
+      now.getTime()
+    ) as { wert: string; begrenzt: boolean }
+    const parts = waCore.berlinParts(new Date(eingegangen.wert)) as {
+      date: string
+      time: string
+    }
+    const hours = new Map<string, { opens: string; closes: string } | null>()
+    const dates = new Set<string>()
+    for (let i = 0; i <= kartenCore.APP_ORDER_MAX_DAYS; i += 1) {
+      dates.add(kartenCore.addDays(parts.date, i) as string)
+    }
+    const wunsch = (zeile.eingabe as { abholtag?: unknown }).abholtag
+    if (typeof wunsch === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(wunsch)) {
+      dates.add(wunsch)
+    }
+    for (const date of dates) hours.set(date, await this.hoursOnDate(date))
+    const checked = kartenCore.validateAppOrder(
+      syncCore.eingabeFuerPruefung(zeile),
+      {
+        betriebsart: 'eingang',
+        products: publicCore.publicAssortment(input.products),
+        today: parts.date,
+        nowTime: parts.time,
+        hoursOn: (date: string) => hours.get(date) ?? null,
+      }
+    )
+    if (!checked.ok) {
+      return { ergebnis: 'ungueltig', code: String(checked.code ?? 'form') }
+    }
+    const order = checked.order as AppOrderInput
+    const problems: string[] = (
+      (checked.probleme ?? []) as Array<{ code: string }>
+    ).map((p) => p.code)
+    if (eingegangen.begrenzt) problems.push('eingegangen_zeit')
+
+    type Created = VmIngestResult
+    try {
+      return await getSequelize().transaction(async (transaction) => {
+        const reference = await uniqueAppReference(
+          async (ref) =>
+            (await InboxEntry.count({
+              where: { reference: ref },
+              transaction,
+            })) > 0,
+          (() => {
+            let first = true
+            return () => {
+              if (first && /^A-[A-Z0-9]{4}$/.test(zeile.reference)) {
+                first = false
+                return zeile.reference
+              }
+              first = false
+              return appReference()
+            }
+          })()
+        )
+        const parsed = {
+          reference,
+          items: order.items.map((i) => ({
+            name: i.name,
+            quantity: i.quantity,
+            note: null,
+            text: `${i.quantity}× ${i.name}`,
+          })),
+          pickupDate: order.pickupDate,
+          pickupTime: order.pickupTime,
+          place: 'Laden',
+          name: order.name,
+          note: order.note,
+          estimate: order.estimate,
+          unparsed: [],
+          problems,
+        }
+        const entry = await InboxEntry.create(
+          {
+            source: SOURCE_APP,
+            messageId,
+            reference,
+            phone: order.phone,
+            pushName: null,
+            rawText: appOrderText(parsed),
+            parsed: JSON.stringify(parsed),
+            status: 'neu',
+            receivedAt: new Date(eingegangen.wert),
+            externKundeId: kunde.id,
+            vmBestellung,
+          },
+          { transaction }
+        )
+        // Kein Name, kein Telefon, kein Text im Audit.
+        await audit(
+          null,
+          'create',
+          'eingang',
+          entry.id,
+          {
+            source: SOURCE_APP,
+            reference,
+            items: order.items.length,
+            probleme: problems.length,
+            quelle: 'vm',
+          },
+          { transaction, userId: null }
+        )
+        return {
+          ergebnis: 'eingang',
+          reference,
+          created: true,
+          probleme: problems.length,
+        } as Created
+      })
+    } catch (error) {
+      if (error instanceof UniqueConstraintError) {
+        const dup = await bekannt()
+        if (dup) return dup
+      }
+      throw error
+    }
+  }
+
+  /**
+   * TASK-111 §4.4: Snapshot `zeiten` - die Wochentabelle (wie
+   * `/oeffentlich/oeffnungszeiten`) und je Datum heute … heute + 45 die
+   * Öffnungszeit **inklusive Bäckereikalender** (`hoursOnDate`).
+   */
+  async zeitenFuerVm(today: string): Promise<{
+    zeiten: Record<string, { opens: string; closes: string } | null>
+    quelle: 'standard' | 'eingestellt'
+    abholtage: Record<string, { opens: string; closes: string } | null>
+  }> {
+    const stored = await this.openingHours()
+    const table = stored ?? standardOpeningHours()
+    const abholtage: Record<string, { opens: string; closes: string } | null> =
+      {}
+    for (let i = 0; i <= syncCore.ZEITEN_VORLAUF_TAGE; i += 1) {
+      const date = kartenCore.addDays(today, i) as string
+      abholtage[date] = await this.hoursOnDate(date)
+    }
+    return {
+      zeiten: publicCore.publicOpeningHours(table),
+      quelle: stored ? 'eingestellt' : 'standard',
+      abholtage,
+    }
   }
 
   // ------------------------------------------------ TASK-094: Öffnungszeiten
@@ -1974,6 +2181,55 @@ export interface AppOrderDto {
     abholzeit: string | null
     storniert: boolean
   } | null
+}
+
+/** TASK-111: Ergebnis von `ingestVonVm`. */
+export type VmIngestResult =
+  | {
+      ergebnis: 'eingang'
+      reference: string
+      created: boolean
+      probleme: number
+    }
+  | { ergebnis: 'ungueltig'; code: string }
+  | { ergebnis: 'karte_unbekannt' }
+
+/**
+ * Die Sicht der App auf einen Eintrag `source = app` (und seine Vorbestellung,
+ * falls übernommen): die **eine** Rechnung für `GET /kunde/bestellungen`
+ * (heute) und den Status-Push an die VM (TASK-111 §4.6).
+ */
+export function appOrderDto(
+  entry: InboxEntry,
+  preorder?: Preorder | null
+): AppOrderDto {
+  const stored = parseStored(entry) as {
+    items?: Array<{ name: string; quantity: number }>
+    pickupDate?: string
+    pickupTime?: string
+    estimate?: number | null
+  } | null
+  return {
+    id: entry.id,
+    reference: entry.reference,
+    status: kartenCore.appOrderStatus(entry),
+    eingegangenAm: iso(entry.receivedAt) as string,
+    positionen: (stored?.items ?? []).map((i) => ({
+      name: i.name,
+      menge: i.quantity,
+    })),
+    abholtag: stored?.pickupDate ?? null,
+    abholzeit: stored?.pickupTime ?? null,
+    summe: stored?.estimate ?? null,
+    rueckfrage: entry.status === 'neu' ? entry.appRueckfrage ?? null : null,
+    bestaetigt: preorder
+      ? {
+          abholtag: preorder.pickupDate,
+          abholzeit: preorder.pickupTime ?? null,
+          storniert: preorder.status === 'storniert',
+        }
+      : null,
+  }
 }
 
 const REFERENCE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'

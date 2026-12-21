@@ -508,3 +508,131 @@ export function loadZeiterfassungConfig(
     warnings,
   }
 }
+
+/**
+ * TASK-111 T3a: der Abgleich der Box mit der öffentlichen VM
+ * (`services/extern-sync`, Design §8.1). Standard **aus**: ohne `EXTERN_SYNC=an`
+ * geht keine einzige Anfrage hinaus.
+ *
+ * Ist er an und fehlt etwas oder ist es ungültig, startet der Dienst nicht:
+ * `fehler` nennt nur den **Namen** der Variable und was nicht stimmt, nie ihren
+ * Wert (die Adressen und Schlüsselpfade bleiben aus dem Journal heraus).
+ */
+export interface ExternSyncConfig {
+  aktiv: boolean
+  /** `https://<host>` ohne Pfad (nur Entwicklung: `http://127.0.0.1:<port>`). */
+  vmUrl: string | null
+  /** `EXTERN_BASIS_URL`: Präfix der Medien-Links (§6), Pflicht bei `aktiv`. */
+  basisUrl: string | null
+  intervallS: number
+  keyFile: string
+  vmPubFile: string
+  vmPubNeuFile: string
+  /** `EXTERN_VM_UNSICHER_LOKAL=1`: nur Entwicklung, erlaubt `http://127.0.0.1`. */
+  unsicherLokal: boolean
+  /** Ordner der Zustandsdateien (`extern-sync.ok` / `.fehler`) für `health.sh`. */
+  stateDir: string
+  fehler: string[]
+}
+
+export const DEFAULT_EXTERN_SYNC_INTERVALL_S = 60
+
+/** `https://host[:port]` ohne Pfad, Query, Zugangsdaten; sonst `null`. */
+export function parseSyncOrigin(
+  raw: string | undefined,
+  unsicherLokal: boolean
+): string | null {
+  const value = raw?.trim()
+  if (!value) return null
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return null
+  }
+  if (
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    (url.pathname !== '/' && url.pathname !== '') ||
+    value.endsWith('?') ||
+    value.endsWith('#')
+  )
+    return null
+  const lokal =
+    unsicherLokal && url.protocol === 'http:' && url.hostname === '127.0.0.1'
+  if (url.protocol !== 'https:' && !lokal) return null
+  if (!url.hostname) return null
+  return url.origin
+}
+
+export function loadExternSyncConfig(
+  env: NodeJS.ProcessEnv = process.env
+): ExternSyncConfig {
+  const fehler: string[] = []
+  const flag = (name: string): boolean => {
+    const v = env[name]?.trim().toLowerCase()
+    if (!v || ['0', 'false', 'off', 'no', 'aus'].includes(v)) return false
+    if (['1', 'true', 'on', 'yes', 'an'].includes(v)) return true
+    fehler.push(`${name} muss „an“ oder „aus“ sein.`)
+    return false
+  }
+  const aktiv = flag('EXTERN_SYNC')
+  const unsicherLokal = flag('EXTERN_VM_UNSICHER_LOKAL')
+  if (unsicherLokal && env['NODE_ENV']?.trim() === 'production') {
+    fehler.push(
+      'EXTERN_VM_UNSICHER_LOKAL ist im Betrieb (NODE_ENV=production) nicht erlaubt.'
+    )
+  }
+  const dir = env['EXTERN_SYNC_STATE_DIR']?.trim()
+  const dbPath = env['DB_PATH']?.trim()
+  const stateDir =
+    dir ||
+    (dbPath && dbPath !== ':memory:'
+      ? path.join(path.dirname(dbPath), 'state')
+      : '/var/lib/bakery/state')
+  const config: ExternSyncConfig = {
+    aktiv,
+    vmUrl: null,
+    basisUrl: null,
+    intervallS: DEFAULT_EXTERN_SYNC_INTERVALL_S,
+    keyFile:
+      env['EXTERN_SYNC_KEY_FILE']?.trim() || '/etc/bakery/extern-sync.key',
+    vmPubFile:
+      env['EXTERN_VM_PUBKEY_FILE']?.trim() || '/etc/bakery/extern-vm.pub',
+    vmPubNeuFile:
+      env['EXTERN_VM_PUBKEY_NEU_FILE']?.trim() ||
+      '/etc/bakery/extern-vm-neu.pub',
+    unsicherLokal,
+    stateDir,
+    fehler,
+  }
+  if (!aktiv) return { ...config, fehler: [] }
+  const vmUrl = parseSyncOrigin(env['EXTERN_VM_URL'], unsicherLokal)
+  if (!vmUrl) {
+    fehler.push(
+      'EXTERN_VM_URL fehlt oder ist ungültig (nur https://<host> ohne Pfad).'
+    )
+  }
+  const basisUrl = parseSyncOrigin(env['EXTERN_BASIS_URL'], unsicherLokal)
+  if (!basisUrl) {
+    fehler.push(
+      'EXTERN_BASIS_URL fehlt oder ist ungültig (Pflicht, nur https://<host> ohne Pfad).'
+    )
+  }
+  const rawInterval = env['EXTERN_SYNC_INTERVALL_S']?.trim()
+  if (rawInterval) {
+    const n = Number(rawInterval)
+    if (!Number.isInteger(n) || n < 15 || n > 3600) {
+      fehler.push(
+        'EXTERN_SYNC_INTERVALL_S muss eine ganze Zahl von 15 bis 3600 sein.'
+      )
+    } else {
+      config.intervallS = n
+    }
+  }
+  config.vmUrl = vmUrl
+  config.basisUrl = basisUrl
+  return config
+}

@@ -235,4 +235,10 @@ export const MIGRATIONS: MigrationEntry[] = [
     name: '20271020000000-kunden-app.js',
     module: require('../../migrations/20271020000000-kunden-app.js'),
   },
+  {
+    // TASK-111 T3a: Abgleich der Box mit der VM - extern_sync_gesendet,
+    // kunden_karten.qr_schluessel, eingang_entries.vm_bestellung, additive
+    name: '20271110000000-extern-sync.js',
+    module: require('../../migrations/20271110000000-extern-sync.js'),
+  },
 ]

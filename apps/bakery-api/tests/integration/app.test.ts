@@ -87,6 +87,7 @@ describe('createTestApp', () => {
       '20271001000200-beitrag-medien-herkunft.js',
       '20271010000000-geschaeftskunden-partner.js',
       '20271020000000-kunden-app.js',
+      '20271110000000-extern-sync.js',
     ])
   })
 })
