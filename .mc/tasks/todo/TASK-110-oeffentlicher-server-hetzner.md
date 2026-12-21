@@ -56,10 +56,12 @@ Die Pi-Seite (Caddy, `install.sh`, `bakery.env`, Tunnel-Unit) gehört **nicht** 
 5. `relay-selbsttest`, von außen 503/404 prüfen
 6. AVV in der Hetzner-Konsole abschließen; optional Port 22 in der Hetzner-Cloud-Firewall einschränken
 
-## Nächster Schritt (eigener Task/PR)
+## Nächster Schritt: TASK-111
 
-Kleine öffentliche App auf der VM (`reverse_proxy 127.0.0.1:<Port>` an der markierten Stelle) mit eigener
-Datenbank, dazu der von der Box ausgelöste Abgleich (nur ausgehendes HTTPS).
+Kleine öffentliche App auf der VM (`reverse_proxy 127.0.0.1:5010` an der markierten Stelle) mit eigener
+Datenbank, dazu der von der Box ausgelöste Abgleich (nur ausgehendes HTTPS). Design:
+[docs/konzepte/oeffentlicher-server-vm.md](../../../docs/konzepte/oeffentlicher-server-vm.md), Bauschritte:
+[TASK-111](./TASK-111-oeffentliche-app-auf-der-vm.md).
 
 ## Fertig, wenn
 
