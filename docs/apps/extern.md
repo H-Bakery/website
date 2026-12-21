@@ -1,7 +1,7 @@
 # Kunden-App und Partnerportal - Gerüst (TASK-104)
 
 Zwei statische Next.js-Apps auf GitHub Pages, gemeinsame Bausteine in einer Lib. Die Daten kommen
-von der schmalen öffentlichen API ([api/extern.md](../api/extern.md)).
+von der öffentlichen API auf der VM ([api/extern.md](../api/extern.md)), nie von der Box.
 
 | Projekt                     | Pfad auf der Seite | Port (dev) | Inhalt                                                                                                       |
 | --------------------------- | ------------------ | ---------- | ------------------------------------------------------------------------------------------------------------ |
@@ -11,11 +11,15 @@ von der schmalen öffentlichen API ([api/extern.md](../api/extern.md)).
 
 ## Bauen und lokal ausprobieren
 
+Die Apps sprechen die **VM-App** an (`apps/bakery-api/src/vm`, `nx run bakery-api:serve-vm`, Port
+5010), nicht die Box-API. Lokal läuft dazu eine Box, die mit der VM abgleicht; das ganze Zusammenspiel
+steht in [development.md](../development.md#box-vm-und-kunden-app-zusammen).
+
 ```bash
-# API mit eingeschaltetem Zugang (Entwicklung): EXTERN_API=an EXTERN_CORS_ORIGINS=http://localhost:4225 npx nx serve bakery-api
-npx nx serve bakery-partner            # http://localhost:4225, API: NEXT_PUBLIC_EXTERN_API_URL, sonst http://localhost:5000
+npx nx run bakery-api:serve-vm         # VM-App, Port 5010, Temp-Datenbank, CORS an (kein Caddy davor)
+NEXT_PUBLIC_EXTERN_API_URL=http://127.0.0.1:5010 npx nx serve bakery-partner   # http://localhost:4225
 # Export für die Seite (Unterpfad + API-Adresse zur Bauzeit):
-EXTERN_BASE_PATH=/partner NEXT_PUBLIC_EXTERN_API_URL=https://api.example.test npx nx build bakery-partner
+EXTERN_BASE_PATH=/partner NEXT_PUBLIC_EXTERN_API_URL=https://api.xn--bckerei-heusser-0kb.de npx nx build bakery-partner
 ```
 
 - `EXTERN_BASE_PATH` (`/app`, `/partner`): Unterpfad des Exports; `NEXT_PUBLIC_EXTERN_API_URL`: die API
@@ -35,9 +39,14 @@ Lib-Tokens nutzt sie nicht. Die Karte liegt im `localStorage` (`bakery-kunde-kar
 rechnet `kundenkarte.core.js` im Browser.
 
 ```bash
-EXTERN_API=an EXTERN_CORS_ORIGINS=http://localhost:4224 npx nx serve bakery-api
-NEXT_PUBLIC_EXTERN_API_URL=http://localhost:5000 npx nx serve bakery-app   # http://localhost:4224
+npx nx run bakery-api:serve-vm
+NEXT_PUBLIC_EXTERN_API_URL=http://127.0.0.1:5010 KUNDENAPP_START=an npx nx serve bakery-app   # http://localhost:4224
 ```
+
+Ohne `KUNDENAPP_START=an` zeigt jede Seite das Banner „Vorschau – die App ist noch nicht in Betrieb.“. Die App
+ist bis zum Start der Kundschaft (Schritte des Inhabers in TASK-111) nicht freigegeben.
+Bestellen, „bestätigt“ und die Theke gibt es erst, wenn eine Box mit der VM abgleicht; eine Ende-zu-Ende-
+Suite dafür liegt in `apps-e2e/`.
 
 ## Die Lib
 
