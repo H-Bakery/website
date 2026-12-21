@@ -38,6 +38,8 @@ const ownerCards = [...shopCards, 'Kasse', 'Rest & Abgleich']
 let openInbox: unknown[] = []
 /** Antworten zu übernommenen Einträgen (TASK-094). */
 let inboxReplies: unknown[] = []
+/** Antwort von `/api/extern-sync/status` (TASK-111); Standard: Abgleich aus. */
+let externSync: unknown = { aktiv: false }
 
 function renderHeute(
   overrides: Parameters<typeof fakeSession>[0],
@@ -68,6 +70,7 @@ function loadFixture(url: string) {
   }
   if (url === '/api/eingang?status=neu') return answer(openInbox)
   if (url === '/api/eingang/antworten') return answer(inboxReplies)
+  if (url === '/api/extern-sync/status') return answer(externSync)
   if (url === '/api/partners') return answer([])
   if (url === '/api/rest')
     return answer({ status: 'ok', summary: { countedRows: 0, rows: 4 } })
@@ -87,6 +90,7 @@ beforeEach(() => {
   jest.useFakeTimers({ now: new Date(2026, 0, 6, 12) })
   openInbox = []
   inboxReplies = []
+  externSync = { aktiv: false }
   mockGet.mockReset().mockImplementation(async (url) => loadFixture(url))
 })
 afterEach(() => {
@@ -426,4 +430,46 @@ it('zeigt auf der Kachel „Antwort da“, auch für übernommene Bestellungen',
 it('zeigt „Nichts offen.“, wenn der Eingang leer ist', async () => {
   renderHeute({ role: 'verkauf', sessionKind: 'station' }, syntheticReport)
   expect(await screen.findByText('Nichts offen.')).toBeVisible()
+})
+
+describe('Hinweis zum Abgleich mit dem öffentlichen Server (TASK-111)', () => {
+  const hinweis =
+    'Online-Bestellungen kommen gerade nicht an (letzter Abgleich 11:40).'
+
+  it('zeigt bei gestörtem Abgleich den Hinweis (Inhaber und Verkauf)', async () => {
+    externSync = { aktiv: true, laeuft: true, gestoert: true, hinweis }
+    for (const role of ['inhaber', 'verkauf'] as const) {
+      const { unmount } = renderHeute({ role, sessionKind: 'station' })
+      expect(await screen.findByText(hinweis)).toBeVisible()
+      unmount()
+    }
+  })
+
+  it('bleibt still: Abgleich aus, in Ordnung, Fehler beim Laden, Backstube', async () => {
+    for (const antwort of [
+      { aktiv: false },
+      { aktiv: true, laeuft: true, gestoert: false, hinweis: null },
+    ]) {
+      externSync = antwort
+      const { unmount } = renderHeute({
+        role: 'inhaber',
+        sessionKind: 'station',
+      })
+      await screen.findByText(/API erreichbar/)
+      expect(screen.queryByTestId('extern-sync-hinweis')).toBeNull()
+      unmount()
+    }
+    mockGet.mockImplementation(async (url) => {
+      if (url === '/api/extern-sync/status') throw new Error('kaputt')
+      return loadFixture(url)
+    })
+    const kaputt = renderHeute({ role: 'inhaber', sessionKind: 'station' })
+    await screen.findByText(/API erreichbar/)
+    expect(screen.queryByTestId('extern-sync-hinweis')).toBeNull()
+    kaputt.unmount()
+    externSync = { aktiv: true, gestoert: true, hinweis }
+    mockGet.mockClear().mockImplementation(async (url) => loadFixture(url))
+    renderHeute({ role: 'backstube', sessionKind: 'station' })
+    expect(mockGet).not.toHaveBeenCalledWith('/api/extern-sync/status')
+  })
 })

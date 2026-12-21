@@ -12,6 +12,7 @@ import {
   PageSection,
 } from '../../components/layout'
 import TargetsTile from '../../components/targets/TargetsTile'
+import ExternSyncHinweis from './ExternSyncHinweis'
 import { abhollisteHref, waitingForPickup } from '../../lib/abholliste'
 import {
   DELTAS_PENDING_MAX_RELOADS,
@@ -356,6 +357,7 @@ export default function HeuteClient({ latestReport, reportsAvailable }: Props) {
         year: 'numeric',
       })}
     >
+      {(role === 'inhaber' || role === 'verkauf') && <ExternSyncHinweis />}
       {today && (
         <Box
           key={today}

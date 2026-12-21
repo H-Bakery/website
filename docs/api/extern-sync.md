@@ -465,3 +465,17 @@ unlesbaren Zeile `null`).
 | `SNAPSHOT_MAX_ALTER_TAGE`                         | 7          | älter: keine Bestellungen mehr             |
 | `BOX_STILL_MIN`                                   | 15         | ohne `hallo`: keine Bestellungen für heute |
 | `MEDIEN_TTL_MIN` / `MEDIEN_MAX_MB`                | 60 / 2048  | Link-Dauer, Gesamtgrenze der Medien        |
+
+## Stand des Abgleichs in der Verwaltung (Box, TASK-111 T3b)
+
+Nicht Teil des Vertrags mit der VM, sondern die Schnittstelle der Box-API für die Verwaltung
+(`routes/extern-sync.routes.ts`, hinter dem Guard). Keine Kundendaten: nur Zeiten, Zähler, Codes und feste
+Sätze (Kartennummern fehlen, die Konflikte erscheinen nur als Zahl).
+
+- `GET /api/extern-sync/status` (verkauf, inhaber): `{ aktiv, laeuft, gestoert, letzterErfolg, hinweis }`.
+  `aktiv` = `EXTERN_SYNC=an`, `laeuft` = der Abgleich ist gestartet, `gestoert` = nicht gestartet oder der
+  letzte Erfolg ist älter als 10 Minuten (oder noch nie gelungen und der letzte Lauf fehlgeschlagen).
+  `hinweis` ist der Satz für „Heute“. Der Inhaber bekommt zusätzlich `letzterFehler`, `alarme`,
+  `wartend`, `aeltesteWartendeAm`, `vm`, `snapshots`, `ereignisse`, `kartenKonflikte`.
+  Ohne `EXTERN_SYNC=an`: `aktiv: false`, sonst nichts.
+- `POST /api/extern-sync/jetzt` (inhaber): einen Lauf sofort. `409 abgleich_aus`, wenn ausgeschaltet.

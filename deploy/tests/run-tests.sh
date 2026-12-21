@@ -1175,6 +1175,26 @@ expect 1 "hq-token: älter als 70 min" env HEALTH_CHECKS="hq-token" GH_APP_ID=12
 expect 0 "hq-token: fester HQ_GITHUB_TOKEN -> übersprungen" env HEALTH_CHECKS="hq-token" GH_APP_ID=123456 HQ_GITHUB_TOKEN=fest HQ_GITHUB_TOKEN_FILE="$TOKF" "$SCRIPTS/health.sh"
 touch "$TOKF"
 expect 0 "hq-token: frisch" env HEALTH_CHECKS="hq-token" GH_APP_ID=123456 HQ_GITHUB_TOKEN_FILE="$TOKF" "$SCRIPTS/health.sh"
+
+# Abgleich mit der VM (TASK-111): nur mit EXTERN_SYNC=an; Alter von extern-sync.ok
+rm -f "$STATE_DIR/extern-sync.ok" "$STATE_DIR/extern-sync.fehler"
+expect 0 "extern-sync: ohne EXTERN_SYNC=an übersprungen (auch ohne Datei)" env -u EXTERN_SYNC HEALTH_CHECKS="extern-sync" "$SCRIPTS/health.sh"
+check "Log: übersprungen" log_has "Abgleich-Prüfung übersprungen"
+expect 0 "extern-sync: EXTERN_SYNC=aus übersprungen" env EXTERN_SYNC=aus HEALTH_CHECKS="extern-sync" "$SCRIPTS/health.sh"
+expect 1 "extern-sync: ' An ' mit Leerzeichen wird geprüft (gestört ohne ok-Datei)" env EXTERN_SYNC=" An " HEALTH_CHECKS="extern-sync" "$SCRIPTS/health.sh"
+check "Log: ' An ' gestört" log_has "Abgleich mit dem öffentlichen Server: GESTÖRT"
+expect 1 "extern-sync: an, aber noch nie gelaufen -> gestört" env EXTERN_SYNC=an HEALTH_CHECKS="extern-sync" "$SCRIPTS/health.sh"
+check "Log: noch nie erfolgreich" log_has "Abgleich mit dem öffentlichen Server: GESTÖRT - Abgleich mit dem öffentlichen Server: noch nie erfolgreich"
+echo "2027-03-02T12:00:00.000Z" >"$STATE_DIR/extern-sync.ok"
+expect 0 "extern-sync: frisch" env EXTERN_SYNC=an HEALTH_CHECKS="extern-sync" "$SCRIPTS/health.sh"
+touch -t 202001010000 "$STATE_DIR/extern-sync.ok"
+printf 'Der öffentliche Server ist nicht erreichbar.\nZweiter Satz.\n' >"$STATE_DIR/extern-sync.fehler"
+expect 1 "extern-sync: zu alt -> gestört" env EXTERN_SYNC=an HEALTH_CHECKS="extern-sync" "$SCRIPTS/health.sh"
+check "Log nennt Alter und den ersten Satz des Fehlers" log_has "Abgleich mit dem öffentlichen Server: letzter Erfolg vor .* - Der öffentliche Server ist nicht erreichbar\\."
+log_lacks() { ! log_has "$1"; }
+check "Log nennt nicht den zweiten Satz" log_lacks "Zweiter Satz"
+expect 0 "extern-sync: eigene Grenze (EXTERN_SYNC_MAX_AGE_MIN) hoch genug -> ok" env EXTERN_SYNC=an EXTERN_SYNC_MAX_AGE_MIN=99999999 HEALTH_CHECKS="extern-sync" "$SCRIPTS/health.sh"
+rm -f "$STATE_DIR/extern-sync.ok" "$STATE_DIR/extern-sync.fehler"
 check "Token nicht im Log" sh -c "! grep -q ghs_synthetic '$TEST_TMP/last.log'"
 
 # HTTPS über "Caddy" (Stub mit selbst signiertem Zertifikat auf P_TLS)

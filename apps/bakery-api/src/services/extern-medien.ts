@@ -23,8 +23,7 @@
 import * as crypto from 'crypto'
 import * as fs from 'fs'
 
-import { Router } from 'express'
-
+import { SyncClient, SyncError } from './extern-sync/client'
 import { ChannelError } from './meta/graph'
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -32,18 +31,6 @@ const core = require('./extern-sync.core')
 
 /** Zuschnitt der Datei: Original, Instagram-Feed oder -Story (nur Bilder unterscheiden sich). */
 export type MedienVariante = 'original' | 'feed' | 'story'
-
-/** Altlast der signierten Box-Links (TASK-102); nur noch für die Stubs, bis `app.ts` bereinigt ist (T3b). */
-export interface MedienDatei {
-  path: string
-  mime: string
-  size: number
-}
-export interface MedienLink {
-  medienId: number
-  beitragId: number
-  variante: MedienVariante
-}
 
 /** Eine Anfrage an `/api/sync/v1/medien…`. */
 export interface MedienAnfrage {
@@ -145,87 +132,59 @@ export interface VmTransportOptions {
   vmKeys: crypto.KeyObject[]
   fetch?: typeof fetch
   now?: () => Date
+  /** Zuletzt abgeglichene Instanz der VM (Pinnung); fehlt sie, gilt die erste gesehene. */
+  instanz?: () => Promise<string | null> | string | null
 }
 
-async function leseBegrenzt(res: Response): Promise<Buffer> {
-  const laenge = Number(res.headers.get('content-length') ?? '0')
-  if (laenge > ANTWORT_MAX_BYTES) throw ungueltigeAntwort()
-  if (!res.body) return Buffer.alloc(0)
-  const teile: Buffer[] = []
-  let summe = 0
-  const reader = res.body.getReader()
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    summe += value.length
-    if (summe > ANTWORT_MAX_BYTES) {
-      await reader.cancel().catch(() => undefined)
+/**
+ * Signierter, ausgehender Client für die Medien-Aufrufe. Er nutzt denselben
+ * Client wie der Abgleich (`services/extern-sync/client.ts`): Signatur, kein
+ * Redirect, TLS-Prüfung, Antwortgrenze und **Pinnung der Instanz** - wechselt
+ * die VM-Datenbank, wird die Antwort verworfen. `instanz` liefert die zuletzt
+ * vollständig abgeglichene Instanz (leer = noch keine bekannt).
+ */
+export function erstelleVmTransport(opts: VmTransportOptions): MedienTransport {
+  const client = new SyncClient({
+    baseUrl: opts.vmUrl,
+    keys: () => ({ privat: opts.privateKey, vm: opts.vmKeys }),
+    fetch: opts.fetch,
+    now: opts.now,
+  })
+  const prefix = `${core.SYNC_PFAD}`
+  return async (req) => {
+    if (!req.pfad.startsWith(`${prefix}/`)) throw ungueltigeAntwort()
+    // je Aufruf übergeben, nicht am gemeinsamen Client gesetzt (parallele Uploads)
+    const instanz = (await opts.instanz?.()) ?? undefined
+    try {
+      const a = await client.anfrage(
+        req.methode,
+        req.pfad.slice(prefix.length),
+        {
+          body: req.json,
+          raw: req.json === undefined ? req.body ?? undefined : undefined,
+          timeoutMs: req.timeoutMs,
+          signal: req.signal,
+          instanz,
+        }
+      )
+      return { status: a.status, json: a.body }
+    } catch (error) {
+      // Gültig signierter Fehlerstatus der VM: nur der Status zählt.
+      if (
+        error instanceof SyncError &&
+        error.status !== undefined &&
+        [
+          'fehlerstatus',
+          'abgewiesen',
+          'gebremst',
+          'vm_nicht_erreichbar',
+        ].includes(error.code)
+      ) {
+        return { status: error.status, json: null }
+      }
+      if (req.signal?.aborted) throw aufgegeben()
       throw ungueltigeAntwort()
     }
-    teile.push(Buffer.from(value))
-  }
-  return Buffer.concat(teile)
-}
-
-/** Signierter, ausgehender Client für die Medien-Aufrufe (kein Redirect, TLS-Prüfung an). */
-export function erstelleVmTransport(opts: VmTransportOptions): MedienTransport {
-  const doFetch = opts.fetch ?? fetch
-  const now = opts.now ?? (() => new Date())
-  return async (req) => {
-    const bytes =
-      req.json !== undefined
-        ? Buffer.from(JSON.stringify(req.json), 'utf8')
-        : req.body
-    const nonce = crypto.randomBytes(16).toString('base64url')
-    const zeit = String(Math.floor(now().getTime() / 1000))
-    const inhalt = core.inhaltHash(bytes ?? Buffer.alloc(0))
-    const text = core.signaturText('anfrage', {
-      methode: req.methode,
-      pfad: req.pfad,
-      zeit,
-      nonce,
-      inhalt,
-    })
-    const headers: Record<string, string> = {
-      'X-Bakery-Zeit': zeit,
-      'X-Bakery-Nonce': nonce,
-      'X-Bakery-Inhalt': inhalt,
-      'X-Bakery-Signatur': core.signiere(opts.privateKey, text),
-      Accept: 'application/json',
-    }
-    if (bytes) {
-      headers['Content-Type'] =
-        req.json !== undefined ? 'application/json' : 'application/octet-stream'
-    }
-    const res = await doFetch(`${opts.vmUrl}${req.pfad}`, {
-      method: req.methode,
-      headers,
-      body: bytes ? new Uint8Array(bytes) : undefined,
-      redirect: 'error',
-      signal: zweiSignale(AbortSignal.timeout(req.timeoutMs), req.signal),
-    })
-    const antwort = await leseBegrenzt(res)
-    const kopf = Object.fromEntries(res.headers.entries())
-    const geprueft = core.pruefeAntwort({
-      headers: kopf,
-      status: res.status,
-      nonce,
-      bodyBytes: antwort,
-      schluessel: opts.vmKeys,
-    })
-    if (!geprueft.ok) throw ungueltigeAntwort()
-    let json: unknown = null
-    if (antwort.length > 0) {
-      if (!/^application\/json/i.test(kopf['content-type'] ?? '')) {
-        throw ungueltigeAntwort()
-      }
-      try {
-        json = JSON.parse(antwort.toString('utf8'))
-      } catch {
-        throw ungueltigeAntwort()
-      }
-    }
-    return { status: res.status, json }
   }
 }
 
@@ -279,7 +238,18 @@ function transportAusUmgebung(
       vmKeys.push(core.ladeSchluessel(fs.readFileSync(neu), 'public'))
     }
     return {
-      transport: erstelleVmTransport({ vmUrl, privateKey, vmKeys, now }),
+      transport: erstelleVmTransport({
+        vmUrl,
+        privateKey,
+        vmKeys,
+        now,
+        instanz: async () => {
+          // Erst zur Laufzeit: die Datenbank gehört der Box, nicht diesem Modul.
+          // eslint-disable-next-line @typescript-eslint/no-var-requires
+          const { ladeZustand } = require('./extern-sync/zustand')
+          return (await ladeZustand()).instanz as string | null
+        },
+      }),
       problem: null,
     }
   } catch {
@@ -637,11 +607,6 @@ export class ExternMedien {
       // Der Link läuft spätestens nach einer Stunde von selbst ab.
       return false
     }
-  }
-
-  /** Veraltet: Die Box liefert keine Medien mehr selbst aus (bis `app.ts` bereinigt ist, T3b). */
-  router(_find?: (link: MedienLink) => Promise<MedienDatei | null>): Router {
-    return Router()
   }
 }
 

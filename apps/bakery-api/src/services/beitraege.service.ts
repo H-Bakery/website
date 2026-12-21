@@ -37,7 +37,6 @@ import {
 import { AdapterMap, createTestAdapter } from './beitraege-adapter'
 import { KanalStatus, MetaKanaele } from './beitraege-kanaele'
 import { type BildProfil, bildAbleiten } from './beitraege-bild'
-import type { MedienDatei, MedienLink } from './extern-medien'
 import { ChannelError } from './meta/graph'
 import type { Failure, Result } from './preorders.service'
 
@@ -266,15 +265,6 @@ export class BeitraegeService {
   /** `app.ts` hängt die Quellen für den Tageskontext ein (Backzettel, Kalender). */
   useSources(sources: DaySources): void {
     this.sources = sources
-  }
-
-  /**
-   * Veraltet (TASK-111 T5): die Box liefert keine Medien mehr selbst aus, Meta
-   * holt sie von der VM. Bleibt als Stub, bis `app.ts` den Router nicht mehr
-   * einhängt (T3b); antwortet für jeden Link „nicht gefunden“.
-   */
-  async externMedienDatei(_link: MedienLink): Promise<MedienDatei | null> {
-    return null
   }
 
   /**

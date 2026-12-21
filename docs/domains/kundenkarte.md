@@ -5,8 +5,15 @@ Registrierung: Stempel sammeln, Rabatt-Gutscheine zeigen, vorbestellen. Gestempe
 nur an der Theke in der Verwaltung („Kundenkarte scannen“).
 
 **Code:** Regeln `apps/bakery-api/src/services/kundenkarte.core.js` (eine Quelle für API, App und
-Tests); Dienst `kundenkarte.service.ts`; Routen `routes/kunden-app.routes.ts`; Bestellungen über den
-Eingang (`eingang.service.ts`, `source = app`). Verwaltung: `app/admin/kundenkarte/` (Theke) und
+Tests); Dienst `kundenkarte.service.ts`; Theke und Inhaber `routes/kundenkarten.routes.ts`; Bestellungen über den
+Eingang (`eingang.service.ts`, `source = app`).
+
+**Seit TASK-111 (T3b)** legt die **VM** Karten an, führt die Anmeldung und nimmt Bestellungen entgegen
+(`src/vm`); die Box hat keine Kundenwege (`/api/extern/kunde/*`) mehr. Karten kommen über den
+Abgleich (`services/extern-sync`) in die Box-Datenbank, mit dem `qr_schluessel` der VM. Die Theke prüft
+damit den Prüfcode; scannt sie eine unbekannte Karte, holt die Box sie sofort ab (höchstens alle 10 s).
+Sperrt der Inhaber eine Karte, stößt die Box den Abgleich an, und die VM beendet danach die Sitzungen.
+Die Abschnitte unten beschreiben das Verhalten der Kundschaft; es gilt unverändert, nur auf der VM. Verwaltung: `app/admin/kundenkarte/` (Theke) und
 `app/admin/kundenkarte/einstellungen/` (Inhaber). Design: `docs/design/kunden-und-partner/`.
 
 ## Karte

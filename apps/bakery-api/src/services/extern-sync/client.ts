@@ -160,6 +160,10 @@ export class SyncClient {
       body?: unknown
       raw?: Buffer
       timeoutMs?: number
+      /** Abbruch von außen (Medien-Upload). */
+      signal?: AbortSignal
+      /** Erwartete Instanz nur für diese Anfrage (statt `erwarteteInstanz`). */
+      instanz?: string
     } = {}
   ): Promise<SyncAntwort> {
     const keys = this.options.keys()
@@ -207,7 +211,12 @@ export class SyncClient {
         headers,
         body: koerper ? new Uint8Array(koerper) : undefined,
         redirect: 'error',
-        signal: AbortSignal.timeout(opt.timeoutMs ?? ANFRAGE_TIMEOUT_MS),
+        signal: opt.signal
+          ? AbortSignal.any([
+              AbortSignal.timeout(opt.timeoutMs ?? ANFRAGE_TIMEOUT_MS),
+              opt.signal,
+            ])
+          : AbortSignal.timeout(opt.timeoutMs ?? ANFRAGE_TIMEOUT_MS),
       })
     } catch (error) {
       const name = (error as { name?: string } | null)?.name
@@ -246,7 +255,7 @@ export class SyncClient {
       nonce,
       bodyBytes: bytes,
       schluessel: keys.vm,
-      instanz: this.erwarteteInstanz,
+      instanz: opt.instanz ?? this.erwarteteInstanz,
     }) as
       | { ok: true; value: { instanz: string; gewechselt: boolean } }
       | { ok: false }

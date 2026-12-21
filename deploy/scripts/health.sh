@@ -18,6 +18,11 @@
 #               (70) - es gilt 60 min, bakery-hq-token.timer erneuert alle 30 min.
 #               Übersprungen (zählt als ok) ohne GH_APP_ID oder HQ_GITHUB_TOKEN_FILE
 #               und mit festem HQ_GITHUB_TOKEN.
+#   extern-sync Abgleich mit der öffentlichen VM (TASK-111): `extern-sync.ok` (schreibt die
+#               API nach jedem gelungenen Lauf) jünger als EXTERN_SYNC_MAX_AGE_MIN (10).
+#               Nur mit EXTERN_SYNC=an in bakery.env, sonst übersprungen (zählt als ok).
+#               Der Grund kommt als fester deutscher Satz aus `extern-sync.fehler`
+#               (Zähler und Codes, nie Namen, Texte oder Adressen).
 #   disk        Belegung von BAKERY_VAR unter DISK_MAX_PERCENT (90)
 #   tls         HTTPS über Caddy wie ein Gerät im WLAN: https://HEALTH_TLS_HOST/
 #               (im LAN-HTTP-Betrieb bis Q2 bleibt HEALTH_TLS_HOST leer)
@@ -49,7 +54,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/lib.sh"
 load_env_files
 
-HEALTH_CHECKS="${HEALTH_CHECKS:-api management backup hq-sync hq-token disk tls}"
+HEALTH_CHECKS="${HEALTH_CHECKS:-api management backup hq-sync hq-token extern-sync disk tls}"
 HEALTH_TLS_HOST="${HEALTH_TLS_HOST:-}"
 HEALTH_TLS_PORT="${HEALTH_TLS_PORT:-443}"
 HEALTH_TLS_MIN_DAYS="${HEALTH_TLS_MIN_DAYS:-14}"
@@ -64,6 +69,7 @@ BACKUP_DIR="${BACKUP_DIR:-$BAKERY_VAR/backup}"
 BACKUP_MAX_AGE_HOURS="${BACKUP_MAX_AGE_HOURS:-36}"
 HQ_SYNC_MAX_AGE_MIN="${HQ_SYNC_MAX_AGE_MIN:-90}"
 HQ_TOKEN_MAX_AGE_MIN="${HQ_TOKEN_MAX_AGE_MIN:-70}"
+EXTERN_SYNC_MAX_AGE_MIN="${EXTERN_SYNC_MAX_AGE_MIN:-10}"
 DISK_MAX_PERCENT="${DISK_MAX_PERCENT:-90}"
 MAINTENANCE_MAX_MIN="${MAINTENANCE_MAX_MIN:-30}"
 
@@ -150,6 +156,28 @@ check_hq_token() {
   return 1
 }
 
+# Abgleich mit der VM (TASK-111, Design §8.3): ohne EXTERN_SYNC=an gibt es nichts
+# zu prüfen. Sonst muss `extern-sync.ok` frisch sein; die Meldung nennt nur den
+# ersten Satz aus `extern-sync.fehler` (feste Sätze der API, keine Werte).
+check_extern_sync() {
+  case "$(printf '%s' "${EXTERN_SYNC:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" in
+  an | 1 | true | on | yes) ;;
+  *)
+    log "Abgleich-Prüfung übersprungen (EXTERN_SYNC nicht an)"
+    return 0
+    ;;
+  esac
+  local dir="${EXTERN_SYNC_STATE_DIR:-$STATE_DIR}" reason cause=""
+  if reason="$(check_age "$dir/extern-sync.ok" $((EXTERN_SYNC_MAX_AGE_MIN * 60)) "Abgleich mit dem öffentlichen Server")"; then
+    return 0
+  fi
+  if [ -r "$dir/extern-sync.fehler" ]; then
+    cause="$(head -n 1 "$dir/extern-sync.fehler" 2>/dev/null | tr -d '\r' | cut -c1-200)" || cause=""
+  fi
+  echo "$reason${cause:+ - $cause}"
+  return 1
+}
+
 check_disk() {
   local used
   used="$(df -P "$BAKERY_VAR" | awk 'NR == 2 { gsub("%", "", $5); print $5 }')"
@@ -208,6 +236,7 @@ run_check() {
   alarm) check_alarm ;;
   hq-sync) check_age "$STATE_DIR/hq-sync.ok" $((HQ_SYNC_MAX_AGE_MIN * 60)) "hq-Sync" ;;
   hq-token) check_hq_token ;;
+  extern-sync) check_extern_sync ;;
   disk) check_disk ;;
   tls) check_tls ;;
   *)
@@ -224,6 +253,7 @@ label_for() {
   backup) echo "Backup" ;;
   hq-sync) echo "hq-Sync" ;;
   hq-token) echo "GitHub-Token (hq)" ;;
+  extern-sync) echo "Abgleich mit dem öffentlichen Server" ;;
   disk) echo "Speicherplatz" ;;
   tls) echo "HTTPS/Zertifikat" ;;
   alarm) echo "Alarmkanal" ;;

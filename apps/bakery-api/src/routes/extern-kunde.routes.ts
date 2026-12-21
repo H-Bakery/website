@@ -14,7 +14,8 @@
  *                              offene insgesamt (429)
  *   Buchen kann die App **nicht** - dafür gibt es hier keinen Endpunkt.
  *
- * Kopie des `kind`-Teils von `kunden-app.routes.ts`; die alte Datei löscht T3b.
+ * früher der `kind`-Teil von `kunden-app.routes.ts` (seit T3b gelöscht); Theke/Inhaber
+ * liegen in `kundenkarten.routes.ts`.
  * Die Routen (Bremsen, Antwortformen, Fehlertexte) stehen nur hier; was
  * gespeichert wird, entscheidet der Store. Diese Datei kennt weder Modelle
  * noch Dienste der Box.

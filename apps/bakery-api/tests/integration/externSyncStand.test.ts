@@ -1,9 +1,12 @@
 /**
- * TASK-111 T1: `composeStand` (auf der VM) ergibt für dieselben Daten dasselbe
- * wie `GET /api/extern/kunde/karte` auf der Box (`KundenkarteService.stand()`).
- * Die Box-Seite rechnet `zustandAusBuchungen` aus der Datenbank, die VM-Seite
- * `composeStand` aus Snapshot + Zustand. Synthetische Daten.
+ * TASK-111 T1: `composeStand` (auf der VM) ergibt für Buchungen, die an der
+ * Theke der Box entstanden sind, den erwarteten Stand der App. Die Box rechnet
+ * `zustandAusBuchungen` aus der Datenbank, die VM-Seite `composeStand` aus
+ * Snapshot + Zustand. (Bis T3b verglich der Test mit `KundenkarteService.stand()`
+ * der Box; der Dienst ist weg, die Erwartungen stehen jetzt fest im Test.)
+ * Synthetische Daten.
  */
+import { randomBytes } from 'crypto'
 import request from 'supertest'
 
 import {
@@ -44,14 +47,7 @@ beforeAll(async () => {
         rateLimit: { windowMs: 60_000, ipMax: 10_000, accountMax: 10_000 },
         accessLog: false,
       },
-      kundenApp: {
-        now: clock,
-        limits: {
-          registerPerHour: 1000,
-          ordersPerHour: 1000,
-          ordersPerHourIp: 1000,
-        },
-      },
+      kundenkarten: { now: clock },
     },
   })
   for (const role of ['inhaber', 'verkauf'] as const) {
@@ -72,13 +68,15 @@ const post = (path: string, who: string, body: Record<string, unknown>) =>
   request(api.app).post(path).set(tokens[who]).send(body)
 
 async function neueKarte() {
-  const res = await request(api.app).post('/api/extern/kunde/karte').send({})
-  expect(res.status).toBe(201)
-  return res.body.data as {
-    kartennummer: string
-    qrSchluessel: string
-    sitzung: { token: string }
-  }
+  const kartennummer = core.cardNumberFromBytes(randomBytes(6)) as string
+  const qrSchluessel = randomBytes(32).toString('base64url')
+  await ExternKunde.create({
+    kartenNummer: kartennummer,
+    geheimnisHash: 'x'.repeat(64),
+    status: 'aktiv',
+    qrSchluessel,
+  })
+  return { kartennummer, qrSchluessel }
 }
 
 async function scan(karte: { kartennummer: string; qrSchluessel: string }) {
@@ -209,10 +207,6 @@ describe('composeStand gleicht dem Stand der Box', () => {
     expect(einl.status).toBe(201)
 
     const check = async () => {
-      const box = await request(api.app)
-        .get('/api/extern/kunde/karte')
-        .set(bearer(karte.sitzung.token))
-      expect(box.status).toBe(200)
       const { snapshot, zustand } = await vmSicht(kunde!.id)
       // Zustand und Snapshot gehen durch den Vertrag (so kommen sie auf der VM an)
       const snapPruef = sync.pruefeSnapshot('kundenkarte', {
@@ -235,27 +229,117 @@ describe('composeStand gleicht dem Stand der Box', () => {
       })
       expect(typeof vm.stand).toBe('string')
       delete vm.stand
-      const {
-        kartennummer: _k,
-        qrSchluessel: _q,
-        stand: _s,
-        ...erwartet
-      } = box.body.data
-      expect(vm).toEqual(erwartet)
-      expect(erwartet.karten.length).toBe(2) // inaktive Regel fehlt
-      return erwartet
+      // Kassen- und Stempelhinweise gehen nie an die Kundschaft
+      expect(JSON.stringify(vm)).not.toMatch(/kassenHinweis|stempelHinweis/)
+      expect(vm.karten.length).toBe(2) // inaktive Regel fehlt
+      return vm
     }
 
     const a = await check()
-    expect(a.karten[0]).toMatchObject({ stand: 0 }) // 2 + 1 − Storno + 1 = 3, Prämie −3
-    expect(a.verlauf.length).toBeGreaterThan(3)
-    expect(
-      a.gutscheine.find((g: { id: number }) => g.id === g1).eingeloestAm
-    ).toBe(today())
+    // Von Hand aus den Buchungen: Brotkarte 2 + 1 (storniert, zählt nicht) + 1 = 3,
+    // Prämie −3 → 0; Kaffeekarte 1. Verlauf neueste zuerst, ohne die Stornierte.
+    const am = expect.any(String)
+    expect(a).toEqual({
+      karten: [
+        {
+          regelId: r1,
+          name: 'Brotkarte',
+          beschreibung: 'Jedes Brot zählt.',
+          stempelZiel: 3,
+          tageslimit: 3,
+          praemie: '1 Brot gratis',
+          stand: 0,
+          praemieBereit: false,
+        },
+        {
+          regelId: r3,
+          name: 'Kaffeekarte',
+          beschreibung: null,
+          stempelZiel: 5,
+          tageslimit: 3,
+          praemie: '1 Brot gratis',
+          stand: 1,
+          praemieBereit: false,
+        },
+      ],
+      gutscheine: [
+        {
+          // „Spätsommer“ (läuft in 2 Tagen ab) ist noch gültig und offen
+          id: g1 + 1,
+          titel: 'Spätsommer',
+          wert: '10 %',
+          bedingung: 'Nur Brötchen',
+          gueltigVon: core.addDays(today(), -1),
+          gueltigBis: core.addDays(today(), 2),
+          eingeloestAm: null,
+        },
+        {
+          id: g1,
+          titel: 'Frühlingsgruß',
+          wert: '10 %',
+          bedingung: 'Nur Brötchen',
+          gueltigVon: core.addDays(today(), -1),
+          gueltigBis: core.addDays(today(), 7),
+          eingeloestAm: today(),
+        },
+      ],
+      verlauf: [
+        {
+          art: 'gutschein',
+          anzahl: 0,
+          am,
+          text: 'Gutschein eingelöst: Frühlingsgruß',
+        },
+        {
+          art: 'praemie',
+          anzahl: -3,
+          am,
+          text: 'Prämie eingelöst (Brotkarte)',
+        },
+        { art: 'stempel', anzahl: 1, am, text: '1 Stempel' },
+        { art: 'stempel', anzahl: 1, am, text: '1 Stempel' },
+        { art: 'stempel', anzahl: 2, am, text: '2 Stempel' },
+      ],
+    })
 
     // zwei Tage später: der kurze Gutschein ist abgelaufen
     offsetMs = 3 * 86400_000
     const b = await check()
-    expect(b.gutscheine.length).toBe(1)
+    expect(b.gutscheine.map((g: { id: number }) => g.id)).toEqual([g1])
+    expect(b.verlauf).toHaveLength(5)
+  })
+
+  it('der Verlauf zeigt höchstens die letzten 10 Buchungen, neueste zuerst', async () => {
+    const regel = (
+      await post('/api/kundenkarten/regeln', 'inhaber', {
+        name: 'Viele Stempel',
+        stempelZiel: 20,
+        tageslimit: 10,
+        praemie: '1 Brot gratis',
+        aktiv: true,
+      })
+    ).body.data.id as number
+    const karte = await neueKarte()
+    const kunde = await ExternKunde.findOne({
+      where: { kartenNummer: karte.kartennummer },
+    })
+    for (let i = 1; i <= 12; i += 1) {
+      await KundenBuchung.create({
+        kundeId: kunde!.id,
+        art: 'stempel',
+        regelId: regel,
+        anzahl: i,
+        userId: null,
+      })
+    }
+    const { snapshot, zustand } = await vmSicht(kunde!.id)
+    const vm = core.composeStand(snapshot, zustand, today(), {
+      erstelltAt: kunde!.createdAt,
+    })
+    expect(vm.verlauf).toHaveLength(10)
+    expect(vm.verlauf.map((v: { anzahl: number }) => v.anzahl)).toEqual([
+      12, 11, 10, 9, 8, 7, 6, 5, 4, 3,
+    ])
+    expect(vm.verlauf[0].text).toBe('12 Stempel')
   })
 })

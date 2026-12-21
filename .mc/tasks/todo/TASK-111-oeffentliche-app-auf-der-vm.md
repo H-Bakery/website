@@ -132,8 +132,9 @@ von dort weiter - nur diese eine Zeile), `build.mjs`, `project.json` (Ziele `bun
 
 Fertig, wenn:
 
-- [~] Der ganze Kundenvertrag aus `docs/api/extern.md` läuft gegen `createVmApp()` (Kopien der heutigen (Teil erledigt: vmApp.test.ts deckt Karte, Anmeldung, Bestellung, Sortiment/Zeiten ab; nicht jede Box-Testzeile kopiert)
-  Box-Tests für `kunde`/`oeffentlich`, unverändert in ihren Erwartungen; die Box-Originale löscht T3b)
+- [x] Der ganze Kundenvertrag aus `docs/api/extern.md` läuft gegen `createVmApp()` (Kopien der heutigen
+      Box-Tests für `kunde`/`oeffentlich`, unverändert in ihren Erwartungen; die Box-Originale löschte T3b;
+      `vmApp.test.ts` + `vmKunde.test.ts` decken sie ab)
 - [x] Sync: falsche/abgelaufene Signatur, doppelte Nonce → 401, **ohne** dass der Körper gelesen wurde;
       falscher `X-Bakery-Inhalt` → 400; Antwort jeder Sync-Route signiert mit Instanz; Körper > 1 MiB → 413;
       Listen > 200 → 400; Status mit fremder `instanz` oder unpassender `kartennummer`/`bestellId` →
@@ -201,12 +202,18 @@ Dateien: `app.ts` (**nur T3b**), `services/kundenkarte.service.ts`, `routes/kund
 
 Fertig, wenn:
 
-- [ ] Theke-Tests grün gegen `kundenkarten.routes.ts`; `/api/kundenkarten/*` antwortet nie 503
+- [x] Theke-Tests grün gegen `kundenkarten.routes.ts`; `/api/kundenkarten/*` antwortet nie 503
       `not_ready`; `kunden-app.routes.ts` gibt es nicht mehr
-- [ ] Integrationstest: Karte von der VM → Theke-Scan mit `qr_schluessel`; Sperren auf der Box beendet
+- [x] Integrationstest: Karte von der VM → Theke-Scan mit `qr_schluessel`; Sperren auf der Box beendet
       nach dem Abgleich die Sitzungen auf der VM
-- [ ] `health.sh` meldet GESTÖRT bei altem `extern-sync.ok`, ohne Werte im Log
-- [ ] `EXTERN_SYNC` aus: Verwaltung unverändert
+- [x] `health.sh` meldet GESTÖRT bei altem `extern-sync.ok`, ohne Werte im Log
+- [x] `EXTERN_SYNC` aus: Verwaltung unverändert
+
+Umgesetzt (PR T3b): `routes/kundenkarten.routes.ts`, `routes/extern-sync.routes.ts` (GET `status` auch für verkauf,
+nur ohne Details; POST `jetzt`), Kachel `ExternSyncKachel`, Hinweis `ExternSyncHinweis` auf „Heute“, `health.sh`
+`extern-sync` (Standard in `HEALTH_CHECKS`, übersprungen ohne `EXTERN_SYNC=an`), `extern-medien.ts` über den
+gemeinsamen `SyncClient` (Instanz gepinnt). Start/Stop des Abgleichs über `app.locals.externSyncStart/Stop` in `server.ts`.
+Offen für T6: Abgleich nach „Übernehmen/Rückfrage/Verwerfen“ anstoßen (bisher nur der Takt, 60 s).
 
 ### T4 - Betrieb der VM
 

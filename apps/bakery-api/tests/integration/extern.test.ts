@@ -463,11 +463,11 @@ describe('Anmeldung und Token', () => {
       ).status
     ).toBe(401)
     const { token } = await partnerLogin(1)
-    // TASK-105: die Art `kunde` gibt es jetzt - ein Partner-Token öffnet sie nicht
+    // TASK-111: die Art `kunde` liegt auf der VM; die Box kennt sie nicht mehr
     const kunde = await request(api.app)
       .get('/api/extern/kunde/karte')
       .set(bearer(token))
-    expect(kunde.status).toBe(401)
+    expect(kunde.status).toBe(404)
   })
 })
 
