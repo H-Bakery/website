@@ -763,7 +763,7 @@ kleiner diese Chance.
    - Größe und SHA-256;
    - erlaubte Typen: `image/jpeg` bis 8 MB, `video/mp4` und `video/quicktime` (MOV, Marke `qt  `) bis 100 MB (die Grenzen von `beitraege-bild.ts`
      und `beitraege.routes.ts`);
-   - die Magic Bytes (JPEG `FF D8 FF`, MP4 `ftyp` an Byte 4);
+   - die Magic Bytes (JPEG `FF D8 FF`, MP4 `ftyp` an Byte 4, MOV `ftyp` an Byte 4 und Marke `qt  ` an Byte 8);
    - eine Obergrenze für alle Medien zusammen (`MEDIEN_MAX_MB`, 2 GB; voll → 507).
      Antwort: `{ url, gueltigBis }`.
 4. Die URL ist `<EXTERN_BASIS_URL>/api/extern/medien/<token>`, `token` = 32 Byte Zufall (base64url). Die

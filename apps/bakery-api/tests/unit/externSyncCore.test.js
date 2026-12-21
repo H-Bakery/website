@@ -1364,6 +1364,14 @@ describe('Abfragen, Medien', () => {
     expect(core.passtZuTyp('video/mp4', mp4)).toBe(true)
     expect(core.passtZuTyp('image/jpeg', mp4)).toBe(false)
     expect(core.passtZuTyp('video/mp4', jpeg)).toBe(false)
+    const mov = Buffer.from([
+      0, 0, 0, 0x14, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74, 0x20, 0x20,
+    ])
+    expect(core.passtZuTyp('video/quicktime', mov)).toBe(true)
+    expect(core.passtZuTyp('video/quicktime', mp4)).toBe(false)
+    expect(core.passtZuTyp('video/mp4', mov)).toBe(true)
+    expect(core.passtZuTyp('video/quicktime', jpeg)).toBe(false)
+    expect(core.MEDIEN_TYPEN['video/quicktime']).toBe(100 * 1024 * 1024)
     expect(core.passtZuTyp('image/png', jpeg)).toBe(false)
     expect(core.passtZuTyp('image/jpeg', Buffer.from([0xff]))).toBe(false)
   })

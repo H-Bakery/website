@@ -394,6 +394,37 @@ describe('Wiederverwenden und Behalten (Review)', () => {
   })
 })
 
+describe('Übernommene Dateien beim Hochladen ersetzt', () => {
+  it('gleiche VM-ID: kein doppelter Zähler, abgeholt() löscht; neue ID: die alte wird gelöscht', async () => {
+    const { vm, medien, dir } = aufbau()
+    const d = datei(dir, 'o.jpg', 900)
+    // gleiche ID (die VM kennt die Datei per SHA-256 noch)
+    const s1 = medien.sitzung()
+    const erste = await medien.hochladen(d)
+    s1.uebernehmen({ 1: erste.id })
+    await s1.bereitstellen([{ id: 1, pfad: d.pfad, mime: d.mime }])
+    await s1.abgeholt(1)
+    await s1.aufraeumen()
+    expect(vm.dateien.size).toBe(0)
+    // neue ID: eine gemerkte, der VM unbekannte alte Datei wird nicht liegen gelassen
+    const alt = await medien.hochladen(d)
+    const s2 = medien.sitzung()
+    s2.uebernehmen({ 1: alt.id })
+    vm.dateien.get(alt.id)!.url = undefined // gilt als unfertig: neuer Upload mit neuer ID
+    vm.dateien.delete(alt.id)
+    const frisch = datei(dir, 'p.jpg', 901)
+    s2.uebernehmen({ 2: 'AAAAAAAAAAAAAAAAAAAAAA' })
+    await s2.bereitstellen([{ id: 2, pfad: frisch.pfad, mime: frisch.mime }])
+    await s2.aufraeumen()
+    expect(vm.dateien.size).toBe(0)
+    expect(
+      vm.aufrufe.filter(
+        (a) => a.pfad === '/api/sync/v1/medien/AAAAAAAAAAAAAAAAAAAAAA'
+      )
+    ).toHaveLength(1)
+  })
+})
+
 describe('ohne Einrichtung', () => {
   it('EXTERN_SYNC aus: nicht verfügbar, keine einzige Anfrage', async () => {
     const alt = process.env['EXTERN_SYNC']

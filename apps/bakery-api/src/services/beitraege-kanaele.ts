@@ -89,7 +89,8 @@ export class MetaKanaele {
     for (const file of [
       this.client.cfg.tokenFile,
       this.client.cfg.appSecretFile,
-      process.env['EXTERN_SYNC_KEY_FILE']?.trim() || null,
+      process.env['EXTERN_SYNC_KEY_FILE']?.trim() ||
+        '/etc/bakery/extern-sync.key',
     ]) {
       if (lesbarFuerAndere(file)) {
         console.warn(

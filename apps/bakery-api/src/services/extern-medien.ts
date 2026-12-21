@@ -702,6 +702,17 @@ export class MedienSitzung {
         }
         throw error
       }
+      // Eine übernommene Datei desselben Mediums (Wiederholung) ersetzen, ohne zu doppelt zu zählen oder zu vergessen.
+      const alt = this.ids.get(d.id)
+      if (alt !== undefined) {
+        const rest = (this.zaehler.get(alt) ?? 1) - 1
+        if (rest > 0) {
+          this.zaehler.set(alt, rest)
+        } else {
+          this.zaehler.delete(alt)
+          if (alt !== h.id) this.laufend.push(this.vm.loeschen(alt))
+        }
+      }
       this.urls.set(d.id, h.url)
       this.ids.set(d.id, h.id)
       this.zaehler.set(h.id, (this.zaehler.get(h.id) ?? 0) + 1)
