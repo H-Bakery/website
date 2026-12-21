@@ -149,9 +149,8 @@ export default function ExternSyncKachel() {
       </Box>
       {status.kartenKonflikte ? (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Bei einem Nummernkonflikt ruhen Bestellungen und Stände dieser Karte,
-          und die Theke scannt sie nicht. Der Eintrag fällt weg, sobald der
-          öffentliche Server die Nummer 7 Tage lang nicht mehr anbietet.
+          Diese Karten sind an der Theke gesperrt, bis der Konflikt auf der VM
+          geklärt ist. Bitte Bescheid geben.
         </Typography>
       ) : null}
       <Button sx={{ mt: 1 }} onClick={jetzt} disabled={laeuft}>

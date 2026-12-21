@@ -933,7 +933,7 @@ describe('Abgleich', () => {
       const res = await scanQr(thekeQr(k))
       expect(res.status).toBe(409)
       expect(res.body.error).toBe('karte_konflikt')
-      expect(res.body.message).toMatch(/im Büro melden/)
+      expect(res.body.message).toMatch(/den Inhaber informieren/)
       expect(await KundenScanFehler.count()).toBe(vorher)
       // ohne Konflikt geht derselbe Scan durch
       await AppSetting.destroy({ where: { key: 'extern_sync_status' } })

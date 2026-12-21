@@ -112,7 +112,7 @@ it('zeigt Konflikt-Hinweis, Signaturzähler und einen Fehler nach „Jetzt abgle
   jest.mocked(externSyncJetzt).mockResolvedValue({ ok: false })
   renderWithTheme(<ExternSyncKachel />)
   expect(await screen.findByText(/4 abgewiesene Signaturen/)).toBeVisible()
-  expect(screen.getByText(/Nummernkonflikt ruhen/)).toBeVisible()
+  expect(screen.getByText(/an der Theke gesperrt/)).toBeVisible()
   await userEvent.click(
     screen.getByRole('button', { name: 'Jetzt abgleichen' })
   )

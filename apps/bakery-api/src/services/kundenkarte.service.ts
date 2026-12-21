@@ -370,7 +370,7 @@ export class KundenkarteService {
       return failure(
         409,
         'karte_konflikt',
-        'Diese Karte wird gerade geprüft - bitte im Büro melden. Bis dahin ohne Karte kassieren.'
+        'Karte im Nummernkonflikt - bitte den Inhaber informieren und bis dahin ohne Karte kassieren.'
       )
     }
     // Unbekannte Karte: vielleicht ist sie auf der VM neu und noch nicht hier -
