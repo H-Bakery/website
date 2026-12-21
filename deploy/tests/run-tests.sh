@@ -1154,7 +1154,7 @@ for (const x of d.write_files) fs.writeFileSync('$TEST_TMP/ci-' + x.path.replace
   CI_APT="$TEST_TMP/ci-_etc_apt_apt.conf.d_52relay-unattended"
   CI_SELF="$TEST_TMP/ci-_usr_local_sbin_relay-selbsttest"
   check "cloud-init: eingebettetes Caddyfile = deploy/relay/Caddyfile" cmp -s "$TEST_TMP/ci-_usr_local_share_relay_Caddyfile" "$REPO_ROOT/deploy/relay/Caddyfile"
-  check "cloud-init: Caddy-Drop-in setzt RELAY_HOST" grep -qx 'Environment=RELAY_HOST=api.baeckerei-heusser.de' "$TEST_TMP/ci-_etc_systemd_system_caddy.service.d_relay.conf"
+  check "cloud-init: Caddy-Drop-in setzt RELAY_HOST" grep -qx 'Environment=RELAY_HOST=api.xn--bckerei-heusser-0kb.de' "$TEST_TMP/ci-_etc_systemd_system_caddy.service.d_relay.conf"
   check "cloud-init: eingebettete Skripte haben gültige Bash-Syntax" sh -c "bash -n '$CI_INST' && bash -n '$CI_SELF'"
   caddy_key_pinned() {
     grep -Eq '^CADDY_KEY_FPR="65760C51EDEA2017CEA2CA15155B6D79CA56EA34"$' "$CI_INST" && grep -Fq 'exit 1' "$CI_INST" &&

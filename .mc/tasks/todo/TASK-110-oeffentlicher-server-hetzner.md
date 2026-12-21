@@ -52,7 +52,7 @@ Die Pi-Seite (Caddy, `install.sh`, `bakery.env`, Tunnel-Unit) gehört **nicht** 
 1. Hetzner-Konto mit **2FA**, SSH-Schlüssel hochladen
 2. Server CX23 (Ausweichen CAX11), Nürnberg/Falkenstein, Debian 13, IPv4+IPv6, „Cloud config“ = `cloud-init.yaml`
 3. **Hostschlüssel in der Hetzner-Web-Konsole prüfen**, bevor das erste `ssh` ausgeführt wird
-4. STRATO: `A`/`AAAA` für `api.baeckerei-heusser.de`; danach `systemctl restart caddy` (ACME-Backoff)
+4. STRATO: `A`/`AAAA` für `api.xn--bckerei-heusser-0kb.de`; danach `systemctl restart caddy` (ACME-Backoff)
 5. `relay-selbsttest`, von außen 503/404 prüfen
 6. AVV in der Hetzner-Konsole abschließen; optional Port 22 in der Hetzner-Cloud-Firewall einschränken
 
@@ -64,6 +64,6 @@ Datenbank, dazu der von der Box ausgelöste Abgleich (nur ausgehendes HTTPS).
 ## Fertig, wenn
 
 - [ ] VM läuft, `relay-selbsttest` ohne Abweichung, kein Zugriffsprotokoll
-- [ ] `https://api.baeckerei-heusser.de/api/extern/x` antwortet 503 mit `Retry-After: 300`, alles andere 404
+- [ ] `https://api.xn--bckerei-heusser-0kb.de/api/extern/x` antwortet 503 mit `Retry-After: 300`, alles andere 404
 - [ ] Hostschlüssel vor dem ersten Login in der Web-Konsole verglichen
 - [ ] AVV mit Hetzner abgeschlossen, Datenschutzerklärung (PR #278) angepasst

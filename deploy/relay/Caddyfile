@@ -20,7 +20,7 @@
 # Netzwerkfehlers.
 #
 # RELAY_HOST kommt aus einem systemd-Drop-in (cloud-init.yaml), z. B.
-# api.baeckerei-heusser.de. Kein E-Mail-Eintrag für Let's Encrypt nötig.
+# api.xn--bckerei-heusser-0kb.de. Kein E-Mail-Eintrag für Let's Encrypt nötig.
 {
 	# Admin-Schnittstelle bleibt auf dem Standard (nur localhost:2019).
 	# Kein Zugriffsprotokoll (Caddy schreibt keines, solange kein `log` in der

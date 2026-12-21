@@ -434,8 +434,7 @@ Ohne die folgenden Schritte meldet jeder Beitrag in diesen Kanälen „nicht ein
 **Video-Werkzeug für den Marketing-Agenten (TASK-103).** Jedes Release enthält `tools/marketing-video/` (Quelltext
 aus dem Git-Worktree, ohne Testmedien und Ausgaben; kein Build nötig), aktiv unter
 `/opt/bakery/current/tools/marketing-video/cli.mjs`. `deploy.sh` warnt, wenn es fehlt. Gerendert wird als Benutzer
-`robot` (der Agent), nicht als `bakery`: `node /opt/bakery/current/tools/marketing-video/cli.mjs render --vorlage …
---daten … --aus … --chromium /usr/bin/chromium --workers 2`. Voraussetzungen: `ffmpeg`/`ffprobe` (apt). **Einmal
+`robot` (der Agent), nicht als `bakery`: `node /opt/bakery/current/tools/marketing-video/cli.mjs render --vorlage … --daten … --aus … --chromium /usr/bin/chromium --workers 2`. Voraussetzungen: `ffmpeg`/`ffprobe` (apt). **Einmal
 vorwärmen:** das Werkzeug ruft `npx hyperframes@0.10.46`, das beim ersten Mal aus dem Netz geladen wird
 (Cache `~/.cache/hyperframes` und npx-Cache des Benutzers). Darum als `robot` einmal von Hand
 `npx --yes hyperframes@0.10.46 --version` und einen Beispiel-Render (`--klein`) laufen lassen, bevor der Agent es
@@ -481,8 +480,7 @@ Schlüssel hineinschreiben - nicht per Kommandozeile, sie landet sonst im Shell-
 - **Auswertung:** der Inhaber sieht unter Vorbestellungen → WhatsApp-Eingang die Zähler der letzten 30 Tage
   (vorgeschlagen / übernommen / verworfen / „Kein Bestellwunsch“ / Modellfehler / zu lang).
 - **Spitznamen:** `auch_genannt: [Wecke, Semmeln]` im Frontmatter der hq-Produktdatei (in hq, nicht hier).
-- **Prüfen gegen das echte Modell** (nicht in CI, erfundene Nachrichten): `node tools/llm-probe/probe.js
---base-url … --model … --key-file …`, siehe `tools/llm-probe/README.md`.
+- **Prüfen gegen das echte Modell** (nicht in CI, erfundene Nachrichten): `node tools/llm-probe/probe.js --base-url … --model … --key-file …`, siehe `tools/llm-probe/README.md`.
 
 **Assistent in der Verwaltung (TASK-096, Standard aus).** Chat in der Verwaltung für den Inhaber (Knopf „Assistent“
 in der Kopfzeile, Strg/Cmd+K). Er braucht **dasselbe Modell** wie die KI-Vorschläge - es gibt keine eigene
@@ -828,8 +826,7 @@ Während des Neustarts liegt `state/maintenance`, damit der Health-Check nicht A
 
 Von wo aus man `deploy.sh` (oder ein anderes Skript aus `/opt/bakery/bin`) startet, ist egal: jedes
 Skript wechselt beim Start nach `/`. Bis 12.11. brach ein Deploy aus `/home/<admin>` mit „DB-Kopie
-vor dem Deploy fehlgeschlagen“ ab, weil `bakery` dieses Verzeichnis nicht betreten darf (`find:
-Failed to restore initial working directory`) – die Kopie war da, nur das Aufräumen scheiterte.
+vor dem Deploy fehlgeschlagen“ ab, weil `bakery` dieses Verzeichnis nicht betreten darf (`find: Failed to restore initial working directory`) – die Kopie war da, nur das Aufräumen scheiterte.
 Relative Pfade (`restore.sh --from-file`, `--target`) gelten weiter ab dem eigenen Verzeichnis.
 
 `npm ci` und der Build laufen als `bakery` mit **geleerter Umgebung** (`env -i`): sie sehen nur
@@ -885,8 +882,7 @@ Verantwortungszulagen und deren Gültigkeitsverläufe sowie die manuell erfasste
 Abrechnungszahlen des Steuerberaters (TASK-070).
 
 **Solange das Off-site-Ziel fehlt (Q4, `RESTIC_REPOSITORY` in `ops.env` leer):** die Schritte 1–2
-laufen jede Nacht, dann endet `bakery-backup.service` mit Exit 11 und steht in `systemctl
---failed` – das ist gewollt, das Log nennt Q4 und die lokale Kopie. Der Health-Check prüft
+laufen jede Nacht, dann endet `bakery-backup.service` mit Exit 11 und steht in `systemctl --failed` – das ist gewollt, das Log nennt Q4 und die lokale Kopie. Der Health-Check prüft
 währenddessen `backup/current/bakery.db` (jünger als 36 h) und führt das Backup als „OFFEN“ (§8.1).
 Die Daten liegen dann nur auf der Box selbst.
 
@@ -1206,10 +1202,15 @@ Ohne Tailscale (Q8 = nein): Fernwartung nur vor Ort oder per Bildschirmfreigabe 
 
 **Entscheidung des Inhabers (2026-12-20): nur deutsche Anbieter, kein Cloudflare, kein Tailscale
 Funnel - und gar kein eingehender Weg zur Box** (auch kein SSH-Reverse-Tunnel). Die Oberflächen
-(`/app/`, `/partner/`) liegen auf GitHub Pages; ihre API `api.baeckerei-heusser.de` soll künftig
+(`/app/`, `/partner/`) liegen auf GitHub Pages; ihre API `api.bäckerei-heusser.de` (in Konfigurationen als Punycode `api.xn--bckerei-heusser-0kb.de`) soll künftig
 auf einer **kleinen Hetzner-VM** laufen, die eine eigene kleine öffentliche App mit eigenen Daten
 betreibt. Die Box ruft die VM nur **ausgehend per HTTPS** auf (Bestellungen abholen, Änderungen
 hochschicken); die VM erreicht die Box nie.
+
+Domain (Inhaber, 2026-12-21): `api.` hängt an der Haupt-Domain `bäckerei-heusser.de`, deren DNS bei
+STRATO bleibt. Ein einzelner `A`-/`AAAA`-Eintrag für `api` berührt weder GitHub Pages (Haupt-Domain
+und `www`) noch die E-Mail (MX, SPF, DMARC). Die frühere Wahl `api.baeckerei-heusser.de` galt nur, weil
+für Cloudflare die ganze Zone hätte umziehen müssen.
 
 **Stand: nur die Grundeinrichtung der VM.** Keine Verbindung zur Box, keine Anwendung, keine Daten.
 `/api/extern/*` antwortet vorerst `503 Gerade nicht erreichbar.` (mit `Retry-After: 300` und CORS für
@@ -1238,7 +1239,7 @@ prüft sshd, nftables und Caddy.
    anmelden bzw. mitlesen und `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` ausführen. Beim ersten
    `ssh root@<ip>` muss der angezeigte Fingerabdruck genau diesem entsprechen. Ein gleicher Schlüssel
    bei einer **späteren** Anmeldung beweist nichts (er wurde dann ja schon akzeptiert).
-4. **DNS bei STRATO:** `A`- (und `AAAA`-)Eintrag `api.baeckerei-heusser.de` auf die Adressen der VM,
+4. **DNS bei STRATO:** `A`- (und `AAAA`-)Eintrag `api.xn--bckerei-heusser-0kb.de` auf die Adressen der VM,
    TTL 300 s. Kein DNS-Umzug.
 5. **Prüfen, sobald der Name auflöst** (auf dem Mac, aus dem Repo):
    `VM_KEY=~/.ssh/<schlüssel> bash deploy/relay/vm-check.sh <vm-ipv4> SHA256:<fingerabdruck>`. Das Skript
@@ -1247,7 +1248,7 @@ prüft sshd, nftables und Caddy.
    Encrypt wartet nach fehlgeschlagenen Versuchen sonst mit Backoff) und prüft von außen: 503 mit CORS
    für die Apps, 404 sonst, HTTP → HTTPS, Admin-Port zu. Es fasst die Box nicht an.
 6. Von Hand dasselbe: `sudo relay-selbsttest` (alles „ok“), `/root/RELAY-FEHLER-*` darf es nicht geben,
-   `curl -si https://api.baeckerei-heusser.de/api/extern/x` (503, `Retry-After: 300`), `/x` (404).
+   `curl -si https://api.xn--bckerei-heusser-0kb.de/api/extern/x` (503, `Retry-After: 300`), `/x` (404).
    `/var/log/relay-setup.log` zeigt den Verlauf der Einrichtung.
 7. **Auftragsverarbeitungsvertrag (AVV)** mit Hetzner in der Hetzner-Konsole abschließen
    (Datenschutzerklärung: PR #278).
@@ -1525,8 +1526,7 @@ andere nicht treffen. Sehen beide dieselbe Adresse (`127.0.0.1`), kommt `Cf-Conn
 
 Ein einzelnes Konto sperrt der Inhaber in der Verwaltung (beendet dessen Sitzungen sofort).
 
-**Beobachten:** Zugriffe stehen als `[extern] <Methode> <Pfad> - <Status>` im Journal (`journalctl -u
-bakery-api | grep '\[extern\]'`), ohne Query und ohne Inhalte. Auffälligkeiten (`extern_login_failed`,
+**Beobachten:** Zugriffe stehen als `[extern] <Methode> <Pfad> - <Status>` im Journal (`journalctl -u bakery-api | grep '\[extern\]'`), ohne Query und ohne Inhalte. Auffälligkeiten (`extern_login_failed`,
 `extern_refresh_reuse`) stehen im `audit_log`; `extern_login_failed` enthält nur die Kontoart,
 nie Namen. Viele 429er in kurzer Zeit = jemand probiert; die Cloudflare-Regel verschärfen.
 
