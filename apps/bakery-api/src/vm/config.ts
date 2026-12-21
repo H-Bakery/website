@@ -191,25 +191,45 @@ export function loadBoxKeys(
     throw new VmConfigError('box.pub fehlt oder ist kein Ed25519-Schlüssel.')
   }
   let neu: { key: KeyObject; bis: number } | null = null
-  try {
-    const pubFile = path.join(dir, 'box-neu.pub')
-    const key = sync.ladeSchluessel(fs.readFileSync(pubFile), 'public')
-    const bisText = fs
-      .readFileSync(path.join(dir, 'box-neu.bis'), 'utf8')
-      .trim()
-    const bis = /^\d{4}-\d{2}-\d{2}$/.test(bisText)
-      ? Date.parse(`${bisText}T23:59:59Z`)
-      : Date.parse(bisText)
-    const grenze = fs.statSync(pubFile).mtimeMs + BOX_NEU_MAX_TAGE * 86_400_000
-    // höchstens 14 Tage im Voraus (Inhalt) und höchstens 14 Tage ab Ablegen (Datei)
-    if (
-      Number.isFinite(bis) &&
-      bis - now().getTime() <= BOX_NEU_MAX_TAGE * 86_400_000
-    ) {
-      neu = { key, bis: Math.min(bis, grenze) }
+  const pubFile = path.join(dir, 'box-neu.pub')
+  if (fs.existsSync(pubFile)) {
+    const ignoriert = (grund: string) =>
+      console.warn(`[WARN] box-neu.pub wird ignoriert: ${grund}`)
+    try {
+      const key = sync.ladeSchluessel(fs.readFileSync(pubFile), 'public')
+      const bisText = fs
+        .readFileSync(path.join(dir, 'box-neu.bis'), 'utf8')
+        .trim()
+      const nurDatum = /^\d{4}-\d{2}-\d{2}$/.test(bisText)
+      const jetzt = now().getTime()
+      const bis = Date.parse(nurDatum ? `${bisText}T23:59:59Z` : bisText)
+      if (!Number.isFinite(bis)) {
+        ignoriert('box-neu.bis ist weder Datum noch Zeitpunkt')
+      } else if (bis < jetzt) {
+        ignoriert('box-neu.bis liegt in der Vergangenheit (abgelaufen)')
+      } else {
+        const heute = new Date(jetzt).toISOString().slice(0, 10)
+        // Nur ein Datum: Tage vergleichen (heute + 14 ist erlaubt); sonst Zeitpunkte
+        const zuWeit = nurDatum
+          ? Date.parse(`${bisText}T00:00:00Z`) >
+            Date.parse(`${heute}T00:00:00Z`) + BOX_NEU_MAX_TAGE * 86_400_000
+          : bis > jetzt + BOX_NEU_MAX_TAGE * 86_400_000
+        if (zuWeit) {
+          ignoriert('box-neu.bis liegt mehr als 14 Tage in der Zukunft')
+        } else {
+          // zusätzlich höchstens 14 Tage ab dem Ablegen der Datei (bis Tagesende UTC)
+          const abgelegt = new Date(
+            fs.statSync(pubFile).mtimeMs + BOX_NEU_MAX_TAGE * 86_400_000
+          )
+          const grenze = Date.parse(
+            `${abgelegt.toISOString().slice(0, 10)}T23:59:59Z`
+          )
+          neu = { key, bis: Math.min(bis, grenze) }
+        }
+      }
+    } catch {
+      ignoriert('box-neu.pub oder box-neu.bis fehlt oder ist unlesbar')
     }
-  } catch {
-    neu = null
   }
   return () => (neu && now().getTime() <= neu.bis ? [aktiv, neu.key] : [aktiv])
 }

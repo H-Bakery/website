@@ -77,6 +77,24 @@ describe('loadBoxKeys (Schlüsselwechsel)', () => {
     expect(f()).toHaveLength(1)
   })
 
+  it('nimmt ein Datum heute+14 an, heute+15 nicht (mit Warnung), Abgelaufenes nicht', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      expect(loadBoxKeys(mk(tage(14)), () => jetzt)()).toHaveLength(2)
+      expect(warn).not.toHaveBeenCalled()
+      expect(loadBoxKeys(mk(tage(15)), () => jetzt)()).toHaveLength(1)
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(String(warn.mock.calls[0][0])).toContain('14 Tage')
+      expect(loadBoxKeys(mk(tage(-1)), () => jetzt)()).toHaveLength(1)
+      expect(warn).toHaveBeenCalledTimes(2)
+      expect(String(warn.mock.calls[1][0])).toContain('abgelaufen')
+      // ohne Schlüsselmaterial in der Meldung
+      expect(warn.mock.calls.flat().join('')).not.toContain('BEGIN')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('weist ein .bis mehr als 14 Tage im Voraus ab, ebenso ein fehlendes', () => {
     expect(loadBoxKeys(mk(tage(20)), () => jetzt)()).toHaveLength(1)
     expect(loadBoxKeys(mk(null), () => jetzt)()).toHaveLength(1)
