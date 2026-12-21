@@ -1,28 +1,36 @@
-# Öffentlicher Server (Hetzner-VM) - Grundeinrichtung (docs/runbook.md §7.1).
-# Läuft auf einer kleinen VM in Deutschland und SPEICHERT NICHTS: kein
-# Zugriffsprotokoll, keine Daten, keine Zugangsdaten zur Box. Die VM hat keinen
-# Weg zur Box und die Box keinen eingehenden Weg von der VM.
+# Öffentlicher Server (Hetzner-VM) - Caddy vor der App der VM (docs/runbook.md §7.1,
+# Design docs/konzepte/oeffentlicher-server-vm.md §2.4). Caddy schreibt kein
+# Zugriffsprotokoll. Die VM hat keinen Weg zur Box und die Box keinen eingehenden
+# Weg von der VM; die Box ruft die VM nur ausgehend per HTTPS auf.
 #
-#   Browser -> https://{$RELAY_HOST}  (Let's Encrypt, Caddy auf der VM)
-#     /api/extern/*  -> VORERST 503 "Gerade nicht erreichbar." (kein Backend)
-#     alles andere   -> 404 "Nicht gefunden."
+#   Browser / Box -> https://{$RELAY_HOST}  (Let's Encrypt, Caddy auf der VM)
+#     /api/extern/*   -> App der VM auf 127.0.0.1:5010, mit CORS (nur hier, nur Caddy), Körper <= 64 KB
+#     /api/sync/v1/*  -> dieselbe App, OHNE CORS, Körper <= 1 MiB (Medien-Teile 5 MiB)
+#     alles andere    -> 404 "Nicht gefunden." (auch /gesund: das gibt es nur auf Loopback)
+#     App nicht da    -> 503 "Gerade nicht erreichbar." mit Retry-After 60
 #
-# SPÄTER (eigener PR): die kleine öffentliche App der VM mit eigenen Daten. Sie
-# läuft auf 127.0.0.1:<Port>; im Block `handle @extern` unten ersetzt dann
-# `reverse_proxy 127.0.0.1:<Port>` die 503-Antwort. Die Box holt Bestellungen
-# ab und schickt Änderungen hoch - nur ausgehend (HTTPS von der Box zur VM).
+# Die Positivliste auf dem ROHEN Request-Target ist für /api/extern Byte für Byte die aus
+# deploy/caddy/Caddyfile (deploy/tests/run-tests.sh vergleicht beide). /api/sync/v1 hat
+# dieselbe Regel mit anderem Präfix.
 #
-# Die Positivliste auf dem ROHEN Request-Target ist Byte für Byte die aus
-# deploy/caddy/Caddyfile (deploy/tests/run-tests.sh vergleicht beide).
-#
-# CORS: nur die Pages-Herkunft der Apps (Punycode, exakter Vergleich mit dem
-# Origin-Header), damit die Apps die 503-Meldung anzeigen können statt eines
-# Netzwerkfehlers.
+# CORS: nur die Pages-Herkunft der Apps (Punycode, exakter Vergleich mit dem Origin-Header)
+# und nur für /api/extern/* (auch in den Fehlerantworten, damit die App die Meldung zeigt
+# statt eines Netzwerkfehlers). Die App setzt keine Access-Control-Kopfzeilen; kämen welche,
+# entfernt Caddy sie. Es gibt kein CORS auf Site-Ebene und keines für /api/sync/*.
 #
 # RELAY_HOST kommt aus einem systemd-Drop-in (cloud-init.yaml), z. B.
 # api.xn--bckerei-heusser-0kb.de. Kein E-Mail-Eintrag für Let's Encrypt nötig.
 {
-	# Admin-Schnittstelle bleibt auf dem Standard (nur localhost:2019).
+	# Admin-Schnittstelle NUR als Unix-Socket (0600, Benutzer caddy), nie auf 127.0.0.1:2019:
+	# die App darf Loopback erreichen (IPAddressAllow=localhost) und könnte Caddy sonst
+	# umkonfigurieren. /run/caddy legt das systemd-Drop-in an (RuntimeDirectory=caddy).
+	admin unix//run/caddy/admin.sock|0600
+
+	# Nur Let's Encrypt, kein stiller Wechsel zu ZeroSSL (passt zum CAA-Eintrag, Runbook §7.1).
+	cert_issuer acme {
+		dir https://acme-v02.api.letsencrypt.org/directory
+	}
+
 	# Kein Zugriffsprotokoll (Caddy schreibt keines, solange kein `log` in der
 	# Site steht). Fehlermeldungen von Caddy enthalten sonst die ganze Anfrage
 	# (URI, Adressen): das Feld `request` wird aus dem Standardprotokoll entfernt.
@@ -37,6 +45,8 @@
 
 	# Langsame Verbindungen (Slowloris) nach kurzer Zeit trennen.
 	servers {
+		# Anfragen, deren Host nicht zum TLS-Server-Namen (SNI) passt, werden abgewiesen.
+		strict_sni_host on
 		timeouts {
 			read_header 10s
 			read_body 30s
@@ -56,6 +66,24 @@
 	}
 }
 
+# Zur App der VM. Caddy vertraut keinem Proxy davor und ersetzt X-Forwarded-For darum von selbst
+# durch die Adresse des Gegenübers (der Test sendet einen falschen Wert und prüft das). Die App
+# liefert nie CORS: was sie dennoch setzt, wird entfernt.
+(zur_app) {
+	reverse_proxy 127.0.0.1:5010 {
+		header_down -Access-Control-Allow-Origin
+		header_down -Access-Control-Allow-Credentials
+		header_down -Access-Control-Allow-Methods
+		header_down -Access-Control-Allow-Headers
+		header_down -Access-Control-Expose-Headers
+		header_down -Access-Control-Max-Age
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 60s
+		}
+	}
+}
+
 # Alle anderen Hosts und die nackte IP über HTTP: 404, keine leere 200.
 # (Der Host {$RELAY_HOST} wird weiterhin auf HTTPS umgeleitet.)
 http://:80 {
@@ -66,15 +94,9 @@ http://:80 {
 {$RELAY_HOST} {
 	import sicherheitskoepfe
 
-	# Nur der exakte Origin der Apps bekommt CORS-Kopfzeilen (auch bei 404).
-	@app_origin header Origin https://xn--bckerei-heusser-0kb.de
-	header @app_origin Access-Control-Allow-Origin "https://xn--bckerei-heusser-0kb.de"
-
-	request_body {
-		max_size 64KB
-	}
-
 	@extern expression `{http.request.uri}.matches("^/api/extern(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
+	@sync expression `{http.request.uri}.matches("^/api/sync/v1(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
+	@sync_teil expression `{http.request.uri}.matches("^/api/sync/v1/medien/[A-Za-z0-9_~-][A-Za-z0-9._~-]*/teil/[0-9]+/?(\\?.*)?$")`
 
 	# Preflight der Browser: nur vom App-Origin und nur für /api/extern/*.
 	@vorabfrage {
@@ -83,34 +105,60 @@ http://:80 {
 		expression `{http.request.uri}.matches("^/api/extern(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
 	}
 	handle @vorabfrage {
+		header Access-Control-Allow-Origin "https://xn--bckerei-heusser-0kb.de"
 		header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 		header Access-Control-Allow-Headers "Authorization, Content-Type"
 		header Access-Control-Max-Age "600"
 		respond 204
 	}
 
+	# Medien-Teile der Box: die einzige Stelle mit 5 MB. Jede Grenze steht nur in ihrem
+	# eigenen `handle`, nie auf Site-Ebene. Kein CORS.
+	handle @sync_teil {
+		request_body {
+			max_size 5MiB
+		}
+		import zur_app
+	}
+
+	handle @sync {
+		request_body {
+			max_size 1MiB
+		}
+		import zur_app
+	}
+
+	# CORS-Kopfzeile nur hier, nur für den exakten Origin der Apps.
 	handle @extern {
-		# PLATZHALTER: hier kommt später die App der VM hin, z. B.
-		#   reverse_proxy 127.0.0.1:<Port> {
-		#       header_up X-Forwarded-For {remote_host}
-		#   }
-		# Bis dahin gibt es kein Backend.
-		header Retry-After "300"
-		respond "Gerade nicht erreichbar." 503
+		@app_origin header Origin https://xn--bckerei-heusser-0kb.de
+		header @app_origin Access-Control-Allow-Origin "https://xn--bckerei-heusser-0kb.de"
+		request_body {
+			max_size 64KB
+		}
+		import zur_app
 	}
 
 	handle {
 		respond "Nicht gefunden." 404
 	}
 
-	# Alles, was Caddy selbst ablehnt (z. B. zu großer Körper): kurze feste Antwort.
+	# Alles, was Caddy selbst ablehnt oder nicht erreicht (zu großer Körper, App nicht da).
+	# CORS auch hier nur für /api/extern/* und den App-Origin; /api/sync/* nie.
 	handle_errors {
 		import sicherheitskoepfe
-		@app_origin_fehler header Origin https://xn--bckerei-heusser-0kb.de
-		header @app_origin_fehler Access-Control-Allow-Origin "https://xn--bckerei-heusser-0kb.de"
+		@cors_fehler {
+			header Origin https://xn--bckerei-heusser-0kb.de
+			expression `{http.request.uri}.matches("^/api/extern(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*/?(\\?.*)?$")`
+		}
+		header @cors_fehler Access-Control-Allow-Origin "https://xn--bckerei-heusser-0kb.de"
 		@zu_gross expression `{err.status_code} == 413`
 		handle @zu_gross {
 			respond "Anfrage zu groß." 413
+		}
+		@app_weg expression `{err.status_code} == 502 || {err.status_code} == 503 || {err.status_code} == 504`
+		handle @app_weg {
+			header Retry-After "60"
+			respond "Gerade nicht erreichbar." 503
 		}
 		handle {
 			respond "Nicht gefunden." 404

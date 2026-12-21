@@ -1,0 +1,29 @@
+#!/bin/bash
+# Selbsttest des öffentlichen Servers (als root): sshd-Regeln, Firewall, Caddy. Meldet jede
+# Abweichung; Exit 1, wenn etwas nicht stimmt.
+set -u
+fail=0
+want() { # NAME BENUTZER SCHLÜSSEL WERT
+  local got
+  got="$(sshd -T -C "user=$2,host=localhost,addr=127.0.0.1" 2>/dev/null | awk -v k="$3" '$1 == k { $1 = ""; sub(/^ /, ""); print }')"
+  if [ "$got" = "$4" ]; then echo "ok    $1"; else echo "FEHLT $1: $3 = '$got', erwartet '$4'"; fail=1; fi
+}
+want "root: Passwort aus" root passwordauthentication no
+want "root: Tastatur-Abfrage aus" root kbdinteractiveauthentication no
+want "root: nur Schlüssel" root permitrootlogin prohibit-password
+want "kein TCP-Forwarding" root allowtcpforwarding no
+want "kein Stream-Local-Forwarding" root allowstreamlocalforwarding no
+want "kein Agent-Forwarding" root allowagentforwarding no
+want "kein X11-Forwarding" root x11forwarding no
+want "kein Tunnel-Gerät" root permittunnel no
+want "keine Gateway-Ports" root gatewayports no
+# Admin-API nur als Unix-Socket (0600, caddy); 127.0.0.1:2019 muss für jeden Benutzer zu sein.
+sock=/run/caddy/admin.sock
+if [ -S "$sock" ] && [ "$(stat -c '%a %U' "$sock")" = "600 caddy" ]; then echo "ok    caddy-Admin: Unix-Socket 0600 (caddy)"; else echo "FEHLT caddy-Admin-Socket $sock (0600, caddy)"; fail=1; fi
+if (exec 3<>/dev/tcp/127.0.0.1/2019) 2>/dev/null; then echo "FEHLT 127.0.0.1:2019 ist offen (Caddy-Admin darf nicht auf TCP lauschen)"; fail=1; else echo "ok    127.0.0.1:2019 ist zu"; fi
+svc=bakery-extern; id -u "$svc" >/dev/null 2>&1 || svc=nobody
+if runuser -u "$svc" -- bash -c '(exec 3<>/dev/tcp/127.0.0.1/2019) 2>/dev/null'; then echo "FEHLT 127.0.0.1:2019 für $svc offen"; fail=1; else echo "ok    127.0.0.1:2019 für $svc zu"; fi
+if nft list ruleset | grep -q 'policy drop'; then echo "ok    nftables: Eingang verboten außer Freigaben"; else echo "FEHLT nftables"; fail=1; fi
+if systemctl is-active --quiet caddy; then echo "ok    caddy läuft"; else echo "FEHLT caddy läuft nicht"; fail=1; fi
+if [ -s /root/.ssh/authorized_keys ]; then echo "ok    root hat einen SSH-Schlüssel"; else echo "FEHLT kein SSH-Schlüssel für root (Hetzner-Konsole: Schlüssel beim Anlegen wählen)"; fail=1; fi
+exit "$fail"

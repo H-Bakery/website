@@ -3,11 +3,16 @@
 # Inhabers, fasst die Box nicht an. Startet auf der VM nur Caddy neu (holt das Zertifikat).
 #
 # Vorher:
-#   1. Hetzner-Konto mit 2FA, SSH-Schlüssel hochgeladen, VM CX23 (oder CAX11), Debian 13, IPv4+IPv6,
+#   1. Hetzner-Konto mit 2FA, SSH-Schlüssel hochgeladen, VM CX23 (oder CAX11), Ubuntu 26.04 LTS, IPv4+IPv6,
 #      deploy/relay/cloud-init.yaml als Cloud config eingefügt
 #   2. Hetzner-Webkonsole: ED25519-Zeile unter "SSH HOST KEY FINGERPRINTS" abschreiben
 #      (oder dort: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub)
 #   3. STRATO: A + AAAA für api.xn--bckerei-heusser-0kb.de auf die VM
+#
+# Danach (TASK-111): legt die geprüfte known_hosts-Datei an (VM_KNOWN_HOSTS, Vorgabe
+# ~/.config/bakery-vm/known_hosts). deploy/extern-vm/vm-einrichten.sh und vm-deploy.sh melden sich
+# nur mit dieser Datei an (StrictHostKeyChecking=yes). Läuft auch nach dem Deploy der App weiter:
+# /api/extern/* antwortet dann 200 oder 503 'nicht_bereit' statt des Platzhalters.
 #
 # Aufruf: VM_KEY=~/.ssh/<schlüssel-für-hetzner> bash deploy/relay/vm-check.sh <vm-ipv4> SHA256:<fingerabdruck-aus-der-konsole>
 set -euo pipefail
@@ -23,11 +28,16 @@ fail() { echo "✗ $*"; exit 1; }
 
 echo "== Host-Schlüssel der VM"
 KH=$(mktemp); trap 'rm -f "$KH"' EXIT
-ssh-keyscan -T 10 -t ed25519 "$VM" 2>/dev/null | grep -E "^$VM ssh-ed25519 " > "$KH" || true
+ssh-keyscan -T 10 -t ed25519 "$VM" 2>/dev/null | grep -E "^${VM//./\\.} ssh-ed25519 " > "$KH" || true
 [ -s "$KH" ] || fail "VM antwortet nicht auf Port 22 (läuft sie? cloud-init fertig?)"
 FP=$(ssh-keygen -lf "$KH" | awk '{print $2}')
 [ "$FP" = "$FP_CONSOLE" ] || fail "Schlüssel $FP passt NICHT zur Konsole ($FP_CONSOLE) - nicht einloggen, prüfen"
 echo "✓ $FP = Konsole"
+# Geprüften Hostschlüssel für vm-einrichten.sh/vm-deploy.sh festhalten (nur nach dem Vergleich oben).
+KNOWN="${VM_KNOWN_HOSTS:-$HOME/.config/bakery-vm/known_hosts}"
+mkdir -p "$(dirname "$KNOWN")" && chmod 700 "$(dirname "$KNOWN")"
+{ grep -v "^${VM//./\\.} " "$KNOWN" 2>/dev/null || true; cat "$KH"; } > "$KNOWN.neu" && chmod 600 "$KNOWN.neu" && mv "$KNOWN.neu" "$KNOWN"
+echo "  geprüfter Hostschlüssel gespeichert: $KNOWN"
 VMSSH=(ssh -i "$VM_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10
        -o UserKnownHostsFile="$KH" -o StrictHostKeyChecking=yes "root@$VM")
 
@@ -58,10 +68,10 @@ echo "== Von außen"
 c=000
 for _ in $(seq 1 36); do
   c=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "https://$HOST/api/extern/oeffentlich/sortiment" || true)
-  [ "$c" = 503 ] && break; sleep 5
+  { [ "$c" = 503 ] || [ "$c" = 200 ]; } && break; sleep 5
 done
-[ "$c" = 503 ] || fail "https://$HOST antwortet nicht mit 503 (sondern $c) - Zertifikat? journalctl -u caddy auf der VM"
-echo "✓ Zertifikat da, Platzhalter antwortet 503"
+{ [ "$c" = 503 ] || [ "$c" = 200 ]; } || fail "https://$HOST antwortet nicht mit 503/200 (sondern $c) - Zertifikat? journalctl -u caddy auf der VM"
+echo "✓ Zertifikat da, /api/extern antwortet $c (503 = noch keine App oder Box nicht bereit)"
 ACAO=$(curl -s -m 15 -D - -o /dev/null -H "Origin: $ORIGIN" "https://$HOST/api/extern/oeffentlich/sortiment" | tr -d '\r' | awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2}')
 if [ "$ACAO" = "$ORIGIN" ]; then echo "✓ CORS für die App"; else fail "CORS-Header fehlt ($ACAO)"; fi
 chk() { local want="$1"; shift; local got; got=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$@" || true); echo "    $* -> $got (soll $want)"; [ "$got" = "$want" ]; }
@@ -76,6 +86,6 @@ chk 000 -m 5 "http://$VM:2019/config/" || ok=0
 [ "$ok" = 1 ] || fail "mindestens eine Antwort weicht ab (siehe oben)"
 cat <<'TXT'
 
-Fertig: Die VM steht, hat ein Zertifikat und zeigt den Platzhalter. Mit dem Pi ist sie NICHT verbunden.
+Fertig: Die VM steht und hat ein Zertifikat. Mit dem Pi ist sie NICHT verbunden.
 Noch zu tun (du): AVV in der Hetzner Console abschließen; optional Port 22 in der Hetzner-Firewall einschränken.
 TXT
