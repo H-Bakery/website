@@ -32,8 +32,9 @@ VMSSH=(ssh -i "$VM_KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout
        -o UserKnownHostsFile="$KH" -o StrictHostKeyChecking=yes "root@$VM")
 
 echo "== DNS (öffentlich, 1.1.1.1)"
-A=$(dig +short @1.1.1.1 "$HOST" A | grep -E '^[0-9.]+$' | sort | tr '\n' ' ')
-AAAA=$(dig +short @1.1.1.1 "$HOST" AAAA | grep ':' | sort | tr '\n' ' ')
+# grep ohne Treffer = Exit 1; mit pipefail bräche das Skript sonst stumm ab
+A=$(dig +short @1.1.1.1 "$HOST" A | { grep -E '^[0-9.]+$' || true; } | sort | tr '\n' ' ')
+AAAA=$(dig +short @1.1.1.1 "$HOST" AAAA | { grep ':' || true; } | sort | tr '\n' ' ')
 echo "    A    ${A:-—}"; echo "    AAAA ${AAAA:-—}"
 [ "$A" = "$VM " ] || fail "A-Eintrag zeigt nicht (nur) auf $VM - STRATO prüfen (bis zu 1 h)"
 [ -n "$AAAA" ] || echo "    ! kein AAAA: geht, aber reine IPv6-Handys erreichen die VM dann nicht"
@@ -62,7 +63,7 @@ done
 [ "$c" = 503 ] || fail "https://$HOST antwortet nicht mit 503 (sondern $c) - Zertifikat? journalctl -u caddy auf der VM"
 echo "✓ Zertifikat da, Platzhalter antwortet 503"
 ACAO=$(curl -s -m 15 -D - -o /dev/null -H "Origin: $ORIGIN" "https://$HOST/api/extern/oeffentlich/sortiment" | tr -d '\r' | awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2}')
-[ "$ACAO" = "$ORIGIN" ] && echo "✓ CORS für die App" || fail "CORS-Header fehlt ($ACAO)"
+if [ "$ACAO" = "$ORIGIN" ]; then echo "✓ CORS für die App"; else fail "CORS-Header fehlt ($ACAO)"; fi
 chk() { local want="$1"; shift; local got; got=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$@" || true); echo "    $* -> $got (soll $want)"; [ "$got" = "$want" ]; }
 ok=1
 chk 404 "https://$HOST/" || ok=0
