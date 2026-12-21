@@ -25,8 +25,16 @@ export class ExternRefreshToken extends Model<
   declare replacedBy: CreationOptional<number | null>
   declare createdAt: CreationOptional<Date>
 
-  static initModel(sequelize: Sequelize): typeof ExternRefreshToken {
-    ExternRefreshToken.init(
+  /**
+   * `target` ist die Klasse, die initialisiert wird (Standard: diese). Die VM
+   * (TASK-111) übergibt eine eigene Unterklasse, damit Box und VM im selben
+   * Prozess (Tests) nicht dieselbe Modellklasse an zwei Datenbanken binden.
+   */
+  static initModel(
+    sequelize: Sequelize,
+    target: typeof ExternRefreshToken = ExternRefreshToken
+  ): typeof ExternRefreshToken {
+    target.init(
       {
         id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
         tokenHash: { type: DataTypes.STRING(128), allowNull: false },
@@ -45,7 +53,7 @@ export class ExternRefreshToken extends Model<
         updatedAt: false,
       }
     )
-    return ExternRefreshToken
+    return target
   }
 }
 

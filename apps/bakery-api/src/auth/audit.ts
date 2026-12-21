@@ -21,6 +21,19 @@ export interface AuditOptions {
   userId?: number | null
 }
 
+/**
+ * Port für Code, der Audit schreiben will, ohne die Box-Modelle zu laden
+ * (`routes/extern.routes.ts` läuft auch auf der VM, TASK-111): die Box reicht
+ * `audit()` durch, die VM zählt Ereignisse ohne Personendaten.
+ * Ohne Anfrage und ohne Benutzer (`userId: null`).
+ */
+export type AuditPort = (
+  action: string,
+  entity: string,
+  entityId: string | number | null | undefined,
+  data?: Record<string, unknown> | null
+) => Promise<void>
+
 export async function audit(
   req: Request | null,
   action: string,

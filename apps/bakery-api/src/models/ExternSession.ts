@@ -31,8 +31,16 @@ export class ExternSession extends Model<
   declare createdAt: CreationOptional<Date>
   declare updatedAt: CreationOptional<Date>
 
-  static initModel(sequelize: Sequelize): typeof ExternSession {
-    ExternSession.init(
+  /**
+   * `target` ist die Klasse, die initialisiert wird (Standard: diese). Die VM
+   * (TASK-111) übergibt eine eigene Unterklasse, damit Box und VM im selben
+   * Prozess (Tests) nicht dieselbe Modellklasse an zwei Datenbanken binden.
+   */
+  static initModel(
+    sequelize: Sequelize,
+    target: typeof ExternSession = ExternSession
+  ): typeof ExternSession {
+    target.init(
       {
         id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
         kind: { type: DataTypes.STRING(16), allowNull: false },
@@ -52,7 +60,7 @@ export class ExternSession extends Model<
         timestamps: true,
       }
     )
-    return ExternSession
+    return target
   }
 }
 

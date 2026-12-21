@@ -24,6 +24,8 @@ import {
   Preorder,
   PreorderItem,
 } from '../models'
+import { isFailure } from '../utils/result'
+import type { Failure, Result } from '../utils/result'
 import { adoptEntry, requireOpenEntry } from './eingang.service'
 import { catalogueFor, defaultProductsDir } from './hq-catalogue'
 import {
@@ -53,23 +55,9 @@ export interface PreordersOptions {
   now?: () => Date
 }
 
-export interface Failure {
-  ok: false
-  status: number
-  error: string
-  message: string
-  extra?: Record<string, unknown>
-}
-
-export type Result<T> = { ok: true; status: number; data: T } | Failure
-
-/**
- * Type guard - the bundle's tsconfig runs without `strictNullChecks`, where
- * `ok: true | false` does not narrow the union on its own.
- */
-export function isFailure<T>(result: Result<T>): result is Failure {
-  return result.ok === false
-}
+// Weiterexport: viele Dienste importieren `Result`/`isFailure` von hier.
+export { isFailure }
+export type { Failure, Result }
 
 function failure<T>(
   status: number,

@@ -24,26 +24,21 @@ import cors from 'cors'
 import express, { ErrorRequestHandler, RequestHandler, Router } from 'express'
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit'
 
+import type { AuditPort } from '../auth/audit'
 import { asyncHandler, bearerToken, loginRateLimit } from '../auth/middleware'
-import { AppSetting } from '../models'
 import type { ExternKind } from '../models/ExternSession'
-import { audit, auditQuietly } from '../auth/audit'
 import {
   createExternAuth,
   ExternAuthOptions,
   ExternAuthService,
   ExternKindHooks,
 } from '../services/extern-auth.service'
+import { boxDefaults } from '../utils/box-defaults'
 import { sendError } from '../utils/http-error'
 
-/* eslint-disable @typescript-eslint/no-var-requires */
+// eslint-disable-next-line @typescript-eslint/no-var-requires
 const publicCore = require('../services/extern-public.core')
-const waCore = require('../services/whatsapp-antworten.core')
-const openingTable = require('../services/opening-hours.core')
-/* eslint-enable @typescript-eslint/no-var-requires */
 
-/** Schlüssel der Einstellung (dieselbe wie beim WhatsApp-Eingang). */
-const OPENING_HOURS_KEY = 'whatsapp_oeffnungszeiten'
 const BODY_LIMIT = '32kb'
 
 /** Eine Kontoart: ihre Prüfung und ihre Router. */
@@ -97,6 +92,30 @@ export interface ExternOptions {
   medienLimit?: number
   /** Produkte des freigegebenen hq-Standes (`app.ts` reicht den Katalog durch). */
   products?: () => unknown[]
+  /**
+   * Woher `/oeffentlich/*` seine Daten nimmt (TASK-111). Ohne Angabe: die Box
+   * wie bisher (`products`, Öffnungszeiten aus `AppSetting`). Die VM liefert
+   * hier ihre Snapshots; `null` heißt „noch nicht bereit“ (503 `nicht_bereit`).
+   * Auch dann gilt die Positivliste noch einmal.
+   */
+  oeffentlich?: ExternOeffentlich
+  /** Audit-Port (TASK-111). Ohne Angabe: `auth/audit` der Box. */
+  audit?: AuditPort
+  /**
+   * `false`: der Router setzt **keine** `Access-Control-*`-Kopfzeilen (die VM:
+   * CORS macht allein Caddy). Standard `true` (Box, `corsOrigins`).
+   */
+  cors?: boolean
+  /** Nur Entwicklung: jede Origin erlauben (spiegelt die anfragende). Standard `false`. */
+  corsAnyOrigin?: boolean
+}
+
+export interface ExternOeffentlich {
+  sortiment(): unknown[] | null | Promise<unknown[] | null>
+  oeffnungszeiten():
+    | { zeiten: Record<string, unknown>; quelle: string }
+    | null
+    | Promise<{ zeiten: Record<string, unknown>; quelle: string } | null>
 }
 
 export interface ExternModule {
@@ -141,45 +160,48 @@ export interface ExternLoginLimits {
  * so nicht das Protokoll.
  */
 const LOGIN_AUDIT_WINDOW_MS = 60 * 1000
-const loginAuditState = new Map<
-  string,
-  { pending: number; timer: ReturnType<typeof setTimeout> | null }
->()
 
-function writeLoginFailed(kind: ExternKind, count: number) {
-  return auditQuietly(
-    null,
-    'extern_login_failed',
-    `extern_${kind}`,
-    null,
-    { kind, count },
-    { userId: null }
-  )
+/** Schreibt, ohne die Anfrage scheitern zu lassen (Fehler nur ins Log). */
+function quietly(port: AuditPort): AuditPort {
+  return (action, entity, entityId, data) =>
+    port(action, entity, entityId, data).then(
+      () => undefined,
+      (error) => {
+        console.error(`[ERROR] audit ${action} ${entity} failed`, error)
+      }
+    )
 }
 
-function loginAudit(kind: ExternKind): RequestHandler {
-  return (_req, res, next) => {
-    res.on('finish', () => {
-      if (res.statusCode !== 401) return
-      const state = loginAuditState.get(kind)
-      if (state) {
-        state.pending += 1
-        return
-      }
-      const fresh = {
-        pending: 0,
-        timer: null as ReturnType<typeof setTimeout> | null,
-      }
-      loginAuditState.set(kind, fresh)
-      void writeLoginFailed(kind, 1)
-      fresh.timer = setTimeout(() => {
-        loginAuditState.delete(kind)
-        if (fresh.pending > 0) void writeLoginFailed(kind, fresh.pending)
-      }, LOGIN_AUDIT_WINDOW_MS)
-      fresh.timer.unref()
-    })
-    next()
-  }
+function createLoginAudit(auditQuiet: AuditPort) {
+  const state = new Map<
+    string,
+    { pending: number; timer: ReturnType<typeof setTimeout> | null }
+  >()
+  const write = (kind: ExternKind, count: number) =>
+    auditQuiet('extern_login_failed', `extern_${kind}`, null, { kind, count })
+  return (kind: ExternKind): RequestHandler =>
+    (_req, res, next) => {
+      res.on('finish', () => {
+        if (res.statusCode !== 401) return
+        const current = state.get(kind)
+        if (current) {
+          current.pending += 1
+          return
+        }
+        const fresh = {
+          pending: 0,
+          timer: null as ReturnType<typeof setTimeout> | null,
+        }
+        state.set(kind, fresh)
+        void write(kind, 1)
+        fresh.timer = setTimeout(() => {
+          state.delete(kind)
+          if (fresh.pending > 0) void write(kind, fresh.pending)
+        }, LOGIN_AUDIT_WINDOW_MS)
+        fresh.timer.unref()
+      })
+      next()
+    }
 }
 
 export function externEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -270,6 +292,9 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
   const enabled = options.enabled ?? externEnabled()
   const router = Router()
   const auth = createExternAuth(options.auth)
+  const auditPort: AuditPort = options.audit ?? boxDefaults().boxAudit
+  const auditQuiet = quietly(auditPort)
+  const loginAudit = createLoginAudit(auditQuiet)
   // Antworten sind standardmäßig nie cachebar; nur /oeffentlich/* setzt
   // weiter unten ein eigenes Cache-Control.
   router.use((_req, res, next) => {
@@ -392,14 +417,20 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
   const accountMax = options.rateLimit?.accountMax ?? 240
 
   if (options.accessLog !== false) router.use(accessLog)
-  router.use(
-    cors({
-      origin: origins.length > 0 ? origins : false,
-      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
-      maxAge: 600,
-    })
-  )
+  if (options.cors !== false) {
+    router.use(
+      cors({
+        origin: options.corsAnyOrigin
+          ? true
+          : origins.length > 0
+          ? origins
+          : false,
+        methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+        allowedHeaders: ['Content-Type', 'Authorization'],
+        maxAge: 600,
+      })
+    )
+  }
   router.use(
     limiter(windowMs, ipMax, (req) => `ip:${ipKeyGenerator(req.ip ?? 'x')}`)
   )
@@ -427,40 +458,48 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
   }
 
   // ------------------------------------------------------------ öffentlich
-  router.get('/oeffentlich/sortiment', (_req, res) => {
-    const products = publicCore.publicAssortment(options.products?.() ?? [])
-    res.setHeader('Cache-Control', 'public, max-age=60')
-    res.json({ success: true, data: products, count: products.length })
-  })
+  const oeffentlich: ExternOeffentlich = options.oeffentlich ?? {
+    sortiment: () => options.products?.() ?? [],
+    oeffnungszeiten: () => boxDefaults().boxOeffnungszeiten(),
+  }
+  const nichtBereit = (res: express.Response) => {
+    sendError(
+      res,
+      503,
+      'nicht_bereit',
+      'Das Sortiment ist gerade nicht verfügbar. Bitte später noch einmal versuchen.'
+    )
+  }
+
+  router.get(
+    '/oeffentlich/sortiment',
+    asyncHandler(async (_req, res) => {
+      const raw = await oeffentlich.sortiment()
+      if (raw === null) {
+        nichtBereit(res)
+        return
+      }
+      const products = publicCore.publicAssortment(raw)
+      res.setHeader('Cache-Control', 'public, max-age=60')
+      res.json({ success: true, data: products, count: products.length })
+    })
+  )
 
   router.get(
     '/oeffentlich/oeffnungszeiten',
     asyncHandler(async (_req, res) => {
-      let hours: unknown = null
-      let source = 'standard'
-      const row = await AppSetting.findByPk(OPENING_HOURS_KEY)
-      if (row) {
-        try {
-          const checked = waCore.normalizeOpeningHours(JSON.parse(row.value))
-          if (checked.ok) {
-            hours = checked.hours
-            source = 'eingestellt'
-          }
-        } catch {
-          // kaputte Einstellung: Standardzeiten
-        }
-      }
-      if (!hours) {
-        const table: Record<string, unknown> = {}
-        for (let wd = 1; wd <= 7; wd += 1) {
-          table[String(wd)] = openingTable.openingHoursForWeekday(wd)
-        }
-        hours = table
+      const hours = await oeffentlich.oeffnungszeiten()
+      if (hours === null) {
+        nichtBereit(res)
+        return
       }
       res.setHeader('Cache-Control', 'public, max-age=60')
       res.json({
         success: true,
-        data: { zeiten: publicCore.publicOpeningHours(hours), quelle: source },
+        data: {
+          zeiten: publicCore.publicOpeningHours(hours.zeiten),
+          quelle: hours.quelle,
+        },
       })
     })
   )
@@ -487,13 +526,11 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
           return
         }
         if (result.reuse) {
-          await auditQuietly(
-            null,
+          await auditQuiet(
             'extern_refresh_reuse',
             `extern_${result.kind}`,
             result.accountId,
-            { kind: result.kind },
-            { userId: null }
+            { kind: result.kind }
           )
         }
         sendError(
@@ -516,13 +553,11 @@ export function createExternModule(options: ExternOptions = {}): ExternModule {
       )
       if (session && !session.revokedAt) {
         await auth.revokeSession(session, 'logout')
-        await audit(
-          null,
+        await auditPort(
           'extern_logout',
           `extern_${session.kind}`,
           session.accountId,
-          { kind: session.kind },
-          { userId: null }
+          { kind: session.kind }
         )
       }
       res.json({ success: true, message: 'Abgemeldet.' })

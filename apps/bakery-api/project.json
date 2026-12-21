@@ -10,7 +10,9 @@
       "inputs": [
         "{projectRoot}/src/**/*",
         "{projectRoot}/migrations/*.js",
+        "{projectRoot}/migrations-vm/*.js",
         "{projectRoot}/build.mjs",
+        "{projectRoot}/vm-bundle.js",
         "{projectRoot}/tsconfig.bundle.json",
         "{workspaceRoot}/tsconfig.base.json"
       ],
@@ -33,7 +35,7 @@
       "executor": "nx:run-commands",
       "dependsOn": ["typecheck", "bundle"],
       "options": {
-        "command": "node -e \"require('fs').accessSync('dist/apps/bakery-api/bundle/main.js')\""
+        "command": "node -e \"for (const f of ['main.js','vm.js']) require('fs').accessSync('dist/apps/bakery-api/bundle/' + f)\""
       },
       "configurations": {
         "production": {}
@@ -44,6 +46,14 @@
       "dependsOn": ["bundle"],
       "options": {
         "command": "node --enable-source-maps dist/apps/bakery-api/bundle/main.js"
+      }
+    },
+    "serve-vm": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["bundle"],
+      "options": {
+        "command": "node scripts/serve-vm.mjs",
+        "cwd": "{projectRoot}"
       }
     },
     "test": {
