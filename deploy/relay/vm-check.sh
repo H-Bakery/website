@@ -7,12 +7,12 @@
 #      deploy/relay/cloud-init.yaml als Cloud config eingefügt
 #   2. Hetzner-Webkonsole: ED25519-Zeile unter "SSH HOST KEY FINGERPRINTS" abschreiben
 #      (oder dort: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub)
-#   3. STRATO: A + AAAA für api.baeckerei-heusser.de auf die VM
+#   3. STRATO: A + AAAA für api.xn--bckerei-heusser-0kb.de auf die VM
 #
 # Aufruf: VM_KEY=~/.ssh/<schlüssel-für-hetzner> bash deploy/relay/vm-check.sh <vm-ipv4> SHA256:<fingerabdruck-aus-der-konsole>
 set -euo pipefail
 VM="${1:-}"; FP_CONSOLE="${2:-}"
-HOST=api.baeckerei-heusser.de
+HOST=api.xn--bckerei-heusser-0kb.de
 ORIGIN=https://xn--bckerei-heusser-0kb.de
 VM_KEY="${VM_KEY:-}"
 fail() { echo "✗ $*"; exit 1; }
