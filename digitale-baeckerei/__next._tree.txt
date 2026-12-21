@@ -1,3 +1,3 @@
 :HL["/digitale-baeckerei/model/twin.glb","fetch",{"crossOrigin":"anonymous"}]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"RnWaBEq7xfk5Ycj5lOuW4","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"OHOuvb-HgSYuyIhfXIGSs","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
