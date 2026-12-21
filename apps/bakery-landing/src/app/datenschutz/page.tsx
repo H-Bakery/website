@@ -75,9 +75,9 @@ export default function DatenschutzPage() {
           von Art. 4 Nr. 7 DSGVO ist:
         </P>
         <P>
-          {LEGAL.companyName}
+          {LEGAL.legalName}
           <br />
-          Inhaber: {LEGAL.owner}
+          Gesellschafter: {LEGAL.partners.join(' und ')}
           <br />
           {address.street}
           <br />

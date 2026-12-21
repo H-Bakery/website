@@ -13,7 +13,11 @@ describe('DatenschutzPage', () => {
   it('names the controller', () => {
     renderWithTheme(<DatenschutzPage />)
     expect(screen.getByText(/Verantwortliche Stelle/)).toBeInTheDocument()
-    expect(screen.getByText(/Inhaber: Karl-Heinz Heußer/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Gesellschafter: Karl-Heinz Heusser und Sebastian Heußer/
+      )
+    ).toBeInTheDocument()
   })
 
   it('covers hosting, contact, WhatsApp and OpenStreetMap', () => {

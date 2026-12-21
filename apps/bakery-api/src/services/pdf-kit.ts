@@ -58,6 +58,8 @@ export interface PdfDoc {
 /** Was Briefkopf und Fußzeile vom Verkäufer brauchen. */
 export interface LetterheadSeller {
   name: string
+  /** Zeile unter dem Namen (Gesellschafter); ersetzt den „, Inh. …“-Teil. */
+  partners?: string
   street: string
   postcode: string
   city: string
@@ -192,7 +194,10 @@ export function sellerNameParts(seller: LetterheadSeller): {
   const comma = seller.name.indexOf(',')
   return {
     short: comma > 0 ? seller.name.slice(0, comma) : seller.name,
-    owner: comma > 0 ? seller.name.slice(comma + 1).trim() : '',
+    owner:
+      comma > 0
+        ? seller.name.slice(comma + 1).trim()
+        : (seller.partners ?? '').trim(),
   }
 }
 

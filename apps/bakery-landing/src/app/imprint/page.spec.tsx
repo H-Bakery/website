@@ -14,7 +14,11 @@ describe('ImprintPage', () => {
   it('displays provider information according to § 5 DDG', () => {
     renderWithTheme(<ImprintPage />)
     expect(screen.getByText(/Angaben gemäß § 5 DDG/)).toBeInTheDocument()
-    expect(screen.getByText(/Inhaber: Karl-Heinz Heußer/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Gesellschafter: Karl-Heinz Heusser und Sebastian Heußer/
+      )
+    ).toBeInTheDocument()
     expect(screen.getByText(/Eckstraße 3/)).toBeInTheDocument()
     expect(
       screen.getAllByText(/66424 Homburg\/Kirrberg/).length
@@ -44,7 +48,7 @@ describe('ImprintPage', () => {
   it('displays the editorially responsible person (§ 18 Abs. 2 MStV)', () => {
     renderWithTheme(<ImprintPage />)
     expect(screen.getByText(/§ 18 Abs. 2 MStV/)).toBeInTheDocument()
-    expect(screen.getByText(/Sebastian Heußer/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Sebastian Heußer/).length).toBeGreaterThan(0)
   })
 
   it('does not link the discontinued EU ODR platform', () => {

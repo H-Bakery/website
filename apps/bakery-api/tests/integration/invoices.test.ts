@@ -230,7 +230,10 @@ describe('Einrichtung', () => {
 
   it('liest den Verkäufer aus dem Impressum und die Bank aus der Umgebung', () => {
     const without = currentSeller({})
-    expect(without.name).toContain(', Inh. ')
+    expect(without.name).toBe('Bäckerei Heusser GbR')
+    expect(without.partners).toBe(
+      'Gesellschafter: Karl-Heinz Heusser und Sebastian Heußer'
+    )
     expect(without.countryCode).toBe('DE')
     expect(without.vatId).toMatch(/^DE\d{9}$/)
     expect(without.iban).toBe('')

@@ -134,6 +134,7 @@ export default function RootLayout({
               '@context': 'https://schema.org',
               '@type': 'Bakery',
               name: 'Bäckerei Heusser',
+              legalName: LEGAL.legalName,
               description:
                 'Traditionelle Handwerksbäckerei seit 1933 in Homburg/Kirrberg. Frische Backwaren, Brot, Brötchen, Kuchen und Torten täglich frisch gebacken.',
               url: SITE_URL,

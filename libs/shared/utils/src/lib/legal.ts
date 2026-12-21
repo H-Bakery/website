@@ -18,9 +18,13 @@ export const SITE_URL = 'https://xn--bckerei-heusser-0kb.de' // = https://bäcke
 export const SITE_DOMAIN_DISPLAY = 'bäckerei-heusser.de'
 
 export const LEGAL = {
+  /** Kurzer Markenname für Anzeige (Kontakt, Karte, Kopfzeile) - nicht der rechtliche Name. */
   companyName: 'Bäckerei Heusser',
-  legalForm: 'Einzelunternehmen',
-  owner: 'Karl-Heinz Heußer',
+  /** Rechtlicher Name (Impressum, Datenschutz, Rechnungen). Gilt ab 21.12.2026. */
+  legalName: 'Bäckerei Heusser GbR',
+  legalForm: 'GbR',
+  /** Gesellschafter der GbR (Schreibweise wie vom Inhaber vorgegeben). */
+  partners: ['Karl-Heinz Heusser', 'Sebastian Heußer'],
   address: {
     street: 'Eckstraße 3',
     postalCode: '66424',
@@ -68,4 +72,4 @@ export const LEGAL = {
   },
 } as const
 
-export const LEGAL_LAST_UPDATED = '15.08.2026'
+export const LEGAL_LAST_UPDATED = '21.12.2026'

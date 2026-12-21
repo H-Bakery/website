@@ -25,6 +25,8 @@ const core = require('./invoice.core')
 export interface InvoiceSeller {
   /** Vollständiger Name des leistenden Unternehmers (§ 14 Abs. 4 Nr. 1 UStG). */
   name: string
+  /** Zeile unter dem Namen, z. B. „Gesellschafter: …“ (nur PDF, nicht in der XML). Fehlt bei älteren Rechnungen. */
+  partners?: string
   street: string
   postcode: string
   city: string
@@ -48,7 +50,9 @@ function value(env: Env, key: string): string {
 /** Der Verkäufer, wie er jetzt eingerichtet ist (wird je Aufruf neu gelesen). */
 export function currentSeller(env: Env = process.env): InvoiceSeller {
   return {
-    name: `${LEGAL.companyName}, Inh. ${LEGAL.owner}`,
+    // Seit 21.12.2026 GbR. Ausgestellte Rechnungen behalten ihren Verkäufer (Snapshot).
+    name: LEGAL.legalName,
+    partners: `Gesellschafter: ${LEGAL.partners.join(' und ')}`,
     street: LEGAL.address.street,
     postcode: LEGAL.address.postalCode,
     city: LEGAL.address.city,

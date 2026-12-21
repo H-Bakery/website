@@ -31,9 +31,9 @@ export default function ImprintPage() {
     >
       <LegalSection id="anbieter" title="Angaben gemäß § 5 DDG">
         <P>
-          {LEGAL.companyName}
+          {LEGAL.legalName}
           <br />
-          Inhaber: {LEGAL.owner}
+          Gesellschafter: {LEGAL.partners.join(' und ')}
           <br />
           {address.street}
           <br />
